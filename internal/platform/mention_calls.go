@@ -220,7 +220,10 @@ func (p *Platform) callMentioned(ctx context.Context, req runtime.Request, answe
 			return "", nil, nil, err
 		}
 		text := strings.TrimSpace(c.answer)
+		var halted stoppedCallError
 		switch {
+		case errors.As(c.err, &halted) && halted.said() != "":
+			fmt.Fprintf(&sent, "<answer agent=%q stopped=\"true\">\n@%s. What it had said by then:\n%s\n</answer>\n", c.agent, halted.Error(), clipText(halted.said(), maxMentionedTold))
 		case c.err != nil:
 			fmt.Fprintf(&sent, "<answer agent=%q failed=\"true\">\n@%s did not answer: %s.\n</answer>\n", c.agent, c.agent, strings.TrimSuffix(refusalOf(c.err), "."))
 		case len(text) > maxMentionedTold:
@@ -262,7 +265,7 @@ func (p *Platform) mentionApproval(req runtime.Request, caller string, c mention
 
 // mentionedAnswer tells the entry agent how to answer a message whose
 // mentioned agents have answered.
-const mentionedAnswer = "Write the one answer the person reads. For each agent above, in that order, write a heading with its name (\"## @name\") and under it that agent's answer exactly as it is given: do not shorten, reword, reorder or correct it. Under the heading of an agent that did not answer, say that it did not and why; where an answer was cut, say it was cut for length. After the last, add a short synthesis only if it helps: where they agree or differ, and what to do next. Do not call those agents again for the same thing."
+const mentionedAnswer = "Write the one answer the person reads. For each agent above, in that order, write a heading with its name (\"## @name\") and under it that agent's answer exactly as it is given: do not shorten, reword, reorder or correct it. Under the heading of an agent that did not answer, say that it did not and why; under one that was stopped, say so and give what it had said; where an answer was cut, say it was cut for length. After the last, add a short synthesis only if it helps: where they agree or differ, and what to do next. Do not call those agents again for the same thing."
 
 // awaitMentioned waits for a mentioned agent's run to end and returns its
 // answer. stopped is set, with no answer, when the caller's turn was asked to
@@ -282,7 +285,7 @@ func (p *Platform) awaitMentioned(ctx context.Context, caller, child runs.Run) (
 		case runs.Failed:
 			return "", nil, fmt.Errorf("%s failed: %s", r.Agent, oneLine(r.Error, 300))
 		case runs.Stopped:
-			return "", nil, fmt.Errorf("%s was stopped: %s", r.Agent, r.Cause)
+			return "", nil, stoppedCallError{r}
 		}
 		select {
 		case s := <-stop:

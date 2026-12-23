@@ -1,6 +1,7 @@
 import { type Copy, defaultCopy } from "@humagen/components";
 import { type FileChange, type Task, turnChanges } from "@humagen/core";
 import { type MouseEvent, type ReactNode, useContext, useMemo, useState } from "react";
+import { Expand } from "./ExpandButton";
 import { FileLinkContext } from "./WorkSteps";
 
 type FileKind = "code" | "style" | "data" | "doc" | "file";
@@ -66,8 +67,8 @@ function FileGlyph({ path }: { path: string }) {
 function Lines({ added, removed }: { added: number; removed: number }) {
   return (
     <span className="shrink-0 font-mono text-aui-xs tabular-nums">
-      <span className="text-aui-ok">+{added}</span>
-      <span className="ml-1 text-aui-bad">−{removed}</span>
+      {added > 0 && <span className="text-aui-ok">+{added}</span>}
+      {removed > 0 && <span className="ml-1 text-aui-bad">−{removed}</span>}
     </span>
   );
 }
@@ -78,9 +79,10 @@ const split = (path: string) => {
 };
 
 /**
- * The files a finished turn changed, as one card under it: how many and
- * their lines, a Review that opens the changes in the Workspace, and a row
- * per file that opens its Changes tab. Nothing when the turn changed none.
+ * The files a finished turn changed, in one line under it. One file is that
+ * line: its name and what changed, and it opens the file's changes. Several
+ * are counted, with Review to open the first and the rest under the line.
+ * Nothing when the turn changed none.
  */
 export function TurnChanges({
   tasks,
@@ -91,7 +93,7 @@ export function TurnChanges({
 }) {
   const links = useContext(FileLinkContext);
   const files = useMemo(() => turnChanges(tasks), [tasks]);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   if (files.length === 0) return null;
   const w = copy.conversation.changes;
   const added = files.reduce((n, f) => n + f.added, 0);
@@ -104,94 +106,93 @@ export function TurnChanges({
     e.preventDefault();
     links.open(path);
   };
+  const line = (f: FileChange) => {
+    const { name, dir } = split(f.path);
+    const href = links.href(f.path);
+    const row = (
+      <>
+        <FileGlyph path={f.path} />
+        <span className="shrink-0 truncate text-aui-fg/90">{name}</span>
+        {/* The folder is cut from its start, so its nearest parts stay in view. */}
+        <span className="min-w-0 flex-1 truncate text-left text-aui-xs text-aui-muted [direction:rtl]">
+          <bdi>{dir}</bdi>
+        </span>
+        <Lines added={f.added} removed={f.removed} />
+      </>
+    );
+    const rowClass =
+      "flex min-h-9 min-w-0 items-center gap-2 rounded-aui px-3 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent";
+    return href ? (
+      <a
+        href={href}
+        onClick={go(f.path)}
+        title={f.path}
+        className={rowClass}
+        data-testid="turn-change"
+      >
+        {row}
+      </a>
+    ) : (
+      <span title={f.path} className={rowClass} data-testid="turn-change">
+        {row}
+      </span>
+    );
+  };
   return (
     <section
       aria-label={w.title(files.length)}
       data-testid="turn-changes"
-      className="min-w-0 overflow-hidden rounded-aui border border-aui-border"
+      className="min-w-0 rounded-aui border border-aui-border"
     >
-      <div className="flex min-w-0 items-center gap-2 px-3 py-1.5">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={open ? w.hide : w.show}
-          onClick={() => setOpen(!open)}
-          className="flex min-h-8 pointer-coarse:min-h-11 min-w-0 flex-1 items-center gap-2 rounded-aui-sm text-left text-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-        >
-          <span className="truncate text-aui-fg/90">{w.title(files.length)}</span>
-          <Lines added={added} removed={removed} />
-          <svg
-            aria-hidden="true"
-            focusable="false"
-            width={12}
-            height={12}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+      {files.length === 1 ? (
+        line(first)
+      ) : (
+        <div className="flex min-w-0 items-center gap-2 pr-1.5 pl-3">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={open ? w.hide : w.show}
+            onClick={() => setOpen(!open)}
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-aui-sm text-left text-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </button>
-        {reviewHref && (
-          <a
-            href={reviewHref}
-            onClick={go(first.path)}
-            aria-label={w.reviewLabel(files.length)}
-            className="inline-flex min-h-8 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 rounded-aui-sm border border-aui-border px-2.5 text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
-          >
+            <span className="truncate text-aui-fg/90">{w.title(files.length)}</span>
+            <Lines added={added} removed={removed} />
             <svg
               aria-hidden="true"
               focusable="false"
-              width={14}
-              height={14}
+              width={12}
+              height={12}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
-              strokeWidth={1.75}
-              strokeLinecap="round"
-              strokeLinejoin="round"
+              strokeWidth={2}
+              className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
             >
-              <path d="M9 3h6l4 4v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM5 7v12a2 2 0 0 0 2 2h8M11 10h4M11 14h4" />
+              <path d="m6 9 6 6 6-6" />
             </svg>
-            {w.review}
-          </a>
-        )}
-      </div>
-      {open && (
-        <ul className="flex min-w-0 flex-col border-aui-border border-t py-1">
-          {files.map((f) => {
-            const { name, dir } = split(f.path);
-            const href = links.href(f.path);
-            const row = (
-              <>
-                <FileGlyph path={f.path} />
-                <span className="shrink-0 truncate text-aui-fg/90">{name}</span>
-                {/* The folder is cut from its start, so its nearest parts stay in view. */}
-                <span className="min-w-0 flex-1 truncate text-left text-aui-xs text-aui-muted [direction:rtl]">
-                  <bdi>{dir}</bdi>
-                </span>
-                <Lines added={f.added} removed={f.removed} />
-              </>
-            );
-            const rowClass =
-              "flex min-h-8 pointer-coarse:min-h-11 min-w-0 items-center gap-2 px-3 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent";
-            return (
-              <li key={f.path} className="min-w-0" data-testid="turn-change">
-                {href ? (
-                  <a href={href} onClick={go(f.path)} title={f.path} className={rowClass}>
-                    {row}
-                  </a>
-                ) : (
-                  <span title={f.path} className={rowClass}>
-                    {row}
-                  </span>
-                )}
+          </button>
+          {reviewHref && (
+            <a
+              href={reviewHref}
+              onClick={go(first.path)}
+              aria-label={w.reviewLabel(files.length)}
+              className="inline-flex h-7 shrink-0 items-center rounded-aui-sm px-2 text-aui-xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+            >
+              {w.review}
+            </a>
+          )}
+        </div>
+      )}
+      {files.length > 1 && (
+        <Expand open={open}>
+          <ul className="flex min-w-0 flex-col border-aui-border border-t py-1">
+            {files.map((f) => (
+              <li key={f.path} className="min-w-0">
+                {line(f)}
               </li>
-            );
-          })}
-        </ul>
+            ))}
+          </ul>
+        </Expand>
       )}
     </section>
   );

@@ -1,197 +1,16 @@
 import { importDrift, importFacts } from "@humagen/adapter/imported";
 import { defaultCopy } from "@humagen/components";
-import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { Inspector } from "@humagen/web";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { api, coworking, type Thread } from "./api.ts";
+import { agentShown } from "./branding.ts";
 import { Reference } from "./cards.tsx";
 import { href } from "./route.ts";
-import { AgentMark, button, Empty, field, Label, Problem, primary } from "./ui.tsx";
+import { AgentMark, field, Label, Problem, primary, textAction } from "./ui.tsx";
 
 const words = defaultCopy.forking;
 const sided = defaultCopy.sideThread;
 const imported = defaultCopy.continueImport;
-
-/** Saved branch creation. The host owns navigation to the resulting thread. */
-export function ForkConversation({
-  thread,
-  through,
-  onClose,
-  onForked,
-  onBringBack,
-  open = true,
-}: {
-  open?: boolean;
-  thread: Thread;
-  through: string;
-  onClose: () => void;
-  onForked: (thread: Thread) => void;
-  onBringBack?: () => void;
-}) {
-  const [title, setTitle] = useState(thread.title ? `${thread.title} (fork)` : "");
-  const [available, setAvailable] = useState<string[] | null>(null);
-  const [agents, setAgents] = useState<string[]>([]);
-  const [mode, setMode] = useState<"join" | "all">("join");
-  const [sources, setSources] = useState<string[]>([]);
-  const [knownSources, setKnownSources] = useState<string[]>([]);
-  const [sourceMode, setSourceMode] = useState("inherit");
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    let active = true;
-    Promise.all([coworking.available(thread.project), api.agentList()])
-      .then(([result, visible]) => {
-        if (active)
-          setAvailable(
-            visible.agents
-              .map((agent) => agent.spec.name)
-              .filter(
-                (name) =>
-                  result.available.names.includes(name) ||
-                  (result.available.all && (!visible.homes?.[name] || visible.homes[name] === "~")),
-              ),
-          );
-      })
-      .catch(() => {
-        if (active) setAvailable([]);
-      });
-    api
-      .sources()
-      .then((result) => {
-        if (active) setKnownSources(result.map((source) => source.name));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [thread.project]);
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    setSaving(true);
-    setProblem(null);
-    coworking
-      .fork(thread.id, {
-        through,
-        title,
-        agents,
-        ...(agents.length > 1 ? { mode } : {}),
-        ...(sourceMode === "inherit" ? {} : { sources: sourceMode === "none" ? [] : sources }),
-      })
-      .then(onForked)
-      .catch((error: unknown) => setProblem(error instanceof Error ? error.message : words.failed))
-      .finally(() => setSaving(false));
-  };
-  return (
-    <Inspector open={open} title={words.title} onClose={onClose}>
-      <form onSubmit={submit} className="flex min-w-0 flex-col gap-5">
-        {onBringBack && (
-          <div className="flex flex-col gap-2 border-b border-aui-border pb-4">
-            <p className="text-aui-sm text-aui-muted">
-              This answer belongs to a fork. You can review bringing it back to the parent session.
-            </p>
-            <button type="button" className={button} onClick={onBringBack}>
-              Bring result back to parent
-            </button>
-          </div>
-        )}
-        <p className="text-aui-sm text-aui-muted">{words.hint}</p>
-        <p className="text-aui-xs text-aui-muted">Fork starts after the selected message.</p>
-        <Label text={words.name}>
-          <input
-            className={field}
-            value={title}
-            maxLength={200}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </Label>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-aui-sm font-medium">{words.agents}</legend>
-          {available === null ? (
-            <p className="text-aui-sm text-aui-muted">{words.loading}</p>
-          ) : (
-            available.map((name) => (
-              <label key={name} className="flex min-h-10 items-center gap-2 text-aui-sm">
-                <input
-                  type="checkbox"
-                  checked={agents.includes(name)}
-                  disabled={!agents.includes(name) && agents.length >= 5}
-                  onChange={(event) =>
-                    setAgents(
-                      event.target.checked
-                        ? [...agents, name]
-                        : agents.filter((agent) => agent !== name),
-                    )
-                  }
-                />
-                <AgentMark name={name} size={16} />
-                {name}
-              </label>
-            ))
-          )}
-          {agents.length === 0 && <Empty inline title={words.empty} />}
-        </fieldset>
-        {agents.length > 1 && (
-          <Label text={words.mode}>
-            <NativeSelect
-              aria-label={words.mode}
-              value={mode}
-              onChange={(event) => setMode(event.target.value as "join" | "all")}
-            >
-              <NativeSelectOption value="join">{words.join}</NativeSelectOption>
-              <NativeSelectOption value="all" disabled={agents.length > 3}>
-                {words.all}
-              </NativeSelectOption>
-            </NativeSelect>
-          </Label>
-        )}
-        <Label text={words.sources}>
-          <NativeSelect
-            aria-label={words.sources}
-            value={sourceMode}
-            onChange={(event) => setSourceMode(event.target.value)}
-          >
-            <NativeSelectOption value="inherit">{words.inherit}</NativeSelectOption>
-            <NativeSelectOption value="none">{words.none}</NativeSelectOption>
-            {knownSources.length > 0 && (
-              <NativeSelectOption value="selected">{words.selected}</NativeSelectOption>
-            )}
-          </NativeSelect>
-        </Label>
-        {sourceMode === "selected" && (
-          <fieldset className="flex flex-col gap-2">
-            <legend className="text-aui-xs text-aui-muted">{words.sourceHint}</legend>
-            {knownSources.map((name) => (
-              <label key={name} className="flex min-h-10 items-center gap-2 text-aui-sm">
-                <input
-                  type="checkbox"
-                  checked={sources.includes(name)}
-                  disabled={!sources.includes(name) && sources.length >= 16}
-                  onChange={(event) =>
-                    setSources(
-                      event.target.checked
-                        ? [...sources, name]
-                        : sources.filter((source) => source !== name),
-                    )
-                  }
-                />
-                {name}
-              </label>
-            ))}
-          </fieldset>
-        )}
-        <Problem message={problem} />
-        <div className="flex flex-wrap justify-end gap-2">
-          <button className={button} type="button" onClick={onClose}>
-            {words.cancel}
-          </button>
-          <button className={primary} type="submit" disabled={saving || available === null}>
-            {words.create}
-          </button>
-        </div>
-      </form>
-    </Inspector>
-  );
-}
 
 /** One passive turn of a conversation's carried-over history, as a fork and a continuation show it. */
 interface ContextTurn {
@@ -217,7 +36,7 @@ function ContextTurns({ turns }: { turns: ContextTurn[] }) {
           <div className="flex flex-wrap items-center gap-2 text-aui-xs text-aui-muted">
             {turn.mark}
             <span>{turn.label}</span>
-            {turn.at && <time dateTime={turn.at}>{new Date(turn.at).toLocaleString()}</time>}
+            {turn.at && <time dateTime={turn.at}>{when(turn.at)}</time>}
             {turn.cut && <span>{imported.turnCut}</span>}
           </div>
           <p className="mt-2 whitespace-pre-wrap break-words pr-1 text-aui-sm">{turn.text}</p>
@@ -232,16 +51,19 @@ export function ForkContext({ thread }: { thread: Thread }) {
   const side = !!thread.session?.side;
   const cut = thread.fork.cut ?? 0;
   return (
-    <section className="flex min-w-0 flex-col gap-3">
-      <h3 className="text-aui-sm font-medium">
-        {side ? sided.only : thread.read_only ? words.archive : words.context}
-      </h3>
-      <a
-        className="inline-flex min-h-9 items-center self-start text-aui-sm text-aui-accent underline pointer-coarse:min-h-11"
-        href={href({ page: "conversation", id: thread.fork.source_thread })}
-      >
-        {side ? sided.from : words.parent}
-      </a>
+    <section className="flex min-w-0 flex-col gap-1">
+      {/* One line: what this is, and the way back to where it came from. */}
+      <div className="flex min-w-0 items-center justify-between gap-4 pr-1">
+        <h3 className="min-w-0 truncate text-aui-sm font-medium">
+          {side ? sided.only : thread.read_only ? words.archive : words.context}
+        </h3>
+        <a
+          className={`${textAction} inline-flex min-h-6 shrink-0 items-center`}
+          href={href({ page: "conversation", id: thread.fork.source_thread })}
+        >
+          {side ? sided.from : words.parent}
+        </a>
+      </div>
       <p className="text-aui-xs text-aui-muted">
         {side ? sided.seeded : "Saved context through the selected message. Replies continue here."}
         {side && cut > 0 && ` ${sided.cut(cut)}`}
@@ -251,7 +73,7 @@ export function ForkContext({ thread }: { thread: Thread }) {
           key: `${index}:${turn.at}`,
           person: turn.kind === "person",
           mark: turn.kind === "agent" ? <AgentMark name={turn.by} size={14} /> : undefined,
-          label: turn.name || turn.by,
+          label: turn.name || (turn.kind === "agent" ? agentShown(turn.by) : turn.by),
           at: turn.at,
           text: turn.text,
         }))}

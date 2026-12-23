@@ -1128,7 +1128,10 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
     padding-bottom: env(safe-area-inset-bottom);
   }
   /* The tab bar reaches the screen's edge itself, and keeps its marks clear of the home indicator. */
-  .humagen-content:has(> .humagen-phone-tabs) { padding-bottom: 0; }
+  .humagen-content:has(> :is(.humagen-phone-tabs, [data-selection-dock])) { padding-bottom: 0; }
+  /* Choosing several, the bar that acts on them stands where the places were (DES-176). */
+  .humagen-content:has(> [data-selection-dock]) > :is(.humagen-phone-tabs, [data-setup-tip="line"]),
+  .humagen-sidebar:has(> [data-selection-dock]) > :is([data-sidebar-foot], [data-setup-tip]) { display: none; }
   :root[data-keyboard] .humagen-content { padding-bottom: 0; }
 
   /*
@@ -1376,7 +1379,7 @@ textarea#agent-prompt:read-only {
 }
 
 @media (pointer: coarse) {
-  .humagen-strip :is(button, a[href], [role="tab"]),
+  .humagen-strip:not(.humagen-segments) :is(button, a[href], [role="tab"]),
   [data-slot="tabs-trigger"] {
     min-height: 2.75rem;
   }
@@ -1386,6 +1389,19 @@ textarea#agent-prompt:read-only {
     --rdp-day-height: 2.75rem !important;
     --rdp-day_button-height: 2.75rem !important;
   }
+}
+
+/*
+ * Rows under a heading. The words of a row start where the heading's do, and
+ * its hover runs --row-x past them on both sides. A sheet over a phone has no
+ * room for that, nor a pointer to show it to.
+ */
+.humagen-rows {
+  --row-x: 0.625rem;
+  margin-inline: calc(-1 * var(--row-x));
+}
+@media (max-width: 63.99rem) {
+  .humagen-rows { --row-x: 0px; }
 }
 
 /*
@@ -1483,40 +1499,13 @@ body {
   @media (height < 32rem) {
     .humagen-composer-row { --draft-lines: 2; }
   }
-  .humagen-run-label { flex-direction: column; align-items: stretch; gap: 0; }
-  .humagen-run-label > :first-child { max-width: 100%; }
 }
 /* Phone keyboard open: Safari sets data-keyboard, Chrome shortens the page. */
 @container conversation (max-width: 32rem) {
-  :root[data-keyboard] [data-layer=active-runs] > p { display: none; }
-  :root[data-keyboard] [data-layer=active-runs] > ul { max-height: 1.75rem; }
-  :root[data-keyboard] .humagen-run-label { flex-direction: row; gap: .5rem; }
-  :root[data-keyboard] .humagen-run-label > :first-child { max-width: 55%; }
   :root[data-keyboard] [data-layer=ai-notice] { display: none; }
   :root[data-keyboard] .humagen-composer-row { --draft-lines: 3; }
-  @media (pointer: coarse) {
-    :root[data-keyboard] [data-layer=active-runs] > ul { max-height: 2.75rem; }
-  }
   @media (height < 40rem) {
-    [data-layer=active-runs] > p { display: none; }
-    [data-layer=active-runs] > ul { max-height: 1.75rem; }
-    .humagen-run-label { flex-direction: row; gap: .5rem; }
-    .humagen-run-label > :first-child { max-width: 55%; }
     [data-layer=ai-notice] { display: none; }
-  }
-  @media (height < 40rem) and (pointer: coarse) {
-    [data-layer=active-runs] > ul { max-height: 2.75rem; }
-  }
-}
-/* Compact retry rows keep the task in the accessible name and turn. */
-@container conversation (max-width: 21rem) {
-  :root[data-keyboard] [data-retrying] { column-gap: 0.25rem; padding-inline: 0.25rem; }
-  :root[data-keyboard] [data-retrying] .humagen-run-label > :first-child { max-width: 100%; }
-  :root[data-keyboard] [data-retrying] .humagen-run-label > :nth-child(2) { display: none; }
-  @media (height < 40rem) {
-    [data-retrying] { column-gap: 0.25rem; padding-inline: 0.25rem; }
-    [data-retrying] .humagen-run-label > :first-child { max-width: 100%; }
-    [data-retrying] .humagen-run-label > :nth-child(2) { display: none; }
   }
 }
 /* Keep a draft expanded after blur. */
@@ -1602,6 +1591,10 @@ body {
   border-radius: var(--radius-aui-sm);
   background: var(--aui-hover);
 }
+@media (pointer: coarse) {
+  /* The strip is taller than its box there (Segmented), so the choice keeps the box's height. */
+  .humagen-segments[data-indicator]::before { top: 7px; bottom: 7px; }
+}
 .humagen-segments[data-indicator] > [aria-pressed="true"] { background: transparent; }
 .humagen-tabs[data-indicator]::before { height: 2px; background: var(--aui-accent); }
 .humagen-tabs[data-indicator] > :is([aria-selected="true"], [aria-current="page"]) { border-bottom-color: transparent; }
@@ -1637,13 +1630,14 @@ body {
 
 /*
  * On a phone a conversation is its words. A message's actions show on the
- * last one, on one that carries a reaction or a rating, and on the message a
- * finger or the keyboard is in; elsewhere they take no room. They stay in
- * the page for a screen reader and the tab order, which brings them back.
+ * last one, on one that carries a reaction, a rating or a side thread, and on
+ * the message a finger or the keyboard is in; elsewhere they take no room,
+ * and holding the message opens them. They stay in the page for a screen
+ * reader and the tab order, which brings them back.
  */
 @media (max-width: 47.99rem) and (pointer: coarse) {
   .aui-thread-turns > :not(:nth-last-child(1 of .group\/message, :has(.group\/message))):not(:focus-within)
-    .aui-message-actions:not(:has([aria-pressed="true"], [data-reaction])) {
+    .aui-message-actions:not(:has([aria-pressed="true"], [aria-expanded="true"], [data-reaction], [data-side-thread])) {
     width: 0;
     height: 0;
     margin: 0;

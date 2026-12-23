@@ -4,13 +4,13 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AgentSession } from "../../../packages/client/src/generated/types.ts";
 import type { RunEvent } from "./adapter.ts";
-import { stubFetch, stubOnView } from "./dom.ts";
+import { calloutMore, openTries, stubFetch, stubOnView } from "./dom.ts";
 import { ThreadRoom } from "./Room.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 
 // A person's Retry starts a run that asks a failed one again. Its tries are
 // counted after the failed run's, the same while it runs as once it is read
-// again, and the turn and its Active runs row say the same try. What a
+// again, and the turn and its row in Details say the same try. What a
 // failed try did stays the answer's: a browser it opened is still reachable.
 
 const words = defaultCopy.turnCallout;
@@ -176,8 +176,8 @@ const turnOf = (id: string) => document.querySelector<HTMLElement>(`[data-turn-i
 const turnLabel = (id: string) =>
   turnOf(id)?.querySelector("[data-callout-lead]")?.textContent?.trim() ?? "";
 const activeRuns = () =>
-  screen.queryByRole("list", { name: defaultCopy.conversation.activeRuns.label });
-/** What the retried run's Active runs row says of it. */
+  screen.queryByRole("region", { name: defaultCopy.conversation.activeRuns.label });
+/** What the retried run's row in Details says of it. */
 const rowLabel = () => {
   const list = activeRuns();
   const rows = list ? within(list).getAllByRole("button") : [];
@@ -192,27 +192,27 @@ const answerOf = (id: string) =>
     .join("");
 
 /** Opens each try's error and returns its lines: Try n and its time. */
+const calloutTone = (id: string) =>
+  turnOf(id)?.querySelector<HTMLElement>('[data-aui="status-callout"]')?.dataset.tone;
+
 async function triesShown(id: string): Promise<string[]> {
-  const turn = within(turnOf(id) as HTMLElement);
-  fireEvent.click(await turn.findByRole("button", { name: words.showDetails }));
-  const list = await turn.findByTestId("tries");
+  const list = await openTries(turnOf(id) as HTMLElement);
   return [...list.querySelectorAll("li > span:first-child")].map((s) => s.textContent ?? "");
 }
 
-test("a retry whose every try fails is counted the same live and read again, and its turn and Active runs say the same try", async () => {
+test("a retry whose every try fails is counted the same live and read again, and its turn and its row in Details say the same try", async () => {
   const first = fiveFailedTries("r-retry-1", 0);
   const again = fiveFailedTries("r-retry-2", 1);
   const failed = record("r-retry-1", "failed", { error: "sandbox: no runtime (try 0.5)" });
-  // Another answer at work, so Active runs lists the retry beside it.
+  // Another answer at work, listed in Details beside the retry.
   const busy = record("r-busy", "running", { text: "Check the budget" });
   let now = session([busy, failed]);
   const events = sessionEvents();
   restoreEvents = events.restore;
   const journals = { "r-busy": [], "r-retry-1": first, "r-retry-2": again };
   open(() => now, journals);
-  await waitFor(() =>
-    assert.match(turnOf("r-retry-1")?.textContent ?? "", new RegExp(words.tries(5))),
-  );
+  await waitFor(() => assert.ok(turnOf("r-retry-1")?.querySelector('[data-aui="status-callout"]')));
+  assert.match(await calloutMore(turnOf("r-retry-1") as HTMLElement), new RegExp(words.tries(5)));
   const stream = await waitFor(() => {
     const found = events.open.find((s) => s.url === `/api/v1/sessions/${SID}/stream`);
     assert.ok(found);
@@ -231,7 +231,8 @@ test("a retry whose every try fails is counted the same live and read again, and
   // The person's Retry gave the turn five more tries: the sixth failed, the seventh is under way.
   await waitFor(() => assert.equal(turnLabel("r-retry-2"), words.retrying(7, 10)));
   assert.equal(turnOf("r-retry-1"), null, "the failed run is drawn as the run that asks it again");
-  assert.match(rowLabel(), new RegExp(`${turnLabel("r-retry-2")}$`));
+  fireEvent.click(document.querySelector("[data-session-details]") as HTMLElement);
+  await waitFor(() => assert.match(rowLabel(), new RegExp(`${turnLabel("r-retry-2")}$`)));
   for (let attempt = 2; attempt <= 5; attempt++) {
     const [begins, says, fails] = tryEvents(again, attempt) as [RunEvent, RunEvent, RunEvent];
     send(begins);
@@ -254,12 +255,8 @@ test("a retry whose every try fails is counted the same live and read again, and
     }),
   ]);
   stream.named.get("session")?.({ data: JSON.stringify(now) });
-  await waitFor(() =>
-    assert.match(
-      turnOf("r-retry-2")?.querySelector("[data-callout-facts]")?.textContent ?? "",
-      new RegExp(words.tries(10)),
-    ),
-  );
+  await waitFor(() => assert.equal(calloutTone("r-retry-2"), "bad"));
+  assert.match(await calloutMore(turnOf("r-retry-2") as HTMLElement), new RegExp(words.tries(10)));
   const live = await triesShown("r-retry-2");
   assert.equal(live.length, 10);
   // Every failed try keeps its words behind Show Details, the failed run's
@@ -274,12 +271,8 @@ test("a retry whose every try fails is counted the same live and read again, and
   cleanup();
   net?.restore();
   open(() => now, journals);
-  await waitFor(() =>
-    assert.match(
-      turnOf("r-retry-2")?.querySelector("[data-callout-facts]")?.textContent ?? "",
-      new RegExp(words.tries(10)),
-    ),
-  );
+  await waitFor(() => assert.equal(calloutTone("r-retry-2"), "bad"));
+  assert.match(await calloutMore(turnOf("r-retry-2") as HTMLElement), new RegExp(words.tries(10)));
   assert.deepEqual(await triesShown("r-retry-2"), live);
 });
 
@@ -331,8 +324,6 @@ test("until the failed run's journal is read, a retry names no try rather than a
   assert.ok(!document.body.textContent?.includes("attempt"));
   read({ events: first, complete: true });
   await waitFor(() => assert.equal(turnLabel("r-pend-2"), words.retrying(7, 10)));
-  // The retry is the one answer at work: its turn says so, and Active runs does not again.
-  assert.equal(activeRuns(), null);
 });
 
 test("a browser a failed try opened stays reachable from the answer the next try gave", async () => {

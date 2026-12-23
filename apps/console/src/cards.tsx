@@ -13,13 +13,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@humagen/renderweb/ui/select";
+import { type MarkState, StateMark } from "@humagen/web";
 import type { MouseEvent, ReactNode } from "react";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
 import { AgentMark, filterHeight, MoreMenu, type PageAction } from "./ui.tsx";
 
 /**
- * How an item's facts are shown: a state is a filled pill, a place or owner is
- * an outlined tag, and an item is a card. Pipes and dashes are only for page
+ * How an item's facts are shown: a state is a shape and a word (StateMark), a
+ * setting is a filled pill, a place or owner is an outlined tag, and an item
+ * is a card. Pipes and dashes are only for page
  * level metadata, never inside an item.
  */
 export type Tone = "bad" | "warn" | "ok" | "accent" | "neutral";
@@ -32,7 +34,7 @@ const toneClass: Record<Tone, string> = {
   neutral: "text-aui-muted bg-aui-hover",
 };
 
-/** A state: priority, status, health. Filled, so it reads before the text around it. */
+/** A setting or a result: Installed, Paused, Passed. What needs a person is a StateMark. */
 export function Pill({
   tone = "neutral",
   size = "default",
@@ -68,51 +70,24 @@ export function AgentTag({ name }: { name: string }) {
   return <Tag icon={<AgentMark name={name} size={12} />}>@{name}</Tag>;
 }
 
-const statusTone: Record<string, Tone> = {
-  working: "accent",
-  waiting: "warn",
-  failed: "bad",
-  done: "ok",
-  stopped: "neutral",
+/** The state a session's status is drawn as. `waiting` waits on someone, not on the reader. */
+const statusMark: Record<string, MarkState> = {
+  working: "working",
+  waiting: "waiting",
+  failed: "failed",
+  done: "done",
+  stopped: "stopped",
+  stopping: "stopped",
 };
 
-export function StatusPill({ status }: { status: string }) {
-  return (
-    <Pill tone={statusTone[status] ?? "neutral"}>
-      {status[0]?.toUpperCase()}
-      {status.slice(1)}
-    </Pill>
-  );
-}
-
-export function PriorityPill({ priority }: { priority: "urgent" | "normal" | "low" }) {
-  return (
-    // Only Urgent is colored: a warning color on the ordinary priority made every alert look like trouble.
-    <Pill tone={priority === "urgent" ? "bad" : "neutral"}>
-      {priority === "urgent" ? "Urgent" : priority === "normal" ? "Normal" : "Low"}
-    </Pill>
-  );
-}
-
-const dotTone: Record<string, string> = {
-  working: "bg-aui-accent motion-safe:animate-pulse",
-  waiting: "bg-aui-warn",
-  failed: "bg-aui-bad",
-  done: "bg-aui-ok",
-  stopped: "bg-aui-muted/70",
-};
-
-/** A state as a small dot and its word, for a table's status column. */
-export function StatusDot({ status }: { status: string }) {
-  return (
-    <span className="flex items-center gap-2 text-aui-muted text-aui-xs">
-      <span
-        aria-hidden
-        className={`size-2 shrink-0 rounded-full ${dotTone[status] ?? "bg-aui-muted/70"}`}
-      />
-      {status[0]?.toUpperCase()}
-      {status.slice(1)}
-    </span>
+/** A session's status as its shape and its word (StateMark): in a table, a card and a list alike. */
+export function SessionState({ status }: { status: string }) {
+  const word = `${status[0]?.toUpperCase() ?? ""}${status.slice(1)}`;
+  const state = statusMark[status];
+  return state ? (
+    <StateMark state={state} word={word} />
+  ) : (
+    <span className="text-aui-muted text-aui-xs">{word}</span>
   );
 }
 
@@ -142,9 +117,14 @@ export function follow(event: MouseEvent<HTMLAnchorElement>, onOpen?: () => void
     onOpen();
   } else if (to.startsWith("/")) {
     event.preventDefault();
-    window.history.pushState(null, "", to);
-    window.dispatchEvent(new PopStateEvent("popstate"));
+    goTo(to);
   }
+}
+
+/** Opens an address of the console, as a link to it does. For a menu's item, which is no link. */
+export function goTo(to: string) {
+  window.history.pushState(null, "", to);
+  window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
 // Keep text selectable and the title the only keyboard stop for opening a card.

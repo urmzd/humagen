@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { ActionId, type UiAction } from "@humagen/core";
-import { ActionsExtraContext, WebSurface } from "@humagen/renderweb";
+import { WebSurface } from "@humagen/renderweb";
 import {
   AgentMessage,
   AgentNameContext,
@@ -13,6 +13,7 @@ import {
   ActiveRuns,
   type ReportRetry,
   useActiveRunRetries,
+  useActiveRuns,
   useReportRetry,
 } from "./ActiveRuns.tsx";
 import { citationOf, type Run, turnOf } from "./adapter.ts";
@@ -29,21 +30,20 @@ import { useFailureCard } from "./FailureCard.tsx";
 import { useFailureFix } from "./FailureFix.tsx";
 import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { itemActions } from "./itemActions.tsx";
-import { MessageReactions, useMessageReactions } from "./MessageReactions.tsx";
+import { useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads, OriginRef } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
-import { OutcomeActions } from "./OutcomeActions.tsx";
+import { type MessageHost, useMessageOffers } from "./messageOffers.tsx";
 import { openPane } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
-import { RunSteps } from "./RunSteps.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import { useRunTurn } from "./Runs.tsx";
 import { traceSource } from "./responseSource.ts";
 import { pullReview } from "./review-pins.ts";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
-import { SessionDetailsPanel, sessionFiles, sessionProgress } from "./SessionPanel.tsx";
+import { SessionDetailsPanel, sessionFiles } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { useItemStops } from "./stops.tsx";
 import { AgentMark, AgentTint, answeredAt, Checkpoint, cause, Mentioned, Presence } from "./ui.tsx";
@@ -65,7 +65,7 @@ function TurnView({
   onSwitch,
   onAsk,
   onRedirect,
-  actions,
+  host,
   canStop = false,
   origin,
 }: {
@@ -84,9 +84,11 @@ function TurnView({
   onSwitch: (id: string) => void;
   onAsk?: () => void;
   onRedirect?: () => void;
-  actions?: ReactNode;
+  /** What the reader may do with the answer, for its menu. Absent until it is complete. */
+  host?: MessageHost;
 }) {
   const { run, stop } = useRunStop(originalRun, canStop);
+  const { offers, marks, withAgent, form } = useMessageOffers(run.id, host, run);
   const itemStops = useItemStops({
     run,
     allowed: canStop,
@@ -122,10 +124,13 @@ function TurnView({
     canRun: false,
     alerts: [],
     canWriteAlerts: false,
+    fix,
     ownRetry: false,
     onChanged: () => {},
   });
 
+  // The coordinator has no picture and no name over its words, so nothing is set in.
+  const under = run.agent === workspaceCoordinator() ? "" : "aui-says";
   return (
     <article
       id={`turn-${run.id}`}
@@ -144,45 +149,47 @@ function TurnView({
         <RunFeedbackHost turn={shown}>
           {(rated) => (
             <CallThreads run={run} calls={rated.tasks.some((t) => t.subagent)}>
-              <ActionsExtraContext.Provider
-                value={fix ? (block) => (block === `failure:${rated.id}` ? fix : null) : null}
-              >
-                <FailureHostContext.Provider value={card.host}>
-                  <AgentMessage
-                    coordinator={run.agent === workspaceCoordinator()}
-                    DelegateMark={AgentMark}
-                    actions={actions}
-                    stop={stop}
-                    itemStops={itemStops}
-                    disclaimer={false}
-                    activity={false}
-                    timestamp={<MessageTime at={answeredAt(run)} />}
-                    turn={rated}
-                    copy={copyFor(ask)}
-                    decisionAllowed={(i) =>
-                      !ask?.some((question) => question.question === i.id && !question.yours)
-                    }
-                    itemActions={itemActions(run)}
-                    capabilities={{ regenerate: !refused }}
-                    onAskAgent={onAsk}
-                    onRedirect={onRedirect}
-                  />
-                </FailureHostContext.Provider>
-              </ActionsExtraContext.Provider>
+              <FailureHostContext.Provider value={card.host}>
+                <AgentMessage
+                  coordinator={run.agent === workspaceCoordinator()}
+                  DelegateMark={AgentMark}
+                  offers={host && offers}
+                  marks={marks}
+                  agentChoices={withAgent}
+                  sentAt={answeredAt(run)}
+                  stop={stop}
+                  itemStops={itemStops}
+                  disclaimer={false}
+                  activity={false}
+                  timestamp={<MessageTime at={answeredAt(run)} />}
+                  turn={rated}
+                  copy={copyFor(ask)}
+                  decisionAllowed={(i) =>
+                    !ask?.some((question) => question.question === i.id && !question.yours)
+                  }
+                  itemActions={itemActions(run)}
+                  capabilities={{ regenerate: !refused }}
+                  onAskAgent={onAsk}
+                  onRedirect={onRedirect}
+                />
+              </FailureHostContext.Provider>
             </CallThreads>
           )}
         </RunFeedbackHost>
-        <RunSteps turn={shown} />
       </AgentTint>
       {card.dialog}
-      <AnswerRefs run={run} />
-      {answered.note && (
-        <p role="status" className="text-aui-xs text-aui-muted">
-          {answered.note}
-        </p>
-      )}
+      {/* What goes with the answer keeps to the edge of its words. */}
+      <div className={`${under} flex flex-col gap-3`}>
+        {form}
+        <AnswerRefs run={run} />
+        {answered.note && (
+          <p role="status" className="text-aui-xs text-aui-muted">
+            {answered.note}
+          </p>
+        )}
+      </div>
 
-      <div className="flex flex-wrap items-center gap-2 pl-11 text-aui-xs text-aui-muted">
+      <div className={`${under} flex flex-wrap items-center gap-2 text-aui-xs text-aui-muted`}>
         {siblings.length > 1 && (
           <span className="inline-flex items-center gap-0.5">
             <button
@@ -280,6 +287,7 @@ export function RunsConversation({
   activityOpen: boolean;
 }) {
   const { retryLabels, reportRetry } = useActiveRunRetries();
+  const active = useActiveRuns({ runs: turns, retryLabels, asks: new Map(Object.entries(asks)) });
   const chatPlace = usePlace(room?.thread);
   const reactions = useMessageReactions(
     threadId,
@@ -308,7 +316,7 @@ export function RunsConversation({
           }
           private={room?.thread.visibility === "private"}
           origin={<OriginButton place={chatPlace} />}
-          progress={composer ? undefined : sessionProgress(turns)}
+          progress={active.progress}
           location={
             chatPlace && <SessionPlace place={chatPlace} sender={path[0]?.actor?.display} />
           }
@@ -333,21 +341,7 @@ export function RunsConversation({
                 label="Conversation"
                 directDecisions={!!composer}
                 turns={wave}
-                footer={
-                  composer && (
-                    <>
-                      <div className="mx-auto w-full max-w-4xl px-4 pb-2 empty:hidden">
-                        <ActiveRuns
-                          runs={path}
-                          retryLabels={retryLabels}
-                          asks={new Map(Object.entries(asks))}
-                          canStop={canRun && !room?.thread.read_only}
-                        />
-                      </div>
-                      {composer}
-                    </>
-                  )
-                }
+                footer={composer && <>{composer}</>}
               >
                 {path.map((run, i) => (
                   <TurnView
@@ -358,26 +352,15 @@ export function RunsConversation({
                       i === 0 ? <OriginRef origin={referenceOfPlace(chatPlace)} /> : undefined
                     }
                     canStop={canRun && !room?.thread.read_only}
-                    actions={
-                      run.status === "completed" ? (
-                        <>
-                          {!room?.thread.read_only && (
-                            <OutcomeActions run={run} canWrite={canLearn} />
-                          )}
-                          <MessageReactions
-                            id={run.id}
-                            items={reactions.items[run.id]}
-                            canReact={canRun && !room?.thread.read_only}
-                            onChange={reactions.change}
-                            forkLabel={defaultCopy.forking.fromHere}
-                            onFork={
-                              canRun && !room?.thread.read_only && forkActions?.onFork
-                                ? () => forkActions.onFork?.(run.id)
-                                : undefined
-                            }
-                          />
-                        </>
-                      ) : undefined
+                    host={
+                      run.status === "completed"
+                        ? {
+                            items: reactions.items[run.id],
+                            canReact: canRun && !room?.thread.read_only,
+                            onReact: reactions.change,
+                            canLearn: canLearn && !room?.thread.read_only,
+                          }
+                        : undefined
                     }
                     me={me}
                     ask={asks[run.id]}
@@ -508,6 +491,15 @@ export function RunsConversation({
         <Presence when={shownView.panel === "details"}>
           {(leaving) => (
             <SessionDetailsPanel
+              active={
+                active.rows.length > 0 && (
+                  <ActiveRuns
+                    active={active}
+                    canStop={canRun && !room?.thread.read_only}
+                    onLeave={() => openPanel()}
+                  />
+                )
+              }
               runs={turns}
               thread={room?.thread.id ?? threadId ?? undefined}
               uploads={[]}

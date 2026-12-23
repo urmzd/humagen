@@ -11,9 +11,7 @@ import {
   LayersIcon,
   MaximizeIcon,
   MinimizeIcon,
-  PlusIcon,
   StickyNoteIcon,
-  XIcon,
 } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Inspector } from "@humagen/web";
@@ -26,7 +24,7 @@ import {
   useState,
 } from "react";
 import { Deliverables } from "./Deliverables.tsx";
-import { GitHubPicker, GitHubTab } from "./GitHubTab.tsx";
+import { GitHubTab } from "./GitHubTab.tsx";
 import { Memories } from "./Memories.tsx";
 import {
   activeKey,
@@ -48,7 +46,6 @@ import {
   ago,
   Empty,
   moveChoice,
-  Popover,
   SkeletonRows,
   tabItem,
   tabRule,
@@ -531,28 +528,30 @@ export function Workspace({
   };
   const section = listOf[current.kind] ?? current.kind;
   // An item names itself above its content, after the list it came from.
-  const itemPath = current.ref ? (
-    <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 pb-3 text-aui-xs">
-      {/* Only a list the drawer shows is a way back; a pull request's or a review's is a name. */}
-      {PICKS.includes(section) ? (
-        <button
-          type="button"
-          onClick={() => onView(openTab(view, { kind: section }))}
-          className="min-h-6 shrink-0 rounded-aui text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-        >
-          {pane.kind[section]}
-        </button>
-      ) : (
-        <span className="shrink-0 text-aui-muted">{pane.kind[section]}</span>
-      )}
-      <span aria-hidden className="text-aui-muted/60">
-        /
-      </span>
-      <span aria-current="page" className="min-w-0 truncate text-aui-fg">
-        {tabLabel(current, labels)}
-      </span>
-    </nav>
-  ) : null;
+  // A file's own line has the way back and its name already.
+  const itemPath =
+    current.ref && current.kind !== "file" ? (
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 pb-3 text-aui-xs">
+        {/* Only a list the drawer shows is a way back; a pull request's or a review's is a name. */}
+        {PICKS.includes(section) ? (
+          <button
+            type="button"
+            onClick={() => onView(openTab(view, { kind: section }))}
+            className="min-h-6 shrink-0 rounded-aui text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+          >
+            {pane.kind[section]}
+          </button>
+        ) : (
+          <span className="shrink-0 text-aui-muted">{pane.kind[section]}</span>
+        )}
+        <span aria-hidden className="text-aui-muted/60">
+          /
+        </span>
+        <span aria-current="page" className="min-w-0 truncate text-aui-fg">
+          {tabLabel(current, labels)}
+        </span>
+      </nav>
+    ) : null;
   const actions = (
     <>
       <button

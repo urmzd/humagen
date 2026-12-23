@@ -1867,12 +1867,6 @@ export const api = {
     ).then((r) =>
       r.schedules.filter((s) => (s.project === "~" ? "" : (s.project ?? "")) === project),
     ),
-  /** Starts a session filed in a project, "" for the workspace, from its first message. */
-  startSession: (input: { text: string; project: string }) =>
-    call<AgentSession>("POST", "/api/v1/sessions", {
-      text: input.text,
-      project: input.project === "" ? "~" : input.project,
-    }),
   projectMemory: (project: string) =>
     call<{ notes: Note[] }>("GET", `/api/v1/projects/${projectPath(project)}/memory`).then(
       (r) => r.notes,
@@ -2851,25 +2845,12 @@ export const coworking = {
     project: string,
     c: { name: string; title?: string; purpose?: string; default?: string; slack?: SlackBinding },
   ) => call<Channel>("POST", `${projectAt(project)}/channels`, c),
-  updateChannel: (
-    project: string,
-    name: string,
-    c: { version: number; title: string; purpose: string; default: string },
-  ) => call<Channel>("PATCH", `${projectAt(project)}/channels/${encodeURIComponent(name)}`, c),
   archiveChannel: (project: string, name: string) =>
     call<void>("DELETE", `${projectAt(project)}/channels/${encodeURIComponent(name)}`),
   experts: (project: string) =>
     call<{ version: number; experts: ProjectExpert[] }>("GET", `${projectAt(project)}/experts`),
-  setExperts: (project: string, version: number, experts: ProjectExpert[]) =>
-    call<{ version: number; experts: ProjectExpert[] }>("PUT", `${projectAt(project)}/experts`, {
-      version,
-      experts,
-    }),
   /** The knowledge sources a project names, and what a run filed in it is grounded in. */
   knowledge: (project: string) => call<ProjectKnowledge>("GET", `${projectAt(project)}/knowledge`),
-  /** Replaces the sources a project names, as a whole, from the version read. */
-  setKnowledge: (project: string, version: number, knowledge: string[]) =>
-    call<ProjectKnowledge>("PUT", `${projectAt(project)}/knowledge`, { version, knowledge }),
   /** One page of a channel's threads, most recently active first. */
   threads: (project: string, channel: string, before?: string) => {
     const q = new URLSearchParams({

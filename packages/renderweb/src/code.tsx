@@ -89,12 +89,16 @@ const COLLAPSED_CHARS = 1200;
  * its lines. A value to read folds by its length as well, and a line cut short
  * ends in an ellipsis, so the cut is plain where it is made.
  */
-export function foldedLines(lines: string[], wrap: boolean): string[] | null {
-  const byLines = lines.length > COLLAPSED_LINES + 4;
-  const head = byLines ? lines.slice(0, COLLAPSED_LINES) : lines;
+export function foldedLines(
+  lines: string[],
+  wrap: boolean,
+  keep = { lines: COLLAPSED_LINES, chars: COLLAPSED_CHARS },
+): string[] | null {
+  const byLines = lines.length > keep.lines + 4;
+  const head = byLines ? lines.slice(0, keep.lines) : lines;
   const chars = head.reduce((n, l) => n + l.length + 1, 0);
-  if (!wrap || chars <= COLLAPSED_CHARS + 240) return byLines ? head : null;
-  let room = COLLAPSED_CHARS;
+  if (!wrap || chars <= keep.chars + 240) return byLines ? head : null;
+  let room = keep.chars;
   const out: string[] = [];
   for (const line of head) {
     if (line.length > room) {

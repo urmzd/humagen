@@ -1,15 +1,19 @@
 import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
 import {
-  CodeBlock,
-  CodeIcon,
+  ChevronLeftIcon,
   DiffIcon,
+  DocumentText,
   DownloadIcon,
+  documentSet,
   FileIcon,
+  FolderIcon,
+  HistoryIcon,
   MarkdownHeadingContext,
+  MessageIcon,
   PlusIcon,
-  RefreshIcon,
   SaveIcon,
+  smallButton,
   TrashIcon,
   UploadIcon,
   WebSurface,
@@ -17,14 +21,14 @@ import {
 } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Input } from "@humagen/renderweb/ui/input";
-import { ChangeReview, CodeEditor, FileBrowser, Inspector } from "@humagen/web";
+import { ChangeReview, CodeEditor, FileTree, Inspector, MoreMenu } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "./api.ts";
 import { FileBody, NativePreview, type Previewed } from "./Deliverables.tsx";
 import { recordFileDelete, recordFileSave } from "./fileActivity.ts";
 import { type ConversationView, href } from "./route.ts";
 import { SaveToMyFiles } from "./SaveToMyFiles.tsx";
-import { Empty, Segmented } from "./ui.tsx";
+import { Empty, Segmented, SkeletonRows } from "./ui.tsx";
 import { WorkspaceFileHistory } from "./WorkspaceFileHistory.tsx";
 import {
   documentType,
@@ -46,15 +50,24 @@ type Draft = WorkspaceFileContent & {
   conflict?: boolean;
   latest?: WorkspaceFileContent;
 };
+const nameOf = (path: string) => path.split("/").at(-1) || path;
+/** A page to read opens as one. Code, and anything being written, opens to edit. */
+const reads = (path: string) => /\.(md|markdown|mdown|html?)$/i.test(path);
+const isPatch = (path: string) => /\.(diff|patch)$/i.test(path);
+/** How often the files are read again while they are on screen: agents write them too. */
+const AGENTS_WORKING_MS = 4_000;
+const QUIET_MS = 20_000;
+/** Past this many files a list is searched, not read. */
+const SEARCH_FROM = 8;
 const changed = (draft: Draft) => draft.content !== draft.base || !draft.revision;
 const asDraft = (file: WorkspaceFileContent): Draft => ({ ...file, base: file.content });
 
 function Preview({ path, content }: { path: string; content: string }) {
   if (content.length > 512 * 1024)
-    return <p className="p-3 text-aui-xs text-aui-muted">{words.previewLarge}</p>;
+    return <p className="text-aui-muted text-aui-xs">{words.previewLarge}</p>;
   if (/\.html?$/i.test(path))
     return (
-      <div className="flex min-w-0 flex-col gap-2 p-3">
+      <div className="flex min-w-0 flex-col gap-2">
         <p className="text-aui-xs text-aui-muted">{words.staticHTML}</p>
         <iframe
           title={`${words.preview}: ${path}`}
@@ -66,15 +79,50 @@ function Preview({ path, content }: { path: string; content: string }) {
       </div>
     );
   return (
-    <WebSurface className="min-w-0 overflow-hidden p-3">
+    <WebSurface className="min-w-0 overflow-hidden py-1">
       {/\.md(?:own|arkdown)?$/i.test(path) ? (
         <MarkdownHeadingContext.Provider value={2}>
           <Markdown text={content} />
         </MarkdownHeadingContext.Provider>
       ) : (
-        <CodeBlock text={content} title={path} />
+        <DocumentText lines={content.replace(/\n$/, "").split("\n")} set={documentSet(path)} />
       )}
     </WebSurface>
+  );
+}
+
+/** Asks once before something that cannot be taken back, on the line it was asked from. */
+function Asked({
+  words: said,
+  no,
+  yes,
+  busy,
+  onNo,
+  onYes,
+}: {
+  words: string;
+  no: string;
+  yes: string;
+  busy: boolean;
+  onNo: () => void;
+  onYes: () => void;
+}) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-end gap-1.5 text-aui-xs">
+      <p className="min-w-0 flex-1 basis-48">{said}</p>
+      <Button variant="ghost" size="sm" className={smallButton} onClick={onNo}>
+        {no}
+      </Button>
+      <Button
+        variant="destructive"
+        size="sm"
+        className={smallButton}
+        disabled={busy}
+        onClick={onYes}
+      >
+        {yes}
+      </Button>
+    </div>
   );
 }
 
@@ -83,53 +131,24 @@ function Preview({ path, content }: { path: string; content: string }) {
  * It is drawn by the previewer an artifact is drawn by, and can be downloaded.
  * There is nothing to edit, so it has no draft.
  */
-function Document({
-  thread,
-  path,
-  revision,
-  canSave,
-}: {
-  thread: string;
-  path: string;
-  revision: string;
-  canSave: boolean;
-}) {
+function Document({ thread, path }: { thread: string; path: string }) {
   const [slide, setSlide] = useState(0);
-  const title = path.split("/").at(-1) || path;
-  const content = workspaceFileUrl(thread, path);
   const type = documentType(path);
   const file: Previewed = {
-    title,
+    title: nameOf(path),
     mime: type ?? "application/octet-stream",
-    content,
+    content: workspaceFileUrl(thread, path),
     inline: workspaceFileUrl(thread, path, true),
     failed: words.previewFailed,
   };
   return (
-    <div className="flex min-w-0 flex-col" data-slot="workspace-document">
-      <div className="min-w-0 p-3">
-        {type ? (
-          <FileBody file={file} slide={slide} onSlide={setSlide} />
-        ) : (
-          // A type with no preview is not fetched only to say so.
-          <NativePreview file={file} preview={{ kind: "none" }} slide={0} onSlide={setSlide} />
-        )}
-      </div>
-      <div className="flex flex-wrap gap-1 border-t border-aui-border p-2">
-        <Button asChild variant="ghost" size="sm">
-          <a href={content} download={title}>
-            <DownloadIcon size={14} />
-            {words.downloadFile}
-          </a>
-        </Button>
-        {canSave && revision && (
-          <SaveToMyFiles
-            key={revision}
-            name={title}
-            source={{ kind: "working-file", thread, file: path, revision }}
-          />
-        )}
-      </div>
+    <div className="min-w-0 py-2" data-slot="workspace-document">
+      {type ? (
+        <FileBody file={file} slide={slide} onSlide={setSlide} />
+      ) : (
+        // A type with no preview is not fetched only to say so.
+        <NativePreview file={file} preview={{ kind: "none" }} slide={0} onSlide={setSlide} />
+      )}
     </div>
   );
 }
@@ -172,7 +191,7 @@ export function WorkspaceFiles({
   const [problem, setProblem] = useState("");
   const [note, setNote] = useState("");
   const [canPublish, setCanPublish] = useState(false);
-  const [closing, setClosing] = useState("");
+  const [keeping, setKeeping] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [published, setPublished] = useState("");
   const upload = useRef<HTMLInputElement>(null);
@@ -192,59 +211,94 @@ export function WorkspaceFiles({
     };
   }, []);
   const path = view.file ?? selected;
+  const shown = useRef(path);
+  shown.current = path;
   const draft = tabs[path];
   const isDocument = path in documents;
-  const mode = view.workspaceTab ?? "edit";
   const writable = listing?.writable === true;
   const dirty = draft ? changed(draft) : false;
+  const mode = view.workspaceTab ?? (reads(path) && !dirty ? "preview" : "edit");
   const failed = useCallback((error: unknown) => {
     if (live.current) setProblem(error instanceof Error ? error.message : words.failed);
   }, []);
   const choose = (next: string) => {
     setSelected(next);
     setDeleting(false);
-    setClosing("");
+    setKeeping(false);
+    setCreating(false);
     setPublished("");
     setProblem("");
     setNote("");
-    onView({ ...view, panel: "workspace", file: next || undefined });
+    onView({ ...view, panel: "workspace", file: next || undefined, workspaceTab: undefined });
   };
+  const leave = useRef(choose);
+  leave.current = choose;
   const changeMode = (next: "edit" | "preview" | "changes") =>
     onView({ ...view, panel: "workspace", file: path || undefined, workspaceTab: next });
-  const refresh = useCallback(async () => {
-    const attempt = ++refreshId.current;
-    setLoading(true);
-    setProblem("");
-    try {
-      const value = await workspaceFiles.list(thread);
-      if (!live.current || attempt !== refreshId.current) return;
-      listed.current = value;
-      setListing(value);
-      setTabs((previous) => {
-        const next = { ...previous };
-        for (const [name, file] of Object.entries(previous)) {
-          const current = value.files.find((item) => item.path === name);
-          if (file.revision && current?.revision !== file.revision)
-            next[name] = { ...file, conflict: true, latest: undefined };
+  /** Reads the files again. `quiet` is the pane keeping itself current: it says nothing. */
+  const refresh = useCallback(
+    async (quiet = false) => {
+      const attempt = ++refreshId.current;
+      if (!quiet) {
+        setLoading(true);
+        setProblem("");
+      }
+      try {
+        const value = await workspaceFiles.list(thread);
+        if (!live.current || attempt !== refreshId.current) return;
+        listed.current = value;
+        setListing(value);
+        setTabs((previous) => {
+          const next = { ...previous };
+          for (const [name, file] of Object.entries(previous)) {
+            const current = value.files.find((item) => item.path === name);
+            if (!file.revision || current?.revision === file.revision) continue;
+            if (changed(file)) next[name] = { ...file, conflict: true, latest: undefined };
+            // Nothing of the reader's is in it, so it is read again and never a
+            // conflict. The open one stays on screen until its new words are here.
+            else if (!current || name !== shown.current) delete next[name];
+          }
+          return next;
+        });
+        const open = drafts.current[shown.current];
+        // The file being read is gone, with nothing of the reader's in it: back to the list.
+        if (
+          open?.revision &&
+          !changed(open) &&
+          !value.files.some((item) => item.path === open.path)
+        ) {
+          leave.current("");
+          setNote(words.gone(nameOf(open.path)));
         }
-        return next;
-      });
-      // A document that changed or is gone is forgotten, so it is read again:
-      // an agent may have written text at its path.
-      setDocuments((known) => {
-        const next: Record<string, string> = {};
-        for (const [name, at] of Object.entries(known)) {
-          const now = value.files.find((item) => item.path === name)?.revision;
-          if (now && (!at || at === now)) next[name] = now;
+        const now = value.files.find((item) => item.path === shown.current)?.revision;
+        if (open?.revision && now && now !== open.revision && !changed(open)) {
+          const file = await workspaceFiles.read(thread, open.path);
+          if (live.current)
+            setTabs((previous) => {
+              const held = previous[file.path];
+              return held && !changed(held)
+                ? { ...previous, [file.path]: asDraft(file) }
+                : previous;
+            });
         }
-        return next;
-      });
-    } catch (error) {
-      failed(error);
-    } finally {
-      if (live.current && attempt === refreshId.current) setLoading(false);
-    }
-  }, [thread, failed]);
+        // A document that changed or is gone is forgotten, so it is read again:
+        // an agent may have written text at its path.
+        setDocuments((known) => {
+          const next: Record<string, string> = {};
+          for (const [name, at] of Object.entries(known)) {
+            const now = value.files.find((item) => item.path === name)?.revision;
+            if (now && (!at || at === now)) next[name] = now;
+          }
+          return next;
+        });
+      } catch (error) {
+        if (!quiet) failed(error);
+      } finally {
+        if (live.current && attempt === refreshId.current) setLoading(false);
+      }
+    },
+    [thread, failed],
+  );
   useEffect(() => {
     if (!open) return;
     void refresh();
@@ -257,6 +311,21 @@ export function WorkspaceFiles({
         if (live.current) setCanPublish(false);
       });
   }, [open, refresh]);
+  // The list keeps itself current, so there is no button for it: often while
+  // agents work on the files, now and then otherwise, and on coming back.
+  const read = !!listing;
+  useEffect(() => {
+    if (!open || !read) return;
+    const again = () => {
+      if (document.visibilityState === "visible") void refresh(true);
+    };
+    const timer = setInterval(again, writable ? QUIET_MS : AGENTS_WORKING_MS);
+    window.addEventListener("focus", again);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", again);
+    };
+  }, [open, read, writable, refresh]);
   useEffect(() => {
     // An explicit retry changes readAttempt without replacing an existing draft.
     void readAttempt;
@@ -369,8 +438,11 @@ export function WorkspaceFiles({
         changeMode("changes");
       }
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) setProblem(words.latestMissing);
-      else failed(error);
+      if (!(error instanceof ApiError && error.status === 404)) failed(error);
+      else if (!live.current) return;
+      // There is no saved file to go back to: the draft goes, and the file with it.
+      else if (discard) forget(name);
+      else setProblem(words.latestMissing);
     } finally {
       if (live.current) setBusy("");
     }
@@ -411,20 +483,13 @@ export function WorkspaceFiles({
     }
     if (upload.current) upload.current.value = "";
   };
-  const closeTab = (name: string, discard = false) => {
-    const value = tabs[name];
-    if (value && changed(value) && !discard) {
-      setClosing(name);
-      return;
-    }
-    const remaining = Object.keys(tabs).filter((item) => item !== name);
+  const forget = (name: string) => {
     setTabs((previous) => {
       const next = { ...previous };
       delete next[name];
       return next;
     });
-    setClosing("");
-    if (path === name) choose(remaining.at(-1) ?? "");
+    if (path === name) choose("");
   };
   const download = () => {
     if (!draft) return;
@@ -433,7 +498,7 @@ export function WorkspaceFiles({
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = path.split("/").at(-1) || "file.txt";
+    link.download = nameOf(path) || "file.txt";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -460,7 +525,7 @@ export function WorkspaceFiles({
       await workspaceFiles.remove(thread, path, draft.revision);
       recordFileDelete(thread, path);
       if (!live.current) return;
-      closeTab(path, true);
+      forget(path);
       setNote(words.deleted);
       setDeleting(false);
       await refresh();
@@ -506,106 +571,403 @@ export function WorkspaceFiles({
   const labels = Object.fromEntries(
     Object.entries(tabs)
       .filter(([, file]) => changed(file))
-      .map(([name]) => [name, `${name.split("/").at(-1)} (${words.dirty})`]),
+      .map(([name]) => [
+        name,
+        <>
+          {nameOf(name)} <span className="text-aui-muted text-aui-xs">{words.dirty}</span>
+        </>,
+      ]),
   );
-  const body = (
-    <div className="flex min-w-0 flex-col gap-3" data-slot="workspace-files">
-      <div className="flex flex-wrap gap-1.5">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!writable || !!busy}
-          onClick={() => setCreating((value) => !value)}
-        >
-          <PlusIcon size={15} />
-          {words.newFile}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={!writable || !!busy}
-          onClick={() => upload.current?.click()}
-        >
-          <UploadIcon size={15} />
-          {words.import}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={loading || !!busy}
-          onClick={() => void refresh()}
-        >
-          <RefreshIcon size={15} />
-          {words.refresh}
-        </Button>
-        {listing?.file_history && (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={showHistory}
-            onClick={() => setShowHistory((value) => !value)}
-          >
-            {words.history}
-          </Button>
-        )}
-        <input
-          ref={upload}
-          type="file"
-          className="sr-only"
-          aria-label={words.import}
-          accept="text/*,.diff,.patch,.ts,.tsx,.js,.jsx,.json,.yaml,.yml,.go,.py,.rs,.css,.html,.md,.toml,.sql,.sh"
-          onChange={(event) => void importFile(event.currentTarget.files?.[0])}
+  const count = new Set([...(listing?.files.map((f) => f.path) ?? []), ...Object.keys(tabs)]).size;
+  const revision = draft?.revision || documents[path] || "";
+  const history = {
+    label: words.history,
+    icon: <HistoryIcon size={16} />,
+    onSelect: () => setShowHistory((value) => !value),
+  };
+  // What can be added is one menu under a plus, and what else there is another
+  // under ⋮, both at the end of the line, as in every list.
+  const top = (
+    <div className="flex min-h-9 min-w-0 items-center gap-1">
+      {count >= SEARCH_FROM || filter ? (
+        <Input
+          aria-label={words.filter}
+          placeholder={words.filter}
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          className="mr-1 h-8 min-w-0 flex-1"
         />
-      </div>
-      {listing?.file_history && showHistory && (
-        <WorkspaceFileHistory
-          thread={thread}
-          initialPath={path}
-          canRestore={(name) => writable && !busy && (!tabs[name] || !changed(tabs[name]))}
-          onRestore={restoreFile}
-        />
+      ) : (
+        <h3 className="min-w-0 flex-1 truncate font-medium text-aui-fg text-aui-sm">
+          {words.files}
+        </h3>
       )}
+      <MoreMenu
+        label={words.add}
+        icon={<PlusIcon size={16} aria-hidden />}
+        align="end"
+        disabled={!writable || !!busy}
+        offers={{
+          choices: [
+            {
+              label: words.newFile,
+              icon: <FileIcon size={16} />,
+              onSelect: () => setCreating(true),
+            },
+            {
+              label: words.import,
+              icon: <UploadIcon size={16} />,
+              onSelect: () => upload.current?.click(),
+            },
+          ],
+        }}
+      />
+      <MoreMenu
+        label={words.more}
+        align="end"
+        offers={{
+          choices: [
+            ...(listing?.file_history ? [history] : []),
+            {
+              label: defaultCopy.savedFiles.browse,
+              icon: <FolderIcon size={16} />,
+              href: href({ page: "files" }),
+            },
+          ],
+        }}
+      />
+      <input
+        ref={upload}
+        type="file"
+        className="sr-only"
+        aria-label={words.import}
+        tabIndex={-1}
+        accept="text/*,.diff,.patch,.ts,.tsx,.js,.jsx,.json,.yaml,.yml,.go,.py,.rs,.css,.html,.md,.toml,.sql,.sh"
+        onChange={(event) => void importFile(event.currentTarget.files?.[0])}
+      />
+    </div>
+  );
+  const list = (
+    <section
+      aria-label={words.files}
+      className={`flex min-w-0 flex-col gap-2 ${path ? "@max-2xl/files:hidden" : ""}`}
+    >
+      {top}
       {creating && (
         <form
-          className="flex flex-wrap items-end gap-2 rounded-aui border border-aui-border p-3"
+          className="flex min-w-0 items-center gap-1.5"
           onSubmit={(event) => {
             event.preventDefault();
             createDraft(newPath.trim());
           }}
         >
-          <label htmlFor={pathId} className="min-w-0 flex-1 text-aui-xs">
-            {words.path}
-            <Input
-              id={pathId}
-              value={newPath}
-              onChange={(event) => setNewPath(event.target.value)}
-              placeholder={words.pathHint}
-              className="mt-1"
-            />
-          </label>
-          <Button type="submit" size="sm" disabled={!writable || !newPath.trim()}>
-            {words.create}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(false)}>
+          <Input
+            id={pathId}
+            aria-label={words.path}
+            value={newPath}
+            onChange={(event) => setNewPath(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              event.stopPropagation();
+              setCreating(false);
+            }}
+            placeholder={words.pathHint}
+            className="h-8 min-w-0 flex-1"
+            autoFocus
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={smallButton}
+            onClick={() => setCreating(false)}
+          >
             {words.cancel}
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            className={smallButton}
+            disabled={!writable || !newPath.trim()}
+          >
+            {words.create}
           </Button>
         </form>
       )}
-      <p className="text-aui-xs leading-relaxed text-aui-muted">
-        {words.retention(listing?.retention_days ?? 7)}
-      </p>
-      {listing && !writable && (
-        <output className="rounded-aui border border-aui-border p-3 text-aui-xs">
-          {listing.reason || words.readOnly}
-        </output>
+      {loading && !listing && <SkeletonRows count={3} />}
+      {listing && paths.length === 0 && (
+        <Empty inline title={filter ? words.noMatches : words.empty} />
       )}
-      {problem && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 text-aui-xs text-aui-bad">
-          {problem}
-          {
+      {paths.length > 0 && (
+        <div className="-mx-2">
+          <FileTree paths={paths} selected={path} labels={labels} onSelect={choose} />
+        </div>
+      )}
+      {listing && (
+        <p className="text-aui-muted text-aui-xs">{words.retention(listing.retention_days ?? 7)}</p>
+      )}
+    </section>
+  );
+  // Reading or editing it, on the file's own line, which stays as it is from the first key
+  // typed: Changes is in the menu. Opened, or where a patch or a conflict is all about
+  // them, the three choices take a line of their own, so the name is never squeezed out.
+  const comparable = draft && (draft.conflict || isPatch(path) || mode === "changes");
+  // The saved file is gone, so there is nothing to compare the draft with.
+  const gone = !!draft?.revision && !!listing && !listing.files.some((f) => f.path === path);
+  const modes = draft && (
+    <Segmented
+      label={words.modes}
+      value={mode}
+      options={[
+        { id: "preview", label: words.preview },
+        { id: "edit", label: words.edit },
+        ...(comparable ? [{ id: "changes" as const, label: words.changes }] : []),
+      ]}
+      onChange={changeMode}
+    />
+  );
+  const opened = path && (
+    <section aria-label={nameOf(path)} className="flex min-w-0 flex-col gap-2">
+      {/* One line for the file: the way back, its name, Save when there is something to save, and the rest. */}
+      <div className="flex min-h-9 min-w-0 items-center gap-1">
+        <button
+          type="button"
+          aria-label={words.back}
+          title={words.back}
+          onClick={() => choose("")}
+          className="-ml-2 inline-flex size-8 pointer-coarse:ml-0 pointer-coarse:w-5 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent @2xl/files:hidden"
+        >
+          <ChevronLeftIcon size={18} aria-hidden />
+        </button>
+        <h3 title={path} className="min-w-0 flex-1 truncate font-medium text-aui-fg text-aui-sm">
+          {nameOf(path)}
+        </h3>
+        {draft && (dirty || busy === "save") && (
+          <Button
+            size="sm"
+            className={smallButton}
+            title={words.saveKeys}
+            disabled={!writable || !!busy || draft.conflict}
+            onClick={() => void save()}
+          >
+            {busy === "save" ? words.saving : words.save}
+          </Button>
+        )}
+        {!comparable && modes}
+        {isDocument && (
+          <a
+            href={workspaceFileUrl(thread, path)}
+            download={nameOf(path)}
+            aria-label={words.downloadFile}
+            title={words.downloadFile}
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+          >
+            <DownloadIcon size={16} aria-hidden />
+          </a>
+        )}
+        <MoreMenu
+          label={words.more}
+          align="end"
+          offers={{
+            choices: [
+              ...(dirty && !comparable
+                ? [
+                    {
+                      label: words.changes,
+                      icon: <DiffIcon size={16} />,
+                      onSelect: () => changeMode("changes"),
+                    },
+                  ]
+                : []),
+              ...(draft && onRequest
+                ? [
+                    {
+                      label: words.ask,
+                      icon: <MessageIcon size={16} />,
+                      disabled: !draft.revision || dirty || draft.conflict,
+                      onSelect: () => onRequest(words.request(path)),
+                    },
+                  ]
+                : []),
+              ...(draft
+                ? [{ label: words.download, icon: <DownloadIcon size={16} />, onSelect: download }]
+                : []),
+              ...(listing?.writable && revision
+                ? [
+                    {
+                      label: defaultCopy.savedFiles.save,
+                      icon: <FolderIcon size={16} />,
+                      disabled: dirty || !!busy || draft?.conflict,
+                      onSelect: () => setKeeping(true),
+                    },
+                  ]
+                : []),
+              ...(draft && canPublish
+                ? [
+                    {
+                      label: words.publish,
+                      icon: <SaveIcon size={16} />,
+                      disabled: !writable || dirty || !!busy || draft.conflict,
+                      onSelect: () => void publish(),
+                    },
+                  ]
+                : []),
+              ...(listing?.file_history ? [history] : []),
+              ...(draft && dirty
+                ? [
+                    {
+                      label: words.discard,
+                      icon: <XIcon size={16} />,
+                      destructive: true,
+                      disabled: !!busy,
+                      onSelect: () => (draft.revision ? void latest(true) : forget(path)),
+                    },
+                  ]
+                : []),
+              ...(draft?.revision && writable
+                ? [
+                    {
+                      label: words.delete,
+                      icon: <TrashIcon size={16} />,
+                      destructive: true,
+                      disabled: !!busy,
+                      onSelect: () => setDeleting(true),
+                    },
+                  ]
+                : []),
+            ],
+          }}
+        />
+      </div>
+      {deleting && draft && (
+        <Asked
+          words={words.deleteConfirm(nameOf(path))}
+          no={words.cancel}
+          yes={words.delete}
+          busy={!!busy}
+          onNo={() => setDeleting(false)}
+          onYes={() => void remove()}
+        />
+      )}
+      {keeping && revision && (
+        <div className="flex flex-wrap items-center gap-2">
+          <SaveToMyFiles
+            key={`${path}:${revision}`}
+            name={isDocument ? nameOf(path) : path}
+            source={{ kind: "working-file", thread, file: path, revision }}
+            onClose={() => setKeeping(false)}
+          />
+        </div>
+      )}
+      {comparable && modes}
+      {draft?.conflict && (
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-aui-xs">
+          <p className="min-w-0 flex-1 basis-48">{gone ? words.latestMissing : words.conflict}</p>
+          {draft.latest && (
             <Button
               variant="outline"
               size="sm"
+              className={smallButton}
+              disabled={!!busy}
+              onClick={() => {
+                updateDraft(path, (current) =>
+                  current.latest
+                    ? {
+                        ...current,
+                        base: current.latest.content,
+                        revision: current.latest.revision,
+                        latest: undefined,
+                        conflict: false,
+                      }
+                    : current,
+                );
+                setNote(words.baseUpdated);
+                setProblem("");
+              }}
+            >
+              {words.useLatestBase}
+            </Button>
+          )}
+          {!gone && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={smallButton}
+              disabled={!!busy}
+              onClick={() => void latest(false)}
+            >
+              {words.compareLatest}
+            </Button>
+          )}
+        </div>
+      )}
+      {loadingPath && loadingPath === path && !draft ? (
+        <SkeletonRows count={3} />
+      ) : isDocument ? (
+        // A changed document is forgotten and read again, which draws it anew.
+        <Document key={path} thread={thread} path={path} />
+      ) : (
+        draft &&
+        (mode === "edit" ? (
+          <CodeEditor
+            path={path}
+            value={draft.content}
+            readOnly={!writable || !!busy}
+            saving={busy === "save"}
+            onChange={(content) => updateDraft(path, (current) => ({ ...current, content }))}
+            onSave={() => void save()}
+            saveButton={false}
+            onAskSelection={
+              onRequest
+                ? ({ text, startLine, endLine }) =>
+                    onRequest(words.selectionRequest(path, startLine, endLine, text))
+                : undefined
+            }
+          />
+        ) : mode === "preview" ? (
+          <Preview path={path} content={draft.content} />
+        ) : (
+          <div className="min-w-0">
+            <ChangeReview
+              key={path}
+              {...(isPatch(path)
+                ? { patch: draft.content }
+                : {
+                    before: draft.latest?.content ?? draft.base,
+                    after: draft.content,
+                    path,
+                  })}
+              onComment={
+                onRequest
+                  ? (comment) =>
+                      onRequest(
+                        workspaceReviewPrompt(
+                          { ...draft, base: draft.latest?.content ?? draft.base },
+                          comment,
+                        ),
+                      )
+                  : undefined
+              }
+            />
+            {onRequest && <p className="mt-2 text-aui-muted text-aui-xs">{words.reviewHint}</p>}
+          </div>
+        ))
+      )}
+    </section>
+  );
+  const body = (
+    <div className="@container/files min-w-0" data-slot="workspace-files">
+      <div className="flex min-w-0 flex-col gap-2">
+        {listing && !writable && (
+          <output className="text-aui-muted text-aui-xs">{listing.reason || words.readOnly}</output>
+        )}
+        {problem && (
+          <div role="alert" className="flex items-center justify-between gap-3 text-aui-xs">
+            <span className="min-w-0 text-aui-bad">{problem}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className={smallButton}
               onClick={() => {
                 void refresh();
                 setReadAttempt((value) => value + 1);
@@ -613,288 +975,40 @@ export function WorkspaceFiles({
             >
               {words.retry}
             </Button>
-          }
-        </div>
-      )}
-      {note && (
-        <output className="text-aui-xs text-aui-muted">
-          {note}
-          {published && onPublished && (
-            <Button variant="link" size="sm" onClick={() => onPublished(published)}>
-              {words.openPublished}
-            </Button>
-          )}
-        </output>
-      )}
-      {loading && !listing && (
-        <output className="text-aui-xs text-aui-muted">{words.loading}</output>
-      )}
-      {Object.keys(tabs).length > 0 && (
-        <nav aria-label={words.openFiles} className="flex max-w-full flex-wrap gap-1">
-          {Object.entries(tabs).map(([name, file]) => (
-            <span
-              key={name}
-              className={`inline-flex min-w-0 max-w-full items-center rounded-aui border ${path === name ? "border-aui-accent bg-aui-hover" : "border-aui-border"}`}
-            >
-              <button
-                type="button"
-                className="inline-flex min-h-9 min-w-0 items-center gap-1.5 px-2 text-aui-xs focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-                aria-current={path === name ? "page" : undefined}
-                title={name}
-                onClick={() => choose(name)}
-              >
-                <FileIcon size={13} />
-                <span className="max-w-40 truncate">{name.split("/").at(-1)}</span>
-                {changed(file) && <span className="text-aui-muted">{words.dirty}</span>}
-              </button>
+          </div>
+        )}
+        {note && (
+          <output className="flex items-center justify-between gap-3 text-aui-muted text-aui-xs">
+            {note}
+            {published && onPublished && (
               <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={words.closeFile(name)}
-                disabled={!!busy}
-                onClick={() => closeTab(name)}
+                variant="outline"
+                size="sm"
+                className={smallButton}
+                onClick={() => onPublished(published)}
               >
-                <XIcon size={13} />
+                {words.openPublished}
               </Button>
-            </span>
-          ))}
-        </nav>
-      )}
-      {closing && (
+            )}
+          </output>
+        )}
+        {listing?.file_history && showHistory && (
+          <WorkspaceFileHistory
+            thread={thread}
+            initialPath={path}
+            canRestore={(name) => writable && !busy && (!tabs[name] || !changed(tabs[name]))}
+            onRestore={restoreFile}
+          />
+        )}
+        {/* The files, or the one that is open. With room for both, the list stays beside it. */}
         <div
-          role="alert"
-          className="flex flex-wrap items-center gap-2 rounded-aui border border-aui-border p-3 text-aui-xs"
+          data-slot="file-browser"
+          className={`grid min-w-0 gap-x-5 ${path ? "@2xl/files:grid-cols-[13rem_minmax(0,1fr)]" : ""}`}
         >
-          <p>{words.closeDirty}</p>
-          <Button variant="outline" size="sm" onClick={() => closeTab(closing, true)}>
-            {words.discardClose}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={() => setClosing("")}>
-            {words.cancel}
-          </Button>
+          {list}
+          {opened}
         </div>
-      )}
-      <a
-        className="inline-flex min-h-9 items-center self-start text-sm underline underline-offset-4 pointer-coarse:min-h-11"
-        href={href({ page: "files" })}
-      >
-        {defaultCopy.savedFiles.browse}
-      </a>
-      <Input
-        aria-label={words.filter}
-        placeholder={words.filter}
-        value={filter}
-        onChange={(event) => setFilter(event.target.value)}
-      />
-      {listing && paths.length === 0 && (
-        <div className="py-3">
-          <Empty inline title={filter ? words.noMatches : words.empty} />
-        </div>
-      )}
-      {(paths.length > 0 || draft) && (
-        <FileBrowser
-          paths={paths}
-          selected={path}
-          labels={labels}
-          onSelect={choose}
-          label={words.files}
-        >
-          {loadingPath && loadingPath === path ? (
-            <output className="p-3 text-aui-xs text-aui-muted">{words.loading}</output>
-          ) : isDocument ? (
-            // A changed document is forgotten and read again, which draws it anew.
-            <Document
-              key={path}
-              thread={thread}
-              path={path}
-              revision={documents[path] ?? ""}
-              canSave={!!listing?.writable}
-            />
-          ) : draft ? (
-            <div className="flex min-w-0 flex-col">
-              <div className="flex flex-wrap items-center justify-between gap-1 border-b border-aui-border p-2">
-                <Segmented
-                  label={words.modes}
-                  value={mode}
-                  options={[
-                    { id: "edit", label: words.edit, icon: <CodeIcon size={14} /> },
-                    { id: "preview", label: words.preview },
-                    { id: "changes", label: words.changes, icon: <DiffIcon size={14} /> },
-                  ]}
-                  onChange={changeMode}
-                />
-                <Button
-                  size="sm"
-                  disabled={!dirty || !writable || !!busy || draft.conflict}
-                  onClick={() => void save()}
-                >
-                  <SaveIcon size={14} />
-                  {busy === "save" ? words.saving : words.save}
-                  <kbd className="hidden text-aui-2xs opacity-60 sm:inline">⌘/Ctrl S</kbd>
-                </Button>
-              </div>
-              {draft.conflict && (
-                <div className="flex flex-wrap items-center gap-2 border-b border-aui-border p-3 text-aui-xs">
-                  <p>{words.conflict}</p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!!busy}
-                    onClick={() => void latest(false)}
-                  >
-                    {words.compareLatest}
-                  </Button>
-                  {draft.latest && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={!!busy}
-                      onClick={() => {
-                        updateDraft(path, (current) =>
-                          current.latest
-                            ? {
-                                ...current,
-                                base: current.latest.content,
-                                revision: current.latest.revision,
-                                latest: undefined,
-                                conflict: false,
-                              }
-                            : current,
-                        );
-                        setNote(words.baseUpdated);
-                        setProblem("");
-                      }}
-                    >
-                      {words.useLatestBase}
-                    </Button>
-                  )}
-                </div>
-              )}
-              {mode === "edit" ? (
-                <CodeEditor
-                  path={path}
-                  value={draft.content}
-                  readOnly={!writable || !!busy}
-                  saving={busy === "save"}
-                  onChange={(content) => updateDraft(path, (current) => ({ ...current, content }))}
-                  onSave={() => void save()}
-                  onAskSelection={
-                    onRequest
-                      ? ({ text, startLine, endLine }) =>
-                          onRequest(words.selectionRequest(path, startLine, endLine, text))
-                      : undefined
-                  }
-                />
-              ) : mode === "preview" ? (
-                <Preview path={path} content={draft.content} />
-              ) : (
-                <div className="min-w-0 p-2">
-                  <ChangeReview
-                    key={path}
-                    {...(/\.(diff|patch)$/i.test(path)
-                      ? { patch: draft.content }
-                      : {
-                          before: draft.latest?.content ?? draft.base,
-                          after: draft.content,
-                          path,
-                        })}
-                    onComment={
-                      onRequest
-                        ? (comment) =>
-                            onRequest(
-                              workspaceReviewPrompt(
-                                { ...draft, base: draft.latest?.content ?? draft.base },
-                                comment,
-                              ),
-                            )
-                        : undefined
-                    }
-                  />
-                  {onRequest && (
-                    <p className="mt-3 text-aui-xs text-aui-muted">{words.reviewHint}</p>
-                  )}
-                </div>
-              )}
-              <div className="flex flex-wrap gap-1 border-t border-aui-border p-2">
-                <Button variant="ghost" size="sm" onClick={download}>
-                  <DownloadIcon size={14} />
-                  {words.download}
-                </Button>
-                {onRequest && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!draft.revision || dirty || draft.conflict}
-                    onClick={() => onRequest(words.request(path))}
-                  >
-                    {words.ask}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!dirty || !!busy}
-                  onClick={() => (draft.revision ? void latest(true) : closeTab(path, true))}
-                >
-                  {words.discard}
-                </Button>
-                {listing?.writable && draft.revision && (
-                  <SaveToMyFiles
-                    key={`${path}:${draft.revision}`}
-                    name={path}
-                    disabled={dirty || !!busy || draft.conflict}
-                    source={{ kind: "working-file", thread, file: path, revision: draft.revision }}
-                  />
-                )}
-                {canPublish && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!writable || dirty || !!busy || draft.conflict}
-                    title={words.publishHint}
-                    onClick={() => void publish()}
-                  >
-                    {words.publish}
-                  </Button>
-                )}
-                {draft.revision && writable && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={!!busy}
-                    onClick={() => setDeleting(true)}
-                  >
-                    <TrashIcon size={14} />
-                    {words.delete}
-                  </Button>
-                )}
-              </div>
-              {deleting && (
-                <div
-                  role="alert"
-                  className="flex flex-wrap items-center gap-2 border-t border-aui-border p-3 text-aui-xs"
-                >
-                  <p>{words.deleteConfirm(path)}</p>
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    disabled={!!busy}
-                    onClick={() => void remove()}
-                  >
-                    {words.delete}
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setDeleting(false)}>
-                    {words.cancel}
-                  </Button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <p className="p-3 text-aui-xs text-aui-muted">{words.select}</p>
-          )}
-        </FileBrowser>
-      )}
-      {hasDrafts && <p className="text-aui-xs text-aui-muted">{words.draftHint}</p>}
+      </div>
     </div>
   );
   // The Workspace panel frames the body in its own inspector, with its sections.

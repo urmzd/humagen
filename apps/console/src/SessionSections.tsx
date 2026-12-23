@@ -1,7 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import type { ResponseState } from "@humagen/core";
 import {
-  BrainIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DiffIcon,
@@ -17,13 +16,13 @@ import {
   XIcon,
 } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
+import { DecisionPair, WordsRow } from "@humagen/web";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import type { RunRepoCheckout } from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
 import { api, type Note, type ThreadUsage, type ToolCredential } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
-import { Pill } from "./cards.tsx";
 import type { PaneTab } from "./pane.ts";
 import { OriginMark } from "./refChips.tsx";
 import { href, type WorkbenchTabId } from "./route.ts";
@@ -53,7 +52,7 @@ import { type ConversationSandboxes, workspaceFiles } from "./workspace-files.ts
 
 const words = defaultCopy.sessionPanel;
 
-const row = `${menuRow()} justify-between`;
+const row = `${menuRow()} justify-between px-(--row-x)!`;
 
 /** The panel's one column of marks: every row's icon, logo or agent sits in it. */
 export const markSlot =
@@ -128,7 +127,7 @@ export function Row({
   if (!link && !onOpen)
     return (
       <li
-        className={`flex min-h-9 items-center justify-between gap-2 px-2.5 text-aui-sm ${tall}`}
+        className={`flex min-h-9 items-center justify-between gap-2 px-(--row-x) text-aui-sm ${tall}`}
         data-testid={testId}
       >
         {body}
@@ -187,22 +186,26 @@ export function Section({
       data-testid="details-section"
       data-section={testId}
     >
-      <div className="flex min-h-8 items-center justify-between gap-2 px-2.5">
+      <div className="flex min-h-8 items-center justify-between gap-2">
         <h3 className="font-medium text-aui-fg text-aui-sm">{label}</h3>
         {action}
       </div>
-      <ul className="flex flex-col">{children}</ul>
+      <ul className="humagen-rows flex flex-col">{children}</ul>
     </section>
   );
 }
 
-/** An icon at the end of a row that acts on it, as Stop or Remove. */
+/**
+ * An icon at the end of a row that acts on it, as Stop or Remove. Its glyph
+ * ends where the row's words do; on touch it is drawn no wider than the glyph
+ * and still takes 44px of the screen (styles.css).
+ */
 export const rowAction =
-  "-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60 pointer-coarse:size-11";
+  "-mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60 pointer-coarse:mr-0 pointer-coarse:w-4";
 
 /** What a heading's action looks like: an icon at the end of the heading's line. */
 const headingAction =
-  "-mr-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11";
+  "-mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:mr-0 pointer-coarse:w-4";
 
 /** A row's value that is only a code, as a commit: read out with what it is, and named on hover. */
 function Named({ what, children }: { what: string; children: string }) {
@@ -382,7 +385,10 @@ export function EnvironmentSection({
         onOpen={() => setExpanded(!expanded)}
       />
       {expanded && (
-        <li id={id} className="px-2.5 pb-2 pl-9.5 text-aui-xs text-aui-muted">
+        <li
+          id={id}
+          className="px-(--row-x) pb-2 pl-[calc(var(--row-x)+1.75rem)] text-aui-xs text-aui-muted"
+        >
           {runtime && <p className="mb-1 break-all">{runtime}</p>}
           <p>
             {boxes
@@ -402,7 +408,7 @@ export function EnvironmentSection({
         </li>
       )}
       {state === "unreachable" && (
-        <li className="flex justify-end px-2.5">
+        <li className="flex justify-end px-(--row-x)">
           <button type="button" onClick={retry} className={textAction}>
             {words.retry}
           </button>
@@ -586,7 +592,7 @@ export function ContextSection({
   return (
     <Section label={words.context} testId="context">
       {percent !== null && window && tokens != null ? (
-        <li className="px-2.5 pt-0.5 pb-2 text-aui-sm" data-testid="panel-context">
+        <li className="px-(--row-x) pt-0.5 pb-2 text-aui-sm" data-testid="panel-context">
           <p className="flex items-baseline justify-between gap-3">
             <span className="text-aui-fg">{words.contextPercent(percent)}</span>
             <span
@@ -609,7 +615,7 @@ export function ContextSection({
         </li>
       ) : (
         <li
-          className="flex min-h-9 items-center px-2.5 text-aui-muted text-aui-sm"
+          className="flex min-h-9 items-center px-(--row-x) text-aui-muted text-aui-sm"
           data-testid="panel-context"
         >
           {tokens != null
@@ -620,7 +626,7 @@ export function ContextSection({
         </li>
       )}
       {thread && report?.compaction && (
-        <li className="flex min-h-9 flex-col justify-center px-2.5">
+        <li className="flex flex-col justify-center px-(--row-x) [&>div]:min-h-9 [&>div]:justify-center">
           <SessionCompact
             thread={thread}
             compaction={report.compaction}
@@ -705,7 +711,7 @@ export function ContextSection({
         </OpensInPlace>
       )}
       {report === null && (
-        <li className="flex min-h-9 items-center justify-between gap-2 px-2.5 text-aui-sm">
+        <li className="flex min-h-9 items-center justify-between gap-2 px-(--row-x) text-aui-sm">
           <span className="text-aui-muted">{words.usageUnavailable}</span>
           <button type="button" className={textAction} onClick={() => reload((n) => n + 1)}>
             {words.retry}
@@ -748,7 +754,7 @@ export function OpensInPlace({
         onOpen={() => setExpanded(!expanded)}
       />
       {expanded && (
-        <li id={id} className={flush ? "" : "pr-2.5 pb-2 pl-9.5"}>
+        <li id={id} className={flush ? "" : "pr-(--row-x) pb-2 pl-[calc(var(--row-x)+1.75rem)]"}>
           {children}
         </li>
       )}
@@ -829,7 +835,7 @@ export function ShowMoreList<T>({
             type="button"
             onClick={() => setAll(true)}
             data-testid="panel-show-more"
-            className="inline-flex min-h-9 items-center rounded-aui px-2.5 text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className="inline-flex min-h-9 items-center rounded-aui px-(--row-x) text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             {words.showMore(items.length - shown)}
           </button>
@@ -914,7 +920,7 @@ export function ConnectorsSection({
         </li>
       )}
       {list === null && (
-        <li className="flex min-h-9 items-center px-2.5 text-aui-muted text-aui-sm">
+        <li className="flex min-h-9 items-center px-(--row-x) text-aui-muted text-aui-sm">
           {words.connectorsFailed}
         </li>
       )}
@@ -1016,11 +1022,11 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
   return (
     <Section label={words.memory} testId="memory">
       {memory === undefined ? (
-        <li className="px-2.5">
+        <li className="px-(--row-x)">
           <SkeletonRows count={2} />
         </li>
       ) : memory === null ? (
-        <li className="flex items-center justify-between gap-2 px-2.5 text-aui-sm">
+        <li className="flex items-center justify-between gap-2 px-(--row-x) text-aui-sm">
           <span className="text-aui-muted">{words.memoryFailed}</span>
           <button type="button" className={textAction} onClick={() => setTick((t) => t + 1)}>
             {words.retry}
@@ -1028,72 +1034,50 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
         </li>
       ) : (
         <>
-          {(notes.length === 0 || proposed > 0) && (
-            <li className="px-2.5 pb-1 text-aui-muted text-aui-xs">{words.memoryHint}</li>
-          )}
           {notes.length === 0 && (
-            <li className="px-2.5 py-1 text-aui-muted text-aui-sm" data-testid="memory-empty">
+            <li className="px-(--row-x) py-1 text-aui-muted text-aui-sm" data-testid="memory-empty">
               {words.memoryEmpty}
             </li>
           )}
           <ShowMoreList items={notes} shown={Math.max(3, proposed)}>
             {(n) => (
-              <li
+              <WordsRow
                 key={n.id}
-                className="flex items-start gap-2 px-2.5 py-0.5 text-aui-sm"
+                className="px-(--row-x)"
                 data-testid="memory-note"
                 data-status={n.status}
+                end={
+                  !memory.canWrite ? (
+                    n.status === "pending" && (
+                      <span className="text-aui-muted text-aui-xs">{words.memoryProposed}</span>
+                    )
+                  ) : n.status === "pending" ? (
+                    <DecisionPair
+                      about={n.text}
+                      busy={busy}
+                      onDecline={() => void change(() => sessionMemory.forget(thread, n.id))}
+                      onApprove={() => void change(() => sessionMemory.approve(thread, [n.id]))}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={words.memoryRemove}
+                      title={words.memoryRemove}
+                      className={rowAction}
+                      disabled={busy}
+                      onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
+                    >
+                      <XIcon size={16} aria-hidden />
+                    </button>
+                  )
+                }
               >
-                <span className={`${markSlot} mt-1`}>
-                  <BrainIcon size={16} aria-hidden />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-1 py-1">
-                  <span className="whitespace-pre-wrap break-words text-aui-fg">{n.text}</span>
-                  {n.status === "pending" && (
-                    <span className="-ml-1 flex flex-wrap items-center gap-1">
-                      <span className="ml-1">
-                        <Pill size="compact">{words.memoryProposed}</Pill>
-                      </span>
-                      {memory.canWrite && (
-                        <>
-                          <button
-                            type="button"
-                            className={textAction}
-                            disabled={busy}
-                            onClick={() => void change(() => sessionMemory.approve(thread, [n.id]))}
-                          >
-                            {words.memoryApprove}
-                          </button>
-                          <button
-                            type="button"
-                            className={textAction}
-                            disabled={busy}
-                            onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                          >
-                            {words.memoryDiscard}
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  )}
-                </span>
-                {memory.canWrite && n.status !== "pending" && (
-                  <button
-                    type="button"
-                    aria-label={words.memoryRemove}
-                    title={words.memoryRemove}
-                    className={rowAction}
-                    disabled={busy}
-                    onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                  >
-                    <XIcon size={14} aria-hidden />
-                  </button>
-                )}
-              </li>
+                {n.text}
+              </WordsRow>
             )}
           </ShowMoreList>
           {memory.canWrite && (
-            <li className="px-2.5 pt-1">
+            <li className="px-(--row-x) pt-1">
               <form className="flex items-center gap-2" onSubmit={(e) => void keep(e)}>
                 <Input
                   aria-label={words.memoryPlaceholder}
@@ -1111,7 +1095,7 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
             </li>
           )}
           {failed && (
-            <li role="alert" className="px-2.5 pt-1 text-aui-bad text-aui-xs">
+            <li role="alert" className="px-(--row-x) pt-1 text-aui-bad text-aui-xs">
               {words.memorySaveFailed}
             </li>
           )}
@@ -1181,7 +1165,7 @@ export function PanelChanges({
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="inline-flex min-h-9 items-center rounded-aui px-2.5 text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className="inline-flex min-h-9 items-center rounded-aui px-(--row-x) text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             {words.showMore(pulls.length - PULLS_SHOWN)}
           </button>

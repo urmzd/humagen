@@ -279,31 +279,13 @@ const html = (el: ReactElement) => renderToStaticMarkup(el);
 /** The value of an attribute on the first element that has it. */
 const attr = (markup: string, name: string) => markup.match(new RegExp(`${name}="([^"]*)"`))?.[1];
 
-test("Menu in a pane: an underlined text action on a line of its own, 44px on touch, with no arrow", () => {
+test("Menu: its control has no arrow beside its words", () => {
   const options = [{ value: "lead", label: "Lead" }];
-  const markup = html(
-    <Menu
-      pane
-      label="Hand off this session"
-      value=""
-      shows="Hand Off"
-      options={options}
-      onChange={() => {}}
-    />,
-  );
-  const root = markup.match(/^<div class="([^"]*)"/)?.[1] ?? "";
-  assert.ok(root.split(" ").includes("w-full"), "its line is as wide as the pane");
-  const control = markup.match(/<button[^>]*class="([^"]*)"/)?.[1] ?? "";
-  for (const want of ["underline", "pointer-coarse:min-h-11", "font-medium", "text-aui-fg"])
-    assert.ok(control.split(" ").includes(want), `the control has ${want}`);
-  assert.equal(attr(markup, "aria-label"), "Hand off this session");
-  assert.equal(attr(markup, "aria-haspopup"), "listbox");
-  assert.ok(!markup.includes("<svg"), "no arrow beside its words (DES-096)");
-  // Every other menu keeps its own control.
   const quiet = html(
     <Menu quiet label="Agent" value="lead" options={options} onChange={() => {}} />,
   );
-  assert.ok(!quiet.match(/<button[^>]*class="([^"]*)"/)?.[1]?.includes("underline"));
+  assert.equal(attr(quiet, "aria-haspopup"), "listbox");
+  assert.ok(!quiet.includes("<svg"), "no arrow beside its words (DES-096)");
   assert.ok(quiet.startsWith('<div class="relative inline-flex'));
 });
 
@@ -539,15 +521,12 @@ test("run waiting and approval use warning amber, and questions use the info col
   assert.equal(edge.length, 1);
   assert.match(edge[0]?.body ?? "", /--humagen-stroke-color:\s*var\(--aui-warn\)/);
   const decision = rulesOf("../../../packages/renderweb/src/theme.css");
-  const approval = decision.find(
-    ({ selector }) => selector.trim() === ".aui-decision-status > span",
-  );
+  const approval = decision.find(({ selector }) => selector.trim() === ".aui-decision-mark");
   const question = decision.find(
-    ({ selector }) =>
-      selector.trim() === '[data-aui-decision="question"] .aui-decision-status > span',
+    ({ selector }) => selector.trim() === '[data-aui-decision="question"] .aui-decision-mark',
   );
-  assert.match(approval?.body ?? "", /background:\s*var\(--aui-warn\)/);
-  assert.match(question?.body ?? "", /background:\s*var\(--aui-info\)/);
+  assert.match(approval?.body ?? "", /color:\s*var\(--aui-warn\)/);
+  assert.match(question?.body ?? "", /color:\s*var\(--aui-info\)/);
 });
 
 test("parseDollars: amounts become micro-USD", () => {
@@ -1152,7 +1131,10 @@ test("edgeOf: an agent's message carries its edge, a rule's and the platform's s
 test("MailboxView: hosts humagen's mailbox with every message listed", () => {
   const out = mailbox(null);
   for (const m of sampleMail().filter((x) => messageState(x) === "open"))
-    assert.ok(out.includes(m.subject), m.subject);
+    assert.ok(out.toLowerCase().includes(m.subject.toLowerCase()), m.subject);
+  // An agent is called by the name people see, never its handle.
+  assert.ok(out.includes("Oncall is failing more than half its runs"));
+  assert.ok(!out.includes("oncall is failing more than half its runs"));
   assert.equal(out.match(/data-message="/g)?.length, 8, "one row per open message");
   // Decisions come first, then what is only there to be read.
   assert.ok(out.indexOf(">Needs you<") < out.indexOf(">What&#x27;s new<"));
@@ -1236,8 +1218,30 @@ test("MailboxView: a failure the reader is not offered Retry on draws no Retry, 
   assert.doesNotMatch(drawn, />Retry</);
   assert.match(drawn, /Only the person this turn acted for can retry it\./);
   assert.doesNotMatch(drawn, /can't be retried/);
-  // Offered it, the reader sees Retry as before.
+  // Offered it, the reader sees Retry as before, and no Report Issue: the inbox sends none.
   assert.match(mailbox("m-failure"), />Retry</);
+  assert.doesNotMatch(mailbox("m-failure"), />Report Issue</);
+});
+
+test("MailboxView: a failure that would only repeat says what helps in place of Retry", () => {
+  const [raw] = wireMail().filter((m) => m.id === "m-failure");
+  assert.ok(raw);
+  const outOfSteps = (p: unknown) => {
+    const part = p as Record<string, unknown>;
+    return part.type === "failure"
+      ? {
+          ...part,
+          failure: { ...(part.failure as object), error: "agent: max iterations reached" },
+        }
+      : part;
+  };
+  const mail = fromServer({ ...raw, parts: (raw.parts as unknown[]).map(outOfSteps) });
+  const drawn = mailbox(mail.id, [mail]);
+  assert.doesNotMatch(drawn, />Retry</);
+  assert.match(drawn, /It ran out of steps\. Ask for less/);
+  assert.match(drawn, />Show details</);
+  // The sentence says what to do, so nothing else does.
+  assert.doesNotMatch(drawn, /can't be retried/);
 });
 
 test("MailboxView: a resolved part shows its record and offers nothing", () => {

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { setAgentHues } from "./agentHues.ts";
 import type { Note, ProjectDetail, Revision, ScheduleView } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { ProjectPage, ProjectsPage } from "./Projects.tsx";
@@ -658,7 +657,7 @@ test("Memory: the row counts the notes and what waits, and an owner keeps a wait
   fireEvent.click(within(memory).getByRole("button", { name: "View Memory" }));
   const sheet = await screen.findByRole("dialog", { name: "Memory" });
   await within(sheet).findByText("Prefers email.");
-  fireEvent.click(within(sheet).getByRole("button", { name: "Keep note: Prefers email." }));
+  fireEvent.click(within(sheet).getByRole("button", { name: "Approve: Prefers email." }));
   await waitFor(() => assert.deepEqual(approved, [{ ids: ["n2"] }]));
   await waitFor(() => assert.ok(!within(sheet).queryByText("Waiting for approval")));
 });

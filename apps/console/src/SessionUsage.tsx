@@ -392,7 +392,7 @@ export function SessionLimits({
   useEffect(() => readLimits(setLimits), [version]);
   const rows = limits.state === "ok" ? limitsFor(limits.value, { project, agents }) : [];
   return (
-    <div data-layer="details-limits" className="px-2.5 pt-2 empty:hidden">
+    <div data-layer="details-limits" className="px-(--row-x,0px) pt-2 empty:hidden">
       <LimitsSection limits={limits} rows={rows} />
     </div>
   );

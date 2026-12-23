@@ -223,7 +223,10 @@ export function collect(): Snapshot {
 
   // Measure only the part of a box that its scrolling or clipping parents show.
   // Scrolled-out messages must not count as covering the conversation header.
-  function cut(from: Element, r: DOMRect | Box): Box | null {
+  // `reach` measures what a finger can press: a page that scrolls under the
+  // header hides part of a control only until it is scrolled to. A row that
+  // scrolls sideways is never that tall, and still clips.
+  function cut(from: Element, r: DOMRect | Box, reach = false): Box | null {
     let { left, right, top, bottom } = r;
     for (
       let a: Element | null = from;
@@ -236,7 +239,9 @@ export function collect(): Snapshot {
         left = Math.max(left, b.left);
         right = Math.min(right, b.right);
       }
-      if (st.overflowY !== "visible") {
+      const scrolls =
+        reach && /auto|scroll/.test(st.overflowY) && a.scrollHeight > a.clientHeight + 1;
+      if (st.overflowY !== "visible" && !(scrolls && a.clientHeight > 120)) {
         top = Math.max(top, b.top);
         bottom = Math.min(bottom, b.bottom);
       }
@@ -308,18 +313,25 @@ export function collect(): Snapshot {
       bottom: drawn.bottom,
     };
     if (after.content !== "none" && after.position === "absolute") {
+      // Laid from the nearest positioned box: the control itself, or the row a
+      // control that is not positioned stretches over, as a list being chosen from.
+      const over =
+        getComputedStyle(target).position === "static"
+          ? (target as HTMLElement).offsetParent
+          : undefined;
+      const from = over ? over.getBoundingClientRect() : drawn;
       const grow = (v: string) => Math.max(0, -Number.parseFloat(v) || 0);
       const top = grow(after.top);
       const left = grow(after.left);
       const right = grow(after.right);
       const bottom = grow(after.bottom);
       hitbox = {
-        left: drawn.left - left,
-        right: drawn.right + right,
-        top: drawn.top - top,
-        bottom: drawn.bottom + bottom,
+        left: from.left - left,
+        right: from.right + right,
+        top: from.top - top,
+        bottom: from.bottom + bottom,
       };
-      const pad = cut(target, hitbox);
+      const pad = cut(target, hitbox, true);
       if (pad)
         whole = {
           width: Math.max(drawn.width, pad.right - pad.left),

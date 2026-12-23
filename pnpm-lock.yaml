@@ -417,9 +417,6 @@ importers:
       '@humagen/renderweb':
         specifier: workspace:*
         version: link:../renderweb
-      bot-avatars:
-        specifier: 0.2.2
-        version: 0.2.2(react@19.3.1)
       react:
         specifier: ^19
         version: 19.3.1
@@ -2562,11 +2559,6 @@ packages:
 
   boolbase@1.0.0:
     resolution: {integrity: sha512-JZOSA7Mo9sNGB8+UjSgzdLtokWAky1zbztM3WRLCbZ70/3cTANmQmOdR7y2g+J0e2WXywy1yS468tY+IruqEww==}
-
-  bot-avatars@0.2.2:
-    resolution: {integrity: sha512-EszpDsXfbO7SD3Jv/g8/7mt3I4EpN4WuDy6Uk3reuzIgU+dl4iKtk+fuIzGgfXjOraF1jQqUjaDOdcql1khXHQ==}
-    peerDependencies:
-      react: '>=18.0.0'
 
   buffer-image-size@0.6.4:
     resolution: {integrity: sha512-nEh+kZOPY1w+gcCMobZ6ETUp9WfibndnosbpwB1iJk/8Gt5ZF2bhS6+B6bPYz424KtwsR6Rflc3tCz1/ghX2dQ==}
@@ -5737,10 +5729,6 @@ snapshots:
   base64-js@0.0.8: {}
 
   boolbase@1.0.0: {}
-
-  bot-avatars@0.2.2(react@19.3.1):
-    dependencies:
-      react: 19.3.1
 
   buffer-image-size@0.6.4:
     dependencies:

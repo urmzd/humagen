@@ -62,15 +62,17 @@ export function Reasoning({
       : "Thought for a few seconds";
 
   return (
-    <div data-aui="reasoning" className="flex flex-col">
+    <div data-aui="reasoning" className="aui-marked flex flex-col">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={id}
         onClick={toggle}
-        className="group -mx-1.5 inline-flex w-fit max-w-full items-center gap-2 rounded-aui-sm px-1.5 py-1 text-aui-muted text-aui-sm transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+        className="group inline-flex w-fit max-w-full items-center gap-2 rounded-aui-sm py-1 text-aui-muted text-aui-sm transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
       >
-        {streaming ? <Spinner size={14} className="text-aui-accent" /> : <BrainIcon size={14} />}
+        <span className="aui-mark -mr-2">
+          {streaming ? <Spinner size={15} className="text-aui-accent" /> : <BrainIcon size={15} />}
+        </span>
         {streaming ? <ShimmerVerb>{verb}</ShimmerVerb> : <span>{label}</span>}
         <svg
           aria-hidden="true"
@@ -89,7 +91,7 @@ export function Reasoning({
       </button>
       <Collapse open={open} id={id}>
         <div
-          className="mt-1 ml-[0.4375rem] border-aui-border border-l-2 py-0.5 pl-4 text-aui-muted"
+          className="aui-under-mark py-1 text-aui-muted"
           style={{
             ["--aui-prose-size" as string]: "0.8125rem",
             ["--aui-prose-leading" as string]: "1.35rem",

@@ -543,10 +543,11 @@ const slackDecision: Offered[] = [
     name: decisionName(defaultCopy.declineAction),
   },
 ];
+/** The console ends its line with the pair, Decline then Approve; what else can be done comes before it (DES-177). */
 const webDecision: Offered[] = [
+  askOffer,
   { id: ActionId.deny, label: defaultCopy.decline, name: decisionName(defaultCopy.declineAction) },
   approveOffer,
-  askOffer,
 ];
 
 const asked = (kind: keyof typeof QUESTIONS) => [
@@ -658,10 +659,10 @@ test("an approval's own verb is its approve button on both, and starts the name 
       `${surface} does not offer the approval's own verb`,
     );
   }
-  // The console still keeps the refusal beside it, ahead of every other action.
+  // The console still keeps the refusal beside it, and the two end the line (DES-177).
   assert.deepEqual(
     webOffers(card)
-      .slice(0, 2)
+      .slice(-2)
       .map((o) => o.id),
     [ActionId.deny, ActionId.approve],
   );

@@ -15,6 +15,41 @@ toward the caller, and a call the callee's policy holds waits for a person. A
 client of the humagen MCP makes no agent call of its own: it posts a message
 (`send_messages`), which starts a run.
 
+## Stopping a called agent
+
+A person may stop one agent in a tree: from the ring on its mark in the console,
+or with `POST /api/v1/runs/{id}/stop`. What is attached to it stops with it. Its
+caller does not.
+
+The caller reads this as the call's result, in place of an answer:
+
+```text
+[scout was stopped: Stopped by ada]
+
+What it had said by then, which is not its whole answer:
+
+The cache was cold because…
+
+Carry on with what is here. Do not have this work done again unless a person asks for it. If one does, call scout with followup "<run>" and it goes on from where it was.
+```
+
+It is a result and not an error. A person chose to stop one agent, and two model
+steps in which every call failed would end the caller's turn with it. The console
+and Slack read the first line, so the call still says Stopped to a reader.
+
+- An agent that had said nothing yet says so in the same place.
+- A skill run with `use_skill` returns the same text as its summary, without the
+  offer to go on: a skill's run cannot be continued.
+- An agent that a person mentioned, beside others, gives what it had said to the
+  one answer that is written from all of them. That answer says it was stopped.
+- Work that was handed over (`background: true`) is not waited on. If its caller
+  still works, it gets a note in its mailbox with who stopped the work and what it
+  had said. The note is cut at 2,048 bytes, as every note is.
+- A worker of a saved workflow that is stopped still fails its node.
+
+The code is `stoppedCallError`, `orHandback` and `tellStopped` in
+`internal/platform/delegate.go`, covered by `stop_called_test.go`.
+
 ## Background calls
 
 With `background: true` the caller hands the work over and carries on. The
@@ -37,7 +72,7 @@ private-context approvals apply. Each operation appears in the tool trace.
 | `list` | None | Return IDs, agent names, relationships and statuses for related runs. |
 | `send` | `parent` or run ID | Queue `text` for an active caller, direct child or permitted sibling. |
 | `read` | None | Read up to eight messages after the supplied `after` cursor. |
-| `wait` | Optional direct child ID | Wait up to three seconds for mail or completion. A completed child returns its result. |
+| `wait` | Optional direct child ID | Wait up to three seconds for mail or completion. A completed child returns its result. A stopped one returns its `cause` and, as `partial`, what it had said. |
 | `stop` | Direct child ID | Request cancellation through the runtime. Check status for the outcome. |
 
 A caller can launch background work, keep working, then wait for the child.
@@ -52,10 +87,11 @@ Pass the returned `after` value to read the next page. Each run can receive
 the mailbox. Repeating the same sender call ID with the same text for the
 same recipient stores one message.
 
-To continue a completed direct child, call `agent` with the same agent name,
+To continue a completed or stopped direct child, call `agent` with the same agent name,
 a new title and brief, and the child's run ID in `followup`. This starts a new
 run under the same caller. It carries the earlier resolved input and a reference
-to the answer. The original trace stays intact. Standard call limits, input
+to the answer. For a stopped child it carries what the child had said, and says
+that it was stopped. The original trace stays intact. Standard call limits, input
 limits, permissions and approvals apply again. This does not restore an
 in-flight model request or copy the child's sandbox.
 
@@ -267,8 +303,8 @@ the caller, because the caller already asked again inside the turn, and each
 further attempt would ask at least twice more.
 
 The calling run is retried when any other tool failed among those calls, and
-when a called run failed after its own attempts ran out, was stopped, was
-refused, or never started. A fault that may pass is not a reason to stop.
+when a called run failed after its own attempts ran out, was refused, or never
+started. A fault that may pass is not a reason to stop.
 The check is `calledFailedForGood` in `internal/platform/delegate.go`.
 
 ## Execution and ownership

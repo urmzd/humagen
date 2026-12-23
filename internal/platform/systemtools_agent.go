@@ -91,7 +91,7 @@ func (p *Platform) registerOwnSystemTools() error {
 				"agent":      map[string]any{"type": "string", "description": "The agent's name."},
 				"title":      map[string]any{"type": "string", "maxLength": MaxAgentCallTitle, "description": fmt.Sprintf("A few imperative words naming the work, shown on its card, at most %d characters", MaxAgentCallTitle)},
 				"brief":      map[string]any{"type": "string", "maxLength": MaxAgentCallBrief, "description": "The context the agent needs and what done looks like. Use followup to include an earlier call and its answer."},
-				"followup":   map[string]any{"type": "string", "description": "Completed direct child run ID from agent_coordination list. Continue its prior brief and answer with this agent."},
+				"followup":   map[string]any{"type": "string", "description": "Completed or stopped direct child run ID from agent_coordination list. Continue its prior brief and answer, or what it had said, with this agent."},
 				"background": map[string]any{"type": "boolean", "default": false, "description": "True to start the agent and not wait for it. Its answer arrives later, not as this call's result. Leave it out to wait for the answer."},
 			},
 		},

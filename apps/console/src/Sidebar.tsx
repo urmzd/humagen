@@ -6,13 +6,10 @@ import {
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ClockIcon,
-  EllipsisIcon,
+  EllipsisVerticalIcon,
   GitHubIcon,
-  HourglassIcon,
   ListChecksIcon,
   LogOutIcon,
-  MessageSquareIcon,
   MonitorIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -20,14 +17,20 @@ import {
   PinIcon,
   ProjectIcon,
   SettingsIcon,
-  ShieldIcon,
   SlackIcon,
   SlidersIcon,
   Tooltip,
   TrashIcon,
-  XCircleIcon,
 } from "@humagen/renderweb";
 import { Separator } from "@humagen/renderweb/ui/separator";
+import {
+  type MarkState,
+  StateMark,
+  UndoNote,
+  useFocusAfterSelection,
+  useGlide,
+  useSelection,
+} from "@humagen/web";
 import {
   lazy,
   type MouseEvent,
@@ -47,7 +50,7 @@ import {
 } from "./api.ts";
 import { BrandMark, CompanyMark } from "./BrandMark.tsx";
 import { agentShown, type Branding, servedBranding } from "./branding.ts";
-import { follow, Pill } from "./cards.tsx";
+import { follow } from "./cards.tsx";
 import {
   age,
   GROUP_ROWS,
@@ -69,7 +72,6 @@ import { type Standing, useRecents, useRecentsRow } from "./recents.ts";
 import { href, type Route, type Page as RoutePage } from "./route.ts";
 import type { BulkSessionAction } from "./SessionBulkControls.tsx";
 import { type Alert, holdsAnAlertOnly, openAlert, orderAlerts } from "./sessionCenter.ts";
-import { useSessionSelection } from "./sessionSelection.ts";
 import { StopMark, useSessionStops } from "./sessionStops.tsx";
 import { Avatar } from "./settingsLinks.tsx";
 import { ariaKeys, keysOf, shortcut } from "./shortcuts.ts";
@@ -355,23 +357,31 @@ function SourceLabel({ source }: { source: RowSource }) {
 }
 
 /**
- * A row's status as one small dot where the unread dot sits: amber when it
- * needs you, red when it failed, a soft pulse while it works, grey otherwise.
- * The reason is the dot's title and is said in words to assistive technology.
+ * The shape each of a row's states is drawn as. What waits on the reader has
+ * a mark of its own beside the time, so an approval or a question here is
+ * someone else's: it only waits.
  */
-const STATE_DOT: Record<RowState["tone"], string> = {
-  warn: "bg-aui-warn",
-  bad: "bg-aui-bad",
-  neutral: "bg-aui-muted/70",
+const ROW_MARK: Record<RowState["kind"], MarkState> = {
+  approval: "waiting",
+  question: "waiting",
+  waiting: "waiting",
+  failed: "failed",
+  working: "working",
+  alert: "urgent",
 };
 
-function RowStatusBadge({ state }: { state: RowState }) {
+/**
+ * A row's status on its second line, as its shape and a word (DES-176): a dot
+ * alone asks the reader to learn a colour code. The reason is its title, and
+ * is said to assistive technology.
+ */
+function RowStatusWord({ state }: { state: RowState }) {
   return (
-    <span
-      aria-hidden
-      data-state={state.kind}
+    <StateMark
+      hidden
+      state={ROW_MARK[state.kind]}
+      word={state.short ?? defaultCopy.sidebar.stateShort[state.kind]}
       title={state.text}
-      className={`size-2 shrink-0 rounded-full ${STATE_DOT[state.tone]} ${state.kind === "working" ? "motion-safe:animate-pulse" : ""}`}
     />
   );
 }
@@ -477,7 +487,7 @@ function TaskRow({
   const trigger = () =>
     actions.current?.querySelector<HTMLButtonElement>("[data-row-menu] button") ?? null;
   const hasMenu = onPin || onRename || onArchive || onDelete || onStop;
-  // It waits on the reader: the row says so in words, as a Pill, in place of the dot.
+  // It waits on the reader: the row says what to do, in place of the status word.
   const needsYou =
     state?.tone === "warn" &&
     (state.kind === "approval" || state.kind === "question" || state.kind === "waiting");
@@ -497,7 +507,7 @@ function TaskRow({
   return (
     // A row that is saying something sits over its neighbours and over the
     // section's label, which sticks above the first row, so the note shows.
-    <li className={`group/task relative humagen-enter ${flash ? "z-20" : ""}`}>
+    <li data-glide className={`group/task relative humagen-enter ${flash ? "z-20" : ""}`}>
       {bulk?.active && (
         <label className="absolute inset-y-0 left-0 z-10 flex w-11 cursor-pointer items-center justify-center">
           <input
@@ -563,7 +573,7 @@ function TaskRow({
           aria-current={current ? "page" : undefined}
           // The first line keeps the width the menu button takes at its end, so a title
           // is cut at the same place at rest and under the pointer.
-          className={`${rowLink} ${bulk?.active ? "!pl-11" : ""} ${bulk?.checked ? "!bg-aui-hover ring-1 ring-inset ring-aui-accent/55" : ""}`}
+          className={`${rowLink} ${bulk?.active ? "!pl-11" : ""} ${bulk?.checked ? "!bg-aui-hover" : ""}`}
         >
           <span
             data-standing={unread ? "unread" : undefined}
@@ -578,32 +588,28 @@ function TaskRow({
             {ageText && <span className="shrink-0 whitespace-nowrap">{ageText}</span>}
             {needsYou && (
               <span data-needs-you aria-hidden className="inline-flex shrink-0">
-                <Pill size="compact" tone="warn">
-                  {defaultCopy.supervision.needsYou}
-                </Pill>
+                <StateMark state="needs-you" word={defaultCopy.sidebar.yours[state.kind]} />
               </span>
             )}
-            <SourceLabel source={source} />
+            {state && !needsYou && <RowStatusWord state={state} />}
+            {/* The console is where most start, so only another place is named. */}
+            {source !== "console" && <SourceLabel source={source} />}
           </span>
-          {((state && !needsYou) || unread) && (
-            // The status sits in the menu button's column, centered under it, on the second line.
+          {unread && (
+            // The unread dot sits in the menu button's column, centered under it, on the second line.
             <span
               data-row-status
-              // Centered under the ⋯ button, which is 28px on a mouse so the two never meet.
+              // Centered under the ⋮ button, which is 28px on a mouse so the two never meet.
               className="absolute right-0.5 bottom-1.5 flex h-4 w-8 items-center justify-center pointer-coarse:bottom-2 pointer-coarse:w-11 [@media(pointer:fine)]:w-7"
             >
-              {state && !needsYou ? (
-                <RowStatusBadge state={state} />
-              ) : (
-                <span
-                  aria-hidden
-                  data-dot="unread"
-                  className="size-1.5 shrink-0 rounded-full bg-[var(--humagen-unread)]"
-                />
-              )}
+              <span
+                aria-hidden
+                data-dot="unread"
+                className="size-1.5 shrink-0 rounded-full bg-[var(--humagen-unread)]"
+              />
             </span>
           )}
-          <span className="sr-only">, {words.sources[source]}</span>
+          {source !== "console" && <span className="sr-only">, {words.sources[source]}</span>}
         </a>
       )}
       {statusText && (
@@ -624,7 +630,7 @@ function TaskRow({
               label={`Manage ${title}`}
               popup="menu"
               className={`${rowAction} opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg [@media(pointer:fine)]:size-7 [@media(pointer:coarse)]:size-11 ${current || peek.at ? "[@media(pointer:coarse)]:opacity-100" : "[@media(pointer:coarse)]:pointer-events-none [@media(pointer:coarse)]:group-focus-within/task:pointer-events-auto"}`}
-              button={<EllipsisIcon size={16} />}
+              button={<EllipsisVerticalIcon size={16} />}
             >
               {(close) => (
                 <RowMenu
@@ -667,6 +673,13 @@ function TaskRow({
                       onDelete();
                     })
                   }
+                  onPick={
+                    bulk &&
+                    (() => {
+                      close();
+                      bulk.pick(false);
+                    })
+                  }
                 />
               )}
             </Popover>
@@ -699,12 +712,15 @@ function RowMenu({
   onRename,
   onArchive,
   onDelete,
+  onPick,
 }: {
   pinned: boolean;
   archived: boolean;
   stopping?: boolean;
   onStop?: () => void;
   onPin?: () => void;
+  /** Starts choosing several, with this one chosen. */
+  onPick?: () => void;
   onRename?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
@@ -725,6 +741,12 @@ function RowMenu({
     },
     onPin && { key: "p", label: pinned ? "Unpin" : "Pin", icon: <PinIcon size={15} />, run: onPin },
     onRename && { key: "r", label: "Rename", icon: <PencilIcon size={15} />, run: onRename },
+    onPick && {
+      key: "x",
+      label: defaultCopy.selection.start,
+      icon: <ListChecksIcon size={15} />,
+      run: onPick,
+    },
     onArchive && {
       key: "a",
       label: archived ? "Unarchive" : "Archive",
@@ -937,7 +959,13 @@ function ResizeHandle() {
 }
 
 /** Whether a section of the sidebar is folded, as this browser left it. It must never throw. */
-function useFold(key: string): { open: boolean; onToggle: () => void } {
+function useFold(key: string): {
+  open: boolean;
+  onToggle: () => void;
+  /** On its list, which eases shut and open once it has been folded here. */
+  fold: string;
+} {
+  const [moved, setMoved] = useState(false);
   const [open, setOpen] = useState(() => {
     try {
       return window.localStorage.getItem(key) !== "0";
@@ -947,7 +975,9 @@ function useFold(key: string): { open: boolean; onToggle: () => void } {
   });
   return {
     open,
-    onToggle: () =>
+    fold: moved ? "aui-fold" : "",
+    onToggle: () => {
+      setMoved(true);
       setOpen((was) => {
         try {
           window.localStorage.setItem(key, was ? "0" : "1");
@@ -955,7 +985,8 @@ function useFold(key: string): { open: boolean; onToggle: () => void } {
           // The fold still works for this visit.
         }
         return !was;
-      }),
+      });
+    },
   };
 }
 
@@ -1331,7 +1362,22 @@ export function Sidebar({
       : grouped
         ? groups.flatMap((g) => g.items)
         : recentRows;
-  const bulk = useSessionSelection(bulkAllowed ? bulkRows.map((t) => t.id) : [], bulkScope);
+  // A session that starts, ends or is archived moves the rest to their new places.
+  // The note of what was archived comes in above them, and they make room for it the same way.
+  const recentsList = useGlide<HTMLUListElement>(
+    [
+      note ? "note" : "",
+      ...(grouped && view === "flat"
+        ? groups.flatMap((g) => [g.id, ...g.items.map((t) => t.id)])
+        : bulkRows.map((t) => t.id)),
+    ],
+    "[data-glide]",
+  );
+  const bulk = useSelection(bulkAllowed ? bulkRows.map((t) => t.id) : [], bulkScope);
+  const choosing = bulk.active && recentRows.length > 0;
+  const headed = choosing && recentsFold.open && !drawer;
+  const heading = useRef<HTMLElement>(null);
+  useFocusAfterSelection(headed, () => heading.current?.querySelector<HTMLElement>("[data-fold]"));
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkOpened, setBulkOpened] = useState(false);
   const actInRecents: BulkSessionAction = async (action, id, destination) => {
@@ -1399,7 +1445,12 @@ export function Sidebar({
       archived={archivedSet.has(t.id)}
       state={
         stops.stopping(t.id)
-          ? { kind: "working", tone: "neutral", text: defaultCopy.supervision.stopping }
+          ? {
+              kind: "working",
+              tone: "neutral",
+              text: defaultCopy.supervision.stopping,
+              short: defaultCopy.supervision.stopping,
+            }
           : rowState(t, defaultCopy.sidebar.state, {
               session: sessionMode,
               alert: alertBySession.get(t.id),
@@ -1574,7 +1625,7 @@ export function Sidebar({
               <Label fold={participatedFold} count={participatedRows.length}>
                 {defaultCopy.sidebar.participated}
               </Label>
-              <ul className="px-2" hidden={!participatedFold.open}>
+              <ul hidden={!participatedFold.open} className={`px-2 ${participatedFold.fold}`}>
                 {participatedRows.map((t) => row(t))}
               </ul>
             </section>
@@ -1588,7 +1639,7 @@ export function Sidebar({
               <Label fold={pinnedFold} count={pinnedRows.length + readableProjectPins.length}>
                 {defaultCopy.sidebar.pinned}
               </Label>
-              <ul className="px-2" hidden={!pinnedFold.open}>
+              <ul hidden={!pinnedFold.open} className={`px-2 ${pinnedFold.fold}`}>
                 {readableProjectPins.map((project) => (
                   <li
                     key={`project:${project}`}
@@ -1631,126 +1682,135 @@ export function Sidebar({
 
           {open && can("runs:read") && (
             <section
+              ref={heading}
               aria-label="Sessions"
               data-view={view}
               className="humagen-sidebar-reveal flex shrink-0 flex-col pt-4 first:pt-1 max-md:pt-2"
             >
-              {/* The label stays in reach while the list scrolls under it. */}
-              <Label
-                fold={recentsFold}
-                // The whole list, as a table with its own filters.
-                all={
-                  <a
-                    href={href({ page: "sessions" })}
-                    aria-label={nav.allSessions}
-                    title={nav.allSessions}
-                    aria-current={route.page === "sessions" ? "page" : undefined}
-                    onClick={(event) => follow(event, () => go({ page: "sessions" }))}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current=page]:bg-aui-hover aria-[current=page]:text-aui-fg pointer-coarse:size-11"
-                  >
-                    <PLACE_ICONS.sessions size={14} />
-                  </a>
-                }
-                action={
-                  <Popover
-                    narrow
-                    align="right"
-                    label={defaultCopy.chat.filter(filters)}
-                    className="relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg"
-                    button={
-                      <>
-                        <SlidersIcon size={16} />
-                        {(filters > 0 || view !== "flat") && (
-                          <span
-                            aria-hidden
-                            className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-aui-fg"
-                          />
-                        )}
-                      </>
-                    }
-                  >
-                    {(close) => (
-                      <div className="aui-scroll flex max-h-[60vh] flex-col overflow-y-auto">
-                        {bulkAllowed && recentRows.length > 0 && !bulk.active && (
-                          <button
-                            type="button"
-                            className={menuRow()}
-                            onClick={() => {
-                              close();
-                              bulk.start();
-                            }}
-                          >
-                            <ListChecksIcon size={16} /> {defaultCopy.sessionSelection.start}
-                          </button>
-                        )}
-                        <Choices<ListView>
-                          title="View"
-                          value={view}
-                          options={[
-                            { value: "flat", label: defaultCopy.sidebar.views.flat },
-                            { value: "projects", label: defaultCopy.sidebar.views.projects },
-                            { value: "recents", label: defaultCopy.sidebar.views.recents },
-                            {
-                              value: "archived",
-                              label: `${defaultCopy.sidebar.archived}${marks.archived.length ? ` (${marks.archived.length})` : ""}`,
-                            },
-                          ]}
-                          onChange={setView}
-                        />
-                        <Choices
-                          title="Status"
-                          value={standing}
-                          options={[
-                            { value: "", label: "All" },
-                            { value: "running", label: "Running" },
-                            { value: "failed", label: "Failed" },
-                          ]}
-                          onChange={setStanding}
-                        />
-                        {answering.length > 1 && (
-                          <Choices
-                            title="Agent"
-                            value={agent}
+              {/* Choosing several, the bar stands where the heading was, so no row moves. On
+                  a phone it is along the bottom edge, and the heading stays. */}
+              {!headed && (
+                <Label
+                  fold={recentsFold}
+                  // The whole list, as a table with its own filters.
+                  all={
+                    <a
+                      href={href({ page: "sessions" })}
+                      aria-label={nav.allSessions}
+                      title={nav.allSessions}
+                      aria-current={route.page === "sessions" ? "page" : undefined}
+                      onClick={(event) => follow(event, () => go({ page: "sessions" }))}
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current=page]:bg-aui-hover aria-[current=page]:text-aui-fg pointer-coarse:size-11"
+                    >
+                      <PLACE_ICONS.sessions size={14} />
+                    </a>
+                  }
+                  action={
+                    <Popover
+                      narrow
+                      align="right"
+                      label={defaultCopy.chat.filter(filters)}
+                      className="relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg"
+                      button={
+                        <>
+                          <SlidersIcon size={16} />
+                          {(filters > 0 || view !== "flat") && (
+                            <span
+                              aria-hidden
+                              className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-aui-fg"
+                            />
+                          )}
+                        </>
+                      }
+                    >
+                      {(close) => (
+                        <div className="aui-scroll flex max-h-[60vh] flex-col overflow-y-auto">
+                          {bulkAllowed && recentRows.length > 0 && !bulk.active && (
+                            <button
+                              type="button"
+                              className={menuRow()}
+                              onClick={() => {
+                                close();
+                                bulk.start();
+                              }}
+                            >
+                              <ListChecksIcon size={16} /> {defaultCopy.sessionSelection.start}
+                            </button>
+                          )}
+                          <Choices<ListView>
+                            title="View"
+                            value={view}
                             options={[
-                              { value: "", label: "Any" },
-                              ...answering.map((a) => ({
-                                value: a,
-                                label: agentShown(a),
-                                mark: <AgentMark name={a} size={12} />,
-                              })),
+                              { value: "flat", label: defaultCopy.sidebar.views.flat },
+                              { value: "projects", label: defaultCopy.sidebar.views.projects },
+                              { value: "recents", label: defaultCopy.sidebar.views.recents },
+                              {
+                                value: "archived",
+                                label: `${defaultCopy.sidebar.archived}${marks.archived.length ? ` (${marks.archived.length})` : ""}`,
+                              },
                             ]}
-                            onChange={setAgent}
+                            onChange={setView}
                           />
-                        )}
-                        {(filters > 0 || view !== "flat") && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clear();
-                              setView("flat");
-                            }}
-                            className="mt-1 rounded-aui border-[var(--humagen-rule)] border-t px-2.5 py-2 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
-                          >
-                            Reset to defaults
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </Popover>
-                }
-              >
-                {view === "archived"
-                  ? defaultCopy.sidebar.archived
-                  : grouped
-                    ? "Sessions"
-                    : defaultCopy.sidebar.recent}
-              </Label>
+                          <Choices
+                            title="Status"
+                            value={standing}
+                            options={[
+                              { value: "", label: "All" },
+                              { value: "running", label: "Running" },
+                              { value: "failed", label: "Failed" },
+                            ]}
+                            onChange={setStanding}
+                          />
+                          {answering.length > 1 && (
+                            <Choices
+                              title="Agent"
+                              value={agent}
+                              options={[
+                                { value: "", label: "Any" },
+                                ...answering.map((a) => ({
+                                  value: a,
+                                  label: agentShown(a),
+                                  mark: <AgentMark name={a} size={12} />,
+                                })),
+                              ]}
+                              onChange={setAgent}
+                            />
+                          )}
+                          {(filters > 0 || view !== "flat") && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                clear();
+                                setView("flat");
+                              }}
+                              className="mt-1 rounded-aui border-[var(--humagen-rule)] border-t px-2.5 py-2 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
+                            >
+                              Reset to defaults
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </Popover>
+                  }
+                >
+                  {view === "archived"
+                    ? defaultCopy.sidebar.archived
+                    : grouped
+                      ? "Sessions"
+                      : defaultCopy.sidebar.recent}
+                </Label>
+              )}
               {bulkAllowed && (bulk.active || bulkOpened) && (
-                <div hidden={!recentsFold.open} className="sticky top-0 z-[12] mx-2 bg-aui-bg">
-                  <Suspense fallback={null}>
+                <div
+                  hidden={!recentsFold.open}
+                  // As tall as the heading it stands in for, to a finger as to a mouse: its
+                  // touch areas reach past it, as the heading's do.
+                  className={`px-2 ${headed ? "sticky top-0 z-[12] bg-[var(--humagen-plane)] [&>[role=toolbar]]:h-8" : ""}`}
+                >
+                  <Suspense fallback={headed ? <div className="h-8" /> : null}>
                     <SessionBulkControls
-                      key={bulkScope}
-                      visible={bulk.active && recentRows.length > 0}
+                      scope={bulkScope}
+                      visible={choosing}
                       picked={bulk.picked}
                       all={bulk.all}
                       projects={projects}
@@ -1770,34 +1830,19 @@ export function Sidebar({
                 </div>
               )}
               {note && (
-                <p
-                  role="status"
-                  className="mx-3 mb-1 flex items-center gap-2 rounded-aui bg-aui-hover px-2.5 py-1.5 text-aui-xs text-aui-muted"
+                <UndoNote
+                  className="mx-2 mb-1"
+                  onUndo={undoArchive}
+                  onDismiss={() => setNote(null)}
                 >
-                  <span className="min-w-0 flex-1">
-                    {note.archived
-                      ? defaultCopy.sidebar.archivedNote
-                      : defaultCopy.sidebar.unarchivedNote}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={undoArchive}
-                    className="shrink-0 rounded-aui px-1.5 font-medium text-aui-fg hover:bg-aui-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
-                  >
-                    {defaultCopy.sidebar.undo}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNote(null)}
-                    aria-label="Dismiss"
-                    className="shrink-0 rounded-aui px-1 text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
-                  >
-                    ×
-                  </button>
-                </p>
+                  {note.archived
+                    ? defaultCopy.sidebar.archivedNote
+                    : defaultCopy.sidebar.unarchivedNote}
+                </UndoNote>
               )}
               <ul
-                className="px-2 pb-3"
+                ref={recentsList}
+                className={`px-2 pb-3 ${recentsFold.fold}`}
                 hidden={!recentsFold.open}
                 aria-label={view === "recents" ? defaultCopy.sidebar.recents : viewTitle}
                 aria-busy={loading !== null}
@@ -1836,8 +1881,8 @@ export function Sidebar({
                 {view === "flat" &&
                   (grouped
                     ? groups.map((group, index) => (
-                        <li key={group.id} className={index ? "pt-3" : ""}>
-                          <p className="px-2.5 pb-1 text-aui-xs text-aui-muted">
+                        <li key={group.id} className={index ? "pt-5" : "pt-1.5"}>
+                          <p data-glide className="px-2.5 pb-1 text-aui-xs text-aui-muted">
                             {labels[group.id]}
                           </p>
                           <ul>{group.items.map((t) => row(t, { selectable: true }))}</ul>
@@ -1848,13 +1893,15 @@ export function Sidebar({
                   recentGroups(recentRows, new Date(now)).map((g, i) => (
                     <li
                       key={g.day}
-                      className={i === 0 ? "" : "pt-3"}
+                      className={i === 0 ? "pt-1.5" : "pt-5"}
                       data-testid="recents-group"
                       data-day={g.day}
                     >
                       {/* Recents already says these are the newest, so today's sessions take no heading. */}
                       {g.day !== "today" && (
-                        <p className="px-2.5 pb-1 text-aui-xs text-aui-muted">{g.label}</p>
+                        <p data-glide className="px-2.5 pb-1 text-aui-xs text-aui-muted">
+                          {g.label}
+                        </p>
                       )}
                       <ul>{g.items.map((t) => row(t, { selectable: true }))}</ul>
                     </li>
@@ -1974,6 +2021,7 @@ export function Sidebar({
         )}
         {tip}
         <div
+          data-sidebar-foot
           className={`flex shrink-0 items-center gap-1 border-aui-border border-t py-1.5 ${open ? "pr-1.5 pl-3.5" : "flex-col px-1.5"}`}
         >
           <div className={open ? "min-w-0 flex-1" : ""}>
@@ -2064,16 +2112,20 @@ export function Sidebar({
 }
 
 /**
- * On a phone the bar opens the navigation drawer. A dot marks unread inbox items.
+ * On a phone the bar opens the navigation drawer, on every page and in a
+ * session (DES-172). A dot marks unread inbox items.
  */
 export function DrawerButton({
   open,
   inboxCount,
   onOpen,
+  glass = false,
 }: {
   open: boolean;
   inboxCount: number;
   onOpen: () => void;
+  /** Over a session's messages, which run up under its header. */
+  glass?: boolean;
 }) {
   if (open) return null;
   return (
@@ -2082,7 +2134,7 @@ export function DrawerButton({
       data-testid="drawer-button"
       onClick={onOpen}
       aria-label={inboxCount > 0 ? `Open sidebar, ${inboxCount} unread` : "Open sidebar"}
-      className="humagen-drawer-button relative inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-aui-border text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 md:hidden"
+      className={`${barButton} ${glass ? "humagen-phone-glass" : ""} humagen-drawer-button relative md:hidden`}
     >
       <PanelLeftOpenIcon size={20} />
       {inboxCount > 0 && (
@@ -2092,25 +2144,6 @@ export function DrawerButton({
         />
       )}
     </button>
-  );
-}
-
-/**
- * On a phone, a session's way back to the list it came from, where the
- * drawer button stands on every other page. The drawer still opens from the
- * screen's left edge.
- */
-export function PhoneBack({ onBack }: { onBack: () => void }) {
-  return (
-    <a
-      href={href({ page: "sessions" })}
-      data-testid="phone-back"
-      aria-label={defaultCopy.navigation.back}
-      onClick={(event) => follow(event, onBack)}
-      className={`${barButton} humagen-phone-glass md:hidden`}
-    >
-      <ChevronLeftIcon size={20} />
-    </a>
   );
 }
 

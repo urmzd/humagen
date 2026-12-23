@@ -51,7 +51,6 @@ export function TriageDetail({
   /** Use This Priority, or Not Right; left out for a reader who may not change the alert. */
   onJudge?: (verdict: "applied" | "wrong") => Promise<unknown>;
 }) {
-  const by = triage.source === "agent" ? triage.agent : undefined;
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const suggested = triagePriority[triage.severity];
@@ -70,41 +69,36 @@ export function TriageDetail({
     <section
       id={`triage-${id}`}
       aria-label={words.label}
-      className="flex min-w-0 flex-col gap-3 rounded-aui border border-aui-border bg-aui-bg px-3 py-3 text-aui-sm"
+      className="flex min-w-0 flex-col gap-3 pt-1 pb-2 text-aui-sm"
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-2">
-        <span className="font-medium text-aui-fg">{words.label}</span>
-        <Pill tone={triageTone[triage.severity]}>{words.severity[triage.severity]}</Pill>
-        <span className="min-w-0 truncate text-aui-xs text-aui-muted">{words.by(by)}</span>
-      </header>
-      {triage.pending && triage.agent && (
-        <p className="text-aui-xs text-aui-muted">{words.pending(triage.agent)}</p>
+      {/* Why, then what to do: two sentences say which they are without a heading each. */}
+      <div className="flex min-w-0 max-w-prose flex-col gap-1">
+        <p className="min-w-0 break-words text-aui-fg">{triage.cause}</p>
+        <p className="min-w-0 break-words text-aui-muted">{triage.next_step}</p>
+      </div>
+      {!!triage.related?.length && (
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="text-aui-xs text-aui-muted">{words.related}</span>
+          {triage.related.map((r) => {
+            const to = related(r.id);
+            return (
+              <Reference
+                key={r.id}
+                label={r.title || r.id}
+                title={`${r.id}: ${r.title}`}
+                href={to.href}
+                onOpen={to.open}
+              />
+            );
+          })}
+        </div>
       )}
-      <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[8rem_minmax(0,1fr)]">
-        <dt className="text-aui-xs text-aui-muted">{words.cause}</dt>
-        <dd className="min-w-0 break-words text-aui-fg">{triage.cause}</dd>
-        <dt className="pt-2 text-aui-xs text-aui-muted sm:pt-0">{words.next}</dt>
-        <dd className="min-w-0 break-words text-aui-fg">{triage.next_step}</dd>
-        {!!triage.related?.length && (
-          <>
-            <dt className="pt-2 text-aui-xs text-aui-muted sm:pt-0">{words.related}</dt>
-            <dd className="flex min-w-0 flex-wrap gap-1.5">
-              {triage.related.map((r) => {
-                const to = related(r.id);
-                return (
-                  <Reference
-                    key={r.id}
-                    label={r.title || r.id}
-                    title={`${r.id}: ${r.title}`}
-                    href={to.href}
-                    onOpen={to.open}
-                  />
-                );
-              })}
-            </dd>
-          </>
-        )}
-      </dl>
+      {/* The rules need no byline; an agent that looked at it does. */}
+      {triage.agent && (
+        <p className="text-aui-xs text-aui-muted">
+          {triage.pending ? words.pending(triage.agent) : words.by(triage.agent)}
+        </p>
+      )}
       {triage.note && <p className="text-aui-xs text-aui-muted">{triage.note}</p>}
       {triage.verdict === "applied" && (
         <p className="text-aui-xs text-aui-muted">{words.applied(priorityWords[suggested])}</p>
@@ -119,15 +113,18 @@ export function TriageDetail({
           )}
           {/* Controls are text, not boxes, as the triage only suggests. */}
           {priority !== suggested && (
-            <button
-              type="button"
-              className={textAction}
-              aria-describedby={about}
-              disabled={busy}
-              onClick={() => judge("applied")}
-            >
-              {words.usePriority}
-            </button>
+            <span className="inline-flex items-center gap-2">
+              <Pill tone={triageTone[triage.severity]}>{priorityWords[suggested]}</Pill>
+              <button
+                type="button"
+                className={textAction}
+                aria-describedby={about}
+                disabled={busy}
+                onClick={() => judge("applied")}
+              >
+                {words.usePriority}
+              </button>
+            </span>
           )}
           <button
             type="button"

@@ -165,9 +165,9 @@ func tell(ctx context.Context, report func(event.Action) error, tool string, chi
 // attach is the runtime's Delegator: a turn tagged another agent and is
 // waiting for its answer. The agent runs as a run attached to the caller.
 func (p *Platform) attach(ctx context.Context, parent runtime.Request, target, text string, report func(event.Action) error) (string, error) {
-	return p.waitForCall(ctx, parent, call.Request{
+	return orHandback(p.waitForCall(ctx, parent, call.Request{
 		Key: callKey("attach", target, text), Agent: target, Text: text, Mode: call.Subagent,
-	}, runtime.DelegateToolName(target), report)
+	}, runtime.DelegateToolName(target), report))
 }
 
 func (p *Platform) waitForCall(ctx context.Context, parent runtime.Request, req call.Request, tool string, report func(event.Action) error) (string, error) {
@@ -221,7 +221,7 @@ func (p *Platform) awaitAttachedCall(ctx context.Context, parent runtime.Request
 		case runs.Failed:
 			return "", fmt.Errorf("%s failed: %s", target, oneLine(run.Error, 300))
 		case runs.Stopped:
-			return "", fmt.Errorf("%s was stopped: %s", target, run.Cause)
+			return "", stoppedCallError{run}
 		}
 		// A caller that is itself over has nobody to give the answer to.
 		if caller, err := p.Runs.Get(parent.Tenant, parent.RunID); err == nil && caller.Status.Terminal() {
@@ -329,6 +329,11 @@ func (p *Platform) cascade(ctx context.Context, run runs.Run) error {
 		if done {
 			p.ended(ctx, parent)
 		}
+	}
+	// Work that was handed over and then stopped is told to its caller, if
+	// that still works: it is not waiting, so it reads this in its mailbox.
+	if run.Lifecycle == runs.Delegated && run.Status == runs.Stopped {
+		p.tellStopped(run)
 	}
 	// A delegated run's caller is not waiting and may be gone, so its answer
 	// goes where a person will find it.
@@ -608,4 +613,58 @@ func calledAnswer(run runs.Run) string {
 		return run.Answer
 	}
 	return "[" + run.Agent + " reached its step limit and answered from what it had found so far; its answer may be incomplete]\n" + run.Answer
+}
+
+// stoppedCallError is a called run that was stopped while its caller waited.
+type stoppedCallError struct{ run runs.Run }
+
+func (e stoppedCallError) Error() string {
+	return e.run.Agent + " was stopped: " + strings.Join(strings.Fields(e.run.Cause), " ")
+}
+
+// said is what the run had said when it stopped, or "".
+func (e stoppedCallError) said() string { return strings.TrimSpace(e.run.Answer) }
+
+// handback is what the run hands to its caller: that it was stopped, by whom,
+// and what it had said. The first line is read by the console and Slack
+// (stoppedCallLine in packages/adapter/src/run.ts), so a stopped call never
+// reads as an answered one.
+func (e stoppedCallError) handback() string {
+	said := e.said()
+	if said == "" {
+		return "[" + e.Error() + "]\n\nIt had not said anything yet."
+	}
+	return "[" + e.Error() + "]\n\nWhat it had said by then, which is not its whole answer:\n\n" + said
+}
+
+// orHandback is what a caller's model reads for a run it called and waited
+// on: its answer, or for a run that was stopped what it had said by then. That
+// is a result and not an error, because stopping one agent is a person's
+// choice, and two model steps in which every call failed would end the
+// caller's turn with it.
+func orHandback(answer string, err error) (string, error) {
+	var stopped stoppedCallError
+	if !errors.As(err, &stopped) {
+		return answer, err
+	}
+	return stopped.handback() + fmt.Sprintf("\n\nCarry on with what is here. Do not have this work done again unless a person asks for it. If one does, call %s with followup %q and it goes on from where it was.",
+		stopped.run.Agent, stopped.run.ID), nil
+}
+
+// tellStopped leaves a note in the mailbox of the run that handed this work
+// over: that it was stopped, by whom, and what it had said.
+func (p *Platform) tellStopped(run runs.Run) {
+	parent, err := p.Runs.Get(run.Tenant, run.Parent)
+	if err != nil || parent.Status.Terminal() || parent.Stopping {
+		return
+	}
+	e := stoppedCallError{run}
+	text := e.Error()
+	if said := e.said(); said != "" {
+		text += "\nWhat it had said by then: " + said
+	}
+	note := agentNote{From: run.ID, Agent: run.Agent, Call: "stopped-" + run.ID, Text: clip(text, maxNoteBytes)}
+	if err := p.postAgentNote(run, parent, note); err != nil {
+		p.log.Warn("platform: a caller was not told that the work it handed over was stopped", "tenant", run.Tenant, "run", run.ID, "caller", parent.ID, "error", err)
+	}
 }

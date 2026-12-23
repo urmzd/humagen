@@ -4,7 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Run } from "../../../packages/client/src/generated/types.ts";
 import type { Revision, ThreadMessage, ThreadPage } from "./api.ts";
-import { stubEventSource, stubFetch } from "./dom.ts";
+import { calloutMore, stubEventSource, stubFetch } from "./dom.ts";
 import { ThreadRoom } from "./Room.tsx";
 import type { Alert } from "./sessionCenter.ts";
 
@@ -408,37 +408,44 @@ test("a failed answer's own alert is a fact in its callout, marked done from its
     () => {},
     failed,
   );
-  // No line of its own: the alert is a fact in the failure's callout, and its menu marks it done.
-  const status = await screen.findByRole("link", { name: "Alert open" });
+  // No line of its own: the alert is one of the failure's facts, and its menu marks it done.
+  const callout = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>('[data-aui="status-callout"]');
+    assert.ok(found);
+    return found;
+  });
   assert.equal(document.querySelector("section[data-alert-line]"), null);
-  const callout = status.closest<HTMLElement>('[data-aui="status-callout"]');
-  assert.ok(callout?.closest('[data-turn-id="r-1"]'));
-  assert.equal(status.getAttribute("href"), "/alerts?alert=a-failed");
+  assert.ok(callout.closest('[data-turn-id="r-1"]'));
   // Not retryable: no Retry, and no bare check mark beside the menu.
   assert.equal(within(callout as HTMLElement).queryByRole("button", { name: "Retry" }), null);
   assert.equal(screen.queryByRole("button", { name: "Mark Done" }), null);
   assert.ok(screen.getByRole("button", { name: "Go to the open alert" }));
-  const more = () =>
-    within(callout as HTMLElement).getByRole("button", { name: "More actions for this failure" });
-  fireEvent.click(more());
+  const more = async () => {
+    fireEvent.keyDown(
+      within(callout as HTMLElement).getByRole("button", { name: "More actions for this failure" }),
+      { key: "ArrowDown" },
+    );
+    return screen.findByRole("menu");
+  };
+  let menu = await more();
   assert.deepEqual(
-    within(callout as HTMLElement)
+    within(menu)
       .getAllByRole("menuitem")
       .map((m) => m.textContent),
-    ["Report Issue", "Copy Details", "Open Run", "Mark Alert Done"],
+    ["Open Run", "Copy Details", "Report Issue", "Open Alert", "Mark Alert Done"],
   );
-  fireEvent.click(
-    within(callout as HTMLElement).getByRole("menuitem", { name: "Mark Alert Done" }),
-  );
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Mark Alert Done" }));
   await waitFor(() => assert.deepEqual(writes, [{ state: "resolved" }]));
-  // Done, the callout says so where it said open, and its menu opens it again.
-  const done = await screen.findByRole("link", { name: "Alert done" });
-  assert.equal(done.getAttribute("data-alert-state"), "resolved");
+  // Done, the note says so where it said open, and its menu opens it again.
+  await waitFor(() => assert.equal(screen.queryByRole("menu"), null));
+  menu = await more();
+  assert.ok(within(menu).getByText("Alert done"));
+  assert.ok(callout.querySelector('[data-alert-state="resolved"]'));
   assert.equal(screen.queryByRole("button", { name: /open alert/ }), null);
-  fireEvent.click(more());
-  fireEvent.click(within(callout as HTMLElement).getByRole("menuitem", { name: "Reopen Alert" }));
+  fireEvent.click(within(menu).getByRole("menuitem", { name: "Reopen Alert" }));
   await waitFor(() => assert.deepEqual(writes, [{ state: "resolved" }, { state: "open" }]));
-  await screen.findByRole("link", { name: "Alert open" });
+  await waitFor(() => assert.equal(screen.queryByRole("menu"), null));
+  assert.equal(within(await more()).queryByText("Alert done"), null);
 });
 
 test("an alert about a turn not loaded yet is listed as earlier, not placed among other turns", async () => {
@@ -533,8 +540,10 @@ test("Report Issue files the failure as a bug in the project's action items, wit
   );
   const lead = "Anthropic has no model named claude-nope.";
   await screen.findByText(lead);
-  fireEvent.click(screen.getByRole("button", { name: "More actions for this failure" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Report Issue" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "More actions for this failure" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Report Issue" }));
   const form = await screen.findByTestId("report-issue");
   // The details are shown before they are sent, and they never leave the workspace.
   assert.match(form.textContent ?? "", /Run: r-1/);
@@ -588,9 +597,7 @@ test("a failed answer asked again is one callout: it counts the earlier tries, a
     assert.ok(document.querySelector('[data-turn-id="r-2"]'));
     assert.ok(document.querySelectorAll('[data-aui="status-callout"]').length <= 1);
     if (status === "failed")
-      await waitFor(() =>
-        assert.ok(screen.getByText(defaultCopy.turnCallout.tries(2), { exact: false })),
-      );
+      assert.ok((await calloutMore()).includes(defaultCopy.turnCallout.tries(2)));
     else assert.ok(screen.getByText("Looks fine."));
     cleanup();
     net?.restore();
@@ -598,7 +605,7 @@ test("a failed answer asked again is one callout: it counts the earlier tries, a
   }
 });
 
-test("Active runs uses the transcript's cumulative count when a failed run is asked again", async () => {
+test("Details lists a run asked again with the transcript's cumulative count when a failed run is asked again", async () => {
   const failedRun = {
     ...run("r-1", "github-reviewer", "2026-11-22T09:00:01Z"),
     status: "failed",
@@ -632,8 +639,11 @@ test("Active runs uses the transcript's cumulative count when a failed run is as
   const label = defaultCopy.turnCallout.retrying(2);
   const transcript = within(document.querySelector<HTMLElement>('[data-turn-id="r-2"]')!);
   await transcript.findByText(label);
-  assert.equal(transcript.queryByText(/Retrying · \d+ of \d+/), null);
-  const list = within(screen.getByRole("list", { name: "Active runs" }));
+  assert.equal(transcript.queryByText(/Retrying, \d+ of \d+/), null);
+  fireEvent.click(document.querySelector("[data-session-details]") as HTMLElement);
+  const list = within(
+    await screen.findByRole("region", { name: defaultCopy.conversation.activeRuns.label }),
+  );
   assert.ok(list.getByRole("button", { name: new RegExp(`Review it ${label}`) }));
   // The failed run and its retry are one row.
   assert.equal(list.getAllByRole("listitem").length, 2);

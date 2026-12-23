@@ -12,12 +12,15 @@ export function SaveToMyFiles({
   name,
   source,
   disabled,
+  onClose,
 }: {
   name: string;
   source: SavedSource;
   disabled?: boolean;
+  /** Chosen from a menu: it starts at the name to save under, and closes here. */
+  onClose?: () => void;
 }) {
-  const [file, setFile] = useState<string>();
+  const [file, setFile] = useState<string | undefined>(onClose ? name : undefined);
   const [saved, setSaved] = useState("");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,17 +40,19 @@ export function SaveToMyFiles({
   if (file === undefined) {
     return (
       <>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          onClick={() => {
-            setFile(name);
-            setSaved("");
-          }}
-        >
-          {words.save}
-        </Button>
+        {!onClose && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => {
+              setFile(name);
+              setSaved("");
+            }}
+          >
+            {words.save}
+          </Button>
+        )}
         {saved && (
           <a className={textAction} href={href({ page: "files", file: saved })}>
             {words.saved}
@@ -82,6 +87,7 @@ export function SaveToMyFiles({
         onClick={() => {
           setFile(undefined);
           setProblem("");
+          onClose?.();
         }}
       >
         {defaultCopy.memoryFiles.cancel}

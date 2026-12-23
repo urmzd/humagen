@@ -15,9 +15,19 @@ import {
   SlackIcon,
   UserIcon,
   UsersIcon,
+  XIcon,
 } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { ComposerDock, Drawer, DrawerFooter, useComposerDock } from "@humagen/web";
+import {
+  ComposerDock,
+  DecisionPair,
+  Drawer,
+  DrawerFooter,
+  type MarkState,
+  StateMark,
+  useComposerDock,
+  WordsRow,
+} from "@humagen/web";
 import {
   type FormEvent,
   type MouseEvent,
@@ -48,6 +58,7 @@ import {
   type ScheduleView,
 } from "./api.ts";
 import { FilterSelect, follow, itemGrid, Tag } from "./cards.tsx";
+import { needsYou } from "./conversationList.ts";
 import { inWords } from "./cron.ts";
 import { DataTable } from "./DataTable.tsx";
 import { age } from "./format.ts";
@@ -66,6 +77,7 @@ import {
 } from "./projects.ts";
 import { href, type ProjectSort } from "./route.ts";
 import { ScheduleForm } from "./Schedules.tsx";
+import { rowAction } from "./SessionSections.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
 import { type AgentSessionSummary, isRootSession, sessionCenter } from "./sessionCenter.ts";
 import {
@@ -790,7 +802,8 @@ const RECENT_PAGE = 20;
  * waiting on someone, failed). It opens the session.
  */
 function SessionRow({ session: s, onOpen }: { session: AgentSessionSummary; onOpen: () => void }) {
-  const notable = STATE_TINT[s.status];
+  // What waits on the reader says so, as it does in Sessions and the sidebar.
+  const notable = needsYou(s.conversation) ? "needs-you" : NOTABLE[s.status];
   return (
     <li className="min-w-0">
       <Go
@@ -800,11 +813,7 @@ function SessionRow({ session: s, onOpen }: { session: AgentSessionSummary; onOp
       >
         <span className="min-w-0 truncate text-aui-sm text-aui-fg">{s.title || here.untitled}</span>
         <span className="flex shrink-0 items-center gap-3 text-aui-xs text-aui-muted">
-          {notable !== undefined && (
-            <span data-status={s.status} className={notable}>
-              {statusWords(s.status)}
-            </span>
-          )}
+          {notable && <StateMark state={notable} />}
           <time dateTime={s.updated_at}>{ago(s.updated_at)}</time>
         </span>
       </Go>
@@ -812,17 +821,12 @@ function SessionRow({ session: s, onOpen }: { session: AgentSessionSummary; onOp
   );
 }
 
-/** The states a row names, in words, each in its tone: only trouble and waiting take a color. */
-const STATE_TINT: Record<string, string> = {
-  working: "",
-  waiting: "text-aui-warn",
-  failed: "text-aui-bad",
+/** The states a row names, drawn as they are everywhere else: a session that is done says nothing. */
+const NOTABLE: Record<string, MarkState> = {
+  working: "working",
+  waiting: "waiting",
+  failed: "failed",
 };
-
-/** A session's state in words, sentence case. */
-function statusWords(status: string): string {
-  return status ? `${status[0]?.toUpperCase()}${status.slice(1)}` : "";
-}
 
 /** The project's sessions, newest first, each opening where it lives. */
 function Recents({
@@ -1112,10 +1116,9 @@ function MemorySheet({
   const kept = notes.filter((n) => n.status === "approved");
   const waiting = notes.filter((n) => n.status === "pending");
   const noteRow = (n: Note, controls: ReactNode) => (
-    <li key={n.id} className="flex min-w-0 items-start justify-between gap-3 py-2.5">
-      <span className="min-w-0 break-words text-aui-sm text-aui-fg">{n.text}</span>
-      {controls && <span className="flex shrink-0 items-center gap-3">{controls}</span>}
-    </li>
+    <WordsRow key={n.id} end={controls}>
+      {n.text}
+    </WordsRow>
   );
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -1128,26 +1131,12 @@ function MemorySheet({
               noteRow(
                 n,
                 canDecide && (
-                  <>
-                    <button
-                      type="button"
-                      className={textAction}
-                      disabled={busy}
-                      aria-label={here.memory.keepLabel(n.text)}
-                      onClick={() => act(api.approveProjectMemory(project, [n.id]))}
-                    >
-                      {here.memory.keep}
-                    </button>
-                    <button
-                      type="button"
-                      className={textAction}
-                      disabled={busy}
-                      aria-label={here.memory.discardLabel(n.text)}
-                      onClick={() => act(api.removeProjectMemory(project, n.id))}
-                    >
-                      {here.memory.discard}
-                    </button>
-                  </>
+                  <DecisionPair
+                    about={n.text}
+                    busy={busy}
+                    onDecline={() => act(api.removeProjectMemory(project, n.id))}
+                    onApprove={() => act(api.approveProjectMemory(project, [n.id]))}
+                  />
                 ),
               ),
             )}
@@ -1168,12 +1157,13 @@ function MemorySheet({
                 canDecide && (
                   <button
                     type="button"
-                    className={textAction}
+                    className={rowAction}
                     disabled={busy}
                     aria-label={here.memory.forgetLabel(n.text)}
+                    title={here.memory.forget}
                     onClick={() => act(api.removeProjectMemory(project, n.id))}
                   >
-                    {here.memory.forget}
+                    <XIcon size={16} aria-hidden />
                   </button>
                 ),
               ),

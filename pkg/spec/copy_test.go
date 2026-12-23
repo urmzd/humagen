@@ -37,9 +37,14 @@ spec:
 	if m.Email.Subject != "{name} updates" || m.Email.Footer != "Sent by {name}." {
 		t.Fatalf("email = %+v", m.Email)
 	}
-	// A key a release kept a string, with the one placeholder it takes, for overrides written before it named the agent.
-	if m.Copy["whoAnswers.handOffFailed"] != "Still with {agent}. Try again." {
-		t.Fatalf("handoff copy = %q", m.Copy["whoAnswers.handOffFailed"])
+	// The console no longer has whoAnswers.handOffFailed, and a workspace that gave it its own words still loads.
+	if !retiredCopyKeys["whoAnswers.handOffFailed"] {
+		t.Fatal("whoAnswers.handOffFailed is a retired key")
+	}
+	for k := range retiredCopyKeys {
+		if copyKeys[k] {
+			t.Errorf("%s is retired and still in the console's copy", k)
+		}
 	}
 	if len(CopyKeys()) < 100 || !copyKeys["navigation.agents"] {
 		t.Fatalf("copy keys: %d", len(CopyKeys()))

@@ -284,6 +284,8 @@ export function MessagePartView({
       ) : (
         <FailureAlert
           turnId={message.id}
+          // No inbox takes a report: Report Issue is on the failure itself, in its conversation.
+          report={false}
           failure={
             // A turn someone else may retry: the reader is not offered Retry, and told why.
             isRetryable(part.failure) && !may(ActionId.retry)

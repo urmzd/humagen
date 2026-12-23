@@ -8,6 +8,7 @@ import {
   type ReviewPin,
   splitRows,
 } from "./code-diff";
+import { useMedia } from "./useMedia";
 
 export interface ReviewComment {
   path: string;
@@ -30,21 +31,6 @@ export interface ChangeReviewProps {
   pins?: ReviewPin[];
 }
 
-/** Whether the screen is wide enough for a side-by-side diff. */
-function useWide(): boolean {
-  const query = "(min-width: 1024px)";
-  const [wide, setWide] = useState(
-    () => typeof window !== "undefined" && !!window.matchMedia?.(query).matches,
-  );
-  useEffect(() => {
-    const media = window.matchMedia?.(query);
-    if (!media) return;
-    const change = () => setWide(media.matches);
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
-  }, []);
-  return wide;
-}
 const words = defaultCopy.editor;
 const control =
   "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-aui-sm px-2 text-aui-xs hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-50 pointer-coarse:min-h-11";
@@ -59,7 +45,7 @@ export function ChangeReview({
   layout = "auto",
   pins = [],
 }: ChangeReviewProps) {
-  const wide = useWide();
+  const wide = useMedia("(min-width: 1024px)");
   const split = layout === "split" || (layout === "auto" && wide);
   const diff = useMemo(
     () => (patch === undefined ? compareText(before, after, path) : parseUnifiedDiff(patch)),

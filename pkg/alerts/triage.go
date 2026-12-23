@@ -271,31 +271,31 @@ func Suggest(a Alert, runError string, all []Alert, seen func(Alert) bool) Triag
 	case RunFailed:
 		t.Cause, t.NextStep = failureCause(who, runError)
 	case FailureRate:
-		t.Cause = "Several runs failed in the rule's window, so the problem is likely shared: a model provider, a credential or a tool they all use."
+		t.Cause = "Several runs failed, so the cause is likely shared: a provider, a key or a tool."
 		t.NextStep = "Open two of the failed runs and compare their errors."
 	case SlowRun:
-		t.Cause = "The run took longer than the rule allows: a slow model, a long tool call or many steps."
+		t.Cause = "The run took longer than the rule allows."
 		t.NextStep = "Open the run's trace and find the step that took longest."
 	case EvalBelow:
-		t.Cause = "An eval suite passed fewer cases than the rule expects, so a recent change to the agent, its model or its instructions may have made it worse."
+		t.Cause = "Fewer eval cases passed than expected. A recent change may be why."
 		t.NextStep = "Compare the failed cases with the last run that passed."
 	case Spend:
-		t.Cause = "Runs in scope spent more than the rule's threshold in its window."
+		t.Cause = "Spending passed the rule's threshold."
 		t.NextStep = "Check which agent or conversation spent the most in Usage."
 	case Budget:
-		t.Cause = "A spend or run limit is close or was reached, so runs in its scope may be refused."
-		t.NextStep = "Check the limit in Settings, Limits, and raise it or wait for its period to reset."
+		t.Cause = "A limit is close or reached, so runs may be refused."
+		t.NextStep = "Raise the limit in Settings, Limits, or wait for it to reset."
 	case "approval":
-		t.Cause = who + " is waiting for a person to approve a tool call before it goes on."
+		t.Cause = "Waiting for a person to approve a tool call."
 		t.NextStep = "Review the approval in its session, and allow or deny it."
 	case "clarification":
-		t.Cause = who + " asked a question only a person can answer, and waits for it."
+		t.Cause = "Waiting for a person to answer a question."
 		t.NextStep = "Open the question in its session and answer it."
 	case "connection":
-		t.Cause = "A connection's credential was refused, so the tools that use it fail."
+		t.Cause = "A connection was refused, so its tools fail."
 		t.NextStep = "Reconnect the account in Settings, Connections."
 	case "eval":
-		t.Cause = "An answer failed the workspace's checks, so it may be incomplete or off its format."
+		t.Cause = "The answer failed a check, so it may be incomplete."
 		t.NextStep = "Press Review to see which checks failed and why."
 	default:
 		t.Cause = firstSentence(a.Body)
@@ -309,7 +309,7 @@ func Suggest(a Alert, runError string, all []Alert, seen func(Alert) bool) Triag
 		t.NextStep = "Open the session the alert sits on and do what it asks."
 	}
 	if n := repeated; n >= repeats {
-		t.Cause = clipText(fmt.Sprintf("%s It happened %d times before in the last 7 days.", t.Cause, n), MaxTriageText)
+		t.Cause = clipText(fmt.Sprintf("%s It happened %d times in the 7 days before.", t.Cause, n), MaxTriageText)
 		if t.Severity == SuggestWarning {
 			t.Severity = SuggestCritical
 		}
@@ -334,13 +334,15 @@ func failureCause(who, runError string) (string, string) {
 	}
 	switch {
 	case has("deadline exceeded", "timeout", "timed out"):
-		return who + " reached a time limit before it answered.", "Open the run's trace and find the step that was still working when it stopped."
+		return who + " reached its time limit.", "Open the run's trace and find the step that was still working when it stopped."
 	case code("429") || has("rate limit", "too many requests", "overloaded"):
-		return "The model provider refused requests at its rate limit.", "Check the provider's limits, or add a fallback model to the agent's model policy."
+		return "The model provider is at its rate limit.", "Raise the provider's limit, or give the agent a fallback model."
 	case code("401", "403") || has("api key", "api-key", "unauthorized", "forbidden", "credential"):
-		return "A credential was refused: a model provider's key or a connection's token.", "Check the key in Settings, Model providers, or reconnect the connection."
+		return "A credential was refused.", "Check the key in Settings, or reconnect."
 	case code("402") || has("spend limit", "budget"):
 		return "A spend limit refused the run.", "Check the limit in Settings, Limits."
+	case has("max iterations", "maximum iterations"):
+		return who + " ran out of steps.", "Ask for less at once, or raise the agent's step limit."
 	case has("tool"):
 		return who + " failed in a tool call.", "Open the run's trace and read the failing tool's error."
 	case strings.TrimSpace(runError) != "":

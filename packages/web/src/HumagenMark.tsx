@@ -1,9 +1,8 @@
 /**
  * How the mark moves. `thinking`: each square is one degree larger than the
  * one before it, and the largest place goes round clockwise. `working`: the
- * squares hop in turn. `idle`: the mark rests, and once in each period its
- * squares make one small hop in turn, smaller and softer than the working
- * hop. Without a motion the mark is still, and still is what every mark is
+ * squares ease back in turn. `idle`: the mark rests, and once in each period its
+ * squares do the same once, far shallower than while it works. Without a motion the mark is still, and still is what every mark is
  * unless the place that draws it asks for a motion.
  */
 export type HumagenMarkMotion = "thinking" | "working" | "idle";

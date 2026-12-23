@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { CheckIcon, XIcon } from "@humagen/renderweb";
+import { cssTime } from "@humagen/web/cssTime";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, type Note } from "./api.ts";
 import { ago, daysAgo } from "./format.ts";
@@ -248,9 +249,7 @@ function leaveMs(): number {
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
   )
     return 0;
-  const value = getComputedStyle(document.documentElement).getPropertyValue("--humagen-dur").trim();
-  const ms = value.endsWith("ms") ? Number.parseFloat(value) : Number.parseFloat(value) * 1000;
-  return Number.isFinite(ms) ? ms : 0;
+  return cssTime("--humagen-dur", 0);
 }
 
 /** Today, Yesterday, or the date, for the heading a journal entry sits under. */

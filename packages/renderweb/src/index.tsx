@@ -8,7 +8,7 @@ import { FormContext, FormStore } from "./form";
 import { webImpls } from "./impls";
 
 export { Amount } from "./amount";
-export { ActionContext, buttonClass, DenseContext, Menu } from "./buttons";
+export { ActionContext, buttonClass, DenseContext, Menu, smallButton } from "./buttons";
 export {
   CitationChip,
   CitationProvenance,
@@ -19,6 +19,7 @@ export {
 } from "./citations";
 export { CodeBlock, CopyButton, Terminal } from "./code";
 export { DecisionOption, DecisionPanel } from "./decision";
+export { DocumentExcerpt, DocumentText, documentSet } from "./document";
 export { Feedback, FeedbackPromptContext, Rating, RatingSelectionContext } from "./feedback";
 export { ArtifactIcon, FileTile, phaseLabel } from "./file";
 export { Checkboxes, FormContext, FormStore, useGroup } from "./form";

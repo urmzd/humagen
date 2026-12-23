@@ -44,7 +44,7 @@ export function coordinatorSuggestions(
  * Before the first message, the prompt is the page. Chat owns its controls and submission.
  *
  * The headline mark is the product at rest: Humagen's mark, in the brand's
- * own ink, makes one small hop about every 7 seconds, and it thinks from
+ * own ink, makes one shallow wave about every 7 seconds, and it thinks from
  * Send until the conversation opens (`sending`). It is the one thing on Home
  * that moves while Home waits on the person, by the owner's exception
  * (DES-094). A workspace's own logo is still, and so is reduced motion.

@@ -253,6 +253,30 @@ function calledAgent(input?: string): string | undefined {
   }
 }
 
+/**
+ * The first line of what a call to another agent returns when that agent was
+ * stopped: "[scout was stopped: Stopped by Ada]" (stoppedCallError.handback in
+ * internal/platform/delegate.go). What follows is for the calling agent. The
+ * line without its brackets, or undefined for any other result.
+ */
+function stoppedCallLine(result: string | undefined): string | undefined {
+  return /^\[(\S+ was stopped: [^\n]*)\](?:\n|$)/.exec(result ?? "")?.[1];
+}
+
+/**
+ * What use_skill's result says of a skill whose run was stopped: "skill-runner
+ * was stopped: Stopped by Ada" (SkillFindings.Stopped in
+ * internal/platform/use_skill.go), or undefined for one that finished.
+ */
+function stoppedSkillLine(result: string | undefined): string | undefined {
+  try {
+    const found = JSON.parse(result ?? "") as { stopped?: unknown } | null;
+    return typeof found?.stopped === "string" && found.stopped ? found.stopped : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The agent a tool call hands work to, when the tool is a call to another agent. */
 export function delegateOf(tool?: string): string | undefined {
   return DELEGATE.exec(tool ?? "")?.[1];
@@ -541,12 +565,17 @@ export function adapter(
         const start = toolStarted.get(t.id);
         const duration = start !== undefined ? Date.parse(e.time) - start : undefined;
         // A publish that failed before it could report leaves its card open: close it here.
+        // An agent that was stopped hands its caller what it had said, as a
+        // result. To a reader the call was stopped: its own turn has its words.
+        const halted = t.error || !name ? undefined
+          : name === "use_skill" ? stoppedSkillLine(t.result)
+          : delegateOf(name) || CALL_AGENTS.has(name) ? stoppedCallLine(t.result) : undefined;
         const unpublished = t.error && publishing.includes(t.id) ? [unpublishedFile(t.id, t.error)] : [];
         if (unpublished.length) publishing.splice(publishing.indexOf(t.id), 1);
         return [
           ...unpublished,
           { type: "activity", activity: "thinking" },
-          { type: "task.upserted", task: task(t.id, name, { writtenBytes: undefined, status: t.error || FAILED_RESULT.test(t.result ?? "") ? "error" : "complete", output: t.error || t.result, ...(t.arguments === undefined ? {} : { input: JSON.stringify(t.arguments, null, 2).slice(0, 32_000) }), ...(duration !== undefined && Number.isFinite(duration) && duration >= 0 ? { durationMs: duration } : {}) }) },
+          { type: "task.upserted", task: task(t.id, name, { writtenBytes: undefined, status: t.error || halted || FAILED_RESULT.test(t.result ?? "") ? "error" : "complete", output: t.error || halted || t.result, ...(t.arguments === undefined ? {} : { input: JSON.stringify(t.arguments, null, 2).slice(0, 32_000) }), ...(duration !== undefined && Number.isFinite(duration) && duration >= 0 ? { durationMs: duration } : {}) }) },
         ];
       }
       case "run.action.taken.v1": {
@@ -877,6 +906,38 @@ function fromModelProvider(error: string): boolean {
   return !/(?:^|:\s+|\n\s*)(?:tool\b[^:\n]*|mcp|connector):/i.test(text.slice(0, segment.index + 1));
 }
 
+/**
+ * A limit of the agent, the model or the request itself: the same request
+ * meets it again. The runtime's own list (the Humagen SDK's
+ * orchestration/turn/failure and its context-length phrases).
+ */
+const REPEATS =
+  /repeated identical tool calls|invalid model configuration|context[ _]length|context window|maximum context|(?:prompt|input) is too long|reduce the length/i;
+
+/**
+ * A provider's 429 that is its account's and not a busy moment: no credit
+ * left, or its own limit reached. Only its codes say so, since the sentence
+ * that comes with them is also said of a limit by the minute.
+ */
+const OUT_OF_QUOTA = /insufficient_quota|credit_balance_exhausted|usage_limit_exceeded/i;
+
+/** The error's lines that are a model provider's: a fallback chain has one for each model. */
+function providerLines(text: string): string[] {
+  return text.split("\n").filter((line) => /\bprovider [^\s:()]+\s*[:(]/i.test(line));
+}
+
+/**
+ * Whether a provider's line may read otherwise on another try. By its status
+ * where it gives one, as the runtime decides it (ClassifyHTTPStatus): 408,
+ * 429 and any 5xx pass, and every other 4xx is the request's or the key's.
+ */
+function providerMayAnswer(line: string): boolean {
+  if (OUT_OF_QUOTA.test(line)) return false;
+  const status = Number(/\bstatus (\d{3})\b/i.exec(line)?.[1]);
+  if (!status) return !REPEATS.test(line);
+  return status === 408 || status === 429 || status >= 500;
+}
+
 /** Causes that pass with time, so a try later can work. */
 const PASSING: ReadonlySet<FailureCause> = new Set([
   "rate_limited",
@@ -930,6 +991,14 @@ export function failureCause(error: string | undefined): FailureCause {
     return "budget";
   if (/credential|api[_ -]?key|secret reference|unauthorized|(?:status|http)[: ]+401/i.test(text))
     return fromModelProvider(text) ? "provider_credential" : "credential";
+  // Every model asked turned the request itself down. Its reason may say
+  // "timeout" or "unavailable" of something else, and is not read for one.
+  if (
+    fromModelProvider(text) &&
+    !/(?:status|http)[: ]+403/i.test(text) &&
+    !providerLines(text).some(providerMayAnswer)
+  )
+    return "provider_error";
   if (/rate.?limit|too many requests|(?:status|http)[: ]+429/i.test(text))
     return fromModelProvider(text) ? "provider_rate_limited" : "rate_limited";
   if (/timed? ?out|deadline exceeded/i.test(text))
@@ -957,8 +1026,9 @@ export function failureCause(error: string | undefined): FailureCause {
 /** The tool a refused call named, when the error says a tool's call was refused. */
 function refusedTool(text: string): string | undefined {
   // Named by the runtime as "tool <name>: …", and refused in words: a denial
-  // or a 403 is a permission the agent lacks (permission_denied), not this.
-  const m = /(?:^|:\s+|\n\s*)tool "?([\w.-]+)"?:[^\n]*?\b(?:refused|not allowed)\b/i.exec(text);
+  // or a 403 is a permission the agent lacks (permission_denied), and a
+  // refused connection is a service that did not answer, not this.
+  const m = /(?:^|:\s+|\n\s*)tool "?([\w.-]+)"?:[^\n]*?\b(?:(?<!connection )refused|not allowed)\b/i.exec(text);
   return m?.[1];
 }
 
@@ -1033,10 +1103,11 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
       // Only the models the guard held back are named.
       return dataGuardLine(text, listed(providersIn(guard)));
     case "provider_error": {
-      const status = /\bstatus (\d{3})\b/i.exec(text)?.[1];
+      const said = /\bstatus (\d{3})\b(.*)/i.exec(text);
+      const status = said?.[1];
       const model = /\(model ([^,)\s]+)/i.exec(text)?.[1];
       if (status === "404" && model && /model/i.test(text)) return words.noModel(provider, model);
-      return words.providerError(provider, status);
+      return words.providerError(provider, status, providerReason(said?.[2]));
     }
     case "provider_timeout":
       return words.providerTimeout(provider);
@@ -1059,6 +1130,28 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
 }
 
 /**
+ * Why a provider refused a request, in its own words, from the message its
+ * answer carries on the same line as its status: "prompt is too long". Left
+ * out where it is long, or names a credential.
+ */
+function providerReason(answer = ""): string | undefined {
+  if (CREDENTIAL_TEXT.test(answer)) return undefined;
+  const quoted = /"message"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(answer)?.[1];
+  // OpenAI's client says it in words, "OpenAI API error: 400 Bad Request: code: why",
+  // and where to read more in a sentence of its own, which is left out.
+  const said = /\bAPI error: \d{3}[^:]*: (?:[a-z]+(?:_[a-z]+)+: )?(.+?)(?:\. [A-Z].*)?$/.exec(answer)?.[1];
+  let reason: string;
+  try {
+    reason = scrubbed(quoted ? (JSON.parse(quoted) as string) : (said ?? ""))
+      .replace(/\s+/g, " ")
+      .trim();
+  } catch {
+    return undefined;
+  }
+  return reason && reason.length <= 200 ? reason.replace(/[.\s]+$/, "") : undefined;
+}
+
+/**
  * Why the data guard held a request back, from the reason its error gives
  * after "data guard: request withheld by policy" or "data guard: no
  * verified decision" (internal/dataguard/refusal.go). An error from before
@@ -1078,42 +1171,75 @@ function dataGuardLine(text: string, provider: string): string {
   return words.dataGuard(provider);
 }
 
+/** The guard's own words for a check it did not finish, or made against a project that changed. */
+const GUARD_UNDECIDED = /the guard did not answer|no verified decision|project changed while the guard/i;
+
 /**
- * How a failure is handled: who can fix it, and whether Retry can help. It
- * decides the actions a failure offers, apart from the words it is said in,
- * so a new sentence never takes Retry or Report Issue away. Only a run with
- * no model provider enabled is new here: nothing a person in the session
- * can do helps until an admin enables one.
+ * Whether Retry can help, by what stopped the run. Retry sends the same
+ * request to the same agent. So it helps with what passes by itself (a busy
+ * or silent service) and what may go another way, and not with what someone
+ * has to change first, or a limit the same request meets again. Where the
+ * error does not say, it may help. Every cause has an answer here, so a new
+ * one cannot be added without deciding.
  */
-function handling(error: string | undefined): { kind: FailureKind; retryable?: boolean } {
-  const text = error ?? "";
-  if (/needs a model provider/i.test(text)) return { kind: "forbidden", retryable: false };
-  // The same request meets the same guard: only a guard that made no
-  // decision is worth another try.
-  if (/\bdata guard:/i.test(text)) {
-    // Another model in the chain that was only busy can serve a try later.
-    const other = guardLines(text).other;
-    const rest = other ? handling(other) : undefined;
-    if (rest && (rest.kind === "rate_limited" || rest.kind === "timeout" || rest.kind === "unavailable")) return rest;
-    if (/the guard did not answer/i.test(text)) return { kind: "timeout" };
-    if (/no verified decision|project changed while the guard/i.test(text)) return { kind: "unavailable" };
-    return { kind: "forbidden", retryable: false };
-  }
+const RETRY_HELPS: Record<FailureCause, boolean | ((text: string) => boolean)> = {
+  // Someone has to change something first: a key, a limit, access, a connection.
+  no_model_provider: false,
+  credential: false,
+  provider_credential: false,
+  budget: false,
+  permission_denied: false,
+  missing_connection: false,
   // The same request meets the same limit, and each try spends the whole of it.
-  if (/response truncated \(finish reason/i.test(text)) return { kind: "internal", retryable: false };
-  if (/budget|spend limit|insufficient (?:credit|fund)|(?:status|http)[: ]+402/i.test(text))
-    return { kind: "forbidden", retryable: false };
-  if (/credential|api[_ -]?key|secret reference|unauthorized|(?:status|http)[: ]+401/i.test(text))
-    return { kind: "forbidden", retryable: false };
-  if (/rate.?limit|too many requests|(?:status|http)[: ]+429/i.test(text))
-    return { kind: "rate_limited" };
-  if (/timed? ?out|deadline exceeded/i.test(text)) return { kind: "timeout" };
-  if (/permission denied|forbidden|(?:status|http)[: ]+403/i.test(text))
-    return { kind: "forbidden", retryable: false };
-  if (/unavailable|connection refused|(?:status|http)[: ]+50[234]/i.test(text))
-    return { kind: "unavailable" };
-  if (/too many consecutive failed tool turns/i.test(text)) return { kind: "tool_error" };
-  return { kind: "internal" };
+  max_iterations: false,
+  output_limit: false,
+  // Passes by itself.
+  rate_limited: true,
+  provider_rate_limited: true,
+  timeout: true,
+  provider_timeout: true,
+  unavailable: true,
+  // May go another way: a tool's fault may have passed, or another call be made.
+  failed_steps: true,
+  refused_tool: true,
+  // By what the error says. The same request meets the same guard, unless it
+  // made no decision, or another model in the chain may answer.
+  data_guard: (text) =>
+    GUARD_UNDECIDED.test(text) || providerLines(guardLines(text).other).some(providerMayAnswer),
+  undeliverable: (text) => ["rate_limited", "timeout", "unavailable"].includes(kindOf(text)),
+  checkout: (text) => !/larger than/i.test(text),
+  sandbox: (text) => !REPEATS.test(text),
+  provider_error: (text) => providerLines(text).some(providerMayAnswer),
+  max_attempts: (text) => !REPEATS.test(text),
+  unknown: (text) => !REPEATS.test(text),
+};
+
+/** Whether asking the same thing again can end another way than `error`. */
+export function retryHelps(error: string | undefined): boolean {
+  const helps = RETRY_HELPS[failureCause(error)];
+  return typeof helps === "function" ? helps(error ?? "") : helps;
+}
+
+/** Who can fix a failure, which decides what it offers beside Retry (`retryHelps`). */
+function kindOf(text: string): FailureKind {
+  if (/needs a model provider/i.test(text)) return "forbidden";
+  if (/\bdata guard:/i.test(text)) {
+    // Another model in the chain may serve a try later.
+    const other = guardLines(text).other;
+    if (providerLines(other).some(providerMayAnswer)) return kindOf(other);
+    if (/the guard did not answer/i.test(text)) return "timeout";
+    return GUARD_UNDECIDED.test(text) ? "unavailable" : "forbidden";
+  }
+  if (/response truncated \(finish reason/i.test(text)) return "internal";
+  if (/budget|spend limit|insufficient (?:credit|fund)|(?:status|http)[: ]+402/i.test(text)) return "forbidden";
+  if (/credential|api[_ -]?key|secret reference|unauthorized|(?:status|http)[: ]+401/i.test(text)) return "forbidden";
+  if (failureCause(text) === "provider_error") return "internal";
+  if (/rate.?limit|too many requests|(?:status|http)[: ]+429/i.test(text)) return "rate_limited";
+  if (/timed? ?out|deadline exceeded/i.test(text)) return "timeout";
+  if (/permission denied|forbidden|(?:status|http)[: ]+403/i.test(text)) return "forbidden";
+  if (/unavailable|connection refused|(?:status|http)[: ]+50[234]/i.test(text)) return "unavailable";
+  if (/too many consecutive failed tool turns/i.test(text)) return "tool_error";
+  return "internal";
 }
 
 /** Text that names where a credential is kept, which stays out of every view of a failure. */
@@ -1154,7 +1280,8 @@ export function failureOf(error: string | undefined, reference: string): Failure
   // The last line is the cause; the lines above it are not shown.
   const detail = lastLine(error);
   return {
-    ...handling(error),
+    kind: kindOf(error ?? ""),
+    ...(retryHelps(error) ? {} : { retryable: false }),
     cause,
     message: failureLine(error, cause),
     ...(detail && DETAILED.has(cause) && !CREDENTIAL_TEXT.test(error ?? "")

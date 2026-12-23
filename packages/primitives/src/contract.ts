@@ -175,7 +175,6 @@ export interface DecisionPanelProps {
   kind: "approval" | "question";
   state: "pending" | "recorded";
   heading: ReactNode;
-  status?: string;
   children?: ReactNode;
   controls?: ReactNode;
   meta?: ReactNode;

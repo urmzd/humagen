@@ -377,17 +377,15 @@ export async function assertSources(page: Page): Promise<void> {
     [SOURCE_ROWS.slackThread, "slack"],
     [SOURCE_ROWS.github, "github"],
     [SOURCE_ROWS.scheduled, "scheduled"],
-    [SOURCE_ROWS.console, "console"],
   ];
   for (const [id, source] of expected) {
     const mark = row(id).locator("[data-source]");
     if ((await mark.getAttribute("data-source")) !== source)
       throw new Error(`${id} should show its ${source} mark`);
   }
-  const consoleMark = row(SOURCE_ROWS.console).locator('[data-source="console"]');
-  const consoleLabel = consoleMark.getByText("Console", { exact: true });
-  if (!(await consoleLabel.isVisible()) || (await consoleMark.locator("svg").count()) !== 1)
-    throw new Error("the console source must show the Console label and its glyph");
+  // The console is the default place, so a row from it names none.
+  if ((await row(SOURCE_ROWS.console).locator("[data-source]").count()) !== 0)
+    throw new Error("a row from the console must not name its source");
 
   const states = [
     [
@@ -395,6 +393,7 @@ export async function assertSources(page: Page): Promise<void> {
       "failed",
       "Failed: github-reviewer could not read the repositories (401)",
       true,
+      "Failed",
     ],
     [SOURCE_ROWS.needs, "approval", "Waiting for you: approve file_write"],
     [
@@ -402,29 +401,34 @@ export async function assertSources(page: Page): Promise<void> {
       "question",
       "Waiting for you: Which of these three should I take on first?",
     ],
-    [SOURCE_ROWS.slackThread, "working", "Working"],
+    [SOURCE_ROWS.slackThread, "working", "Working", false, "Working"],
   ] as const;
-  // A row that waits on the reader says so in words, a Needs you Pill in place of the dot.
-  const needsYou = new Set<string>(["approval", "question"]);
-  for (const [id, state, reason, unread] of states) {
+  // A row that waits on the reader says what to do, in place of the status word.
+  const needsYou = new Map<string, string>([
+    ["approval", "Approve"],
+    ["question", "Answer"],
+  ]);
+  for (const [id, state, reason, unread, word] of states) {
     const link = row(id);
     const badge = link.locator(`[data-state="${state}"]`);
     if (needsYou.has(state)) {
       const pill = link.locator("[data-needs-you]");
       if (
         !(await pill.isVisible()) ||
-        (await pill.textContent())?.trim() !== "Needs you" ||
+        (await pill.textContent())?.trim() !== needsYou.get(state) ||
         (await badge.count()) !== 0
       )
-        throw new Error(`the ${state} state must show one Needs you Pill and no dot`);
+        throw new Error(`the ${state} state must say what to do and show no other status`);
     } else if (
       !(await badge.isVisible()) ||
-      // One small dot: no glyph, no text, the reason as its tooltip.
-      (await badge.locator("svg").count()) !== 0 ||
-      (await badge.textContent())?.trim() !== "" ||
+      // One shape and one word, the reason as its tooltip.
+      (await badge.locator('svg, [class*="ring"]').count()) !== 1 ||
+      (await badge.textContent())?.trim() !== word ||
       (await badge.getAttribute("title")) !== reason
     )
-      throw new Error(`the ${state} state must show one dot with the full reason as its tooltip`);
+      throw new Error(
+        `the ${state} state must show one shape and one word with the full reason as its tooltip`,
+      );
     const described = await link.evaluate(
       (el, text) =>
         el

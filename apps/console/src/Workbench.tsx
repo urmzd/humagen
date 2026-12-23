@@ -58,8 +58,8 @@ export function SessionWorkbench({
   onOpenFile,
   onOpenWorkspace,
   chosen,
-  handoff,
   limits,
+  active: working,
   specialists,
   coordinator,
   onAsk,
@@ -84,8 +84,9 @@ export function SessionWorkbench({
   onOpenWorkspace?: (tab: PaneTab) => void;
   /** What the session was set up with before its first message. */
   chosen?: { image?: string; repos?: string[] };
-  handoff?: ReactNode;
   limits?: ReactNode;
+  /** The agents that have not finished, for Details. */
+  active?: ReactNode;
   specialists?: readonly { id: string; agent: string }[];
   /** Who coordinates the session, from the session's view. */
   coordinator?: { agent: string; from: string };
@@ -131,8 +132,8 @@ export function SessionWorkbench({
         openFile={onOpenFile}
         openWorkspace={onOpenWorkspace}
         chosen={chosen}
-        handoff={handoff}
         limits={limits}
+        active={working}
         specialists={specialists}
         coordinator={coordinator}
         record={record}

@@ -380,7 +380,7 @@ test("a reader who may not fix a model provider may tell the admins, once, and n
   forgetFailureFixes();
   net = stubFetch({ "GET /api/v1/me": () => signedIn(["runs:read", "runs:write"]) });
   render(<Failed error="run budget exceeded: spend limit reached" />);
-  await screen.findByText(/An admin can raise the limit/);
+  await screen.findByText(/spending limit|spend limit/i);
   await waitFor(() => assert.ok(net?.seen.some((r) => r.path === "/api/v1/me")));
   await new Promise((done) => setTimeout(done, 20));
   assert.equal(screen.queryByRole("link", { name: "Open Limits" }), null);
@@ -463,7 +463,7 @@ test("a call that acts as the person is declined with no note, which only that p
   });
 });
 
-test("an Alerts row names the agent as people see it, its source in plain words, and one Pill", async () => {
+test("an Alerts row names the agent as people see it, its source in plain words, and leaves the ordinary priority unsaid", async () => {
   const health: Alert = {
     id: "a1",
     rule: "",
@@ -499,7 +499,7 @@ test("an Alerts row names the agent as people see it, its source in plain words,
   );
   const list = within(await screen.findByRole("list", { name: "Alerts" }));
   const first = list
-    .getByText("Screens Reader needs review: step_limit")
+    .getByText("Screens Reader needs review: step limit")
     .closest("li") as HTMLElement;
   assert.ok(first, "the title names the agent by its shown name");
   assert.ok(within(first).getByText("Answer checks"), "the source is said in plain words");
@@ -508,12 +508,13 @@ test("an Alerts row names the agent as people see it, its source in plain words,
     within(list.getByText("Lead failed").closest("li") as HTMLElement).getByText("Failed run"),
   );
   assert.ok(list.getByText("leader board is stale"));
-  // One Pill on the row, its priority: the triage's severity is in its panel.
+  // The ordinary priority goes unsaid, and the triage's severity is in its panel.
   const line = within(first).getByRole("button", {
-    name: /Show suggested triage for Screens Reader/,
+    name: /More about Screens Reader/,
   });
   assert.doesNotMatch(line.textContent ?? "", /Critical/);
-  assert.ok(within(first).getByText("Normal"));
+  assert.equal(within(first).queryByText("Normal"), null);
+  assert.equal(within(first).queryByText("Critical"), null);
   // The source filter offers the same words.
   fireEvent.click(screen.getByRole("combobox", { name: "Alert source" }));
   assert.ok(await screen.findByRole("option", { name: "Answer checks" }));

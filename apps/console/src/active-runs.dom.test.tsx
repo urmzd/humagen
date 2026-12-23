@@ -4,12 +4,12 @@ import { follow } from "@humagen/adapter";
 import { defaultCopy } from "@humagen/components";
 import { emptyTurn, heldTry, type Task } from "@humagen/core";
 import { turnRetryLabel } from "@humagen/web";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { ActiveRuns } from "./ActiveRuns.tsx";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ActiveRuns, useActiveRuns } from "./ActiveRuns.tsx";
 import { RUN_TRIES, type Run, type RunEvent } from "./adapter.ts";
 import type { TraceNode } from "./api.ts";
 import { stubEventSource, stubFetch } from "./dom.ts";
-import { RunSteps } from "./RunSteps.tsx";
+import { DetailsButton } from "./SessionViews.tsx";
 
 const at = "2026-12-04T10:00:00Z";
 
@@ -46,7 +46,24 @@ const run: Run = {
   updated_at: at,
 };
 
-test("the composer shows current calls and focuses a nested approval before working rows", async () => {
+/** The list as a page draws it: held once, for the count on Details and the rows in it. */
+function Listed({
+  canStop,
+  onLeave,
+  ...from
+}: Parameters<typeof useActiveRuns>[0] & { canStop?: boolean; onLeave?: () => void }) {
+  const active = useActiveRuns(from);
+  return (
+    <>
+      <DetailsButton progress={active.progress} />
+      <ActiveRuns active={active} canStop={canStop} onLeave={onLeave} />
+    </>
+  );
+}
+const label = defaultCopy.conversation.activeRuns.label;
+const listed = () => screen.getByRole("region", { name: label });
+
+test("Details lists current calls and focuses a nested approval before working rows", async () => {
   const parent = node(run.id, run.agent, run.status);
   const scout = node("reading", "scout", "running");
   const forge = node("checking", "forge", "parked");
@@ -80,10 +97,10 @@ test("the composer shows current calls and focuses a nested approval before work
             <fieldset data-run-question="publish-call">Approve the brief</fieldset>
           </section>
         </article>
-        <ActiveRuns runs={[run]} />
+        <Listed runs={[run]} />
       </section>,
     );
-    const list = screen.getByRole("list", { name: "Active runs" });
+    const list = listed();
     const approval = await within(list).findByRole("button", {
       name: /Forge Publish the brief Needs approval/i,
     });
@@ -94,8 +111,8 @@ test("the composer shows current calls and focuses a nested approval before work
     fireEvent.click(approval);
     assert.equal(document.activeElement?.getAttribute("data-run-question"), "publish-call");
 
-    view.rerender(<ActiveRuns runs={[{ ...run, status: "completed" }]} />);
-    assert.equal(screen.queryByRole("list", { name: "Active runs" }), null);
+    view.rerender(<Listed runs={[{ ...run, status: "completed" }]} />);
+    assert.equal(screen.queryByRole("region", { name: label }), null);
   } finally {
     cleanup();
     restoreEvents();
@@ -103,7 +120,7 @@ test("the composer shows current calls and focuses a nested approval before work
   }
 });
 
-test("with its turn drawn above, one answer at work alone is not listed again; two, or one waiting on a person, are", () => {
+test("one answer at work alone is listed, and the count says how many wait on the reader", () => {
   const question = {
     id: "write",
     kind: "approval" as const,
@@ -111,33 +128,79 @@ test("with its turn drawn above, one answer at work alone is not listed again; t
     tool: { name: "file_write", arguments: { path: "plan.md" } },
   };
   const other: Run = { ...run, id: "other", root: "other", text: "Write another plan" };
-  const label = defaultCopy.turnCallout.retrying(3, 5);
   const net = stubFetch({});
   const restoreEvents = stubEventSource();
-  const list = () => screen.queryByRole("list", { name: "Active runs" });
-  const draw = (runs: Run[]) => (
-    <ActiveRuns runs={runs} retryLabels={new Map([[run.id, label]])} canStop drawnAbove />
-  );
+  const count = () => screen.getByRole("button", { name: /^Details/ });
   try {
-    // Working, queued or retried, its turn says so and its mark and the composer stop it.
-    const view = render(draw([run]));
-    assert.equal(list(), null);
-    view.rerender(draw([{ ...run, status: "accepted" }]));
-    assert.equal(list(), null);
-    // Waiting on a person, the composer has no Stop: the row keeps its own.
-    view.rerender(draw([{ ...run, status: "parked" }]));
-    assert.ok(within(list() as HTMLElement).getByRole("button", { name: "Stop Lead" }));
-    view.rerender(draw([{ ...run, status: "parked", question }]));
-    assert.ok(within(list() as HTMLElement).getByRole("button", { name: /Needs approval/ }));
-    // Two at work: each has its row, the retried one with its try.
-    view.rerender(draw([run, other]));
-    const rows = within(list() as HTMLElement);
-    assert.ok(rows.getByRole("button", { name: new RegExp(`Prepare the launch ${label}`) }));
-    assert.ok(rows.getByRole("button", { name: /Write another plan Working/ }));
-    // Without its turn drawn above, a run alone keeps its row.
-    view.rerender(<ActiveRuns runs={[run]} canStop />);
-    assert.ok(list());
+    const view = render(<Listed runs={[run]} canStop />);
+    assert.ok(within(listed()).getByRole("button", { name: /Prepare the launch Working/ }));
+    assert.equal(count().getAttribute("aria-label"), "Details, 1 working");
+    assert.ok(count().className.includes("text-aui-accent"));
+    view.rerender(<Listed runs={[{ ...run, status: "parked", question }, other]} canStop />);
+    assert.equal(count().getAttribute("aria-label"), "Details, 1 waiting for you, 1 working");
+    assert.ok(count().className.includes("text-aui-warn"));
+    // Someone else's to answer is not the reader's to be called back for.
+    view.rerender(
+      <Listed
+        runs={[{ ...run, status: "parked", question }, other]}
+        asks={new Map([[run.id, [{ question: question.id, yours: false, for: "owners" }]]])}
+      />,
+    );
+    assert.equal(count().getAttribute("aria-label"), "Details, 2 working");
+    view.rerender(<Listed runs={[{ ...run, status: "completed" }]} />);
+    assert.equal(count().getAttribute("aria-label"), "Details");
   } finally {
+    cleanup();
+    restoreEvents();
+    net.restore();
+  }
+});
+
+test("a ring stands around each agent that can be stopped: its own color at work, amber while it waits", () => {
+  const net = stubFetch({});
+  const restoreEvents = stubEventSource();
+  const ring = (name: string) =>
+    within(listed()).getByRole("button", { name }).querySelector('[data-aui="stop-ring"]')
+      ?.className ?? "";
+  try {
+    const waiting: Run = { ...run, id: "w", root: "w", agent: "scout", status: "parked" };
+    const view = render(<Listed runs={[run, waiting]} canStop />);
+    assert.match(ring("Stop Lead"), /border-aui-accent/);
+    assert.match(ring("Stop Scout"), /border-aui-warn/);
+    assert.doesNotMatch(ring("Stop Scout"), /animate/, "what waits on a person never moves");
+    // A reader who may not stop them sees plain marks.
+    view.rerender(<Listed runs={[run, waiting]} />);
+    assert.equal(document.querySelector('[data-aui="stop-ring"]'), null);
+  } finally {
+    cleanup();
+    restoreEvents();
+    net.restore();
+  }
+});
+
+test("where Details covers the conversation, a row closes it before it goes to the answer", async () => {
+  const net = stubFetch({});
+  const restoreEvents = stubEventSource();
+  const media = window.matchMedia;
+  window.matchMedia = ((query: string) => ({ ...media(query), matches: true })) as typeof media;
+  const left: string[] = [];
+  try {
+    render(
+      <>
+        <section data-docked="">
+          <article data-turn-id="parent">The answer</article>
+        </section>
+        <Listed runs={[run]} onLeave={() => left.push(document.activeElement?.tagName ?? "")} />
+      </>,
+    );
+    fireEvent.click(within(listed()).getByRole("button", { name: /Prepare the launch/ }));
+    assert.equal(left.length, 1);
+    assert.notEqual(left[0], "ARTICLE", "closed first");
+    await waitFor(() =>
+      assert.equal(document.activeElement?.getAttribute("data-turn-id"), "parent"),
+    );
+  } finally {
+    window.matchMedia = media;
     cleanup();
     restoreEvents();
     net.restore();
@@ -158,25 +221,23 @@ test("a retry label cannot mask a parked decision or leak to another run of the 
   const net = stubFetch({});
   const restoreEvents = stubEventSource();
   try {
-    const view = render(<ActiveRuns runs={[waiting, other]} retryLabels={labels} />);
-    const list = within(screen.getByRole("list", { name: "Active runs" }));
+    const view = render(<Listed runs={[waiting, other]} retryLabels={labels} />);
+    const list = within(listed());
     assert.ok(list.getByRole("button", { name: /Needs approval/ }));
     assert.ok(list.getByRole("button", { name: /Write another plan Working/ }));
     assert.ok(!list.queryByRole("button", { name: /Retrying/ }));
     view.rerender(
-      <ActiveRuns
+      <Listed
         runs={[waiting, other]}
         retryLabels={labels}
         asks={new Map([[run.id, [{ question: question.id, yours: false, for: "owners" }]]])}
       />,
     );
     assert.ok(list.getByRole("button", { name: /Prepare the launch Waiting/ }));
-    view.rerender(<ActiveRuns runs={[run, other]} retryLabels={labels} />);
+    view.rerender(<Listed runs={[run, other]} retryLabels={labels} />);
     assert.ok(list.getByRole("button", { name: new RegExp(label) }));
     assert.ok(list.getByRole("button", { name: /Write another plan Working/ }));
-    view.rerender(
-      <ActiveRuns runs={[{ ...run, status: "stopped" }, other]} retryLabels={labels} />,
-    );
+    view.rerender(<Listed runs={[{ ...run, status: "stopped" }, other]} retryLabels={labels} />);
     assert.ok(!list.queryByRole("button", { name: /Retrying/ }));
     assert.equal(list.getAllByRole("listitem").length, 1);
   } finally {
@@ -204,21 +265,20 @@ test("a row's Stop stops that run alone, also while it waits, and says Stopping 
   });
   const restoreEvents = stubEventSource();
   try {
-    const view = render(<ActiveRuns runs={[parked]} canStop />);
-    const list = screen.getByRole("list", { name: "Active runs" });
+    const view = render(<Listed runs={[parked]} canStop />);
+    const list = listed();
     const stop = within(list).getByRole("button", { name: "Stop Lead" });
     fireEvent.click(stop);
     const stopping = await within(list).findByRole("button", { name: "Stopping Lead" });
     assert.equal((stopping as HTMLButtonElement).disabled, true);
     assert.ok(net.seen.some((r) => r.method === "POST" && r.path === "/api/v1/runs/waiting/stop"));
-    assert.ok(
-      await within(list).findByLabelText("Lead stopped", undefined, { timeout: 4000 }),
-      "the row says stopped once the ledger records the end",
-    );
+    assert.ok(within(list).getByRole("button", { name: /Prepare the launch Stopping/ }));
+    // It is asked for again until the ledger records the end, which the page then reads.
+    await waitFor(() => assert.ok(reads > 1), { timeout: 4000 });
     // Only the asked run was stopped.
     assert.equal(net.seen.filter((r) => r.method === "POST").length, 1);
     // Without canStop there is no Stop on the rows.
-    view.rerender(<ActiveRuns runs={[parked]} />);
+    view.rerender(<Listed runs={[parked]} />);
     assert.equal(within(list).queryByRole("button", { name: /^Stop/ }), null);
   } finally {
     cleanup();
@@ -243,7 +303,7 @@ test("a Stop the server refuses says why on the list", async () => {
   });
   const restoreEvents = stubEventSource();
   try {
-    render(<ActiveRuns runs={[parked]} canStop />);
+    render(<Listed runs={[parked]} canStop />);
     fireEvent.click(screen.getByRole("button", { name: "Stop Lead" }));
     const alert = await screen.findByRole("alert");
     assert.match(alert.textContent ?? "", /^It could not be stopped/);
@@ -252,64 +312,6 @@ test("a Stop the server refuses says why on the list", async () => {
     cleanup();
     restoreEvents();
     net.restore();
-  }
-});
-
-test("steps reflect observed calls, separate requests from starts and keep arguments out", () => {
-  const skill: Task = {
-    id: "s",
-    title: "Use skill",
-    tool: "use_skill",
-    input: JSON.stringify({ name: "plain-language", task: "private draft" }),
-    status: "complete",
-  };
-  const helper: Task = {
-    id: "a",
-    title: "editor",
-    subagent: { name: "editor" },
-    status: "in_progress",
-  };
-  const turn = emptyTurn("r", { name: "writer" });
-  const draw = (tasks: Task[], status: typeof turn.status = "working") => (
-    <RunSteps turn={{ ...turn, tasks, status }} />
-  );
-  const view = render(draw([]));
-  try {
-    assert.equal(view.container.childElementCount, 0);
-    view.rerender(draw([skill, helper]));
-    const line = () => view.container.querySelector("summary")?.textContent ?? "";
-    assert.match(line(), /Requested/);
-    assert.match(view.container.textContent ?? "", /plain-language/);
-    assert.doesNotMatch(view.container.textContent ?? "", /private draft/);
-    view.rerender(draw([skill, { ...helper, subagent: { name: "editor", runId: "child" } }]));
-    assert.match(line(), /Started/);
-    view.rerender(draw([skill, helper], "stopped"));
-    assert.match(line(), /No result/);
-    for (const [status, text] of [
-      ["waiting", "Waiting"],
-      ["error", "Failed"],
-      ["denied", "Denied"],
-      ["complete", "Call returned"],
-    ] as const) {
-      const steps = [
-        { ...skill, input: "{" },
-        { ...helper, status },
-      ];
-      // While the turn goes, a step that ended is not its outcome: the
-      // summary names only a step at work.
-      view.rerender(draw(steps));
-      if (status === "waiting") assert.ok(line().includes(text));
-      else {
-        const { title, done } = defaultCopy.runSteps;
-        assert.equal(line(), `${title}${done(status === "complete" ? 2 : 1, 2)}`);
-        // Once the turn has ended, the last step and how it ended.
-        view.rerender(draw(steps, "done"));
-        assert.ok(line().includes(text));
-      }
-      assert.doesNotMatch(view.container.textContent ?? "", /plain-language/);
-    }
-  } finally {
-    cleanup();
   }
 });
 
@@ -363,7 +365,7 @@ function failedTry(n: number): RunEvent[] {
   ];
 }
 
-test("while a run is tried again, its steps and its Active runs row follow the try under way", () => {
+test("while a run is tried again, its row in Details follows the try under way", () => {
   const f = follow(run);
   f.apply(sent("run.accepted.v1", {}, 1));
   for (const e of failedTry(1)) f.apply(e);
@@ -375,14 +377,8 @@ test("while a run is tried again, its steps and its Active runs row follow the t
   const net = stubFetch({});
   const restoreEvents = stubEventSource();
   try {
-    const steps = render(<RunSteps turn={retrying} />);
-    const summary = steps.container.querySelector("summary")?.textContent ?? "";
-    // The failed try's calls are its own: none of them reads failed here.
-    assert.match(summary, /0 of 2 done/);
-    assert.doesNotMatch(steps.container.textContent ?? "", /Failed/);
-    steps.unmount();
-    render(<ActiveRuns runs={[run]} retryLabels={new Map([[run.id, label]])} />);
-    const list = within(screen.getByRole("list", { name: "Active runs" }));
+    render(<Listed runs={[run]} retryLabels={new Map([[run.id, label]])} />);
+    const list = within(listed());
     assert.ok(list.getByRole("button", { name: new RegExp(label) }));
     cleanup();
 
@@ -392,8 +388,8 @@ test("while a run is tried again, its steps and its Active runs row follow the t
     const spent = { ...f.turn, triesAllowed: RUN_TRIES };
     const last = turnRetryLabel(spent, defaultCopy) as string;
     assert.equal(last, defaultCopy.turnCallout.allTriesFailed(RUN_TRIES));
-    render(<ActiveRuns runs={[run]} retryLabels={new Map([[run.id, last]])} />);
-    const row = screen.getByRole("list", { name: "Active runs" });
+    render(<Listed runs={[run]} retryLabels={new Map([[run.id, last]])} />);
+    const row = listed();
     assert.doesNotMatch(row.textContent ?? "", /of 5/);
     // The turn holds no step of a failed try while the record catches up: a
     // surface draws the last try's quiet, named as that try's (heldTry).
@@ -405,37 +401,4 @@ test("while a run is tried again, its steps and its Active runs row follow the t
     restoreEvents();
     net.restore();
   }
-});
-
-test("between tries the Steps card keeps the failed try's steps, quiet, until the next try calls one", () => {
-  const f = follow(run);
-  f.apply(sent("run.accepted.v1", {}, 1));
-  for (const e of failedTry(1)) f.apply(e);
-  // Try 2 has begun and called nothing yet.
-  const [begins, says, calls] = failedTry(2);
-  f.apply(begins as RunEvent);
-  const between = { ...f.turn, triesAllowed: RUN_TRIES };
-  const steps = render(<RunSteps turn={between} />);
-  const card = steps.container.querySelector<HTMLElement>("[data-run-steps]");
-  assert.ok(card?.hasAttribute("data-try-held"), "try 1's steps stand in, marked held");
-  // Quiet in the muted colour, which keeps its contrast, rather than faded.
-  assert.match(card?.className ?? "", /text-aui-muted/);
-  assert.doesNotMatch(card?.className ?? "", /opacity-/);
-  assert.match(card?.textContent ?? "", /0 of 2 done/);
-  // Its steps failed with its try, and the turn goes on: the summary names none of them.
-  const summary = () => document.querySelector("[data-run-steps] summary")?.textContent ?? "";
-  assert.equal(summary(), `${defaultCopy.runSteps.title}${defaultCopy.runSteps.done(0, 2)}`);
-  steps.unmount();
-  // Try 2 speaks and calls: the card is its own.
-  f.apply(says as RunEvent);
-  f.apply(calls as RunEvent);
-  const own = render(<RunSteps turn={{ ...f.turn, triesAllowed: RUN_TRIES }} />);
-  assert.equal(own.container.querySelector("[data-try-held]"), null);
-  own.unmount();
-  // Both of its calls fail while the try goes on: neither reads as the turn's outcome.
-  for (const e of failedTry(2).slice(3, 6)) f.apply(e);
-  render(<RunSteps turn={{ ...f.turn, triesAllowed: RUN_TRIES }} />);
-  assert.equal(f.turn.status, "working");
-  assert.equal(summary(), `${defaultCopy.runSteps.title}${defaultCopy.runSteps.done(0, 2)}`);
-  cleanup();
 });

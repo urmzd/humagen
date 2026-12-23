@@ -4,7 +4,8 @@ import type { Turn } from "@humagen/core";
 import { delegatingTurn, multiStepTurn } from "@humagen/core/fixtures";
 import { WebSurface } from "@humagen/renderweb";
 import { AgentMessage, FileLinkContext } from "@humagen/web";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { longWorkTurn } from "./transcript.fixtures.ts";
 
 // Only this file's renders: other DOM files clean up their own.
 let rendered = false;
@@ -40,60 +41,145 @@ test("each delegated call is its own item, named for its agent", () => {
   });
 });
 
-test("a turn reads as its words and runs of steps, in the order they came", () => {
+const inOrder = (text: string, parts: string[]) => {
+  const at = parts.map((part) => text.indexOf(part));
+  assert.ok(
+    at.every((i) => i >= 0),
+    `every part is shown: ${at}`,
+  );
+  assert.deepEqual(
+    [...at].sort((a, b) => a - b),
+    at,
+    "in the order they came",
+  );
+};
+
+/** The one line of work in the answer, opened. */
+const openWork = () => {
+  const group = screen.getByTestId("step-group");
+  fireEvent.click(within(group).getAllByRole("button", { expanded: false })[0] as HTMLElement);
+  return within(group).getByTestId("step-card");
+};
+
+test("a cited remark that folds with the work keeps its numbered link", () => {
+  const remark = "The limit is 64 KiB [[c1]].";
+  const step = (id: string, at: number) => ({
+    id,
+    title: "file_read",
+    tool: "file_read",
+    status: "complete" as const,
+    at,
+  });
+  show({
+    ...multiStepTurn,
+    text: `${remark}The rest holds.`,
+    tasks: [step("a", 0), step("b", remark.length)],
+    thoughts: [],
+    citations: [{ id: "c1", title: "Limits", url: "https://example.com/limits" }],
+  });
+  const work = openWork();
+  assert.ok(!(work.textContent ?? "").includes("[[c1]]"));
+  const link = within(work).getByRole("link", { name: /1/ });
+  assert.equal(link.getAttribute("href"), "https://example.com/limits");
+});
+
+test("an answer is its first words, one line for all its work, then what it came to", () => {
   show(multiStepTurn);
   const article = screen.getByRole("article", { name: /message/ });
   const text = article.textContent ?? "";
-  const order = [
+  inOrder(text, [
     "I'll read the pull request",
-    "Checked urmzd/sandbox#21",
-    "The change adds a remote Docker driver",
-    "Read 2 files, checked a source, ran a command",
-    "I wrote my notes",
-    "Wrote scratchpads/review-notes.md",
+    "Wrote scratchpads/review-notes.md, checked 2 sources, 3 more steps",
+    "1 failed",
     "The driver is sound.",
-  ].map((s) => text.indexOf(s));
-  assert.ok(
-    order.every((i) => i >= 0),
-    `every part is shown: ${order}`,
-  );
-  assert.deepEqual(
-    [...order].sort((a, b) => a - b),
-    order,
-    "in the order they came",
-  );
+  ]);
+  assert.equal(screen.getAllByTestId("step-group").length, 1, "one line, however many steps");
+  assert.ok(!text.includes("I wrote my notes"), "a remark between steps folds with them");
   // The message says when; no line sums how long the turn took.
   assert.ok(!text.includes("Worked for"));
-  // A failed call is counted, quietly.
-  assert.ok(text.includes("1 failed"));
+  // Open, the work reads as it happened, remarks included.
+  inOrder(openWork().textContent ?? "", [
+    "urmzd/sandbox#21",
+    "The change adds a remote Docker driver",
+    "docker.go",
+    "remote.go",
+    "go test",
+    "I wrote my notes",
+    "Wrote review-notes.md",
+  ]);
 });
 
-test("a run of steps opens to one row per call, and a row to its arguments and result", () => {
+test("the line of work opens to one row per call, and a row to its arguments and result", () => {
   show(multiStepTurn);
-  const groups = screen.getAllByTestId("step-group");
-  const mixed = groups.find((g) => (g.textContent ?? "").includes("Read 2 files")) as HTMLElement;
-  assert.equal(within(mixed).queryAllByTestId("tool-row").length, 0, "folded at first");
-  // The line opens the run; beside it, its failed count opens it too.
-  fireEvent.click(within(mixed).getAllByRole("button", { expanded: false })[0] as HTMLElement);
-  const rows = within(mixed).getAllByTestId("tool-row");
-  assert.equal(rows.length, 4);
-  assert.ok((rows[3]?.textContent ?? "").includes("go test ./pkg/isolate/docker/..."));
+  const group = screen.getByTestId("step-group");
+  assert.equal(within(group).queryAllByTestId("tool-row").length, 0, "folded at first");
+  const card = openWork();
+  const rows = within(card).getAllByTestId("tool-row");
+  assert.equal(rows.length, 6);
+  const ran = rows[4] as HTMLElement;
+  assert.ok((ran.textContent ?? "").includes("go test ./pkg/isolate/docker/..."));
   // The command row opens to the command and what it printed.
-  fireEvent.click(within(rows[3] as HTMLElement).getByRole("button", { expanded: false }));
+  fireEvent.click(within(ran).getByRole("button", { expanded: false }));
   // The command, in a block of its own with Copy, and what it printed.
-  const command = within(rows[3] as HTMLElement).getByTestId("command-block");
+  const command = within(ran).getByTestId("command-block");
   assert.ok(
     (command.textContent ?? "").includes(
       "go test ./pkg/isolate/docker/... -run TestRemote -count=1",
     ),
   );
-  const blocks = within(rows[3] as HTMLElement).getAllByTestId("tool-block");
+  const blocks = within(ran).getAllByTestId("tool-block");
   assert.ok((blocks[0]?.textContent ?? "").startsWith("ok"));
-  fireEvent.click(within(rows[3] as HTMLElement).getByRole("button", { expanded: true }));
-  assert.equal(within(rows[3] as HTMLElement).queryAllByTestId("tool-block").length, 0);
-  // And the run folds again.
-  fireEvent.click(within(mixed).getAllByRole("button", { expanded: true })[0] as HTMLElement);
-  assert.equal(within(mixed).queryAllByTestId("tool-row").length, 0);
+  fireEvent.click(within(ran).getByRole("button", { expanded: true }));
+  assert.equal(within(ran).queryAllByTestId("tool-block").length, 0);
+  // And the line folds again.
+  fireEvent.click(within(group).getAllByRole("button", { expanded: true })[0] as HTMLElement);
+  assert.equal(within(group).queryAllByTestId("tool-row").length, 0);
+});
+
+test("a long job is one line that says what runs now, with the newest words under it", () => {
+  show(longWorkTurn());
+  const group = screen.getByTestId("step-group");
+  assert.match(group.textContent ?? "", /Running pnpm --filter @humagen\/console test/);
+  assert.equal(within(group).getByTestId("step-count").textContent, "9 steps");
+  const article = screen.getByRole("article", { name: /message/ });
+  inOrder(article.textContent ?? "", ["I'll line up the steps", "Running", "The console is next."]);
+  assert.ok(!(article.textContent ?? "").includes("Now the tests."), "older remarks have folded");
+  assert.equal(document.querySelector("[data-run-steps]"), null, "no second list of the steps");
+  // The same command four times over is one row, which opens to each.
+  const card = openWork();
+  const repeated = within(card).getByTestId("repeat-row");
+  assert.match(repeated.textContent ?? "", /Ran 4 commands/);
+  assert.equal(within(repeated).queryAllByTestId("tool-row").length, 0);
+  fireEvent.click(within(repeated).getByRole("button", { expanded: false }));
+  assert.equal(within(repeated).getAllByTestId("tool-row").length, 4);
+});
+
+test("a line of work stays open as steps are added to it, and says what was done at the end", () => {
+  const view = (turn: Turn) => (
+    <WebSurface>
+      <AgentMessage turn={turn} disclaimer={false} />
+    </WebSurface>
+  );
+  rendered = true;
+  const { rerender } = render(view(longWorkTurn()));
+  assert.ok(openWork());
+  rerender(view({ ...longWorkTurn(true), id: "turn-working" }));
+  assert.ok(screen.getByTestId("step-card"), "still open");
+  const text = screen.getByTestId("step-group").textContent ?? "";
+  assert.match(text, /^Read 2 files, updated 2 files, ran 5 commands/);
+  assert.equal(screen.queryByTestId("step-count"), null, "the line has counted them");
+});
+
+test("a failed call among repeats is counted on the line, which opens to it", () => {
+  const done = longWorkTurn(true);
+  const tasks = done.tasks.map((t, i) =>
+    i === 5 ? { ...t, status: "error" as const, output: "exit 1: 2 tests failed" } : t,
+  );
+  show({ ...done, tasks });
+  fireEvent.click(screen.getByTestId("failed-count"));
+  const repeated = screen.getByTestId("repeat-row");
+  assert.ok(within(repeated).getAllByText("1 failed").length > 0);
+  assert.match(within(repeated).getByTestId("failure-reason").textContent ?? "", /exit 1/);
 });
 
 test("a long result shows a preview with Show more", () => {
@@ -117,6 +203,7 @@ test("a long result shows a preview with Show more", () => {
 test("a file the agent wrote opens in the Workspace at its changes", () => {
   const opened: string[] = [];
   show(multiStepTurn, opened);
+  openWork();
   const link = screen.getByRole("link", {
     name: "Open scratchpads/review-notes.md in the Workspace",
   });
@@ -142,7 +229,7 @@ test("while a call runs, its run says which, and a call waiting on a person does
     ],
   };
   show(running);
-  assert.ok((screen.getByTestId("step-group").textContent ?? "").includes("Running bash"));
+  assert.ok((screen.getByTestId("step-group").textContent ?? "").includes("Running go test"));
   cleanup();
   const waiting: Turn = {
     ...running,
@@ -202,7 +289,7 @@ test("waiting on a person is one amber wherever a turn says it, and working keep
   assert.match(within(works as HTMLElement).getByText("Working").className, /text-aui-accent/);
 });
 
-test("a finished turn that changed files ends with a card of them, each opening its changes", () => {
+test("a finished turn that changed files ends with one line for them, each opening its changes", async () => {
   const opened: string[] = [];
   const edit = (id: string, path: string, old_string: string, new_string: string) => ({
     id,
@@ -226,11 +313,14 @@ test("a finished turn that changed files ends with a card of them, each opening 
   assert.ok((card.textContent ?? "").includes("2 files changed"));
   assert.ok((card.textContent ?? "").includes("+8"));
   assert.ok((card.textContent ?? "").includes("−3"));
+  // One line until the rest is asked for.
+  assert.equal(within(card).queryAllByTestId("turn-change").length, 0);
+  fireEvent.click(within(card).getByRole("button", { name: "Show changed files" }));
   const rows = within(card).getAllByTestId("turn-change");
   assert.equal(rows.length, 2);
   assert.ok((rows[1]?.textContent ?? "").includes("LandingExperience.tsx"));
   assert.ok((rows[1]?.textContent ?? "").includes("apps/console/src"));
-  fireEvent.click(within(rows[1] as HTMLElement).getByRole("link"));
+  fireEvent.click(rows[1] as HTMLElement);
   assert.deepEqual(opened, ["apps/console/src/LandingExperience.tsx"]);
   // Review opens the first file the turn changed.
   const review = within(card).getByRole("link", {
@@ -242,7 +332,20 @@ test("a finished turn that changed files ends with a card of them, each opening 
   );
   // It folds to its one line.
   fireEvent.click(within(card).getByRole("button", { name: "Hide changed files" }));
-  assert.equal(within(card).queryAllByTestId("turn-change").length, 0);
+  await waitFor(() => assert.equal(within(card).queryAllByTestId("turn-change").length, 0));
+});
+
+test("one changed file is its own line, with no count, Review or fold around it", () => {
+  const opened: string[] = [];
+  show(multiStepTurn, opened);
+  const card = screen.getByTestId("turn-changes");
+  const line = within(card).getByRole("link");
+  assert.ok(line.textContent?.includes("review-notes.md"));
+  assert.ok(line.textContent?.includes("+4"));
+  assert.ok(!line.textContent?.includes("−0"), "nothing removed says nothing");
+  assert.equal(within(card).queryByRole("button"), null);
+  fireEvent.click(line);
+  assert.deepEqual(opened, ["scratchpads/review-notes.md"]);
 });
 
 test("no card while the turn runs, or when it changed nothing", () => {

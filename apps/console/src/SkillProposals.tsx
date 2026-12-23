@@ -358,21 +358,19 @@ export function ReviewSheet({
         )}
         {open && (
           <DrawerFooter>
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                disabled={busy || words.some((word) => !allowed.includes(word))}
-                onClick={() => void decide(true)}
-              >
-                {copy.approve}
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy || !reasonOK}
-                onClick={() => void decide(false)}
-              >
-                {copy.decline}
-              </Button>
-            </div>
+            <Button
+              variant="outline"
+              disabled={busy || !reasonOK}
+              onClick={() => void decide(false)}
+            >
+              {copy.decline}
+            </Button>
+            <Button
+              disabled={busy || words.some((word) => !allowed.includes(word))}
+              onClick={() => void decide(true)}
+            >
+              {copy.approve}
+            </Button>
           </DrawerFooter>
         )}
       </div>

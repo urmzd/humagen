@@ -219,7 +219,7 @@ test("Alerts opens the decision for review", async () => {
   );
 });
 
-test("an alert's suggested triage shows on its row and opens under it, at an address", async () => {
+test("an alert's suggested triage opens under its row from the chevron, at an address", async () => {
   const triage: Alert["triage"] = {
     source: "agent",
     agent: "triager",
@@ -242,15 +242,15 @@ test("an alert's suggested triage shows on its row and opens under it, at an add
       tick={0}
     />,
   );
-  const line = await screen.findByRole("button", { name: "Show suggested triage for Alert al-2" });
-  // The row's one Pill is its priority: the triage's severity is said in its panel.
-  assert.doesNotMatch(line.textContent ?? "", /Critical/);
-  assert.match(line.textContent ?? "", /context window was exceeded/);
+  const line = await screen.findByRole("button", { name: "More about Alert al-2" });
+  // The row is its title: the cause and the severity are said in the panel its chevron opens.
+  assert.equal(screen.queryByText("Critical"), null);
+  assert.equal(screen.queryByText(/context window was exceeded/), null);
   assert.equal(line.getAttribute("aria-expanded"), "false");
-  // An alert not yet labelled has no line.
-  assert.equal(
-    screen.queryByRole("button", { name: "Show suggested triage for Alert al-3" }),
-    null,
+  // An alert not yet labelled has only its actions behind it, which the table shows already.
+  assert.match(
+    screen.getByRole("button", { name: "More about Alert al-3" }).className,
+    /@3xl:pointer-fine:hidden/,
   );
   fireEvent.click(line);
   assert.deepEqual([...went], [{ page: "alerts", alert: "al-2" }]);
@@ -265,7 +265,8 @@ test("an alert's suggested triage shows on its row and opens under it, at an add
   );
   const panel = await screen.findByRole("region", { name: "Suggested triage" });
   within(panel).getByText("Suggested by triager");
-  within(panel).getByText("Critical");
+  within(panel).getByText(/context window was exceeded/);
+  within(panel).getByText("Urgent");
   within(panel).getByText("Shorten the history the agent is sent.");
   const related = within(panel).getByRole("link", { name: "lead failed" });
   assert.equal(related.getAttribute("href"), "/alerts?alert=al-1");
@@ -276,25 +277,19 @@ test("an alert's suggested triage shows on its row and opens under it, at an add
   );
 });
 
-test("an alert title takes two lines in a stacked row and one in the table", async () => {
+test("an alert title takes one line, and opens whole with its row or on keyboard focus", async () => {
   const title = "Spend for launch is a lower bound: some model calls have no price in US dollars";
   net = stubFetch({ "GET /api/v1/alerts": () => ({ alerts: [{ ...alert("long"), title }] }) });
   render(
     <AlertsPage route={{ page: "alerts" }} go={() => {}} canWrite onChanged={() => {}} tick={0} />,
   );
-  // A touch screen shows no tooltip, so a stacked row must show the second line itself.
   const link = await screen.findByRole("link", { name: title });
   const classes = link.firstElementChild?.className.split(/\s+/) ?? [];
-  assert.ok(classes.includes("line-clamp-2"), `two lines when stacked: ${classes.join(" ")}`);
+  assert.ok(classes.includes("line-clamp-1"), `one line: ${classes.join(" ")}`);
+  // A tooltip does not show on keyboard focus, so the one line opens while its link has it.
   assert.ok(
-    classes.includes("@3xl:pointer-fine:line-clamp-1"),
-    `one line in the table: ${classes.join(" ")}`,
-  );
-  assert.ok(!classes.includes("truncate"), `not one line everywhere: ${classes.join(" ")}`);
-  // A tooltip does not show on keyboard focus, so the table's one line opens while its link has it.
-  assert.ok(
-    classes.includes("@3xl:pointer-fine:group-focus-visible/title:line-clamp-none"),
-    `whole on keyboard focus in the table: ${classes.join(" ")}`,
+    classes.includes("group-focus-visible/title:line-clamp-none"),
+    `whole on keyboard focus: ${classes.join(" ")}`,
   );
   assert.ok(
     link.className.split(/\s+/).includes("group/title"),
@@ -347,15 +342,16 @@ test("Alerts has one box that selects every row, and the bulk actions show only 
   render(
     <AlertsPage route={{ page: "alerts" }} go={() => {}} canWrite onChanged={() => {}} tick={0} />,
   );
-  const all = (await screen.findByRole("checkbox", {
-    name: "Select all alerts",
-  })) as HTMLInputElement;
+  // The one box is the heading's at rest, and the bar's that covers it while choosing.
+  const all = () => screen.getByRole("checkbox", { name: "Select all alerts" }) as HTMLInputElement;
+  await screen.findByRole("checkbox", { name: "Select all alerts" });
   assert.equal(screen.queryByRole("button", { name: "Mark Selected Done" }), null);
   // One row selected: the header box is neither on nor off.
   fireEvent.click(screen.getByRole("checkbox", { name: "Select Alert one" }));
-  assert.equal(all.indeterminate, true);
-  assert.ok(screen.getByText("1 selected"));
-  fireEvent.click(all);
+  assert.equal(all().indeterminate, true);
+  const bar = screen.getByRole("toolbar", { name: defaultCopy.attention.table.bar });
+  assert.ok(within(bar).getByText("1 selected"));
+  fireEvent.click(all());
   assert.ok(screen.getByText("2 selected"));
   assert.equal(
     (screen.getByRole("checkbox", { name: "Select Alert two" }) as HTMLInputElement).checked,
@@ -557,4 +553,48 @@ test("Sessions reads again only the sessions the news names, with the page's fil
   assert.equal(named[0]?.get("include_shared"), "true");
   view.rerender(page({ seq: 2, sessions: [], whole: true }));
   await waitFor(() => assert.equal(pages.length, 2));
+});
+
+test("a live refresh keeps what is picked in Alerts, Shift picks a range, and Escape ends it", async () => {
+  const rows = ["one", "two", "three", "four"].map((id) => alert(id));
+  let reads = 0;
+  net = stubFetch({
+    "GET /api/v1/alerts": () => {
+      reads++;
+      return { alerts: rows };
+    },
+  });
+  const page = (tick: number) => (
+    <AlertsPage
+      route={{ page: "alerts" }}
+      go={() => {}}
+      canWrite
+      onChanged={() => {}}
+      tick={tick}
+    />
+  );
+  const view = render(page(0));
+  const list = await screen.findByRole("list", { name: defaultCopy.attention.table.label });
+  const boxes = () => within(list).getAllByRole("checkbox") as HTMLInputElement[];
+  fireEvent.click(boxes()[0]!);
+  fireEvent.click(boxes()[2]!, { shiftKey: true });
+  assert.deepEqual(
+    boxes().map((b) => b.checked),
+    [true, true, true, false],
+  );
+  view.rerender(page(1));
+  await waitFor(() => assert.equal(reads, 2));
+  assert.deepEqual(
+    boxes().map((b) => b.checked),
+    [true, true, true, false],
+    "news reads the list again in place",
+  );
+  fireEvent.keyDown(screen.getByRole("toolbar", { name: defaultCopy.attention.table.bar }), {
+    key: "Escape",
+  });
+  assert.equal(screen.queryByRole("toolbar"), null);
+  assert.deepEqual(
+    boxes().map((b) => b.checked),
+    [false, false, false, false],
+  );
 });

@@ -45,9 +45,11 @@ test("a proposed next action says Proposed, and Send names the item it starts", 
   const badges = (await screen.findByText("Order the badges.")).closest("li") as HTMLElement;
   const venue = screen.getByText("Book the venue.").closest("li") as HTMLElement;
   assert.ok(within(badges).getByText(words.status.proposed));
-  assert.ok(within(venue).getByText(words.status.open));
-  fireEvent.click(within(badges).getByRole("button", { name: words.send }));
-  const form = within(badges).getAllByRole("button", { name: words.send }).at(-1) as HTMLElement;
-  fireEvent.click(form);
+  // An item that is simply open is its words: no line says the ordinary state.
+  assert.equal(within(venue).queryByText(words.status.open), null);
+  assert.equal(screen.queryByRole("button", { name: words.send }), null);
+  fireEvent.click(within(badges).getByRole("button", { name: words.show("Order the badges.") }));
+  assert.equal(within(venue).queryByRole("button", { name: words.send }), null);
+  fireEvent.click(await within(badges).findByRole("button", { name: words.send }));
   await waitFor(() => assert.deepEqual(sent, [{ agent: "helper", item: "a-2" }]));
 });

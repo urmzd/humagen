@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { humanActivity, splitHumanActivity, type Turn } from "@humagen/core";
 import { GitHubIcon, SlackIcon, WebSurface } from "@humagen/renderweb";
-import { AgentMessage, StoppableMark } from "@humagen/web";
+import { AgentMessage, HOLD_MS, StoppableMark } from "@humagen/web";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -15,7 +15,14 @@ import {
   type ThreadPage,
   type ThreadTurn,
 } from "./api.ts";
-import { liveEventSource, stubEventSource, stubFetch, stubOnView } from "./dom.ts";
+import {
+  calloutMore,
+  liveEventSource,
+  openTries,
+  stubEventSource,
+  stubFetch,
+  stubOnView,
+} from "./dom.ts";
 import { clearDrafts } from "./drafts.ts";
 import { PlusMenu, SelectionChips } from "./Plus.tsx";
 import { globex, tree } from "./projects.fixtures.ts";
@@ -669,7 +676,7 @@ test("a message posted while an agent worked says quietly what it did to that wo
 test("message dates reveal the exact local date, time and timezone on hover, focus and tap", async () => {
   room();
   const message = await screen.findByRole("article", { name: "Message from Ana" });
-  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
   const trigger = within(message).getByRole("button", { name: `Posted ${exact}` });
   assert.equal(trigger.querySelector("time")?.getAttribute("datetime"), at);
   assert.ok(!within(message).queryByRole("tooltip"));
@@ -694,7 +701,7 @@ test("message dates reveal the exact local date, time and timezone on hover, foc
 test("message date details stay visible while focused after the pointer leaves and Escape keeps them dismissed", async () => {
   room();
   const message = await screen.findByRole("article", { name: "Message from Ana" });
-  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
   const trigger = within(message).getByRole("button", { name: `Posted ${exact}` });
 
   fireEvent.mouseEnter(trigger.parentElement!);
@@ -1195,7 +1202,7 @@ test("a run waiting on a person, such as an expert's answer, is shown still", as
   }
 });
 
-test("Active runs matches each transcript's live retry count, yields to approval, and is not drawn for one answer at work alone", async () => {
+test("Details lists the agents at work with each transcript's live retry count, and an approval before it", async () => {
   const live = liveEventSource();
   const first = { ...page.turns[1]!.run!, status: "running" as const, answer: "" };
   const second = { ...first, id: "r2", agent: "scout", text: "Check a separate request" };
@@ -1215,7 +1222,8 @@ test("Active runs matches each transcript's live retry count, yields to approval
       turns: shown.turns.map((t) => (t.run?.id === run?.id ? { ...t, run } : t)),
     };
   };
-  const list = () => within(screen.getByRole("list", { name: "Active runs" }));
+  const list = () =>
+    within(screen.getByRole("region", { name: defaultCopy.conversation.activeRuns.label }));
   const transcript = (id: string) =>
     within(document.querySelector<HTMLElement>(`[data-turn-id="${id}"]`)!);
   const retry = (run: typeof first, attempt: number, terminal = false) =>
@@ -1227,6 +1235,7 @@ test("Active runs matches each transcript's live retry count, yields to approval
     });
   try {
     room({ "GET /api/v1/sessions/th-0123456789abcdef?view=thread": () => shown }, shown);
+    fireEvent.click(document.querySelector("[data-session-details]") as HTMLElement);
     await list().findByRole("button", { name: /Helper .* Working/ });
     assert.ok(list().getByRole("button", { name: /Scout .* Working/ }));
     act(() => {
@@ -1258,7 +1267,7 @@ test("Active runs matches each transcript's live retry count, yields to approval
       }),
     );
     const approval = await list().findByRole("button", { name: /Helper .* Needs approval/ });
-    assert.ok(list().getAllByRole("button")[0] === approval);
+    assert.ok(list().getAllByRole("listitem")[0]?.contains(approval));
     assert.ok(!list().queryByRole("button", { name: new RegExp(`Helper .* ${thirdTry}`) }));
     fireEvent.click(approval);
     assert.ok(document.activeElement?.closest('[data-turn-id="r1"]'));
@@ -1282,12 +1291,15 @@ test("Active runs matches each transcript's live retry count, yields to approval
         data: { text: "Done" },
       }),
     );
-    // Scout works alone now: its turn says which try, and Active runs does not again.
-    await waitFor(() => assert.ok(!screen.queryByRole("list", { name: "Active runs" })));
+    // Scout works alone now, and still has its row.
+    await waitFor(() => assert.ok(!list().queryByRole("button", { name: /Helper/ })));
+    assert.ok(list().getByRole("button", { name: new RegExp(`Scout .* ${secondTry}`) }));
     assert.ok(transcript(second.id).getByText(secondTry));
     update({ ...second, status: "failed", error: "provider unavailable" });
     act(() => retry(second, 5, true));
-    await waitFor(() => assert.ok(!screen.queryByRole("list", { name: "Active runs" })));
+    await waitFor(() =>
+      assert.ok(!screen.queryByRole("region", { name: defaultCopy.conversation.activeRuns.label })),
+    );
   } finally {
     cleanup();
     live.restore();
@@ -1310,7 +1322,7 @@ test("a room offers Retry only to whom the inbox would, and says who may to anyo
     const said = "It stopped on an error: provider: 529 overloaded.";
     for (const [me, run, says, retry] of [
       ["ana", failed, said, true],
-      ["ben", failed, defaultCopy.turnCallout.onlyPerson("Ana"), false],
+      ["ben", failed, said, false],
       ["ana", done, "It renews on May 3.", false],
     ] as const) {
       const shown: ThreadPage = {
@@ -1350,6 +1362,12 @@ test("a room offers Retry only to whom the inbox would, and says who may to anyo
       await screen.findByText(says);
       const button = screen.queryByRole("button", { name: "Retry" });
       assert.equal(Boolean(button), retry, `Retry for ${me}`);
+      // Who may is said with the failure's other facts, behind its chevron.
+      if (run === failed)
+        assert.equal(
+          (await calloutMore()).includes(defaultCopy.turnCallout.onlyPerson("Ana")),
+          me === "ben",
+        );
       assert.ok(!screen.queryByRole("button", { name: "Regenerate" }), `Regenerate for ${me}`);
       if (button) {
         // Retry asks the same turn again here, through the inbox's rule, and waits while it starts.
@@ -1416,11 +1434,9 @@ test("a Retry that cannot start keeps the keyboard on Retry, says why, and leave
       />,
     );
     const retry = await screen.findByRole("button", { name: "Retry" });
-    // Opening the tries puts them under the actions: Retry stays where it was.
-    const details = screen.getByRole("button", { name: defaultCopy.turnCallout.showDetails });
-    fireEvent.click(details);
-    const tries = screen.getByTestId("tries");
-    assert.match(tries.className, /order-last/);
+    // The tries open under the line: Retry stays where it was.
+    const tries = await openTries();
+    assert.ok(retry.compareDocumentPosition(tries) & Node.DOCUMENT_POSITION_FOLLOWING);
     retry.focus();
     fireEvent.click(retry);
     assert.equal(retry.getAttribute("aria-disabled"), "true", "busy while it starts");
@@ -1491,7 +1507,7 @@ test("a failed turn that acted for nobody is retried here by anyone who may star
           canRun,
           `Retry for ${me} on a turn of ${actor.id}`,
         );
-        assert.equal(Boolean(screen.queryByText(defaultCopy.turnCallout.onlyRunners)), !canRun);
+        assert.equal((await calloutMore()).includes(defaultCopy.turnCallout.onlyRunners), !canRun);
         // The line that sent people to the inbox is gone.
         assert.ok(!document.body.textContent?.includes("from the inbox"));
         cleanup();
@@ -3812,7 +3828,7 @@ test("human and agent replies keep Copy in the same footer, and no Reply", async
 test("agent replies expose their recorded instant with the same accessible timestamp", async () => {
   room();
   const message = await screen.findByRole("article", { name: "Helper message" });
-  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "full", timeStyle: "long" });
+  const exact = new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "long" });
   const time = within(message).getByRole("button", { name: words.posted(exact) });
   assert.equal(time.querySelector("time")?.dateTime, at);
   fireEvent.focus(time);
@@ -3890,9 +3906,13 @@ test("recorded outcomes lead with recommendations and Redirect prepares human in
   assert.ok(within(message).getByText("Recommendation"));
   assert.ok(within(message).getByText("Keep the current term"));
   assert.ok(within(message).getByText("Confirm the owner"));
-  // One less frequent action sits in the row, with no menu.
-  assert.equal(within(message).queryByRole("button", { name: "More actions" }), null);
-  fireEvent.click(within(message).getByRole("button", { name: "Redirect" }));
+  // The row holds Copy and the rating. Redirect is in its menu.
+  assert.equal(within(message).queryByRole("button", { name: "Redirect" }), null);
+  fireEvent.keyDown(
+    within(message).getByRole("button", { name: defaultCopy.conversation.moreActions }),
+    { key: "ArrowDown" },
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Redirect" }));
   const composer = screen.getByLabelText("Message", {
     selector: "textarea",
   }) as HTMLTextAreaElement;
@@ -3989,8 +4009,8 @@ test("private source history publishes only a reviewed summary and stale consent
   assert.equal(net.seen.filter((request) => request.method === "POST").length, 2);
 });
 
-test("human and completed-agent messages offer Fork directly in their action rows", async () => {
-  const points: string[] = [];
+test("a message's row is Copy and the rating, and one menu holds the rest", async () => {
+  const given: unknown[] = [];
   net = stubFetch({
     [`GET /api/v1/sessions/${page.thread.id}?view=thread`]: () => page,
     "GET /api/v1/runs/r1/events": () => ({ events: [] }),
@@ -4000,6 +4020,10 @@ test("human and completed-agent messages offer Fork directly in their action row
       homes: [],
       default_resolved: null,
     }),
+    [`PUT /api/v1/sessions/${page.thread.id}/reactions`]: (body) => {
+      given.push(body);
+      return {};
+    },
   });
   render(
     <ThreadRoom
@@ -4012,22 +4036,76 @@ test("human and completed-agent messages offer Fork directly in their action row
       root={null}
       workspaceName="Acme"
       canRun
-      forkActions={{ onFork: (point) => points.push(point) }}
       onOpenChannel={() => {}}
       onChanged={() => {}}
     />,
   );
-  const human = screen.getByRole("article", { name: "Message from Ana" });
-  const actions = within(human).getByRole("toolbar", {
-    name: defaultCopy.conversation.messageActions,
-  });
-  assert.ok(within(actions).getByRole("button", { name: defaultCopy.conversation.copyMessage }));
-  assert.equal(within(actions).queryByRole("button", { name: "More message actions" }), null);
-  fireEvent.click(within(actions).getByRole("button", { name: defaultCopy.forking.fromHere }));
-  const agent = screen.getByRole("article", { name: "Answered by Helper" });
-  assert.equal(within(agent).queryByRole("button", { name: "More message actions" }), null);
-  fireEvent.click(within(agent).getByRole("button", { name: defaultCopy.forking.fromHere }));
-  assert.deepEqual(points, ["m-1", "r1"]);
+  const row = (name: string) =>
+    within(screen.getByRole("article", { name })).getByRole("toolbar", {
+      name: defaultCopy.conversation.messageActions,
+    });
+  const named = (el: HTMLElement) =>
+    within(el)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+  const more = defaultCopy.conversation.moreActions;
+  const human = row("Message from Ana");
+  const agent = row("Answered by Helper");
+  assert.deepEqual(named(human), [defaultCopy.conversation.copyMessage, more]);
+  assert.deepEqual(named(agent), [
+    defaultCopy.conversation.copyAnswer,
+    defaultCopy.helpful,
+    defaultCopy.notHelpful,
+    more,
+  ]);
+  // The rating is the answer's thumbs, so its reactions leave that one out.
+  fireEvent.keyDown(within(agent).getByRole("button", { name: more }), { key: "ArrowDown" });
+  await screen.findByRole("group", { name: defaultCopy.conversation.react });
+  assert.equal(screen.queryByRole("menuitemcheckbox", { name: defaultCopy.reactions.like }), null);
+  fireEvent.click(screen.getByRole("menuitemcheckbox", { name: defaultCopy.reactions.love }));
+  await waitFor(() => assert.deepEqual(given, [{ turn: "r1", emoji: "❤️", present: true }]));
+  // It is drawn after the row's controls, so none of them moves.
+  await waitFor(() => assert.equal(named(agent).length, 5));
+  assert.match(named(agent)[4] ?? "", new RegExp(`^${defaultCopy.reactions.love}, 1`));
+  fireEvent.keyDown(within(human).getByRole("button", { name: more }), { key: "ArrowDown" });
+  assert.ok(await screen.findByRole("menuitemcheckbox", { name: defaultCopy.reactions.like }));
+});
+
+test("a finger held on a message opens its menu, with Copy first; a mouse and a scroll do not", async () => {
+  room({}, page);
+  const message = screen.getByRole("article", { name: "Message from Ana" });
+  const press = async (type: string, moveTo = 20) => {
+    const words = message.querySelector("[data-message-text]") as HTMLElement;
+    const at = (name: string, y: number) =>
+      new window.PointerEvent(name, {
+        bubbles: true,
+        cancelable: true,
+        pointerType: type,
+        isPrimary: true,
+        clientX: 20,
+        clientY: y,
+      });
+    fireEvent(words, at("pointerdown", 20));
+    if (moveTo !== 20) fireEvent(words, at("pointermove", moveTo));
+    await act(() => new Promise((done) => setTimeout(done, HOLD_MS + 60)));
+    fireEvent(words, at("pointerup", moveTo));
+  };
+  await press("mouse");
+  assert.equal(screen.queryByRole("menu"), null);
+  await press("touch", 60);
+  assert.equal(screen.queryByRole("menu"), null);
+  await press("touch");
+  const menu = await screen.findByRole("menu");
+  assert.ok(message.hasAttribute("data-held"));
+  assert.deepEqual(
+    within(menu)
+      .getAllByRole("menuitem")
+      .slice(0, 2)
+      .map((item) => item.textContent),
+    [defaultCopy.conversation.copyShort, defaultCopy.conversation.selectText],
+  );
+  fireEvent.keyDown(menu, { key: "Escape" });
+  await waitFor(() => assert.ok(!message.hasAttribute("data-held")));
 });
 
 test("a read-only conversation archive presents saved context and exposes no composer or run action", async () => {
@@ -4066,7 +4144,6 @@ test("a read-only conversation archive presents saved context and exposes no com
       root={null}
       workspaceName="Acme"
       canRun
-      forkActions={{ onFork: () => assert.fail("archive cannot fork") }}
       onOpenChannel={() => {}}
       onChanged={() => {}}
     />,
@@ -4074,7 +4151,6 @@ test("a read-only conversation archive presents saved context and exposes no com
   assert.ok(await screen.findByText(defaultCopy.forking.archive));
   assert.ok(screen.getByText("Retained source decision"));
   assert.ok(!screen.queryByRole("textbox"));
-  assert.ok(!screen.queryByRole("button", { name: defaultCopy.forking.fromHere }));
   assert.ok(!screen.queryByRole("button", { name: words.share }));
   assert.equal(
     net.seen.some((request) => request.method !== "GET"),
@@ -4341,7 +4417,12 @@ test("a conversation follows its own room, and a page reads its newest turns aga
 });
 
 // A failed call to another agent in an answer, as the run's events record it.
-function failedCall(runId: string, agent: string, brief: string) {
+function failedCall(
+  runId: string,
+  agent: string,
+  brief: string,
+  error = "deploy failed: no answer",
+) {
   const ev = (type: string, data: unknown, seq: number, time = at) => ({
     id: `${runId}-e${seq}`,
     source: "humagen:acme",
@@ -4363,11 +4444,7 @@ function failedCall(runId: string, agent: string, brief: string) {
         { id: "t1", name: "call_agent", phase: "executing", arguments: { agent, brief } },
         1,
       ),
-      ev(
-        "run.delta.tool.done.v1",
-        { id: "t1", name: "call_agent", error: "deploy failed: no access" },
-        2,
-      ),
+      ev("run.delta.tool.done.v1", { id: "t1", name: "call_agent", error }, 2),
     ],
     complete: true,
   };
@@ -4392,10 +4469,14 @@ test("Retry on a failed call asks its own agent alone, for the person the run ac
       page.turns[0] as ThreadTurn,
       owned("r1", "ana", { needs_connection: [{ provider: "github", name: "GitHub" }] }),
       owned("r2", "bo", { needs_connection: [{ provider: "github", name: "GitHub" }] }),
+      owned("r3", "ana"),
     ],
   };
   room(
     {
+      // Asked again, this one would be refused again.
+      "GET /api/v1/runs/r3/events": () =>
+        failedCall("r3", "deployer", brief, "session: access denied"),
       "GET /api/v1/runs/r1/events": () => failedCall("r1", "deployer", brief),
       "GET /api/v1/runs/r2/events": () => failedCall("r2", "deployer", brief),
       "POST /api/v1/sessions/th-0123456789abcdef/messages?view=thread": () => ({
@@ -4410,8 +4491,9 @@ test("Retry on a failed call asks its own agent alone, for the person the run ac
     initial,
   );
   const retryName = `${defaultCopy.conversation.callFailure.retry} Deployer`;
-  // Ana's answer offers Retry and Connect; Bo's, read by Ana, offers neither.
-  await waitFor(() => assert.equal(screen.getAllByTestId("call-failure").length, 2));
+  // Ana's answer offers Retry and Connect; Bo's, read by Ana, offers neither, and
+  // nor does Ana's own call that was refused for want of access.
+  await waitFor(() => assert.equal(screen.getAllByTestId("call-failure").length, 3));
   assert.equal(screen.getAllByRole("button", { name: retryName }).length, 1);
   assert.equal(screen.getAllByTestId("connect-card").length, 1);
   fireEvent.click(screen.getByRole("button", { name: retryName }));

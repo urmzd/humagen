@@ -322,7 +322,7 @@ test("the entry agent's face is Humagen's mark, moving as it thinks and works", 
     assert.ok(container.querySelector(".aui-entry-mark"), state);
     assert.equal(motionOf(container), markMotionOf(state) ?? null, state);
     assert.ok(
-      !container.querySelector(".aui-bot, .aui-initials, .aui-prop, .hm-mascot"),
+      !container.querySelector(".aui-bot, .hm-mascot"),
       `${state}: no mascot, no initials, no prop`,
     );
     unmount();
@@ -343,14 +343,14 @@ test("an agent with a mascot of its own keeps it, and so does the entry agent th
   for (const name of ["lead", "billing", "humagen-writer"]) {
     const other = render(<AgentInitials name={name} state="thinking" size={28} />);
     assert.ok(!markOf(other.container), name);
-    assert.ok(other.container.querySelector(".aui-bot, .aui-initials"), name);
+    assert.ok(other.container.querySelector(".aui-bot .hm-mascot"), name);
     other.unmount();
   }
   const picked = render(
     <AgentInitials name="humagen" look={{ character: "detective" }} state="thinking" />,
   );
   assert.ok(!markOf(picked.container), "a picked character is drawn, not the mark");
-  assert.ok(picked.container.querySelector(".aui-bot, .aui-initials"));
+  assert.ok(picked.container.querySelector(".aui-bot .hm-mascot"));
   picked.unmount();
   // A look with no character (a display name alone) is still the product's mark.
   const named = render(<AgentInitials name="humagen" look={{ label: "Desk" }} state="thinking" />);
@@ -360,7 +360,7 @@ test("an agent with a mascot of its own keeps it, and so does the entry agent th
 test("with no entry agent named, no agent is drawn as the product's mark", () => {
   const { container } = render(<AgentInitials name="humagen" state="thinking" size={28} />);
   assert.ok(!markOf(container));
-  assert.ok(container.querySelector(".aui-bot, .aui-initials"));
+  assert.ok(container.querySelector(".aui-bot .hm-mascot"));
 });
 
 test("branding names the entry agent and the workspace's logo to every mark", () => {
@@ -392,21 +392,17 @@ test("an agent's mark: the entry agent is the product's mark at every size, and 
     assert.ok(!container.querySelector(".aui-orb, .aui-orb-drawn"), `${size}px: no orb`);
     unmount();
   }
-  // Under 16px another agent is the orb in its own color, as before, so agents are told apart.
-  for (const size of [12, 14])
+  // Another agent is its own face in its own color at every size, so agents are told apart.
+  for (const size of [12, 14, 18])
     for (const state of ["idle", "calling", "error"] as const) {
       const small = render(<AgentMark name="oncall" size={size} state={state} />);
       assert.ok(!markOf(small.container), `${size}px ${state}: not Humagen's squares`);
-      assert.ok(
-        small.container.querySelector(`.aui-orb[data-state="${state}"], .aui-orb-drawn`),
-        `${size}px ${state}: the orb`,
-      );
+      const face = small.container.querySelector(".aui-bot");
+      assert.ok(face, `${size}px ${state}: its face`);
+      assert.equal(face.getAttribute("data-live"), state === "calling" ? "true" : null);
       assert.match(small.container.innerHTML, /--aui-accent-h:\s*83/, "in its own color");
       small.unmount();
     }
-  const bot = render(<AgentMark name="oncall" size={18} state="calling" />);
-  assert.ok(!markOf(bot.container), "from 16px another agent is its bot");
-  bot.unmount();
   // The activity mark for a named agent: the product's mark for the entry agent alone.
   const entry = render(<AgentOrb state="thinking" size="xs" agent="humagen" />);
   assert.equal(motionOf(entry.container), "thinking");
@@ -421,7 +417,7 @@ test("the motion is written once, and reduced motion stops it in every state", (
     new URL("../../../packages/renderweb/src/theme.css", import.meta.url),
     "utf8",
   );
-  for (const name of ["hm-mark-grade", "hm-mark-grade-small", "hm-mark-hop", "hm-mark-idle"])
+  for (const name of ["hm-mark-grade", "hm-mark-grade-small", "hm-mark-wave", "hm-mark-idle"])
     assert.equal(css.split(`@keyframes ${name} {`).length - 1, 1, name);
   assert.match(
     css,
@@ -432,35 +428,35 @@ test("the motion is written once, and reduced motion stops it in every state", (
     if (/animation: none/.test(rule)) continue;
     assert.match(rule, /\.hm-mark\[data-motion="(thinking|working|idle)"\]/, rule.trim());
   }
-  // Idle is one loop: a hop in its first second, then rest, once in HUMAGEN_MARK_IDLE_MS.
+  // Idle is one loop: a wave in its first second and a half, then rest, once in HUMAGEN_MARK_IDLE_MS.
   assert.equal(HUMAGEN_MARK_IDLE_MS, 7_000);
   assert.match(
     css,
-    /\.hm-mark\[data-motion="idle"\] rect \{[^}]*animation: hm-mark-idle 7s linear infinite/,
+    /\.hm-mark\[data-motion="idle"\] rect \{[^}]*animation: hm-mark-idle 7s ease-in-out infinite/,
   );
-  // Its squares go in the working hop's order, 0.13 s apart.
+  // Its squares go round in the working wave's order, 0.16 s apart, from the top left.
   for (const [square, delay] of [
-    ["tl", "0s"],
-    ["tr", "0.13s"],
-    ["bl", "0.26s"],
-    ["br", "0.39s"],
+    ["tr", "0.16s"],
+    ["br", "0.32s"],
+    ["bl", "0.48s"],
   ] as const)
     assert.match(
       css,
       new RegExp(
-        `\\.hm-mark\\[data-motion="idle"\\] \\.${square} \\{\\s*animation-delay: ${delay};`,
+        `\\.hm-mark\\[data-motion\\]:not\\(\\[data-motion="thinking"\\]\\) \\.${square} \\{\\s*animation-delay: ${delay};`,
       ),
       square,
     );
-  const idle = css.slice(
-    css.indexOf("@keyframes hm-mark-idle {"),
-    css.indexOf("@media", css.indexOf("@keyframes hm-mark-idle {")),
-  );
-  // It lands by 10.3% of 7 s (0.72 s), and the last square starts 0.39 s after the first.
-  assert.match(idle, /10\.3%,\s*100% \{\s*transform: translateY\(0\) scale\(1, 1\);/);
-  // Half the working hop's height.
-  assert.match(idle, /translateY\(-1\.2px\)/);
-  assert.match(css, /@keyframes hm-mark-hop \{[\s\S]*?translateY\(-2\.4px\)/);
+  const frames = (name: string) => {
+    const from = css.indexOf(`@keyframes ${name} {`);
+    return css.slice(from, css.indexOf("\n  }\n", from));
+  };
+  // Nothing in it travels or squashes, and idle is far shallower than work, so it never reads as it.
+  for (const name of ["hm-mark-wave", "hm-mark-idle"])
+    assert.doesNotMatch(frames(name), /translate|scale\([^)]*,/, name);
+  const depth = (name: string) =>
+    1 - Math.min(...[...frames(name).matchAll(/scale\(([\d.]+)\)/g)].map((m) => Number(m[1])));
+  assert.ok(depth("hm-mark-idle") * 2 < depth("hm-mark-wave"));
   assert.match(css, /\.hm-mark\[data-motion="thinking"\] rect \{\s*animation: hm-mark-grade 1\.6s/);
-  assert.match(css, /\.hm-mark\[data-motion="working"\] rect \{[^}]*animation: hm-mark-hop 1\.5s/);
+  assert.match(css, /\.hm-mark\[data-motion="working"\] rect \{[^}]*animation: hm-mark-wave 1\.6s/);
 });

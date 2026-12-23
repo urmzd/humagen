@@ -19,6 +19,7 @@ func TestTheRulesLabelARunFailureByItsError(t *testing.T) {
 		{"openai: 429 Too Many Requests", "rate limit"},
 		{"anthropic: 401 invalid x-api-key", "credential"},
 		{"402: the workspace spend limit is reached", "spend limit"},
+		{"durable: orchestration.turn.agent.v2 (orchestration): max iterations reached", "ran out of steps"},
 		{"tool github_read_file failed: not found", "tool"},
 		{"boom", "boom"},
 		// Digits inside an id are not a status code.

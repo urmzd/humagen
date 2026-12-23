@@ -1,4 +1,4 @@
-import { emptyTurn, type ResponseState, type Task, type Turn } from "@humagen/core";
+import { emptyTurn, foldAll, type ResponseState, type Task, type Turn } from "@humagen/core";
 import { responseStreams } from "@humagen/core/fixtures/responses";
 import { WebSurface } from "@humagen/renderweb";
 import {
@@ -10,7 +10,7 @@ import {
   turnRetryLabel,
   UserMessage,
 } from "@humagen/web";
-import { StrictMode } from "react";
+import { StrictMode, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import events from "./agentsTrial.jsonl?raw";
 import deploy from "./deployTrace.json?raw";
@@ -18,18 +18,19 @@ import { traceEvents } from "./responseSource.ts";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { defaultCopy } from "@humagen/components";
-import { ActiveRuns } from "./ActiveRuns.tsx";
+import { ActiveRuns, useActiveRuns } from "./ActiveRuns.tsx";
 import type { Run } from "./adapter.ts";
 import { setEntryAgent, workspaceCoordinator } from "./branding.ts";
 import { callThreadsOf, inlineCallsOf } from "./MessageRefs.tsx";
+import { DetailsButton } from "./SessionViews.tsx";
 import { galleryResponse, type TranscriptScene, transcriptScenes } from "./transcript.fixtures.ts";
 import { AgentMark, AgentTint, setAgentHues } from "./ui.tsx";
 
 /**
  * A conversation transcript, one scene at a time, drawn from fixtures alone:
- * `?scene=failed|connect|refs|tools|running|thinking|retried|graph|graph-long|parallel|nested|trace|agents` and
+ * `?scene=failed|connect|refs|tools|running|working|worked|thinking|retried|graph|graph-long|parallel|nested|trace|agents` and
  * `?theme=light|dark`. The last four replay recorded responses.
- * `?scene=active-runs` checks the compact retry row in a dock.
+ * `?scene=active-runs` is the list of live agents in Details.
  * Select an ordinary call to open its drawer. Open
  * /transcript-gallery.html on the dev server. It calls nothing on the
  * platform and is not part of the built console; the screen captures of
@@ -40,6 +41,8 @@ setAgentHues({
   "github-reviewer": 48,
   ops: 202,
   scout: 32,
+  coder: 150,
+  "screens-writer": 300,
   forge: 290,
   scribe: 180,
   pulse: 345,
@@ -176,6 +179,7 @@ function Transcript() {
                       DelegateMark={AgentMark}
                       disclaimer={false}
                       activity={false}
+                      stop={{ onStop: () => {} }}
                     />
                   </InlineCallContext.Provider>
                 </CallThreadContext.Provider>
@@ -188,12 +192,12 @@ function Transcript() {
   );
 }
 
-/** A real dock with two active runs, including the longest retry wording. */
-function RetryDock() {
+/** Details beside a conversation with four agents: one at work, one retried, one waiting, one queued. */
+function LiveAgents() {
   const at = "2026-12-16T12:00:00Z";
   const run: Run = {
-    id: "retry-dock",
-    root: "retry-dock",
+    id: "live-retried",
+    root: "live-retried",
     tenant: "gallery",
     agent: "github-reviewer",
     rev: 1,
@@ -218,19 +222,47 @@ function RetryDock() {
     })),
   };
   const label = turnRetryLabel(turn, defaultCopy) ?? "";
-  const other = { ...run, id: "other", root: "other", agent: "scout", text: "Read the source" };
+  const other = (id: string, agent: string, text: string, rest?: Partial<Run>): Run => ({
+    ...run,
+    id,
+    root: id,
+    agent,
+    text,
+    ...rest,
+  });
+  const waiting = other("live-waiting", "screens-writer", "Update the page", {
+    status: "parked",
+    question: {
+      id: "publish",
+      kind: "approval",
+      prompt: "Publish the page?",
+      tool: { name: "file_write", arguments: { path: "page.html" } },
+    },
+  });
+  const active = useActiveRuns({
+    runs: [
+      run,
+      waiting,
+      other("live-working", "scout", "Read the source"),
+      other("live-queued", "coder", "Fix the flaky test", { status: "accepted" }),
+    ],
+    retryLabels: useMemo(() => new Map([["live-retried", label]]), [label]),
+  });
+  // The recorded calls keep their runs here, so each at work has its ring.
+  const calling: Turn = {
+    ...emptyTurn("live-calling", { name: "forge" }),
+    status: "working",
+    text: "I split the checks across two agents.",
+    tasks: [
+      { id: "call_pulse", title: "pulse", status: "in_progress", subagent: { name: "pulse" } },
+      { id: "call_quill", title: "quill", status: "in_progress", subagent: { name: "quill" } },
+    ],
+  };
+  const calls = useMemo(() => inlineCallsOf(foldAll(recorded.agents.events)), []);
   return (
-    <main className="@container/conversation flex h-full min-w-0 flex-col bg-aui-bg">
-      <WebSurface className="flex min-h-0 flex-1 flex-col">
-        <Thread
-          className="flex-1"
-          column="mx-auto w-full max-w-4xl px-4"
-          footer={
-            <div className="mx-auto w-full max-w-4xl px-4 pb-3">
-              <ActiveRuns runs={[run, other]} retryLabels={new Map([[run.id, label]])} canStop />
-            </div>
-          }
-        >
+    <main className="flex h-full min-w-0 bg-aui-bg max-lg:flex-col">
+      <WebSurface className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <Thread className="flex-1" column="mx-auto w-full max-w-4xl px-4">
           <article data-turn-id={run.id}>
             <AgentMessage
               turn={turn}
@@ -238,10 +270,24 @@ function RetryDock() {
               DelegateMark={AgentMark}
               disclaimer={false}
               activity={false}
+              stop={{ onStop: () => {} }}
             />
           </article>
+          <InlineCallContext.Provider value={calls}>
+            <AgentMessage
+              turn={calling}
+              DelegateMark={AgentMark}
+              disclaimer={false}
+              activity={false}
+              stop={{ onStop: () => {} }}
+            />
+          </InlineCallContext.Provider>
         </Thread>
       </WebSurface>
+      <article className="humagen-details flex w-full flex-col gap-3 border-aui-border p-5 max-lg:border-t lg:max-w-[24rem] lg:border-l">
+        <DetailsButton progress={active.progress} />
+        <ActiveRuns active={active} canStop />
+      </article>
     </main>
   );
 }
@@ -249,5 +295,5 @@ function RetryDock() {
 const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
-    <StrictMode>{sceneName === "active-runs" ? <RetryDock /> : <Transcript />}</StrictMode>,
+    <StrictMode>{sceneName === "active-runs" ? <LiveAgents /> : <Transcript />}</StrictMode>,
   );

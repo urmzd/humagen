@@ -255,6 +255,72 @@ export function runningTurn(now = Date.now(), elapsedMs = 112_000): Turn {
   };
 }
 
+/**
+ * A long job as it goes: edits, the same command run again and again, a
+ * thought, and a short remark between most steps. `done` is the same job with
+ * its answer; until then one of its commands is still running.
+ */
+export function longWorkTurn(done = false, now = Date.now()): Turn {
+  const words: string[] = ["I'll line up the steps, then run each package's tests."];
+  const at = () => words.join("\n\n").length;
+  const tasks: Turn["tasks"] = [];
+  const step = (title: string, tool: string, input: object, extra: object = {}) =>
+    tasks.push({
+      id: `w${tasks.length}`,
+      title,
+      tool,
+      status: "complete",
+      input: json(input),
+      output: "ok",
+      durationMs: 900 + tasks.length * 310,
+      at: at(),
+      ...extra,
+    });
+  const edit = (path: string, before: string, after: string) =>
+    step("Edit file", "edit_file", { path, old_string: before, new_string: after });
+  step("Read file", "read_file", { path: "packages/web/src/AgentMessage.tsx" });
+  step("Read file", "read_file", { path: "packages/web/src/WorkSteps.tsx" });
+  words.push("Both set their own padding. One rule can hold them.");
+  edit("packages/renderweb/src/theme.css", "gap: 0", "gap: 0;\nwidth: 1.75rem;\nflex: none");
+  edit("packages/web/src/AgentMessage.tsx", "pl-6", "aui-says");
+  const thoughts = [
+    {
+      text: "The console imports the shared package, so its tests should run last.",
+      at: at(),
+      after: tasks.length,
+    },
+  ];
+  words.push("Now the tests.");
+  for (const name of ["core", "components", "renderweb", "web"])
+    step("Run command", "bash", { command: `pnpm --filter @humagen/${name} test` });
+  words.push("The packages pass. The console is next.");
+  step(
+    "Run command",
+    "bash",
+    { command: "pnpm --filter @humagen/console test" },
+    done
+      ? {}
+      : {
+          status: "in_progress",
+          output: undefined,
+          durationMs: undefined,
+          startedAt: new Date(now - 42_000).toISOString(),
+        },
+  );
+  if (done) words.push("Every step now starts under the agent's name, and all five packages pass.");
+  return {
+    id: done ? "turn-worked" : "turn-working",
+    agent: { name: "github-engineer" },
+    status: done ? "done" : "working",
+    text: words.join("\n\n"),
+    tasks,
+    thoughts,
+    citations: [],
+    interrupts: [],
+    notices: [],
+  };
+}
+
 /** An answer not yet begun: the agent is thinking, with no words and no steps. */
 export function thinkingTurn(): Turn {
   return {
@@ -464,6 +530,8 @@ export const transcriptScenes = {
   refs: { ask: "Why is the stack blocked?", turn: referencesTurn },
   tools: { ask: "Fix CI on the first PR.", turn: toolsTurn },
   running: { ask: "Lint the top branch before pushing.", turn: runningTurn },
+  working: { ask: "Line up the steps and run the tests.", turn: () => longWorkTurn() },
+  worked: { ask: "Line up the steps and run the tests.", turn: () => longWorkTurn(true) },
   thinking: { ask: "Lint the top branch before pushing.", turn: thinkingTurn },
   retried: { ask: "Review urmzd/humagen#541.", turn: retriedTurn },
   graph: { ask: "How is Ledger connected to the api-proxy?", turn: graphTurn },

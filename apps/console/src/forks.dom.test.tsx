@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { Thread } from "./api.ts";
 import { ConversationAccess } from "./ConversationAccess.tsx";
 import { stubFetch } from "./dom.ts";
-import { BringBackResult, ForkContext, ForkConversation } from "./ForkConversation.tsx";
+import { BringBackResult, ForkContext } from "./ForkConversation.tsx";
 import { ForkProject } from "./ForkProject.tsx";
 import { ProjectRollup } from "./ProjectRollup.tsx";
 import { QuickSwitcher } from "./QuickSwitcher.tsx";
@@ -28,46 +28,6 @@ afterEach(() => {
   cleanup();
   net?.restore();
   net = undefined;
-});
-
-test("fork submits a real saved turn and explicit empty source scope without copying future messages", async () => {
-  let posted: unknown;
-  let opened: Thread | undefined;
-  net = stubFetch({
-    "GET /api/v1/projects/Launch/agents": () => ({
-      available: { all: true, names: [] },
-      homes: [],
-      version: 1,
-    }),
-    "GET /api/v1/agents": () => ({ agents: [{ spec: { name: "helper" } }] }),
-    "GET /api/v1/knowledge": () => ({ sources: [] }),
-    "POST /api/v1/sessions/th-0123456789abcdef/forks": (body) => {
-      posted = body;
-      return { ...source, id: "th-1111111111111111" };
-    },
-  });
-  render(
-    <ForkConversation
-      thread={source}
-      through="m-2"
-      onClose={() => {}}
-      onForked={(thread) => {
-        opened = thread;
-      }}
-    />,
-  );
-  fireEvent.click(await screen.findByRole("checkbox", { name: "helper" }));
-  fireEvent.change(screen.getByLabelText(defaultCopy.forking.sources), {
-    target: { value: "none" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: defaultCopy.forking.create }));
-  await waitFor(() => assert.ok(opened));
-  assert.deepEqual(posted, {
-    through: "m-2",
-    title: "Plan (fork)",
-    agents: ["helper"],
-    sources: [],
-  });
 });
 
 test("fork history is read-only and bring-back requires an explicit post", async () => {

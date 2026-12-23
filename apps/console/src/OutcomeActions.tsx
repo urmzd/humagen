@@ -1,8 +1,8 @@
 import { defaultCopy } from "@humagen/components";
 import { BookmarkIcon, WrenchIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { Inspector, messageActionButton } from "@humagen/web";
-import { type FormEvent, useRef, useState } from "react";
+import { Inspector, type MoreChoice } from "@humagen/web";
+import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import type {
   LibraryScope,
   LibrarySkillDefinition,
@@ -30,8 +30,14 @@ const memoryText = (text: string) => {
   return new TextEncoder().encode(line).length <= 300 ? line : "";
 };
 
-/** Explicit human learning from an authored outcome, never action approval. */
-export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean }) {
+/**
+ * Explicit human learning from an authored outcome, never action approval:
+ * its choices, for the answer's menu, and the form either opens.
+ */
+export function useOutcomeActions({ run, canWrite }: { run?: Run; canWrite: boolean }): {
+  choices: MoreChoice[];
+  form: ReactNode;
+} {
   const [action, setAction] = useState<"skill" | "memory" | null>(null);
   const [scope, setScope] = useState<"personal" | "project">("personal");
   const [preview, setPreview] = useState<OutcomeLearningPreview>();
@@ -56,6 +62,7 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
           : copy.failed,
     );
   const load = (next: "personal" | "project", seed = false) => {
+    if (!run) return;
     const current = ++request.current;
     setLoading(true);
     setProblem(null);
@@ -107,7 +114,7 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
   };
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!preview || busy || loading || !action) return;
+    if (!run || !preview || busy || loading || !action) return;
     setBusy(true);
     setProblem(null);
     try {
@@ -131,31 +138,20 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
       setBusy(false);
     }
   };
-  if (!canWrite || run.status !== "completed" || !run.outcome) return null;
-  return (
-    <>
-      <button
-        type="button"
-        className={messageActionButton}
-        aria-label={copy.skill}
-        title={copy.skill}
-        disabled={busy || action !== null}
-        onClick={() => open("skill")}
-      >
-        <WrenchIcon size={16} />
-      </button>
-      {run.outcome.decisions?.some((item) => item.trim() !== "") && (
-        <button
-          type="button"
-          className={messageActionButton}
-          aria-label={copy.remember}
-          title={copy.remember}
-          disabled={busy || action !== null}
-          onClick={() => open("memory")}
-        >
-          <BookmarkIcon size={16} />
-        </button>
-      )}
+  if (!run || !canWrite || run.status !== "completed" || !run.outcome)
+    return { choices: [], form: null };
+  const choices: MoreChoice[] = [
+    { label: copy.skill, icon: <WrenchIcon size={16} />, onSelect: () => open("skill") },
+  ];
+  if (run.outcome.decisions?.some((item) => item.trim() !== ""))
+    choices.push({
+      label: copy.remember,
+      icon: <BookmarkIcon size={16} />,
+      onSelect: () => open("memory"),
+    });
+  return {
+    choices,
+    form: (
       <Inspector
         open={action !== null}
         title={action === "skill" ? copy.skillTitle : copy.decisionTitle}
@@ -343,6 +339,6 @@ export function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean 
           )}
         </div>
       </Inspector>
-    </>
-  );
+    ),
+  };
 }

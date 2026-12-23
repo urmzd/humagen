@@ -87,10 +87,9 @@ export interface SessionFixtures {
   side?: { id: string; through: string };
   /** A private conversation in Launch, whose Share dialog offers #pricing, restricted to the reader. */
   draft: string;
-  /** DES-093: a session answered by its agent, one that only answers mentions, and one handed off. */
+  /** DES-093: a session answered by its agent, one that only answers mentions. */
   whoAgent: AgentSession;
   whoNamed: AgentSession;
-  handedOff: AgentSession;
 }
 
 // These screens exercise the specialist's own tool journal, approvals and
@@ -328,8 +327,6 @@ async function seedSpecialistSessions(call: Call): Promise<SessionFixtures> {
   await call("PUT", `/api/threads/${whoNamed.id}/who-answers`, { mode: "named" });
   // A message that names no agent there: nothing answers it, and it says so.
   await call("POST", `/api/sessions/${whoNamed.id}/messages`, { text: "Just between us for now." });
-  const handedOff = await start({ agent: "screens-writer", text: INLINE_CODE_ASK });
-  await call("POST", `/api/sessions/${handedOff.id}/handoff`, { agent: "screens-reader" });
   return {
     draft: draft.thread.id,
     work,
@@ -341,7 +338,6 @@ async function seedSpecialistSessions(call: Call): Promise<SessionFixtures> {
     stepLimitFailed,
     whoAgent,
     whoNamed,
-    handedOff,
     shared,
     ...(side ? { side } : {}),
   };

@@ -72,6 +72,10 @@ export const CopyIcon = icon(
   </>,
   "CopyIcon",
 );
+export const TextSelectIcon = icon(
+  <path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M15 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M9 9h6M12 9v6" />,
+  "TextSelectIcon",
+);
 export const InfoIcon = icon(
   <>
     <circle cx="12" cy="12" r="9" />
@@ -432,6 +436,13 @@ export const SearchIcon = icon(
   </>,
   "SearchIcon",
 );
+export const AtSignIcon = icon(
+  <>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8" />
+  </>,
+  "AtSignIcon",
+);
 export const ReplyIcon = icon(<path d="m9 17-5-5 5-5M4 12h10a6 6 0 0 1 6 6" />, "ReplyIcon");
 export const ForkIcon = icon(
   <>
@@ -517,6 +528,7 @@ export const TrashIcon = icon(
   <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6" />,
   "TrashIcon",
 );
+/** A shortened path, in a breadcrumb. An overflow menu is `EllipsisVerticalIcon`. */
 export const EllipsisIcon = icon(
   <>
     <circle cx="5" cy="12" r="1" />
@@ -525,6 +537,7 @@ export const EllipsisIcon = icon(
   </>,
   "EllipsisIcon",
 );
+/** The overflow menu, everywhere: one glyph, and the last control in its row (DES-176). */
 export const EllipsisVerticalIcon = icon(
   <>
     <circle cx="12" cy="5" r="1" />

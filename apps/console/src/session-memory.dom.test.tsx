@@ -46,9 +46,14 @@ test("the Memory section shows the session's notes and decides its proposals", a
   try {
     render(<MemorySection thread="s_1" />);
     await screen.findByText("We chose the blue design.");
-    assert.ok(screen.getByText(words.memoryProposed), "a proposal is marked");
-    fireEvent.click(screen.getByRole("button", { name: words.memoryApprove }));
-    await waitFor(() => assert.equal(screen.queryByText(words.memoryProposed), null));
+    const pair = screen.getAllByRole("button", { name: /^(Decline|Approve): / });
+    assert.deepEqual(
+      pair.map((b) => b.textContent),
+      ["Decline", "Approve"],
+      "a proposal asks yes or no, with yes at the end",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Approve: / }));
+    await waitFor(() => assert.equal(screen.queryByRole("button", { name: /^Approve: / }), null));
     assert.ok(seen.some((s) => s.method === "POST" && s.path === `${path}/approve`));
 
     const input = screen.getByRole("textbox", { name: words.memoryPlaceholder });
@@ -121,7 +126,7 @@ test("proposals waiting on a decision are listed first, before the kept notes th
       ["pending", "approved", "approved"],
     );
     assert.match(shown[1]?.textContent ?? "", /Kept note 1\./);
-    assert.ok(screen.getByRole("button", { name: words.memoryApprove }));
+    assert.ok(screen.getByRole("button", { name: /^Approve: / }));
   } finally {
     restore();
   }
@@ -142,7 +147,7 @@ test("every proposal is shown, however many: Show More folds only kept notes", a
       screen.getAllByTestId("memory-note").map((n) => n.getAttribute("data-status")),
       ["pending", "pending", "pending", "pending"],
     );
-    assert.equal(screen.getAllByRole("button", { name: words.memoryApprove }).length, 4);
+    assert.equal(screen.getAllByRole("button", { name: /^Approve: / }).length, 4);
     fireEvent.click(screen.getByRole("button", { name: words.showMore(2) }));
     assert.match(screen.getAllByTestId("memory-note")[5]?.textContent ?? "", /Kept note 2\./);
   } finally {

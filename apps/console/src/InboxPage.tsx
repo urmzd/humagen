@@ -1,10 +1,12 @@
 import { defaultCopy } from "@humagen/components";
 import { ActionId, type InboxMessage, messageState, openParts, type UiAction } from "@humagen/core";
-import { SlidersIcon, XIcon } from "@humagen/renderweb";
+import { SlidersIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
-import { Mailbox, type MailboxMark, type MailboxShow } from "@humagen/web";
+import { Mailbox, type MailboxMark, type MailboxShow, UndoNote } from "@humagen/web";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { alertTitle } from "./alertWords.ts";
+import { FilterToggle } from "./FilterToggle.tsx";
 import { leaves, unreadBadge, useHeld, useInbox } from "./inbox.ts";
 import { platformParts } from "./MailParts.tsx";
 import {
@@ -116,19 +118,28 @@ export function NotificationFilters({
   onShow?: (show: MailboxShow) => void;
 }) {
   const c = defaultCopy.inboxControls;
+  const [filtering, setFiltering] = useState(false);
   const count = Number(Boolean(kind)) + Number(show !== undefined && show !== "all");
   return (
-    <div role="group" aria-label={c.filters} className="flex min-w-0 items-center gap-2">
+    <div role="group" aria-label={c.filters} className="flex min-w-0 flex-wrap items-center gap-2">
       <SearchField
         label={c.search}
         value={query}
         onChange={onQuery}
         className="h-9 min-w-0 flex-1"
       />
+      {onUnread && (
+        <FilterToggle
+          on={Number(Boolean(kind)) + Number(!!unread)}
+          open={filtering}
+          onToggle={() => setFiltering((open) => !open)}
+        />
+      )}
       {onUnread ? (
-        <>
+        // A phone has room for the search alone; the rest is under its toggle, on a line of its own.
+        <div className={`${filtering ? "flex" : "hidden"} w-full items-center gap-2 sm:contents`}>
           {/* The select's own wrapper fills its row; a fixed box keeps it beside the search. */}
-          <div className="w-36 shrink-0">
+          <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
             <NativeSelect
               aria-label={c.type}
               value={kind}
@@ -150,7 +161,7 @@ export function NotificationFilters({
           >
             {defaultCopy.inboxViews.unread}
           </button>
-        </>
+        </div>
       ) : (
         <Popover
           label={c.notificationFilter}
@@ -224,6 +235,14 @@ export function NotificationFilters({
   );
 }
 
+/** A subject that starts with an agent's handle starts with the name people see, as in Alerts. */
+function saidByName(m: PlatformMessage): PlatformMessage {
+  const agent =
+    m.from.kind === "agent" ? m.from.name : m.about?.find((source) => source.kind === "agent")?.id;
+  const subject = alertTitle({ title: m.subject, agent });
+  return subject === m.subject ? m : { ...m, subject };
+}
+
 /** An agent is told apart by its color, beside its name; rules and the system need no mark. */
 const senderMark = (from: InboxMessage["from"]) =>
   from.kind === "agent" ? <AgentMark name={from.name} size={28} /> : null;
@@ -291,11 +310,12 @@ export function MailboxView({
   listEnd?: ReactNode;
 }) {
   const renderers = useMemo(() => platformParts(onOpen), [onOpen]);
+  const named = useMemo(() => messages.map(saidByName), [messages]);
   return (
     <Mailbox
       filter={query?.trim() ? { query } : undefined}
       className="min-h-0 flex-1"
-      messages={messages}
+      messages={named}
       failureKey={(message) => {
         const m = message as PlatformMessage;
         const parts = m.parts.filter((part) => part.type !== "text");
@@ -315,7 +335,7 @@ export function MailboxView({
           ]);
       }}
       selectedId={selectedId}
-      selectedMessage={selectedMessage}
+      selectedMessage={selectedMessage && saidByName(selectedMessage)}
       onSelect={onSelect}
       onAction={onAction}
       viewer={viewer}
@@ -649,32 +669,19 @@ export function UndoToast({
     return () => clearTimeout(t);
   }, [held]);
   return (
-    <output
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointing at it or focusing in it only holds it on screen
+    <div
       data-testid="undo-toast"
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
-      className="fixed inset-x-4 bottom-4 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-aui border border-aui-border bg-aui-surface py-1.5 pr-1.5 pl-3 text-aui-sm shadow-lg sm:inset-x-auto sm:right-4 sm:left-auto"
+      // Over a phone's places, which are 3rem tall and clear of the home indicator.
+      className="fixed inset-x-4 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-[60] mx-auto max-w-sm rounded-aui bg-aui-surface shadow-lg md:inset-x-auto md:right-4 md:bottom-4 md:left-auto"
     >
-      <span className="min-w-0 flex-1 text-aui-fg">{text}</span>
-      {onUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          className={`${button} min-h-9 pointer-coarse:min-h-11`}
-        >
-          {defaultCopy.inboxViews.undo}
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={onClose}
-        className="inline-flex size-9 pointer-coarse:size-11 items-center justify-center rounded-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-        aria-label={defaultCopy.inboxViews.dismissNote}
-      >
-        <XIcon size={14} />
-      </button>
-    </output>
+      <UndoNote onUndo={onUndo} onDismiss={onClose}>
+        {text}
+      </UndoNote>
+    </div>
   );
 }

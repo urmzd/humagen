@@ -2,7 +2,7 @@ import { replay as fold, settled } from "@humagen/adapter";
 import { emptyTurn, reduce, type Turn } from "@humagen/core";
 import { type RefObject, useEffect, useReducer, useRef, useState } from "react";
 import { adapter, type Run, type RunEvent, turnOf } from "./adapter.ts";
-import { api, subscribe } from "./api.ts";
+import { subscribe } from "./api.ts";
 import { rebuildTurn, rebuiltTurn } from "./runTurns.ts";
 import { followSession } from "./sessionStream.ts";
 import { hueOf, isEnded } from "./ui.tsx";

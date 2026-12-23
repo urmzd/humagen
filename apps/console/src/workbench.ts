@@ -58,9 +58,10 @@ export interface WorkbenchTabProps extends WorkbenchSession {
   openWorkspace?: (tab: PaneTab) => void;
   /** What the session was set up with before its first message: its environment and repositories. */
   chosen?: { image?: string; repos?: string[] };
-  handoff?: ReactNode;
   /** The limits that hold the session, where nothing else on the page shows them: a phone. */
   limits?: ReactNode;
+  /** The session's agents that have not finished (ActiveRuns), which Details lists first. */
+  active?: ReactNode;
   specialists?: readonly { id: string; agent: string }[];
   /** Who coordinates the session: the agent that answers it, and where that is set (RFC 0019). */
   coordinator?: { agent: string; from: string };

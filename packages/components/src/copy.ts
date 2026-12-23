@@ -312,11 +312,16 @@ export const defaultCopy = {
     sharingFiles: (count: number) =>
       `${count} workspace ${count === 1 ? "file is" : "files are"} included. Review their contents before sharing.`,
     title: "Workspace",
-    files: "Conversation Files",
+    files: "Files",
     filter: "Find a file",
+    /** The plus over the list: what can be added. */
+    add: "Add File",
+    /** The menu at the end of the list, and of an open file. */
+    more: "More File Actions",
+    /** From an open file to the list. */
+    back: "All Files",
     newFile: "New File",
     import: "Import File",
-    refresh: "Refresh Files",
     history: "File History",
     findVersions: "Find Versions",
     olderVersions: "Load Older Versions",
@@ -326,63 +331,56 @@ export const defaultCopy = {
     restoreVersion: "Restore",
     restoredVersion: "File version restored.",
     restoreDraft: "Save or discard this file’s draft before restoring.",
-    create: "Create Draft",
-    path: "File Path",
-    pathHint: "For example: src/main.ts or notes/plan.md",
+    create: "Create",
+    path: "File path",
+    pathHint: "notes/plan.md",
     invalidPath: "Use a relative file path without empty folders, . or .. segments.",
     duplicate: "That file is already open. Choose another path.",
     loading: "Loading conversation files",
     failed: "The files could not be read. Your unsaved drafts remain available.",
     retry: "Retry",
-    empty: "Create a file, or import code and a .diff or .patch file to review.",
-    select: "Choose a file to edit or review",
-    noMatches: "No files match this search.",
-    openFiles: "Open files",
-    closeFile: (path: string) => `Close ${path}`,
+    empty: "No files yet",
+    noMatches: "No files match",
     dirty: "Unsaved",
     saved: "Saved",
     save: "Save",
     saving: "Saving",
+    saveKeys: "Save (Ctrl S or ⌘ S)",
     discard: "Discard Draft",
-    discardClose: "Discard and Close",
     cancel: "Cancel",
-    closeDirty: "This file has unsaved changes. Save it or discard the draft before closing.",
     edit: "Edit",
     preview: "Preview",
     changes: "Changes",
     modes: "File view",
-    download: "Download Draft",
+    download: "Download",
     /** A file that is not text, such as a document: there is no draft, only the file. */
     downloadFile: "Download File",
     ask: "Ask Agent",
     publish: "Save as Artifact",
-    publishHint:
-      "Save your draft before saving this exact file as an immutable, versioned artifact.",
     published: (version: number) => `Saved as artifact version ${version}.`,
     openPublished: "Open Artifact",
     delete: "Delete File",
-    deleteConfirm: (path: string) => `Delete ${path}? Published deliverables stay available.`,
+    deleteConfirm: (path: string) => `Delete ${path}? Artifacts saved from it stay.`,
     deleted: "File deleted.",
-    readOnly: "These files are read-only for your current access or while agents are working.",
+    readOnly: "Read-only while agents work, or for your access.",
     retention: (days: number) =>
-      `People and agents share these working files. They expire after ${days} days without use. Publish deliverables to keep them.`,
-    draftHint:
-      "Unsaved drafts stay in this conversation's open browser tab until you leave or reload.",
+      `Shared with the agents here. Kept ${days} ${days === 1 ? "day" : "days"} after last use.`,
     leaveDrafts: "Leave this conversation and discard its unsaved file drafts?",
-    conflict:
-      "The saved file changed. Your draft is preserved. Compare the latest version before saving again.",
+    conflict: "The saved file changed. Your draft is safe. Compare them before saving.",
     compareLatest: "Compare Latest",
     useLatestBase: "Use Latest as Base",
     baseUpdated:
       "The latest saved version is now the base. Review and save your draft to replace it.",
     latestMissing: "The saved file was deleted. Download your draft or save it under a new path.",
+    /** Shown over the list when the file a person was reading is gone. */
+    gone: (name: string) => `${name} was deleted.`,
     changed: "The saved file changed since you opened it.",
     tooLarge: "Files must be valid UTF-8 text without null bytes and at most 2 MiB.",
     staticHTML: "Static preview. Scripts, navigation, forms and network resources are disabled.",
     previewLarge: "This file is too large for a preview. Use the editor or download the file.",
     /** A document or picture whose bytes could not be read for its preview. */
     previewFailed: "This file could not be loaded.",
-    reviewHint: "Review comments prepare a conversation message. Send it to ask an agent to act.",
+    reviewHint: "Comments go into your next message.",
     request: (path: string) =>
       `Please review the saved conversation file ${JSON.stringify(path)}. Requested changes: `,
     reviewComment: (path: string, line: number, side: string, text: string) =>
@@ -947,13 +945,10 @@ export const defaultCopy = {
     delete: "Delete",
     markAllRead: "Mark All Read",
     selectAll: "Select All",
-    clear: "Clear",
     select: (subject: string) => `Select ${subject}`,
-    selected: (n: number) => `${n} selected`,
     actions: (subject: string) => `Actions for ${subject}`,
     bulk: "Selected notifications",
-    undo: "Undo",
-    dismissNote: "Dismiss",
+    prompt: "Select notifications",
     hiddenDone: (n: number) => (n === 1 ? "Moved to Hidden." : `${n} moved to Hidden.`),
     deletedDone: (n: number) => (n === 1 ? "Notification deleted." : `${n} notifications deleted.`),
     readAllDone: (n: number) => (n === 1 ? "1 marked read." : `${n} marked read.`),
@@ -1441,7 +1436,6 @@ export const defaultCopy = {
     places: "Places",
     waiting: (place: string, count: number) => `${place}, ${count} waiting`,
     allSessions: "All Sessions",
-    back: "Back to Sessions",
     /** Held calls waiting for a person, across agents (Approvals.tsx). */
     approvals: "Approvals",
     automations: "Automations",
@@ -2024,10 +2018,12 @@ export const defaultCopy = {
   product: "Humagen",
   /** A private side thread: one person's own conversation with one agent, opened from a shared one. */
   sideThread: {
-    /** On a message, an answer and an agent's work: branches the conversation there. */
-    open: "Side Thread",
+    /** In a message's menu and under an agent's name: branches the conversation there. */
+    open: "Start Side Thread",
     /** The same place, once the reader has a side thread from it. */
-    reopen: "Open Your Side Thread",
+    reopen: "Open Side Thread",
+    /** On the message itself, once there is one. */
+    yours: "Side Thread",
     draft: "New Side Thread",
     /** What it branched from, heading it. */
     fromAnswer: (agent: string) => `From ${agent}’s answer`,
@@ -2053,7 +2049,7 @@ export const defaultCopy = {
     only: "Side thread, only you",
     from: "Open Conversation",
     /** Under that heading: what the side thread started with. */
-    seeded: "The conversation as it stood when you opened this. Replies continue here.",
+    seeded: "What was said before you opened this.",
     /** When the oldest turns of a long conversation did not fit. */
     cut: (n: number) => `Its oldest ${n === 1 ? "turn was" : `${n} turns were`} left out to fit.`,
     postBack: "Share to Session",
@@ -2061,40 +2057,20 @@ export const defaultCopy = {
       "Write a summary for everyone in the session. Omit private details and credentials. Only this text will be posted.",
   },
   forking: {
-    fromHere: "Fork",
     /** Replay with another agent (DES-058): the same prompt, in a fork at that turn. */
     replay: "Replay With",
     replayWith: (agent: string) => `Replay with @${agent}`,
     replayHint: "Sends the same prompt to the agent you pick, in a new branch from this turn.",
     replayFailed: "Could not replay. Try again.",
     archive: "Read-only conversation archive",
-    title: "Fork Conversation",
-    create: "Create Fork",
-    name: "Fork title",
-    agents: "Agents for future messages",
-    sources: "Sources for future turns",
-    inherit: "Inherit available sources",
-    none: "No Sources",
-    selected: "Choose Sources",
-    sourceHint:
-      "Only selected sources are available in future turns, including sources configured on agents.",
-    hint: "History through this turn becomes read-only context. The new conversation is private in the same project. Source access remains required.",
-    failed: "The fork could not be created.",
     loading: "Loading choices…",
     context: "Read-only fork context",
     parent: "Open Source Conversation",
-    through: "Forked through",
-    empty: "No agents selected. Choose agents or tag one in your next message.",
     bringBack: "Bring Back Result",
     result: "Result to post",
     bringHint:
       "Post this result as your own message in the source conversation. This does not execute tags, tools or pending actions.",
-    brought: "Result posted to the source conversation.",
     bringFailed: "The result could not be posted.",
-    cancel: "Cancel",
-    join: "Each Decides",
-    all: "All Selected Agents",
-    mode: "Who answers",
   },
   /**
    * Continuing a conversation imported from another tool: the action on a
@@ -2306,8 +2282,9 @@ export const defaultCopy = {
     overview: "Overview",
     /** The project a session is filed in, opened from its header; on a phone, from its menu. */
     openProject: "Open Project",
+    /** The agents that have not finished, first in Details. */
     activeRuns: {
-      label: "Active runs",
+      label: "In progress",
       decisions: "Needs your input",
       writeFile: "Write this file?",
       status: {
@@ -2350,6 +2327,18 @@ export const defaultCopy = {
     instructionsTab: "Instructions",
     settings: "Conversation Settings",
     messageActions: "Message actions",
+    /** The one menu at the end of a message's row, which holding the message opens too. */
+    moreActions: "More actions",
+    react: "React",
+    copyShort: "Copy",
+    selectText: "Select Text",
+    /** In that menu, last: when the message was sent, and what an answer used. */
+    facts: { sent: "Sent", model: "Model", cost: "Cost", took: "Took", tokens: "Tokens" },
+    tokens: (input: string | undefined, output: string | undefined, cached?: string) =>
+      [input && `${input} in${cached ? ` (${cached} cached)` : ""}`, output && `${output} out`]
+        .filter(Boolean)
+        .join(", "),
+    regenerate: "Regenerate",
     copyMessage: "Copy message",
     copyAnswer: "Copy answer",
     outcomeKind: { recommendation: "Recommendation", decision: "Decision", update: "Result" },
@@ -2522,6 +2511,18 @@ export const defaultCopy = {
       wrote: (path: string) => `Wrote ${path}`,
       files: (n: number) => `Updated ${n} files`,
       running: (what: string) => `Running ${what}`,
+      /** Beside a line of work under way: how many steps it holds so far. */
+      steps: (n: number) => `${n} steps`,
+      /** After the steps a line names, how many it does not. */
+      moreSteps: (n: number) => `${n} more ${n === 1 ? "step" : "steps"}`,
+      /** After what else was done, the agents a stretch of work called: "Read 2 files, asked Ops". */
+      asked: (names: string[]) =>
+        names.length === 1 ? `asked ${names[0]}` : `asked ${names.length} agents`,
+      /** A line of work while only an agent it called is at work. */
+      agentsWorking: (names: string[]) =>
+        names.length === 1 ? `${names[0]} is working` : `${names.length} agents are working`,
+      /** A line of work while the model thinks between two steps. */
+      thinking: "Thinking",
       /** A call the model is still writing, with how much of it there is so far. */
       writing: (what: string, size: string) => `Running ${what}, ${size} written`,
       failed: (n: number) => `${n} failed`,
@@ -2598,16 +2599,14 @@ export const defaultCopy = {
       more: (n: number) => `and ${n} more`,
     },
     askAgent: (agent: string) => `Ask ${agent}`,
+    /** The menu under an agent's name: what can be done with the agent. */
+    agentMenu: (agent: string) => `What to do with ${agent}`,
     question: "Clarification",
     answerChoice: "Send Answer",
     replyPlaceholder: "Type a reply or @mention an agent",
     questionHint: "This answers the question. Approvals for actions remain separate.",
     decisionCard: {
-      approval: "Approval requested",
-      question: "Question for you",
       details: "View proposed action",
-      file: "File",
-      contents: "Proposed contents",
     },
     artifactFailed: "The artifact could not be loaded.",
     artifactEmpty: "No deliverables have been saved in this conversation yet.",
@@ -3406,8 +3405,6 @@ export const defaultCopy = {
     proposalOn: (n: number) => `On version ${n}`,
     removes: "Removes",
     writes: "Writes",
-    approve: "Approve",
-    discard: "Discard",
     more: "Load More",
   },
   /**
@@ -3527,14 +3524,12 @@ export const defaultCopy = {
     edit: "Edit",
     cancel: "Cancel",
     saveEdit: "Save Correction",
-    discard: "Discard",
     openSource: "Open Source",
     noMatches: "No memory matches this search.",
     readOnly: "You may read these notes. Their owners review and correct them.",
     emptyScope: "Choose a project or agent.",
 
     title: "Memory",
-    approve: "Keep",
     description: "A managed record of what you and your agents learn, kept in the right context.",
     personal: "Personal",
     text: "What Should Be Remembered?",
@@ -4309,7 +4304,9 @@ export const defaultCopy = {
     table: {
       label: "Alerts",
       selectAll: "Select all alerts",
-      selected: (n: number) => `${n} selected`,
+      /** The bar over the table once rows are ticked, for assistive technology. */
+      bar: "Alert selection",
+      prompt: "Select alerts",
       alert: "Alert",
       source: "Source",
       priority: "Priority",
@@ -4317,8 +4314,6 @@ export const defaultCopy = {
     },
     markSelectedDone: "Mark Selected Done",
     /** In a row's menu: starts choosing several, with this one chosen. */
-    select: "Select",
-    cancelSelection: "Cancel",
     /** The phone's button for the priority, audience and source filters. */
     filters: (on: number) => (on ? `Filters, ${on} on` : "Filters"),
     snooze: "Snooze 1h",
@@ -4331,7 +4326,8 @@ export const defaultCopy = {
      */
     triage: {
       label: "Suggested triage",
-      show: (title: string) => `Show suggested triage for ${title}`,
+      /** An alert's chevron: its suggested triage, and on a phone its actions. */
+      more: (title: string) => `More about ${title}`,
       severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
         "info" | "warning" | "critical",
         string
@@ -4636,6 +4632,21 @@ export const defaultCopy = {
       alert: (title: string) => `Alert: ${title}`,
       unread: "Unread",
     },
+    /** The same states in one word, on the row's second line. What waits on the reader says what to do instead. */
+    stateShort: {
+      approval: "Waiting",
+      question: "Waiting",
+      waiting: "Waiting",
+      failed: "Failed",
+      working: "Working",
+      alert: "Alert",
+    },
+    /** What the reader is to do about a session that waits on them. */
+    yours: {
+      approval: "Approve",
+      question: "Answer",
+      waiting: "Needs you",
+    } as Record<string, string>,
     /** The sections of the sidebar's list, each with its count. */
     participated: "Participated",
     recent: "Recent",
@@ -4672,6 +4683,8 @@ export const defaultCopy = {
     /** The question over the menu's rows. */
     question: "For this session",
     title: "Approvals",
+    /** Opens a request's line on the page of approvals. */
+    show: (request: string) => `Show the request: ${request}`,
     /** The two modes, each with the one line its menu row says. The API calls Manual "ask". */
     ask: "Manual",
     askHint: "The agent or tool sends approval requests to you or its designated reviewers.",
@@ -4725,50 +4738,7 @@ export const defaultCopy = {
     cancelPostOnly: "Cancel Post Only",
     postOnlyHint: "No agent answers it, unless it tags one.",
     postOnlyOn: "Next message: posted only",
-    /**
-     * The handoff under Who coordinates: Hand Off opens a menu of the agents
-     * it may go to, picking one asks the question, and its Hand Off sends.
-     */
-    handOff: "Hand Off",
-    /** The Hand Off control's and its menu's name for assistive technology. */
-    handOffLabel: "Hand off this session",
-    handOffFilter: "Filter by name or @handle",
-    /** The menu's groups: the session's own agents first, then everyone else. */
-    inSession: "In this session",
-    otherAgents: "Other agents",
-    /** Why an agent in this session is offered first, under its name. */
-    previousCoordinator: "Previous coordinator",
-    specialist: "Specialist",
-    /** The question a pick asks, and what it changes. */
-    handOffAsk: (agent: string) => `Hand to ${agent}?`,
-    handOffWhat: "It answers untagged messages from now on. Earlier replies keep their agent.",
-    /** The question's Hand Off, by its full name, and the same while it is sent. */
-    handOffTo: (agent: string) => `Hand off to ${agent}`,
-    handingOff: "Handing Off…",
-    handingOffTo: (agent: string) => `Handing off to ${agent}`,
-    /** Said once the server has the session with the agent it went to. */
-    handedTo: (agent: string) => `Handed to ${agent}.`,
-    /** Right after a handoff: one press hands the session back. */
-    handBack: "Hand Back",
-    handBackTo: (agent: string) => `Hand back to ${agent}`,
-    handingBack: "Handing Back…",
-    handingBackTo: (agent: string) => `Handing back to ${agent}`,
-    handOffNone: "No other agent can coordinate this session.",
-    handOffUnread: "Could not load the agents this session can go to.",
     failed: "Could not change who answers. Try again.",
-    /**
-     * A failed handoff, once the session read again says who still
-     * coordinates: {agent}, the one placeholder it takes. A string, so a
-     * workspace's branding.copy can still reword it.
-     */
-    handOffFailed: "The handoff did not go through, so {agent} still coordinates. Try again.",
-    /** A failed handoff, once the session read again says another agent took it meanwhile. */
-    handOffFailedMoved: (agent: string) =>
-      `The handoff did not go through, and ${agent} coordinates now. Try again.`,
-    /** A failed handoff the session could not be read again after. */
-    handOffUnconfirmed: "The console could not confirm the handoff. Try again.",
-    /** A handoff the server answered with another agent coordinating, handed on meanwhile. */
-    coordinatesNow: (agent: string) => `${agent} coordinates this session now.`,
     /** The transcript's line for a handoff. */
     handedOff: (who: string, from: string, to: string) =>
       `${who} handed this session from @${from} to @${to}`,
@@ -4976,30 +4946,22 @@ export const defaultCopy = {
     couldNotFinish: (agent: string) => `${agent} could not finish`,
     couldNotReply: (agent: string) => `${agent} could not send its answer`,
     because: {
-      no_model_provider:
-        "Its model provider is not enabled. An admin can turn it on in Settings > Model providers.",
-      credential: "A sign-in or key it uses was refused. An admin can check its connections.",
+      no_model_provider: "Its model provider is off. An admin can turn it on in Settings.",
+      credential: "A key or sign-in was refused. An admin can check its connections.",
       provider_credential:
-        "Its model provider's key could not be read. An admin can check it in Settings > Model providers.",
-      budget:
-        "It reached its spending limit. An admin can raise the limit, then you can try again.",
-      rate_limited: "A service it uses got too many requests. Wait a moment, then try again.",
-      provider_rate_limited:
-        "Its model provider got too many requests. Wait a moment, then try again.",
-      permission_denied:
-        "It does not have permission to do this. An admin can give it the access it needs.",
-      timeout: "It ran out of time. Try again, or ask for less at once.",
+        "Its model provider's key could not be read. An admin can check it in Settings.",
+      budget: "It reached its spending limit. An admin can raise it.",
+      rate_limited: "A service it uses is busy. Try again in a moment.",
+      provider_rate_limited: "Its model provider is busy. Try again in a moment.",
+      permission_denied: "It lacks permission for this. An admin can grant it.",
+      timeout: "It ran out of time. Try again, or ask for less.",
       unavailable: "A service it needs did not answer. Try again shortly.",
-      failed_steps:
-        "Several steps in a row failed, so it stopped. Open the steps above to see why.",
-      max_iterations:
-        "It used every step it may take and could not answer from what it had. Ask for less at once, or ask an admin to raise its step limit.",
-      output_limit:
-        "Its answer was longer than its model can write in one go. Ask for less at once, or for it in parts.",
-      undeliverable:
-        "The app this conversation is in refused the answer. Check that the app is still connected, then try again.",
+      failed_steps: "Several steps failed in a row. Open them above to see why.",
+      max_iterations: "It ran out of steps. Ask for less, or have an admin raise the limit.",
+      output_limit: "Its answer was too long to finish. Ask for it in parts.",
+      undeliverable: "The app here refused its answer. Check it is still connected.",
       max_attempts: "It failed on every try.",
-      unknown: "It stopped on an error. Try again, or report it if it happens again.",
+      unknown: "It stopped on an error.",
       data_guard: "The data guard withheld the request to its model provider.",
       provider_error: "Its model provider answered with an error.",
       provider_timeout: "Its model provider did not answer in time.",
@@ -5014,29 +4976,27 @@ export const defaultCopy = {
      */
     line: {
       dataGuardSize:
-        "The request is larger than the 64 KiB the data guard reads at once. Start a new conversation, or ask for less at once.",
+        "The request is too large for the data guard (64 KiB). Start a new conversation, or ask for less.",
       dataGuardFields:
-        "The request has more separate parts than the 1,024 the data guard reads at once. Start a new conversation, or ask for less at once.",
+        "The request has too many parts for the data guard (1,024). Start a new conversation, or ask for less.",
       dataGuardTools:
-        "The agent's instructions and tools leave the conversation too little room under the data guard's limit in this project. An admin can give the agent fewer tools.",
+        "Its tools and instructions leave no room under the data guard's limit. An admin can remove some tools.",
       dataGuardPolicy: (providers: string) =>
-        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds something the policy keeps from it, such as a secret. An admin can check the data guard in Model providers settings.`,
+        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds a secret. An admin can check the policy.`,
       dataGuardUnreadable: (providers: string) =>
-        `The data guard could not read the request to ${providers || "its model provider"}, so it held it back. It cannot inspect encoded data, such as long base64 text, or more than 1024 separate text fields. Start a new conversation without that content.`,
-      dataGuardScope:
-        "The data guard checks a request only within a project, and this conversation has none. Start it in a project.",
-      dataGuardProjectChanged:
-        "The conversation's project changed while the data guard was checking the request. Try again.",
+        `The data guard could not read the request to ${providers || "its model provider"}. Start a new conversation without encoded data, such as base64.`,
+      dataGuardScope: "The data guard works only in a project. Start this conversation in one.",
+      dataGuardProjectChanged: "The project changed during the data guard's check. Try again.",
       dataGuardTimeout: (providers: string) =>
-        `The data guard did not finish checking the request to ${providers || "its model provider"} in time. Try again, or ask for less at once.`,
+        `The data guard took too long to check the request to ${providers || "its model provider"}. Try again, or ask for less.`,
       dataGuard: (providers: string) =>
         `The data guard withheld the request to ${providers || "its model provider"}.`,
       dataGuardUnchecked: (providers: string) =>
-        `The data guard could not check the request to ${providers || "its model provider"}, so it held it back. Try again shortly.`,
+        `The data guard could not check the request to ${providers || "its model provider"}. Try again shortly.`,
       noModel: (provider: string, model: string) =>
         `${provider || "Its model provider"} has no model named ${model}.`,
-      providerError: (provider: string, status?: string) =>
-        `${provider || "Its model provider"} answered with an error${status ? ` (${status})` : ""}.`,
+      providerError: (provider: string, status?: string, reason?: string) =>
+        `${provider || "Its model provider"} answered with an error${status ? ` (${status})` : ""}${reason ? `: ${reason}` : ""}.`,
       providerTimeout: (provider: string) =>
         `${provider || "Its model provider"} did not answer in time.`,
       refusedTool: (tool: string) =>
@@ -5054,10 +5014,11 @@ export const defaultCopy = {
    * of facts, Retry, and the rest in its ⋯ menu.
    */
   turnCallout: {
-    tries: (n: number) => (n === 1 ? "1 try" : `${n} tries`),
+    /** One try is what every turn has, so only more are said. */
+    tries: (n: number) => (n > 1 ? `${n} tries` : ""),
     /** While the runtime tries again. `of` is the turn's budget, when known. */
     retrying: (attempt: number, of?: number) =>
-      of ? `Retrying · ${attempt} of ${of}` : `Retrying · attempt ${attempt}`,
+      of ? `Retrying, ${attempt} of ${of}` : `Retrying, attempt ${attempt}`,
     /** Every try in the budget failed, and the record has not said the turn failed yet. */
     allTriesFailed: (n: number) => `All ${n} tries failed`,
     /** A person's Retry, before its first try has an answer. */
@@ -5072,7 +5033,7 @@ export const defaultCopy = {
     /** A turn that worked after some of its tries failed. */
     retried: (failed: number) =>
       failed === 1 ? "Failed once, then retried" : `Failed ${failed} times, then retried`,
-    alert: { open: "Alert open", done: "Alert done", snoozed: "Alert snoozed" },
+    alert: { done: "Alert done", snoozed: "Alert snoozed" },
     details: "Details",
     showDetails: "Show Details",
     hideDetails: "Hide Details",
@@ -5099,6 +5060,7 @@ export const defaultCopy = {
       reported: "Reported",
       copyDetails: "Copy Details",
       openRun: "Open Run",
+      openAlert: "Open Alert",
       markDone: "Mark Alert Done",
       reopen: "Reopen Alert",
     },
@@ -5557,25 +5519,6 @@ export const defaultCopy = {
     noSpeech: "No speech was detected. Try again.",
     speechUnavailable: "The speech service is unavailable. You can keep typing your message.",
   },
-  /** The Steps card under an answer: the calls a run made, in order, and each one's state. */
-  runSteps: {
-    title: "Steps",
-    done: (done: number, total: number) => `${done} of ${total} done`,
-    list: "Recorded steps",
-    skill: (name?: string) => (name ? `Skill · ${name}` : "Skill"),
-    state: {
-      returned: "Call returned",
-      done: "Done",
-      failed: "Failed",
-      denied: "Denied",
-      noResult: "No result",
-      waiting: "Waiting",
-      pending: "Pending",
-      started: "Started",
-      requested: "Requested",
-      running: "Running",
-    },
-  },
   /** Emoji reactions under a message: each emoji's name, the picker, and its failure. */
   reactions: {
     like: "Like",
@@ -5584,7 +5527,7 @@ export const defaultCopy = {
     love: "Love",
     confirmed: "Confirmed",
     flag: "Flag",
-    add: "Add reaction",
+    you: "You",
     failed: "Could not update your reaction. Try again.",
   },
   /** A connection's access check, under its saved credentials. */
@@ -6330,11 +6273,10 @@ export const defaultCopy = {
   projects: {
     actionItems: {
       title: "Action items",
-      empty: "Next actions from project conversations appear here.",
+      empty: "Nothing to do yet",
       source: "Source conversation",
-      assign: "Assign",
       agent: "Choose an agent",
-      send: "Send to agent",
+      send: "Send to Agent",
       unavailable: "No agents are available for this project.",
       failed: "Could not load action items.",
       agentsFailed: "Could not load available agents.",
@@ -6345,9 +6287,10 @@ export const defaultCopy = {
       bug: "Bug",
       reportedBy: (name: string, when: string) =>
         name ? `Reported by ${name} ${when}` : `Reported ${when}`,
-      showDetails: "Show Details",
-      hideDetails: "Hide Details",
+      /** A row's chevron: "More about Book the venue." */
+      show: (item: string) => `More about ${item}`,
       status: {
+        /** An item nobody has started, which its row leaves unsaid. */
         open: "Open",
         /** An item the agent proposed beside its next action (record_outcome's next_actions). */
         proposed: "Proposed",
@@ -6637,12 +6580,7 @@ export const defaultCopy = {
         none: "No notes",
         waiting: "Waiting for approval",
         kept: "Notes",
-        keep: "Keep",
-        discard: "Discard",
         forget: "Forget",
-        /** A pending note's controls: "Keep note: The launch is Tuesday". */
-        keepLabel: (text: string) => `Keep note: ${text}`,
-        discardLabel: (text: string) => `Discard note: ${text}`,
         forgetLabel: (text: string) => `Forget note: ${text}`,
         note: "New note",
         add: "Add Note",
@@ -6828,8 +6766,15 @@ export const defaultCopy = {
   /** A session's Details panel: its agents, outputs, where it ran, and what it used. */
   details: {
     title: "Details",
-    /** The header's Details button, with how many calls are running or waiting. */
-    open: (n: number) => (n ? `Details, ${n} working` : "Details"),
+    /** The header's Details button, with how many agents have not finished, and how many of them wait on the reader. */
+    open: (n: number, waiting = 0) =>
+      [
+        "Details",
+        waiting ? `${waiting} waiting for you` : "",
+        n > waiting ? `${n - waiting} working` : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
     working: (agents: number, tools: number) =>
       [
         "Working",
@@ -6863,13 +6808,23 @@ export const defaultCopy = {
    * (SessionViews.tsx, SessionContext.tsx): where the session runs, how full
    * its context is, the connectors it may reach, what it made and changed.
    */
+  /** Choosing several, said the same way on every list (SelectionBar, UndoNote). */
+  selection: {
+    /** Starts choosing several, above a stacked list and in a row's menu. */
+    start: "Select",
+    all: "Select All",
+    clear: "Clear Selection",
+    selected: (n: number) => `${n} selected`,
+    undo: "Undo",
+    dismiss: "Dismiss",
+  },
   sessionSelection: {
     start: "Select Sessions",
+    /** The bar with nothing picked yet. */
+    prompt: "Select sessions",
     actions: "Session selection",
     more: "More selection actions",
     selectLoaded: "Select All Loaded",
-    deselect: "Deselect All",
-    selected: (n: number) => `${n} selected`,
     select: (title: string) => `Select ${title}`,
     archive: "Archive",
     pin: (n: number) => `Pin ${n}`,
@@ -6881,8 +6836,6 @@ export const defaultCopy = {
     deletionApproval:
       "An administrator must approve these deletion requests. The selected sessions will be archived while they wait.",
     cancel: "Cancel",
-    done: "Done",
-    undo: "Undo",
     updating: "Updating sessions…",
     failed: (n: number, reason: string) =>
       `${n} could not be updated.${reason ? ` ${reason}` : ""}`,
@@ -6995,16 +6948,12 @@ export const defaultCopy = {
     memory: "Memory",
     memoryEmpty: "Nothing kept yet",
     memoryPlaceholder: "Add a note",
-    memoryAdd: "Keep",
+    memoryAdd: "Add",
     memoryProposed: "Proposed",
-    memoryApprove: "Approve",
     memoryRemove: "Remove",
-    memoryDiscard: "Discard",
     memoryFailed: "Memory could not be read.",
     memorySaveFailed: "That change was not kept. Try again.",
     memoryCount: (n: number) => `${n} kept`,
-    /** Under Memory's title: who reads the notes, and that a proposal waits. */
-    memoryHint: "Agents answering here receive kept notes. Proposals need approval.",
     /** Over the usage each agent reported for itself. */
     contextByAgent: "Each agent’s own calls",
     /** Connectors. */
@@ -7648,7 +7597,7 @@ export const defaultCopy = {
     },
     privateSteps: (n: number) => `${n} private ${n === 1 ? "step" : "steps"}`,
     approve: "Approve",
-    deny: "Deny",
+    deny: "Decline",
     answerFailed: "That answer was not taken. Try again.",
     answerSent: "Answer sent",
     yourReply: "Your reply",

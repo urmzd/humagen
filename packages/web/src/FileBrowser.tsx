@@ -13,23 +13,19 @@ interface Folder {
   files: string[];
 }
 
-/** Files are an explicit manifest, never a host filesystem path. */
-export function FileBrowser({
+/** Files as rows in their folders. Files are an explicit manifest, never a host filesystem path. */
+export function FileTree({
   paths,
   selected,
   onSelect,
-  label,
-  children,
   labels,
 }: {
   paths: string[];
-  selected: string;
+  selected?: string;
   onSelect: (path: string) => void;
-  label: string;
-  children: ReactNode;
-  labels?: Record<string, string>;
+  /** What a row says in place of the file's name, such as one with unsaved changes. */
+  labels?: Record<string, ReactNode>;
 }) {
-  const [open, setOpen] = useState(false);
   const root: Folder = { folders: new Map(), files: [] };
   for (const path of paths) {
     const parts = path.split("/");
@@ -52,14 +48,11 @@ export function FileBrowser({
             type="button"
             aria-current={selected === path ? "true" : undefined}
             title={path}
-            onClick={() => {
-              setOpen(false);
-              onSelect(path);
-            }}
+            onClick={() => onSelect(path)}
             className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-current:bg-accent aria-current:font-medium aria-current:text-foreground pointer-coarse:min-h-11"
           >
             <FileIcon size={16} />
-            <span className="truncate">{labels?.[path] ?? path.split("/").at(-1)}</span>
+            <span className="min-w-0 truncate">{labels?.[path] ?? path.split("/").at(-1)}</span>
           </button>
         </li>
       ))}
@@ -84,6 +77,37 @@ export function FileBrowser({
         ))}
     </ul>
   );
+  return branch(root);
+}
+
+/** A list of files beside the one that is open; in a narrow place the list opens over it. */
+export function FileBrowser({
+  paths,
+  selected,
+  onSelect,
+  label,
+  children,
+  labels,
+}: {
+  paths: string[];
+  selected: string;
+  onSelect: (path: string) => void;
+  label: string;
+  children: ReactNode;
+  labels?: Record<string, string>;
+}) {
+  const [open, setOpen] = useState(false);
+  const list = (
+    <FileTree
+      paths={paths}
+      selected={selected}
+      labels={labels}
+      onSelect={(path) => {
+        setOpen(false);
+        onSelect(path);
+      }}
+    />
+  );
   return (
     <div
       className="@container/files min-w-0 overflow-hidden rounded-lg border border-border"
@@ -107,12 +131,12 @@ export function FileBrowser({
               <span className="min-w-0 truncate">{labels?.[selected] ?? selected}</span>
             </Button>
           )}
-          {!open && <div className={selected ? "hidden @2xl/files:block" : ""}>{branch(root)}</div>}
+          {!open && <div className={selected ? "hidden @2xl/files:block" : ""}>{list}</div>}
         </nav>
         <div className="min-w-0">{children}</div>
       </div>
       <Inspector open={open} title={label} onClose={() => setOpen(false)} modal>
-        {open && branch(root)}
+        {open && list}
       </Inspector>
     </div>
   );

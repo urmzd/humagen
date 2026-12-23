@@ -123,7 +123,7 @@ import {
   threadsOf,
 } from "./runNews.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
-import { DrawerButton, PhoneBack, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
 import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
@@ -1125,11 +1125,12 @@ function Console({
               // A session's header floats: its messages run up under it (styles.css).
               data-layer={route.page === "conversation" ? "session-header" : undefined}
             >
-              {route.page === "conversation" ? (
-                <PhoneBack onBack={() => go({ page: "sessions" })} />
-              ) : (
-                <DrawerButton open={open} inboxCount={0} onOpen={() => setOpen(true)} />
-              )}
+              <DrawerButton
+                open={open}
+                inboxCount={0}
+                onOpen={() => setOpen(true)}
+                glass={route.page === "conversation"}
+              />
               <div ref={setPhoneBar} data-phone-slot className="min-w-0 flex-1" />
               {/* A session's header fills the bar with its own title and two controls (DES-096). */}
               {route.page !== "conversation" && (
@@ -1564,8 +1565,6 @@ function Console({
                           ? {
                               point: route.fork,
                               bringBack: route.bringBack,
-                              onFork: (point) =>
-                                go({ page: "conversation", id: route.id, fork: point }),
                               onBringBack: (run) =>
                                 go({ page: "conversation", id: route.id, bringBack: run }),
                               onClose: () => go({ page: "conversation", id: route.id }),

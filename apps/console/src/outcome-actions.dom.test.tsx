@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { OutcomeLearningPreview } from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
 import { stubFetch } from "./dom.ts";
-import { OutcomeActions } from "./OutcomeActions.tsx";
+import { useOutcomeActions } from "./OutcomeActions.tsx";
 
 const copy = defaultCopy.outcomeLearning;
 const run = {
@@ -29,6 +29,20 @@ const preview: OutcomeLearningPreview = {
   can_draft: true,
   can_remember: true,
 };
+/** The answer's menu lists the choices; here they are plain buttons beside the form they open. */
+function OutcomeActions({ run, canWrite }: { run: Run; canWrite: boolean }) {
+  const { choices, form } = useOutcomeActions({ run, canWrite });
+  return (
+    <>
+      {choices.map((c) => (
+        <button key={c.label} type="button" onClick={c.onSelect}>
+          {c.label}
+        </button>
+      ))}
+      {form}
+    </>
+  );
+}
 let net: ReturnType<typeof stubFetch> | undefined;
 afterEach(() => {
   if (!net) return;

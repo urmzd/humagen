@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Page, Route } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
+import { assertSelectionBar, topOf } from "./selection.ts";
 import {
   ALERT_TITLE,
   FINDING_TITLE,
@@ -29,10 +30,167 @@ export interface SessionScreen {
 
 const composer = (page: Page) => page.locator('form[aria-label="Message"] textarea');
 
+const DETAILS = /^Details(, \d+ waiting for you)?(, \d+ working)?$/;
+
 async function readySession(page: Page): Promise<void> {
   await composer(page).waitFor();
-  // The Details button says how many calls are running ("Details, 1 working").
-  await page.getByRole("button", { name: /^Details(, \d+ working)?$/ }).waitFor();
+  // The Details button says how many agents work or wait ("Details, 1 waiting for you, 1 working").
+  await page.getByRole("button", { name: DETAILS }).waitFor();
+}
+
+/**
+ * An agent that waits on the reader (DES-097, DES-184): Details says so and
+ * lists it, nothing stands over the prompt bar for it, a still ring stops it
+ * in both places, and its row goes to the question, over which no pane is left
+ * where Details covers the conversation.
+ */
+async function assertLiveAgent(page: Page): Promise<void> {
+  const details = page.getByRole("button", { name: "Details, 1 waiting for you", exact: true });
+  await details.click();
+  const list = page.getByRole("region", { name: "In progress", exact: true });
+  await list.getByRole("button", { name: /Needs approval$/ }).waitFor();
+  await list.getByRole("button", { name: "Stop Screens Approval", exact: true }).waitFor();
+  const covers = (page.viewportSize()?.width ?? 0) < 1024;
+  await list.getByRole("button", { name: /Needs approval$/ }).click();
+  if (covers) await list.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    () => !!document.activeElement?.closest("[data-docked] [data-turn-id]"),
+  );
+  if (!covers) await details.click();
+  await list.waitFor({ state: "hidden" });
+  const answer = page.getByRole("article", { name: "Screens Approval message", exact: true });
+  const ring = answer.locator('[data-aui="stop-ring"]');
+  assert.equal(await ring.count(), 1, "The agent that waits can be stopped from its own mark");
+  assert.equal(
+    await ring.evaluate((el) => getComputedStyle(el).animationName),
+    "none",
+    "What waits on a person never moves",
+  );
+}
+
+/**
+ * An answer under an agent's name is two columns (DES-182): every shape that
+ * starts a line is centred under the agent's picture, all the words start under
+ * its name, and its time ends where the answer does.
+ */
+async function assertAnswerColumns(page: Page): Promise<void> {
+  const answers = page.locator("article.aui-voice:has(> div > header)");
+  await answers.first().waitFor();
+  const measured = await answers.evaluateAll((all) =>
+    all.map((answer) => {
+      const box = (el: Element | null | undefined) => el?.getBoundingClientRect();
+      const middle = (el: Element | null | undefined) => {
+        const b = box(el);
+        return b ? b.left + b.width / 2 : Number.NaN;
+      };
+      const start = (el: Element) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return words.getBoundingClientRect().left;
+      };
+      const header = answer.querySelector(":scope > div > header");
+      const name = header?.querySelector(".font-semibold");
+      const seen = (el: Element) => el.getClientRects().length > 0;
+      return {
+        picture: middle(header?.querySelector("svg")),
+        name: name ? start(name) : Number.NaN,
+        shapes: [...answer.querySelectorAll(".aui-mark, .aui-decision-mark")]
+          .filter(seen)
+          .map((el) => middle(el.querySelector("svg"))),
+        words: [
+          ...answer.querySelectorAll(
+            ".aui-says > *:first-child p, .aui-mark + *, .aui-decision-heading strong",
+          ),
+        ]
+          .filter((el) => seen(el) && el.textContent?.trim())
+          .map((el) => ({ text: el.textContent?.trim().slice(0, 40), left: start(el) })),
+        end: box(answer)?.right,
+        time: box(header?.querySelector('[data-aui="message-time"]'))?.right,
+      };
+    }),
+  );
+  for (const { picture, name, shapes, words, end, time } of measured) {
+    for (const x of shapes)
+      assert.ok(Math.abs(x - picture) <= 1.5, `a shape at ${x} under a picture at ${picture}`);
+    for (const { text, left } of words)
+      assert.ok(Math.abs(left - name) <= 1.5, `"${text}" starts at ${left}, the name at ${name}`);
+    if (time !== undefined)
+      assert.ok(Math.abs(time - (end ?? 0)) <= 1, `the time ends at ${time}, the answer at ${end}`);
+  }
+  assert.ok(
+    measured.some(({ words }) => words.length > 0),
+    "an answer has words to measure",
+  );
+}
+
+/**
+ * An answer's work is one line between its first words and what it came to
+ * (DES-183). It opens to every step and remark in the order they came, and
+ * folds again. No list of the same steps sits under the answer.
+ */
+async function assertOneLineOfWork(page: Page): Promise<void> {
+  const answer = page.getByRole("article", { name: "Screens Writer message", exact: true });
+  const work = answer.getByTestId("step-group");
+  assert.equal(await work.count(), 1, "one line of work");
+  const inOrder = async (parts: string[]) => {
+    const text = (await answer.innerText()).replace(/\s+/g, " ");
+    let from = 0;
+    for (const part of parts) {
+      const at = text.indexOf(part, from);
+      assert.ok(at >= 0, `"${part}" comes next in "${text}"`);
+      from = at + part.length;
+    }
+  };
+  await inOrder(["I'll draft the plan", "Updated plan.md, read 2 files", "The plan now keeps"]);
+  assert.equal(await answer.getByText("The draft is there.").count(), 0, "remarks have folded");
+  assert.ok(((await work.boundingBox())?.height ?? 0) <= 48, "folded work is one line high");
+  await work.getByRole("button", { expanded: false }).first().click();
+  await answer.getByText("The draft is there.").waitFor();
+  await inOrder([
+    "Wrote plan.md",
+    "The draft is there.",
+    "Read",
+    "The owner is missing",
+    "Updated plan.md",
+    "The plan now keeps",
+  ]);
+  await work.getByRole("button", { expanded: true }).first().click();
+  await answer.getByText("The draft is there.").waitFor({ state: "detached" });
+}
+
+/**
+ * Folding the sidebar's sessions passes through heights between open and shut
+ * (DES-181). Only a browser can say so: a DOM test sees the ends alone, and a
+ * time misread from the stylesheet or a list that may not shrink still jumps.
+ */
+async function foldEases(page: Page): Promise<void> {
+  // A phone keeps its sidebar in a drawer.
+  if ((page.viewportSize()?.width ?? 0) < 1024) return;
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const heights = await page.evaluate(async () => {
+    const section = document.querySelector("li[data-glide]")?.closest("section");
+    const rows = section?.querySelector("ul");
+    const heading = section?.querySelector<HTMLElement>("[data-fold]");
+    if (!rows || !heading) return [];
+    const seen: number[] = [];
+    const follow = async () => {
+      const from = performance.now();
+      while (performance.now() - from < 500) {
+        await new Promise(requestAnimationFrame);
+        const height = Math.round(rows.getBoundingClientRect().height);
+        if (seen.at(-1) !== height) seen.push(height);
+      }
+    };
+    heading.click();
+    await follow();
+    heading.click();
+    await follow();
+    return seen;
+  });
+  // Every other screen is drawn with motion reduced, on this same page.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const between = heights.filter((h) => h > 0 && h < Math.max(...heights));
+  assert.ok(between.length > 4, `The Sessions list folds in steps, not at once: ${heights}`);
 }
 
 async function assertComposerFooterAlignment(page: Page): Promise<void> {
@@ -82,19 +240,9 @@ async function filesReady(page: Page): Promise<void> {
   const panel = workspace(page);
   const browser = panel.locator('[data-slot="file-browser"]');
   await browser.waitFor();
-  const picker = browser.getByRole("button", {
-    name: defaultCopy.workspaceFiles.files,
-    exact: true,
-  });
-  if (await picker.isVisible()) {
-    await picker.click();
-    await page
-      .getByRole("dialog", { name: defaultCopy.workspaceFiles.files, exact: true })
-      .getByRole("button", { name: "plan.md", exact: true })
-      .click();
-  } else {
-    await browser.getByRole("button", { name: "plan.md", exact: true }).click();
-  }
+  await browser.getByRole("button", { name: "plan.md", exact: true }).click();
+  // A page to read opens as one; Edit has the file as it was written.
+  await panel.getByRole("button", { name: defaultCopy.workspaceFiles.edit, exact: true }).click();
   const editor = panel.getByRole("textbox", {
     name: defaultCopy.editor.edit("plan.md"),
     exact: true,
@@ -233,7 +381,8 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.reload();
   await readySession(page);
   await page.evaluate(() => localStorage.removeItem("humagen.sidebar"));
-  await section.getByText(defaultCopy.sessionPanel.memoryProposed, { exact: true }).waitFor();
+  // The proposed memory asks for a yes or a no.
+  await section.getByRole("button", { name: /^Approve/ }).waitFor();
   await section.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -313,7 +462,15 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: `/messages/${ids.stepLimitFailed.id}`,
       act: async (page) => {
         await readySession(page);
-        await page.getByText(defaultCopy.runFailure.because.max_iterations).first().waitFor();
+        // One line says what happened, and its chevron what to do about it.
+        const [short = ""] = defaultCopy.runFailure.because.max_iterations.split(/(?<=\.) /);
+        await page.getByText(short, { exact: true }).first().waitFor();
+        // Asked again it would run out of steps again, so there is no Retry on the line.
+        const line = page.getByRole("region", { name: defaultCopy.status.failed, exact: true });
+        const retry = line.getByRole("button", { name: defaultCopy.retry, exact: true });
+        if (await retry.count())
+          throw new Error("A run that failed at its step limit offers Retry, which cannot help");
+        await assertAnswerColumns(page);
       },
     },
     {
@@ -581,6 +738,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await page.getByRole("heading", { name: "Sessions", exact: true }).waitFor();
         await page.locator(`main a[href="${session}"]`).first().waitFor();
+        await foldEases(page);
       },
     },
     {
@@ -636,15 +794,52 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: "/sessions",
       act: async (page) => {
         const table = page.getByRole("table", { name: "Sessions" });
+        await table.waitFor();
+        const row = table.getByRole("link").first();
+        const before = await topOf(row);
         // A narrow list shows its boxes once the person asks to choose several.
         const choose = page.getByRole("button", { name: "Select", exact: true });
-        await table.waitFor();
         if (await choose.isVisible()) await choose.click();
-        await table.getByRole("checkbox", { name: "Select All Loaded", exact: true }).check();
-        await page
-          .getByRole("toolbar", { name: "Session selection" })
-          .getByText(/ selected$/)
-          .waitFor();
+        await page.getByRole("checkbox", { name: "Select All Loaded", exact: true }).click();
+        const bar = page.getByRole("toolbar", { name: "Session selection" });
+        await bar.getByText(/ selected$/).waitFor();
+        await assertSelectionBar(page, bar);
+        assert.equal(await topOf(row), before, "starting a selection moves no row");
+      },
+    },
+    {
+      name: "alerts-selection",
+      path: "/alerts",
+      act: async (page) => {
+        await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
+        const list = page.getByRole("list", { name: "Alerts", exact: true });
+        const last = list.getByRole("listitem").last();
+        const before = await topOf(last);
+        const choose = page.getByRole("button", { name: "Select", exact: true });
+        if (await choose.isVisible()) await choose.click();
+        const boxes = list.getByRole("checkbox");
+        await boxes.nth(0).check();
+        await boxes.nth(2).click({ modifiers: ["Shift"] });
+        const bar = page.getByRole("toolbar", { name: "Alert selection" });
+        await bar.getByText("3 selected").waitFor();
+        await assertSelectionBar(page, bar);
+        assert.equal(await topOf(last), before, "starting a selection moves no row");
+      },
+    },
+    {
+      name: "notifications-selection",
+      path: "/notifications",
+      act: async (page) => {
+        const rows = page.locator("main li:has([data-message])");
+        await rows.nth(1).waitFor();
+        const before = await topOf(rows.first());
+        const boxes = rows.locator('input[type="checkbox"]');
+        await boxes.nth(0).check();
+        await boxes.nth(1).check();
+        const bar = page.getByRole("toolbar", { name: defaultCopy.inboxViews.bulk, exact: true });
+        await bar.getByText("2 selected").waitFor();
+        await assertSelectionBar(page, bar);
+        assert.equal(await topOf(rows.first()), before, "starting a selection moves no row");
       },
     },
     {
@@ -654,7 +849,12 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.getByRole("heading", { name: "Inbox", exact: true }).waitFor();
         await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
         const alerts = page.getByRole("list", { name: "Alerts", exact: true });
-        await alerts.getByRole("button", { name: "Review Approval", exact: true }).waitFor();
+        const review = alerts.getByRole("button", {
+          name: "Review Approval",
+          exact: true,
+          includeHidden: true,
+        });
+        await review.waitFor({ state: "attached" });
         const rows = alerts.getByRole("listitem");
         // The fixture's alert, the parked approval, the failure of the run
         // that failed at its step limit, and the online eval of the run that
@@ -666,14 +866,19 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
               const { top, height: rowHeight, right } = item.getBoundingClientRect();
               // The row's actions; the triage line under the title opens a panel, not an action.
               const boxes = [
-                ...item.querySelectorAll("button:not([aria-controls^='triage-'])"),
-              ].map((button) => button.getBoundingClientRect());
-              // A stacked row's menu ends the title's line; the other two sit side by side under it.
+                ...item.querySelectorAll(
+                  "button:not([aria-controls^='triage-']):not([aria-controls^='alert-more-'])",
+                ),
+              ]
+                // What an open row says of the cause has a button of its own.
+                .filter((button) => !button.closest("[id^='triage-']"))
+                .map((button) => button.getBoundingClientRect());
+              // A stacked row is its title's line; open, its actions sit side by side under it.
               const lead = boxes[0]?.y ?? top;
               const title = item.querySelector("a > span");
               return {
                 // The table has a track for each column; a stacked row has the box and the alert.
-                table: getComputedStyle(item).gridTemplateColumns.split(" ").length > 2,
+                table: getComputedStyle(item).gridTemplateColumns.split(" ").length > 3,
                 rowHeight,
                 right,
                 titleLines: title
@@ -699,24 +904,35 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
             .slice(0, 2)
             .map(({ x, fromLead, width, right }) => ({ x, fromLead, width, right }));
 
+        const closed = await layout();
+        const table = closed[0]?.table ?? false;
+        // Stacked, a row says one line, and what to do about it is a tap away.
+        const more = rows.nth(1).locator("[aria-controls^='triage-']");
+        if (table) await review.waitFor();
+        else {
+          assert.equal(await review.isVisible(), false, "a closed row shows no action");
+          assert.ok(
+            closed.every((row) => row.rowHeight <= 60),
+            "a closed row is one line",
+          );
+          await more.click();
+          await rows.nth(1).getByRole("button", { name: "Review", exact: true }).waitFor();
+          await page.waitForTimeout(400);
+        }
         const initial = await layout();
         const [first, second] = initial;
         assert.ok(first && second, "the fixture has two alerts");
-        const table = first.table;
         assert.equal(second.table, table, "both rows use one layout");
         assert.equal(first.buttons.length, 3, "the fixture can manage alerts");
         if (table) {
           assert.ok(Math.abs(first.rowHeight - second.rowHeight) <= 1, "equal row heights");
           assert.deepEqual(first.buttons, second.buttons, "the same three action slots");
         } else {
-          assert.deepEqual(slots(first), slots(second), "the same two action slots");
-          for (const row of [first, second]) {
-            const [lead, done, menu] = row.buttons;
-            assert.ok(lead && done && menu);
-            assert.equal(lead.y, done.y, "the two actions share a line");
-            assert.ok(Math.abs(lead.width - done.width) <= 1, "and a size");
-            assert.ok(menu.y < lead.y, "the menu ends the title's line");
-          }
+          const [lead, done, menu] = second.buttons;
+          assert.ok(lead && done && menu);
+          assert.equal(lead.y, done.y, "the two actions share a line");
+          assert.ok(Math.abs(lead.width - done.width) <= 1, "and a size");
+          assert.ok(menu.x > done.x, "the menu ends their line");
         }
         assert.ok(
           initial.every(({ buttons, right }) => buttons.every((button) => button.right <= right)),
@@ -727,7 +943,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const secondRow = rows.nth(1);
         await secondRow.evaluate((row) => {
           const title = row.querySelector("a > span");
-          const action = row.querySelector("button:not([aria-controls^='triage-']) > span");
+          const action = row.querySelector("[id^='alert-more-'] button > span");
           if (title)
             title.textContent = "A title for an alert with unusually long details ".repeat(5);
           if (action)
@@ -739,16 +955,16 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         if (table) {
           assert.deepEqual(long, initial, "long labels do not resize rows or action slots");
         } else {
-          // Touch has no tooltip, so a stacked row shows the second line of a long title.
-          assert.equal(lengthened.titleLines, 2, "a stacked title takes two lines");
+          // Touch has no tooltip, so an open row shows the whole of a long title.
+          assert.ok(lengthened.titleLines > 2, "an open row's title is whole");
           assert.deepEqual(
             slots(lengthened),
             slots(second),
             "long labels do not move action slots",
           );
         }
-        await page.reload();
-        await alerts.getByRole("button", { name: "Review Approval", exact: true }).waitFor();
+        await page.goto(new URL("/alerts", page.url()).href);
+        await review.waitFor({ state: "attached" });
       },
     },
     {
@@ -759,15 +975,36 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
         const toggle = page.getByRole("button", {
-          name: `Show suggested triage for ${ALERT_TITLE}`,
+          name: defaultCopy.attention.triage.more(ALERT_TITLE),
           exact: true,
         });
         await toggle.click();
         const panel = page.getByRole("region", { name: "Suggested triage", exact: true });
         await panel.waitFor();
-        await panel.getByText("Probable cause", { exact: true }).waitFor();
+        await panel.getByText(/^Review the draft and confirm its owner/).waitFor();
         assert.equal(await toggle.getAttribute("aria-expanded"), "true");
         assert.match(page.url(), /[?&]alert=al-/, "the open triage has an address");
+        // The row's own menu reaches past the row that eased open around it.
+        const row = page.getByRole("listitem").filter({ has: toggle });
+        await row.getByRole("button", { name: defaultCopy.attention.more, exact: true }).click();
+        const snooze = row.getByRole("menuitem", {
+          name: defaultCopy.attention.snooze,
+          exact: true,
+        });
+        await snooze.waitFor();
+        await page.waitForTimeout(400);
+        // Not a click: that would scroll a clipped menu into view first.
+        assert.equal(
+          await snooze.evaluate((item) => {
+            const { left, top, width, height } = item.getBoundingClientRect();
+            const seen = document.elementFromPoint(left + width / 2, top + height / 2);
+            return !!seen && item.contains(seen);
+          }),
+          true,
+          "the row's menu is in view, not cut off by the row",
+        );
+        await page.keyboard.press("Escape");
+        await snooze.waitFor({ state: "detached" });
         // A person who may change the alert says whether the triage is right (slice 6).
         await panel
           .getByRole("button", { name: defaultCopy.attention.triage.notRight, exact: true })
@@ -1257,6 +1494,8 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: session,
       act: async (page) => {
         await readySession(page);
+        await assertAnswerColumns(page);
+        await assertOneLineOfWork(page);
         const controls = page.locator(".humagen-composer-row > button:visible");
         await assertComposerFooterAlignment(page);
         const measure = (buttons: Element[]) => ({
@@ -1391,243 +1630,6 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
-      name: "session-handoff",
-      path: `/messages/${ids.handedOff.id}`,
-      // DES-093: Hand Off under the coordinator opens a menu with the previous
-      // coordinator first and no platform role; a pick asks before it sends,
-      // and Escape in the question or Keep It keeps things as they are, in a
-      // phone's sheet too. A held send waits with focus kept, a failure says so
-      // and retries, and the retry is handed back; the server's answers to
-      // those sends are the scene's own, so the fixture stays as it was. The
-      // capture is the question.
-      act: async (page) => {
-        await readySession(page);
-        await page.locator('[data-handoff="screens-reader"]').waitFor();
-        await page.getByRole("button", { name: /^Details(?:,|$)/ }).click();
-        const words = defaultCopy.whoAnswers;
-        let sent = 0;
-        page.on("request", (request) => {
-          if (request.method() === "POST" && request.url().endsWith("/handoff")) sent++;
-        });
-        const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
-        const tall = async (control: ReturnType<Page["locator"]>, what: string) => {
-          if (touch) assert.ok(((await control.boundingBox())?.height ?? 0) >= 44, what);
-        };
-        const trigger = page.getByRole("button", { name: words.handOffLabel, exact: true });
-        await trigger.waitFor();
-        await tall(trigger, "Hand Off touch target");
-        await trigger.press("Enter");
-        const options = page.getByRole("listbox", { name: words.handOffLabel }).getByRole("option");
-        await options.first().waitFor();
-        const spoken = await options.evaluateAll((rows) =>
-          rows.map((row) => row.getAttribute("aria-label") ?? ""),
-        );
-        assert.match(spoken[0] ?? "", /^Screens Writer, @screens-writer, /, "previous first");
-        for (const handle of ["screens-reader", "approver", "housekeeper", "skill-runner"]) {
-          assert.ok(
-            !spoken.some((row) => row.includes(`@${handle},`) || row.endsWith(`@${handle}`)),
-            handle,
-          );
-        }
-        await tall(options.first(), "handoff option touch target");
-        await page.keyboard.press("Enter");
-        const ask = page.getByRole("group", { name: words.handOffAsk("Screens Writer") });
-        await ask.waitFor();
-        const sheets = () => page.locator("dialog[open]").count();
-        const open = await sheets();
-        await page.keyboard.press("Escape");
-        await ask.waitFor({ state: "detached" });
-        assert.equal(await sheets(), open, "Escape in the question leaves the pane open");
-        assert.ok(await trigger.evaluate((node) => node === document.activeElement));
-        await trigger.press("Enter");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        await ask.waitFor();
-        assert.equal(sent, 0, "a pick sends nothing");
-        const send = ask.getByRole("button", { name: words.handOffTo("Screens Writer") });
-        await tall(send, "Hand Off");
-        const keep = ask.getByRole("button", { name: defaultCopy.confirm.keep, exact: true });
-        await tall(keep, "Keep It");
-        await keep.click();
-        await ask.waitFor({ state: "detached" });
-        assert.ok(await trigger.evaluate((node) => node === document.activeElement), "Keep It");
-        assert.equal(sent, 0, "Keep It sends nothing");
-
-        // Every send from here is answered by the scene, in order.
-        const answers: ((route: Route) => Promise<void>)[] = [];
-        const handoff = `**/api/v1/sessions/${ids.handedOff.id}/handoff`;
-        await page.route(handoff, async (route) => {
-          const next = answers.shift();
-          await (next ? next(route) : route.abort());
-        });
-        let release = () => {};
-        const held = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        answers.push(async (route) => {
-          await held;
-          await route.fulfill({
-            status: 500,
-            contentType: "application/problem+json",
-            body: JSON.stringify({ detail: "The scene failed this send." }),
-          });
-        });
-        const region = page.getByRole("region", { name: defaultCopy.workbench.coordination.title });
-        const waiting = ask.locator("[data-hand-to]");
-        await trigger.press("Enter");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        await ask.waitFor();
-        await waiting.press("Enter");
-        await page.waitForFunction(
-          () => document.querySelector("[data-hand-to]")?.getAttribute("aria-disabled") === "true",
-        );
-        assert.ok(
-          await waiting.evaluate((node) => node === document.activeElement),
-          "focus stays on Hand Off while it sends",
-        );
-        assert.equal(
-          await waiting.getAttribute("aria-label"),
-          words.handingOffTo("Screens Writer"),
-        );
-        assert.equal(
-          await region.getByRole("status").textContent(),
-          words.handingOffTo("Screens Writer"),
-        );
-        release();
-        const alert = ask.getByRole("alert");
-        await alert.waitFor();
-        assert.equal(
-          await alert.textContent(),
-          words.handOffFailed.split("{agent}").join("Screens Reader"),
-        );
-        assert.ok(
-          await waiting.evaluate(
-            (node) => node === document.activeElement && !node.hasAttribute("aria-disabled"),
-          ),
-          "Hand Off is the retry, with focus",
-        );
-
-        // The retry goes through and Hand Back undoes it, answered as the server would.
-        const at = `${new URL(page.url()).origin}/api/v1/sessions/${ids.handedOff.id}`;
-        const real = (await (await page.request.get(at)).json()) as {
-          agent: string;
-          coordinator: { agent: string; from: string; previous?: string };
-          messages: { message?: { id: string; handoff?: { from: string; to: string } } }[];
-        };
-        const fixtureHandoff = real.messages.find(
-          (m) => m.message?.handoff?.to === "screens-reader",
-        );
-        assert.ok(fixtureHandoff?.message, "the fixture's own handoff");
-        assert.equal(
-          real.coordinator.previous,
-          "screens-writer",
-          "the server says who it came from",
-        );
-        const handed = {
-          ...real,
-          agent: "screens-writer",
-          // Hand Back's agent is the one the server records the session came from.
-          coordinator: { ...real.coordinator, agent: "screens-writer", previous: "screens-reader" },
-          messages: [
-            ...real.messages,
-            {
-              ...fixtureHandoff,
-              message: {
-                ...fixtureHandoff.message,
-                id: `${fixtureHandoff.message.id}-scene`,
-                handoff: { from: "screens-reader", to: "screens-writer" },
-              },
-            },
-          ],
-        };
-        const ok = (body: unknown) => (route: Route) =>
-          route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify(body),
-          });
-        answers.push(ok(handed), ok(real));
-        await waiting.press("Enter");
-        await region.getByText(words.handedTo("Screens Writer"), { exact: true }).waitFor();
-        assert.ok(
-          await trigger.evaluate((node) => node === document.activeElement),
-          "focus returns to Hand Off",
-        );
-        const back = region.getByRole("button", { name: words.handBackTo("Screens Reader") });
-        await tall(back, "Hand Back");
-        await back.press("Enter");
-        await region.getByText(words.handedTo("Screens Reader"), { exact: true }).waitFor();
-        assert.equal(
-          await region.locator("[data-hand-back]").count(),
-          0,
-          "a Hand Back is not offered to undo itself",
-        );
-        assert.equal(answers.length, 0, "the scene answered every send");
-        await page.unroute(handoff);
-
-        // The capture: the session as the server has it, asking about its previous coordinator.
-        await page.reload();
-        await readySession(page);
-        await trigger.waitFor();
-        await trigger.press("Enter");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        await ask.waitFor();
-      },
-    },
-    {
-      name: "session-handoff-failed",
-      path: `/messages/${ids.handedOff.id}`,
-      // DES-093: a handoff that failed keeps its question, says in an alert
-      // who still coordinates once the session is read again, and keeps Hand
-      // Off, focused, as the retry. The scene answers the send with a server
-      // failure, so the fixture stays as it was; the sending state before it
-      // is held and checked in session-handoff, not captured.
-      act: async (page) => {
-        await readySession(page);
-        await page.locator('[data-handoff="screens-reader"]').waitFor();
-        await page.getByRole("button", { name: /^Details(?:,|$)/ }).click();
-        const words = defaultCopy.whoAnswers;
-        // One page serves every screen at a width, so the failure answers this
-        // one send and is gone: a later screen's handoff reaches the server.
-        await page.route(
-          `**/api/v1/sessions/${ids.handedOff.id}/handoff`,
-          (route) =>
-            route.fulfill({
-              status: 500,
-              contentType: "application/problem+json",
-              body: JSON.stringify({ detail: "The scene failed this send." }),
-            }),
-          { times: 1 },
-        );
-        const trigger = page.getByRole("button", { name: words.handOffLabel, exact: true });
-        await trigger.waitFor();
-        await trigger.press("Enter");
-        const options = page.getByRole("listbox", { name: words.handOffLabel }).getByRole("option");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        const ask = page.getByRole("group", { name: words.handOffAsk("Screens Writer") });
-        await ask.waitFor();
-        const send = ask.locator("[data-hand-to]");
-        await send.press("Enter");
-        const alert = ask.getByRole("alert");
-        await alert.waitFor();
-        assert.equal(
-          await alert.textContent(),
-          words.handOffFailed.split("{agent}").join("Screens Reader"),
-        );
-        assert.ok(
-          await send.evaluate(
-            (node) => node === document.activeElement && !node.hasAttribute("aria-disabled"),
-          ),
-          "Hand Off is the retry, with focus",
-        );
-        if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches))
-          assert.ok(((await send.boundingBox())?.height ?? 0) >= 44, "Hand Off touch target");
-      },
-    },
-    {
       name: "sidebar-sources",
       path: session,
       // DES-054: where each session came from, pinned, selected and hovered rows,
@@ -1665,12 +1667,15 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const recents = page.getByRole("list", { name: defaultCopy.sidebar.recents, exact: true });
         const links = recents.locator("a[data-thread-row]");
         await links.nth(2).waitFor();
+        await links.first().scrollIntoViewIfNeeded();
+        const before = await topOf(links.first());
         await links.first().click({ modifiers: ["Shift"] });
+        const bar = page.getByRole("toolbar", { name: "Session selection" });
+        await bar.getByText("1 selected").waitFor();
+        assert.equal(await topOf(links.first()), before, "starting a selection moves no row");
         await links.nth(2).click({ modifiers: ["Shift"] });
-        await page
-          .getByRole("toolbar", { name: "Session selection" })
-          .getByText("3 selected")
-          .waitFor();
+        await bar.getByText("3 selected").waitFor();
+        await assertSelectionBar(page, bar);
       },
     },
     {
@@ -1762,6 +1767,8 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           .getByRole("button", { name: /^Approve(?::|$)/ })
           .first()
           .waitFor();
+        await assertAnswerColumns(page);
+        await assertLiveAgent(page);
       },
     },
     {
@@ -1845,6 +1852,19 @@ function computerScreens(session: string): SessionScreen[] {
   ];
 }
 
+/** Rests a finger on the middle of an element until it is a hold, then lifts it. */
+async function holdFinger(page: Page, target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  assert.ok(box, "What a finger holds is on screen");
+  const touch = await page.context().newCDPSession(page);
+  const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints });
+  await page.waitForTimeout(700);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await touch.detach();
+}
+
 /** A side thread: opened on an answer, in its tab beside the session, and as a page of its own. */
 function sideThreadScreens(
   shared: string,
@@ -1889,22 +1909,24 @@ function sideThreadScreens(
         const message = page
           .getByRole("article", { name: "Message from Developer", exact: true })
           .last();
-        const reaction = message.getByRole("button", { name: "Add reaction", exact: true });
-        // On a phone an earlier message's actions take room once focus is in it: let them, then
-        // bring them into view, since a tooltip closes when the page under it scrolls.
-        await message.getByRole("button").first().focus();
-        await reaction.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-        await reaction.focus();
-        const tooltip = message.getByRole("tooltip").filter({ hasText: "Add reaction" });
-        await tooltip.waitFor();
-        const bounds = await tooltip.boundingBox();
+        // Reactions are the first row of the message's one menu, whole on every
+        // width. A finger holds the message; a mouse has the button.
+        if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches))
+          await holdFinger(page, message.locator("[data-message-text]"));
+        else
+          await message
+            .getByRole("button", { name: defaultCopy.conversation.moreActions, exact: true })
+            .click();
+        const menu = page.getByRole("menu");
+        await menu
+          .getByRole("group", { name: defaultCopy.conversation.react, exact: true })
+          .waitFor();
+        const bounds = await menu.boundingBox();
         const viewport = page.viewportSize();
         assert.ok(
           bounds && viewport && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width,
-          "The reaction tooltip stays inside the viewport",
+          "The message menu stays inside the viewport",
         );
-        await reaction.evaluate((button) => button.blur());
       },
     },
   ];

@@ -29,8 +29,20 @@ import {
   Fields,
   MaximizeIcon,
   Shimmer,
+  smallButton,
 } from "@humagen/renderweb";
-import { AgentMessage, Drawer, InlineCallContext, Inspector, ResultGraph } from "@humagen/web";
+import { cn } from "@humagen/renderweb/lib/utils";
+import {
+  AgentMessage,
+  Drawer,
+  InlineCallContext,
+  Inspector,
+  type MarkStop,
+  MoreMenu,
+  type OrbState,
+  ResultGraph,
+  StoppableMark,
+} from "@humagen/web";
 import {
   createContext,
   type FormEvent,
@@ -62,7 +74,7 @@ import {
 } from "./responseSource.ts";
 import { href } from "./route.ts";
 import { DetailsNavigation } from "./SessionDetails.tsx";
-import { SideThreadButton } from "./SideThreadButton.tsx";
+import { useSideThread } from "./sideThreadOffer.tsx";
 import type { Chip, Reference } from "./trace.ts";
 import { AgentMark, AgentTint, SkeletonRows } from "./ui.tsx";
 
@@ -234,28 +246,53 @@ function useArrive(on: boolean) {
   return ref;
 }
 
-/** Stops the run behind a call that is still working, from its own line. */
-function LaneStop({ run, agent }: { run: string; agent: string }) {
+const LIVE: readonly ResponseTool["status"][] = [
+  "queued",
+  "running",
+  "awaiting_approval",
+  "awaiting_input",
+];
+
+/**
+ * Stop for a called agent's own run, from the ring on its mark: that run alone,
+ * and what is attached to it. It reads Stopping until the call's record says
+ * how it ended. Its caller gets what it had said by then (agent-calls.md).
+ */
+function useCallStop(tool: ResponseTool | undefined): MarkStop | undefined {
   const [state, setState] = useState<"idle" | "pending" | "failed">("idle");
+  const run = tool?.runId;
+  if (!run || !LIVE.includes(tool.status)) return undefined;
+  return {
+    pending: state === "pending",
+    problem: state === "failed" ? defaultCopy.supervision.stopDelayed : undefined,
+    onStop: () => {
+      setState("pending");
+      api.stopRun(run).catch(() => setState("failed"));
+    },
+  };
+}
+
+/** How a call's mark is drawn: at work, waiting on a person, or how it ended. */
+const callOrb = (status: ResponseTool["status"] | undefined): OrbState =>
+  status === "running"
+    ? "calling"
+    : status === "queued"
+      ? "idle"
+      : status && isAwaiting(status)
+        ? "waiting"
+        : status === "error" || status === "denied"
+          ? "error"
+          : status === "stopped"
+            ? "stopped"
+            : "done";
+
+/** Why a Stop did not take, beside the call it was asked of. */
+function StopProblem({ stop }: { stop: MarkStop | undefined }) {
+  if (!stop?.problem) return null;
   return (
-    <button
-      type="button"
-      data-testid="lane-stop"
-      disabled={state === "pending"}
-      onClick={(e) => {
-        // The line is a summary: stopping must not also fold it.
-        e.preventDefault();
-        setState("pending");
-        api.stopRun(run).catch(() => setState("failed"));
-      }}
-      className={`inline-flex min-h-7 shrink-0 items-center rounded-aui px-1.5 text-aui-xs hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60 ${state === "failed" ? "text-aui-bad" : "text-aui-muted hover:text-aui-fg"}`}
-    >
-      {state === "pending"
-        ? defaultCopy.conversation.stoppingAgent(agent)
-        : state === "failed"
-          ? defaultCopy.conversation.stopDelayed
-          : defaultCopy.conversation.stopAgent(agent)}
-    </button>
+    <span role="alert" className="shrink-0 text-aui-bad text-aui-xs">
+      {stop.problem}
+    </span>
   );
 }
 
@@ -336,14 +373,14 @@ function Ask({
   const unavailable = sent || disabled;
   const evidence = approval ? approvalPreview({ args: tool.input }).items : [];
   const approvalButtons = approval && (
-    <div data-aui="actions" className="flex flex-wrap gap-2">
+    <div data-aui="actions" className="flex flex-wrap gap-1.5">
       {options.slice(1).map((option) => (
         <button
           key={option}
           type="button"
           disabled={unavailable}
           onClick={() => void send({ action: "deny" })}
-          className={buttonClass()}
+          className={cn(buttonClass(), smallButton)}
         >
           {option}
         </button>
@@ -352,21 +389,21 @@ function Ask({
         type="button"
         disabled={unavailable}
         onClick={() => void send({ action: "approve" })}
-        className={buttonClass("primary")}
+        className={cn(buttonClass("primary"), smallButton)}
       >
         {options[0]}
       </button>
     </div>
   );
   const yesNoButtons = immediate && (
-    <div data-aui="actions" className="flex flex-wrap gap-2" aria-busy={busy}>
+    <div data-aui="actions" className="flex flex-wrap gap-1.5" aria-busy={busy}>
       {options.map((option) => (
         <button
           key={option}
           type="button"
           disabled={unavailable}
           onClick={() => void send({ action: "choose", choice: option })}
-          className={buttonClass()}
+          className={cn(buttonClass(), smallButton)}
         >
           {option}
         </button>
@@ -407,7 +444,7 @@ function Ask({
       <button
         type="submit"
         disabled={unavailable || (replies ? !text.trim() : !choice)}
-        className={`${buttonClass("primary")} self-end`}
+        className={cn(buttonClass("primary"), smallButton, "self-end")}
       >
         {replies ? words.send : copy.answerChoice}
       </button>
@@ -419,9 +456,6 @@ function Ask({
         kind={approval ? "approval" : "question"}
         state={sent ? "recorded" : "pending"}
         heading={approval ? approvalTitle({ tool: tool.name, summary: q.prompt }) : q.prompt}
-        status={
-          sent ? undefined : approval ? copy.decisionCard.approval : copy.decisionCard.question
-        }
         controls={!sent && (approvalButtons || yesNoButtons || questionForm)}
         meta={
           sent ? (
@@ -485,8 +519,11 @@ function ToolPart({
           <span className={`shrink-0 ${statusTone(tool)}`}>{meta}</span>
         </summary>
         <div className="mt-1 flex flex-col gap-1.5 pl-4">
+          {/* The decision keeps to the message's own edge, not to this step's. */}
           {isAwaiting(tool.status) && (
-            <Ask tool={tool} messageId={messageId} onAnswered={onAnswered} />
+            <div className="-ml-4">
+              <Ask tool={tool} messageId={messageId} onAnswered={onAnswered} />
+            </div>
           )}
           {graph && <ResultGraph graph={graph} words={words.graph} />}
           {Object.keys(tool.input).length > 0 &&
@@ -505,7 +542,7 @@ function ToolPart({
                 </div>
               </details>
             )}
-          {/* A stopped call's result only repeats that it stopped, which its row already says. */}
+          {/* A stopped call's result is written for its caller. Its row says it stopped, and its own words are its message. */}
           {tool.result && tool.status !== "stopped" && (
             <div>
               <p className="mb-0.5 text-aui-2xs text-aui-muted">{words.result}</p>
@@ -574,7 +611,7 @@ function Lane({
   const focus = useContext(Focus);
   const inMessage = useContext(LaneInMessage);
   const directDecisions = useContext(DirectDecisionControls);
-  const [stopping, setStopping] = useState(false);
+  const stop = useCallStop(tool);
   const focused = !!tool && marks(tool, focus);
   const arrive = useArrive(focused);
   // A call that does not wait is delegated: the agent carries on by itself
@@ -584,6 +621,8 @@ function Lane({
   const files = useCallFiles(inMessage ? tool : undefined);
   // Its words as it writes them, which its call's record holds only once it has answered.
   const live = useCallLive(inMessage ? tool : undefined, useContext(LaneSession));
+  // Its own session with the reader: the agent split off from the conversation that called it.
+  const side = useSideThread(running ? undefined : tool?.runId, { name: agent, own: true });
   const urgent =
     focused ||
     pathTo(blocks, focus).length > 0 ||
@@ -601,7 +640,9 @@ function Lane({
           className="shrink-0 text-aui-muted transition-transform group-open/lane:rotate-90"
         />
       )}
-      <AgentMark name={agent} size={18} />
+      <StoppableMark small agent={agentShown(agent)} state={callOrb(shown)} stop={stop}>
+        <AgentMark name={agent} size={18} />
+      </StoppableMark>
       <span className="max-w-[50%] shrink-0 truncate font-medium text-aui-fg">
         {running && !root ? <Shimmer>{agentShown(agent)}</Shimmer> : agentShown(agent)}
       </span>
@@ -624,7 +665,7 @@ function Lane({
           {took(tool.elapsedMs)}
         </span>
       )}
-      {tool?.runId && running && !root && <LaneStop run={tool.runId} agent={agent} />}
+      <StopProblem stop={stop} />
       {tool?.runId && !inMessage && (
         <a
           href={href({ page: "message", id: tool.runId })}
@@ -763,20 +804,12 @@ function Lane({
         task={task}
         disclaimer={false}
         activity={false}
-        actions={run && !running ? <SideThreadButton turn={run} /> : undefined}
+        offers={{ choices: side.choices }}
+        marks={side.mark}
+        agentChoices={side.withAgent}
         // It answers its caller, not the person: there is nothing to ask again, and only a run can be rated.
         capabilities={{ regenerate: false, feedback: !!run }}
-        stop={
-          run && running
-            ? {
-                pending: stopping,
-                onStop: () => {
-                  setStopping(true);
-                  api.stopRun(run).catch(() => setStopping(false));
-                },
-              }
-            : undefined
-        }
+        stop={stop}
       />
     );
     return (
@@ -789,24 +822,32 @@ function Lane({
         data-delegated={delegated || undefined}
         aria-label={agent}
         // One more participant of the conversation: as wide as its caller, and not set in.
-        className="flex scroll-mt-4 flex-col gap-2"
+        className="aui-voice flex scroll-mt-4 flex-col gap-2"
       >
         {/* Its own color, not its caller's. */}
         <AgentTint name={agent}>
           {run ? <RunFeedbackHost turn={turn}>{message}</RunFeedbackHost> : message(turn)}
         </AgentTint>
-        {tool.progress && running && <p className="text-aui-muted text-aui-xs">{tool.progress}</p>}
-        {decisions.map((step) => (
-          <Ask key={step.id} tool={step} messageId={messageId} onAnswered={onAnswered} />
-        ))}
-        {inline.length > 0 && (
-          <ul className="flex flex-col gap-1.5">
-            {inline.map((b) => (
-              <ToolPart key={b.id} tool={b} messageId={messageId} onAnswered={onAnswered} />
+        {((tool.progress && running) || decisions.length + inline.length + hidden > 0) && (
+          <div className="aui-says flex flex-col gap-2">
+            {tool.progress && running && (
+              <p className="text-aui-muted text-aui-xs">{tool.progress}</p>
+            )}
+            {decisions.map((step) => (
+              <Ask key={step.id} tool={step} messageId={messageId} onAnswered={onAnswered} />
             ))}
-          </ul>
+            {inline.length > 0 && (
+              <ul className="flex flex-col gap-1.5">
+                {inline.map((b) => (
+                  <ToolPart key={b.id} tool={b} messageId={messageId} onAnswered={onAnswered} />
+                ))}
+              </ul>
+            )}
+            {hidden > 0 && (
+              <p className="text-aui-muted text-aui-xs">{words.privateSteps(hidden)}</p>
+            )}
+          </div>
         )}
-        {hidden > 0 && <p className="text-aui-muted text-aui-xs">{words.privateSteps(hidden)}</p>}
       </section>
     );
   }
@@ -851,24 +892,41 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
   const [open, setOpen] = useState(false);
   const work = useMyWork();
   const focus = useContext(Focus);
+  const row = useRef<HTMLButtonElement>(null);
   const agent = tool.agent ?? tool.name;
   const running = tool.status === "running";
+  const stop = useCallStop(tool);
+  const side = useSideThread(running ? undefined : tool.runId, { name: agent, own: true });
   const brief = typeof tool.input.brief === "string" ? tool.input.brief : undefined;
   const title = tool.title || brief;
   const message = <AgentCallLane tool={tool} messageId={messageId} />;
   if (marks(tool, focus) || pathTo(tool.content, focus).length) return message;
+  const mark = <AgentMark name={agent} size={18} state={callOrb(tool.status)} />;
   return (
-    <div className="ml-2 flex min-w-0 items-center gap-2 border-l border-aui-border pl-2">
+    // One line of the answer, as a step is: the agent's mascot is its shape (DES-182).
+    <div className="aui-marked flex min-w-0 items-center">
+      {/* Until it has ended its mark is a control of its own, which stops it. */}
+      {stop && (
+        <span className="aui-mark">
+          <AgentTint name={agent} className="flex">
+            <StoppableMark small agent={agentShown(agent)} state={callOrb(tool.status)} stop={stop}>
+              {mark}
+            </StoppableMark>
+          </AgentTint>
+        </span>
+      )}
       <button
+        ref={row}
         type="button"
         data-call-detail={tool.id}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
-        className="flex min-h-9 min-w-0 items-center gap-2 rounded-aui px-2 text-aui-sm text-aui-muted hover:bg-aui-hover pointer-coarse:min-h-11"
+        className="flex min-h-8 min-w-0 items-center gap-2 rounded-aui-sm text-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
       >
-        <AgentMark name={agent} size={20} state={running ? "calling" : "done"} />
-        <span className="ml-1.5 max-w-[42%] shrink-0 truncate font-medium text-aui-fg">
+        {/* The space after a mark is its own, so the row's gap is taken back. */}
+        {!stop && <span className="aui-mark -mr-2">{mark}</span>}
+        <span className="max-w-[42%] shrink-0 truncate font-medium text-aui-fg">
           {agentShown(agent)}
         </span>
         {title && <span className="truncate">{title}</span>}
@@ -879,8 +937,14 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
         </span>
         <ChevronRightIcon size={14} className="shrink-0" />
       </button>
-      {running && tool.runId && <LaneStop run={tool.runId} agent={agent} />}
-      {!running && tool.runId && <SideThreadButton turn={tool.runId} />}
+      <StopProblem stop={stop} />
+      {side.mark}
+      {/* Holding the agent opens the same choices. */}
+      <MoreMenu
+        label={defaultCopy.conversation.agentMenu(agentShown(agent))}
+        offers={{ choices: side.choices }}
+        holds={() => row.current}
+      />
       <Drawer title={agentShown(agent)} open={open} onClose={() => setOpen(false)}>
         <div className="flex min-w-0 flex-col gap-4">
           {title && <p className="text-aui-sm font-medium">{title}</p>}

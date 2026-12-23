@@ -1,4 +1,4 @@
-import { Mascot, type MascotPersona, mascotPersonas, type OrbState } from "@humagen/web";
+import { Mascot, type MascotPersona, mascotPersonas } from "@humagen/web";
 import { MarkAct, type MarkActName } from "@humagen/web/MarkAct";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -6,24 +6,16 @@ import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 
 /**
- * Humagen's mascots: each persona in each pose, moving as it would at work.
- * Open /mascot-gallery.html on the dev server; add `?theme=light` for the
- * light theme. It calls nothing on the platform and is not part of the built
- * console.
+ * Humagen's mascots: each persona at each size a page draws one, still and at
+ * work. Open /mascot-gallery.html on the dev server; add `?theme=light` for
+ * the light theme. It calls nothing on the platform and is not part of the
+ * built console.
  *
  * Under them, Humagen's own mark as four boxes with eyes, in each of its acts
  * (MarkAct). No page of the console shows an act yet: this is where they are
  * seen.
  */
-const states: [OrbState, string][] = [
-  ["idle", "Idle"],
-  ["searching", "Investigating"],
-  ["thinking", "Thinking"],
-  ["calling", "Using a tool"],
-  ["composing", "Writing"],
-  ["delegating", "Handing off"],
-  ["waiting", "Waiting for you"],
-];
+const sizes = [12, 16, 20, 28, 40, 56, 96];
 const looks: Record<MascotPersona, [string, string]> = {
   detective: ["Researcher", "oklch(0.62 0.14 40)"],
   writer: ["Writer", "oklch(0.7 0.13 190)"],
@@ -82,45 +74,29 @@ function Gallery() {
   return (
     <main className="min-h-dvh bg-aui-bg p-8 text-aui-fg">
       <h1 className="mb-6 font-medium text-aui-lg">Humagen mascots</h1>
-      <div
-        className="grid items-end gap-x-4 gap-y-8"
-        style={{ gridTemplateColumns: `8rem repeat(${states.length}, 9rem)` }}
-      >
-        <span />
-        {states.map(([s, label]) => (
-          <span key={s} className="text-aui-muted text-aui-xs">
-            {label}
-          </span>
-        ))}
-        {mascotPersonas.map((persona) => (
-          <div key={persona} className="contents">
-            <span className="self-center text-aui-sm">{looks[persona][0]}</span>
-            {states.map(([state]) => (
-              <Mascot
-                key={state}
-                persona={persona}
-                state={state}
-                size={110}
-                color={looks[persona][1]}
-              />
+      {(["idle", "calling"] as const).map((state) => (
+        <section key={state}>
+          <h2 className="mt-8 mb-4 text-aui-muted text-aui-sm">
+            {state === "idle" ? "At rest" : "At work"}
+          </h2>
+          <div className="flex flex-col gap-4">
+            {mascotPersonas.map((persona) => (
+              <div key={persona} className="flex items-center gap-6">
+                <span className="w-24 text-aui-sm">{looks[persona][0]}</span>
+                {sizes.map((size) => (
+                  <Mascot
+                    key={size}
+                    persona={persona}
+                    state={state}
+                    size={size}
+                    color={looks[persona][1]}
+                  />
+                ))}
+              </div>
             ))}
           </div>
-        ))}
-      </div>
-      <h2 className="mt-10 mb-4 text-aui-muted text-aui-sm">In a thread, at 32px</h2>
-      <div className="flex items-center gap-6">
-        {mascotPersonas.map((persona, i) => (
-          <span key={persona} className="inline-flex items-center gap-2 text-aui-sm">
-            <Mascot
-              persona={persona}
-              state={states[(i % 6) + 1]?.[0] ?? "idle"}
-              size={32}
-              color={looks[persona][1]}
-            />
-            {looks[persona][0]}
-          </span>
-        ))}
-      </div>
+        </section>
+      ))}
       <MarkActs />
     </main>
   );

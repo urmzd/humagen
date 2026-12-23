@@ -12,7 +12,6 @@ import {
 import {
   AudioLinesIcon,
   BellIcon,
-  BringBackIcon,
   DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,
@@ -27,7 +26,8 @@ import {
   FileLinkContext,
   type FileLinks,
   MessageActionRow,
-  messageActionButton,
+  MessageFacts,
+  NameTime,
   type RetryCall,
   RetryCallContext,
   type RetryCalls,
@@ -41,11 +41,12 @@ import {
   ActiveRuns,
   type ReportRetry,
   useActiveRunRetries,
+  useActiveRuns,
   useReportRetry,
 } from "./ActiveRuns.tsx";
 import { type ApprovalMode, ApprovalToggle, approvalPane } from "./ApprovalToggle.tsx";
 import { AttachedDocument, messageAttachmentPath, opensAsDocument } from "./AttachedDocument.tsx";
-import { actedFor, citationOf, type Run, tryOf, turnOf } from "./adapter.ts";
+import { actedFor, citationOf, type Run, retryHelps, tryOf, turnOf } from "./adapter.ts";
 import { besideItsTurn, placeAlerts, turnKey } from "./alertPlacement.ts";
 import { useAnswered, withAnswered } from "./answered.ts";
 import {
@@ -95,13 +96,13 @@ import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { HumanActivityList, HumanActivityNote } from "./humanActivity.tsx";
 import { itemActions } from "./itemActions.tsx";
 import { keepQueue, keptQueue } from "./keptQueue.ts";
-import { MessageReactions, useMessageReactions } from "./MessageReactions.tsx";
+import { useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
 import { useSeenBefore } from "./marks.ts";
+import { type MessageHost, useMessageOffers } from "./messageOffers.tsx";
 import { type MyWork, MyWorkContext, useMyComputer, useSideThreads } from "./myWork.tsx";
 import { NewSinceRule, useNewSince } from "./newSince.tsx";
-import { OutcomeActions } from "./OutcomeActions.tsx";
 import { PaneRadioRow } from "./PaneMenu.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { mentionPicks, PlusMenu } from "./Plus.tsx";
@@ -109,7 +110,6 @@ import { LiveVoiceView } from "./pages.ts";
 import { activeKey, openPane, parseTab } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
-import { RunSteps } from "./RunSteps.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import { useOnView, useRunTurn } from "./Runs.tsx";
 import { traceSource } from "./responseSource.ts";
@@ -135,12 +135,11 @@ import {
 import { CompactionMark } from "./SessionCompact.tsx";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { useSessionHint } from "./SessionHint.tsx";
-import { sessionFiles, sessionProgress } from "./SessionPanel.tsx";
+import { sessionFiles } from "./SessionPanel.tsx";
 import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
-import { SideThreadButton } from "./SideThreadButton.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
 import { availableConnections, type SessionHints, sessionHints } from "./sessionHints.ts";
@@ -148,7 +147,7 @@ import { useSessionOptions } from "./sessionOptions.ts";
 import { useSessionStops } from "./sessionStops.tsx";
 import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
 import { topicsOf } from "./topics.ts";
-import { mergeTurns, repliesOutOfPlace } from "./turns.ts";
+import { mergeTurns, repliesOutOfPlace, saidTogether } from "./turns.ts";
 import {
   AgentMark,
   AgentTint,
@@ -169,13 +168,7 @@ import {
 } from "./ui.tsx";
 import { useLiveVoice } from "./useLiveVoice.ts";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
-import {
-  HandoffEvent,
-  type HandoffState,
-  SessionHandoff,
-  unansweredLine,
-  WhoAnswersEvent,
-} from "./WhoAnswers.tsx";
+import { HandoffEvent, unansweredLine, WhoAnswersEvent } from "./WhoAnswers.tsx";
 import { SessionWorkbench } from "./Workbench.tsx";
 import { BrowserCard } from "./WorkbenchBrowserCard.tsx";
 import { Workspace } from "./Workspace.tsx";
@@ -583,14 +576,14 @@ export function followupNote(m: ThreadMessage): string {
  * one from the same person leaves the mark and name out, but still says what
  * it did to work going on (followupNote).
  */
-function MessageView({
+export function MessageView({
   m,
   focused,
   mine = false,
   continued = false,
   origin,
   refs,
-  actions,
+  host,
 }: {
   m: ThreadMessage;
   focused: boolean;
@@ -601,8 +594,10 @@ function MessageView({
   mine?: boolean;
   /** Follows a message from the same person. */
   continued?: boolean;
-  actions?: ReactNode;
+  /** What the reader may do with it, for its menu. */
+  host?: MessageHost;
 }) {
+  const { offers, marks } = useMessageOffers(m.id, host);
   const command = m.command;
   if (command) return <CommandMessage m={{ ...m, command }} mine={mine} focused={focused} />;
   if (m.handoff)
@@ -676,9 +671,13 @@ function MessageView({
     </>
   );
   const row = (
-    <MessageActionRow text={m.text} copyLabel={defaultCopy.conversation.copyMessage}>
-      {actions}
-    </MessageActionRow>
+    <MessageActionRow
+      text={m.text}
+      copyLabel={defaultCopy.conversation.copyMessage}
+      offers={{ ...offers, foot: <MessageFacts at={m.at} /> }}
+      marks={marks}
+      end={mine}
+    />
   );
   if (mine)
     return (
@@ -690,18 +689,22 @@ function MessageView({
         tabIndex={-1}
         className={`group/message flex flex-col items-end gap-0.5 rounded-aui ${continued ? "-mt-2" : ""} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
       >
-        <p className="humagen-said max-w-[85%] whitespace-pre-wrap break-words rounded-aui-lg px-3.5 py-2 text-base text-aui-fg sm:max-w-[70%]">
+        <p
+          data-message-text=""
+          className="humagen-said max-w-[85%] whitespace-pre-wrap break-words rounded-aui-lg px-3.5 py-2 text-base text-aui-fg sm:max-w-[70%]"
+        >
           <Mentioned text={said} />
         </p>
         {byHand}
         {uploads}
         {/* Its actions are always there, against the right edge where the message is.
             Only its time shows on hover, at the row's far (left) end, so nothing
-            between two actions comes or goes. */}
-        <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2">
+            between two actions comes or goes. The row keeps its own distance from
+            the time, so on a phone the time alone ends at the message's edge. */}
+        <div className="flex max-w-full flex-wrap items-center justify-end">
           <p className="flex flex-wrap items-baseline justify-end gap-x-2 text-aui-2xs text-aui-muted">
             <span className="opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
-              <MessageTime at={m.at} />
+              <MessageTime at={m.at} under />
             </span>
             {notes}
           </p>
@@ -718,15 +721,17 @@ function MessageView({
       aria-label={`Message from ${who}`}
       // A tap focuses the message, which shows its actions (theme.css).
       tabIndex={-1}
-      className={`group/message flex gap-3 rounded-aui ${continued ? "-mt-2" : ""} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
+      className={`group/message flex gap-2 rounded-aui ${continued ? "-mt-2" : ""} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
     >
       {continued ? <span aria-hidden className="w-7 shrink-0" /> : <PersonMark name={who} />}
       <div className="min-w-0 flex-1">
         {!continued ? (
           <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
-            <span className="font-medium text-aui-fg">{who}</span>
-            <MessageTime at={m.at} />
+            <span className="font-semibold text-aui-fg text-aui-sm">{who}</span>
             {notes}
+            <NameTime>
+              <MessageTime at={m.at} />
+            </NameTime>
           </p>
         ) : (
           (followup || unanswered || m.from_session) && (
@@ -735,7 +740,7 @@ function MessageView({
             </p>
           )
         )}
-        <p className="whitespace-pre-wrap text-base text-aui-fg">
+        <p data-message-text="" className="whitespace-pre-wrap text-base text-aui-fg">
           <Mentioned
             text={said}
             skills={m.mentions.filter((t) => t.kind === "skill" && !t.refused).map((t) => t.name)}
@@ -768,7 +773,10 @@ function AnnouncementView({ a }: { a: ThreadAnnouncement }) {
         ? defaultCopy.product
         : a.by;
   return (
-    <article aria-label={`${defaultCopy.template.announcement} from ${who}`} className="flex gap-3">
+    <article
+      aria-label={`${defaultCopy.template.announcement} from ${who}`}
+      className="group/message flex gap-2"
+    >
       {a.kind === "agent" ? (
         <AgentMark name={a.by} size={28} />
       ) : a.kind === "person" ? (
@@ -778,9 +786,11 @@ function AnnouncementView({ a }: { a: ThreadAnnouncement }) {
       )}
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
-          <span className="font-medium text-aui-fg">{who}</span>
+          <span className="font-semibold text-aui-fg text-aui-sm">{who}</span>
           <span>{defaultCopy.template.announcement}</span>
-          <MessageTime at={a.at} />
+          <NameTime>
+            <MessageTime at={a.at} />
+          </NameTime>
         </p>
         {a.withdrawn ? (
           <p className="text-aui-sm text-aui-muted">{defaultCopy.announcements.seedWithdrawn}</p>
@@ -834,7 +844,7 @@ function AnswerView({
   refused,
   onAsk,
   onRedirect,
-  actions,
+  host,
   canStop = false,
   focused = false,
   background = [],
@@ -847,9 +857,12 @@ function AnswerView({
   projectTitle: inProject,
   onChanged = () => {},
   replyTo,
+  timeAbove,
 }: {
   run: Run;
   reportRetry: ReportRetry;
+  /** The message right above this answer says the same time. */
+  timeAbove?: boolean;
   /** The alerts this answer's failure opened, said in its callout, with Mark Alert Done in its menu. */
   failureAlerts?: Alert[];
   attention?: SessionAttention;
@@ -871,11 +884,13 @@ function AnswerView({
   refused?: Refusal;
   onAsk?: () => void;
   onRedirect?: () => void;
-  actions?: ReactNode;
+  /** What the reader may do with it, for its menu. Absent until it is complete. */
+  host?: MessageHost;
   /** The message it answers, when that is not the one right above it. */
   replyTo?: ThreadMessage;
 }) {
   const { run, stop } = useRunStop(originalRun, canStop);
+  const { offers, marks, withAgent, form } = useMessageOffers(run.id, host, run);
   // What a run of someone else's needed, and asking its calls again, are theirs:
   // another reader sees neither the Connect card nor Retry on it.
   const ownsRun = !!me && actedFor(originalRun) === me;
@@ -917,7 +932,7 @@ function AnswerView({
         : [];
     const tries = [...earlierTries.tries, ...own].map((t, i) => ({ ...t, attempt: i + 1 }));
     // The person's Retry gave the turn a budget of its own: the tries already
-    // made, then this run's. "Retrying · 6 of 10" names the try of the turn.
+    // made, then this run's. "Retrying, 6 of 10" names the try of the turn.
     // Where a failed run's journal no longer held its tries, how many it made
     // is not known, and no budget is said rather than a wrong one.
     const triesAllowed =
@@ -940,6 +955,8 @@ function AnswerView({
     projectTitle: inProject,
     onChanged,
   });
+  // The coordinator has no picture and no name over its words, so nothing is set in.
+  const under = run.agent === workspaceCoordinator() ? "" : "aui-says";
   return (
     <article
       ref={at}
@@ -967,12 +984,16 @@ function AnswerView({
                   <AgentMessage
                     coordinator={run.agent === workspaceCoordinator()}
                     DelegateMark={AgentMark}
-                    actions={actions}
+                    offers={host && offers}
+                    marks={marks}
+                    agentChoices={withAgent}
+                    sentAt={answeredAt(run)}
                     stop={stop}
                     itemStops={itemStops}
                     disclaimer={false}
                     activity={false}
                     timestamp={<MessageTime at={answeredAt(run)} />}
+                    timeAbove={timeAbove}
                     turn={ownsRun ? rated : { ...rated, needsConnection: undefined }}
                     copy={copyFor(ask)}
                     decisionProblem={
@@ -996,16 +1017,19 @@ function AnswerView({
             </RetryCallContext.Provider>
           )}
         </RunFeedbackHost>
-        <RunSteps turn={shown} />
       </AgentTint>
       {card.dialog}
-      <AnswerRefs run={run} />
-      <BrowserCard tasks={shown.tasks} tries={shown.tries} />
-      {answered.note && (
-        <p role="status" className="text-aui-xs text-aui-muted">
-          {answered.note}
-        </p>
-      )}
+      {/* What goes with the answer keeps to the edge of its words. */}
+      <div className={`${under} flex flex-col gap-2`}>
+        {form}
+        <AnswerRefs run={run} />
+        <BrowserCard tasks={shown.tasks} tries={shown.tries} />
+        {answered.note && (
+          <p role="status" className="text-aui-xs text-aui-muted">
+            {answered.note}
+          </p>
+        )}
+      </div>
     </article>
   );
 }
@@ -1126,8 +1150,6 @@ export function ThreadRoom({
   onChanged: () => void;
 }) {
   const [page, setPage] = useState<ThreadPage>(initial);
-  // The session's handoff, kept here so leaving the Details tab loses none of it.
-  const handoffKept = useState<HandoffState>({});
   const { retryLabels, reportRetry } = useActiveRunRetries();
   const [phone, setPhone] = useState(() => window.innerWidth < 768);
   useEffect(() => {
@@ -1448,13 +1470,16 @@ export function ThreadRoom({
   // The title menu's Stop, while work goes, waiting on a person too: Stopping until the runs end.
   const going = sessionRuns.some((run) => isWorking(run.status) || run.status === "parked");
   const titleStops = useSessionStops((session) => session === id && going);
-  const activeAsks = new Map(
-    turns.flatMap((turn) => (turn.run ? [[turn.run.id, asksOf(turn)]] : [])),
-  );
+  const active = useActiveRuns({
+    runs: sessionRuns,
+    asks: new Map(turns.flatMap((turn) => (turn.run ? [[turn.run.id, asksOf(turn)]] : []))),
+    retryLabels,
+  });
   // A delegated call that failed is asked again as the next message, tagging
   // its own agent alone: other agents its brief names are words, not tags, so
   // Retry wakes nobody the call did not. A refusal is said under the
-  // conversation, and Retry can be pressed again.
+  // conversation, and Retry can be pressed again. A call that would only fail
+  // the same way offers none.
   const retryCalls: RetryCalls = {
     ask: async (call) => {
       setProblem(null);
@@ -1472,7 +1497,7 @@ export function ThreadRoom({
         throw error;
       }
     },
-    allows: (call) => [...retryText(call)].length <= MESSAGE_MAX,
+    allows: (call) => [...retryText(call)].length <= MESSAGE_MAX && retryHelps(call.error),
   };
   const onAction = (a: UiAction) => {
     if (a.id === ActionId.openRun)
@@ -1640,13 +1665,6 @@ export function ThreadRoom({
         ]
       : []),
   ];
-  const hasSessionControls = !!page.whoAnswers && id.startsWith("s_");
-  // A child session keeps the agent it was opened for: the server refuses to hand it off.
-  const childSession = /^(s_|th-)/.test(th.session?.parent ?? "");
-  // Who coordinates, and the agent it was handed from, as the server records
-  // them: not from the turns read, which may not reach back to the handoff.
-  const coordinating = page.coordinator?.agent ?? page.answers.agent;
-  const handedFrom = page.coordinator?.previous;
   const hiddenViews: SessionView[] = [];
   if (!background.items.length) hiddenViews.push("background");
   if (!posts || !th.session) hiddenViews.push("computers");
@@ -1679,6 +1697,14 @@ export function ThreadRoom({
           }
         : undefined,
   };
+  // What the reader may do with one message of the session.
+  const hostOf = (turn: string): MessageHost => ({
+    items: reactions.items[turn],
+    canReact: posts,
+    onReact: reactions.change,
+    canLearn: canLearn && !th.read_only,
+    onShare: posts && th.session?.side ? forkActions?.onBringBack : undefined,
+  });
   // What the reader has of their own here, for the messages and the pane beside them.
   const mine: MyWork = {
     side: !!th.session?.side,
@@ -1774,15 +1800,6 @@ export function ThreadRoom({
                 )}
               </p>
               {canRun && !posts && <p className="text-aui-xs text-aui-muted">{words.viewerOnly}</p>}
-              {posts && (
-                <ActiveRuns
-                  runs={sessionRuns}
-                  asks={activeAsks}
-                  retryLabels={retryLabels}
-                  canStop
-                  drawnAbove
-                />
-              )}
               {posts && (
                 <RoomComposer
                   // Its waiting messages are this session's alone.
@@ -1921,23 +1938,7 @@ export function ThreadRoom({
                       ? place.kind
                       : undefined
                   }
-                  actions={
-                    <>
-                      <SideThreadButton turn={t.message.id} bare />
-                      <MessageReactions
-                        id={t.message.id}
-                        items={reactions.items[t.message.id]}
-                        canReact={posts}
-                        onChange={reactions.change}
-                        forkLabel={defaultCopy.forking.fromHere}
-                        onFork={
-                          posts && forkActions?.onFork && !th.session
-                            ? () => forkActions.onFork?.(t.message!.id)
-                            : undefined
-                        }
-                      />
-                    </>
-                  }
+                  host={hostOf(t.message.id)}
                 />
               ) : t.run ? (
                 chains.hidden.has(t.run.id) ? null : (
@@ -1947,6 +1948,7 @@ export function ThreadRoom({
                     run={t.run}
                     reportRetry={reportRetry}
                     replyTo={replies.get(t.run.id)}
+                    timeAbove={saidTogether(turns[i - 1]?.message?.at, answeredAt(t.run))}
                     failureAlerts={folded.get(t.run.id)}
                     attention={attention}
                     canWriteAlerts={!!alertAccess?.write}
@@ -1962,37 +1964,7 @@ export function ThreadRoom({
                     canStop={posts}
                     background={background.items}
                     onBackgroundChanged={background.refresh}
-                    actions={
-                      t.run.status === "completed" ? (
-                        <>
-                          {!th.read_only && <OutcomeActions run={t.run} canWrite={canLearn} />}
-                          {posts && th.session?.side && forkActions?.onBringBack && (
-                            <button
-                              type="button"
-                              className={messageActionButton}
-                              aria-label={defaultCopy.sideThread.postBack}
-                              title={defaultCopy.sideThread.postBack}
-                              onClick={() => forkActions.onBringBack?.(t.run!.id)}
-                            >
-                              <BringBackIcon size={16} />
-                            </button>
-                          )}
-                          <SideThreadButton turn={t.run.id} />
-                          <MessageReactions
-                            id={t.run.id}
-                            items={reactions.items[t.run.id]}
-                            canReact={posts}
-                            onChange={reactions.change}
-                            forkLabel={defaultCopy.forking.fromHere}
-                            onFork={
-                              posts && !th.session && forkActions?.onFork
-                                ? () => forkActions.onFork?.(t.run!.id)
-                                : undefined
-                            }
-                          />
-                        </>
-                      ) : undefined
-                    }
+                    host={t.run.status === "completed" ? hostOf(t.run.id) : undefined}
                     onAsk={
                       posts
                         ? () => setSeed({ text: `@${t.run?.agent} `, mode: "prepend" })
@@ -2072,7 +2044,7 @@ export function ThreadRoom({
                 views={
                   <SessionViews
                     active={activeView}
-                    progress={posts ? undefined : sessionProgress(sessionRuns)}
+                    progress={active.progress}
                     onOpen={openView}
                     onClose={() => openPanel()}
                     hidden={hiddenViews}
@@ -2131,13 +2103,8 @@ export function ThreadRoom({
                       title={defaultCopy.attention.jump(waiting)}
                       onClick={() => jumpToOpenAlert()}
                     >
-                      <span className="relative inline-flex">
-                        <BellIcon size={18} aria-hidden />
-                        <span
-                          aria-hidden
-                          className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-aui-warn ring-2 ring-aui-bg"
-                        />
-                      </span>
+                      {/* The count says there are some, so no dot repeats it. */}
+                      <BellIcon size={18} aria-hidden />
                       <span className="text-aui-xs tabular-nums">{waiting}</span>
                     </button>
                   ) : undefined
@@ -2153,7 +2120,7 @@ export function ThreadRoom({
                 agents={answering}
                 people={th.participants.filter((p) => p.kind === "person").map((p) => p.name)}
                 origin={<OriginButton place={place} />}
-                progress={sessionProgress(turns.flatMap((t) => (t.run ? [t.run] : [])))}
+                progress={active.progress}
                 location={
                   <>
                     {th.visibility !== "private" && !id.startsWith("s_") && (
@@ -2367,36 +2334,17 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    active={
+                      active.rows.length > 0 && (
+                        <ActiveRuns active={active} canStop={posts} onLeave={() => openPanel()} />
+                      )
+                    }
                     limits={
                       phone ? (
                         <SessionLimits
                           project={th.project}
                           agents={answering}
                           version={usageVersion}
-                        />
-                      ) : undefined
-                    }
-                    handoff={
-                      hasSessionControls && posts && (started || owner) && !childSession ? (
-                        <SessionHandoff
-                          thread={th.id}
-                          coordinator={coordinating}
-                          answering={page.answers.agent}
-                          agents={tags.agents}
-                          previous={handedFrom}
-                          specialists={page.specialists?.map((s) => s.agent)}
-                          defaultAgent={tags.defaultAgent}
-                          defaultFrom={tags.defaultFrom}
-                          failed={agentsFailed || tags.agentsFailed}
-                          onRetry={() => {
-                            if (agentsFailed) onRetryAgents?.();
-                            if (tags.agentsFailed) tags.retryAgents();
-                          }}
-                          onHandedOff={(next) => {
-                            setPage(next);
-                            setTurns((current) => mergeTurns(current, next.turns));
-                          }}
-                          kept={handoffKept}
                         />
                       ) : undefined
                     }

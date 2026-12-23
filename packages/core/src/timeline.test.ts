@@ -3,10 +3,13 @@ import { replay, type TurnEvent } from "./events";
 import {
   fileEdit,
   fileEdits,
+  foldWork,
   formatArgs,
   formatResult,
+  isRemark,
   lineDiff,
   paragraphsAtSteps,
+  type Segment,
   shortAddress,
   timeline,
   toolFailed,
@@ -430,5 +433,105 @@ describe("paragraphsAtSteps, generated transcripts (ported from the reviewer of 
       }
     }
     expect(fails).toEqual([]);
+  });
+});
+
+describe("foldWork", () => {
+  const text = (words: string): Segment => ({ kind: "text", key: `t-${words}`, text: words });
+  const tools = (...ids: string[]): Segment => ({
+    kind: "tools",
+    key: ids[0] as string,
+    tasks: ids.map((id) => call(id, "bash", { command: id })),
+  });
+  const thought: Segment = { kind: "thought", key: "th", text: "Hm.", last: false };
+  const folds = () => true;
+  const shape = (list: ReturnType<typeof foldWork>) =>
+    list.map((s) =>
+      s.kind === "work"
+        ? s.items.map((i) => (i.kind === "text" ? i.text : i.key))
+        : s.kind === "text"
+          ? s.text
+          : s.key,
+    );
+
+  it("holds the steps, thoughts and remarks between the first words and the answer", () => {
+    const list = [text("On it."), tools("a"), text("Now b."), thought, tools("b", "c")];
+    expect(shape(foldWork(list, { folds, keepLast: false }))).toEqual([
+      "On it.",
+      ["a", "Now b.", "th", "b"],
+    ]);
+  });
+
+  it("keeps words that say something of their own in view, between two stretches", () => {
+    const found = "Two things:\n\n- the lease leaks\n- the retry is off";
+    const list = [tools("a"), text("Next."), tools("b"), text(found), tools("c")];
+    expect(shape(foldWork(list, { folds, keepLast: false }))).toEqual([
+      ["a", "Next.", "b"],
+      found,
+      ["c"],
+    ]);
+  });
+
+  it("leaves out what must stand alone, with the words that lead to it", () => {
+    const list = [tools("a"), text("This needs you."), tools("asks"), tools("b")];
+    const alone = (s: Segment) => s.key !== "asks";
+    expect(shape(foldWork(list, { folds: alone, keepLast: false }))).toEqual([
+      ["a"],
+      "This needs you.",
+      "asks",
+      ["b"],
+    ]);
+  });
+
+  it("keeps the newest remark after the work while nothing has been said since", () => {
+    const list = [tools("a"), text("First."), tools("b"), text("Second."), tools("c")];
+    expect(shape(foldWork(list, { folds, keepLast: true }))).toEqual([
+      ["a", "First.", "b", "c"],
+      "Second.",
+    ]);
+  });
+
+  it("leaves the newest remark between two calls when no step folds around it", () => {
+    const asked = (id: string): Segment => ({
+      kind: "call",
+      key: id,
+      task: call(id, "agent", {}),
+    });
+    const list = [asked("ops"), text("Now asking the reviewer."), asked("reviewer")];
+    expect(shape(foldWork(list, { folds, keepLast: true }))).toEqual([
+      "ops",
+      "Now asking the reviewer.",
+      "reviewer",
+    ]);
+  });
+
+  it("names a stretch by its first step, so it stays one line as steps are added", () => {
+    const keyOf = (list: Segment[]) => foldWork(list, { folds, keepLast: true })[0]?.key;
+    expect(keyOf([tools("a")])).toBe("a");
+    expect(keyOf([tools("a"), text("Now b."), tools("b")])).toBe("a");
+  });
+
+  it("leaves thoughts and calls with no step beside them as they are", () => {
+    const asked: Segment = { kind: "call", key: "ops", task: call("ops", "agent", {}) };
+    expect(shape(foldWork([thought, asked], { folds, keepLast: false }))).toEqual(["th", "ops"]);
+  });
+});
+
+describe("isRemark", () => {
+  it("is one short plain paragraph", () => {
+    expect(isRemark("\n\nNow the `web` tests.")).toBe(true);
+    expect(isRemark("x".repeat(161))).toBe(false);
+    for (const words of [
+      "One.\n\nTwo.",
+      "- a point",
+      "1. a step",
+      "## Found it",
+      "> quoted",
+      "| a | b |",
+      "```\ncode\n```",
+      "Opened https://github.com/urmzd/humagen/pull/1",
+      "See [the notes](notes.md).",
+    ])
+      expect(isRemark(words), words).toBe(false);
   });
 });

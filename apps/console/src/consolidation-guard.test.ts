@@ -91,7 +91,7 @@ test("an Inspector is a panel beside a conversation, never a form opened from a 
     "ConversationShell.tsx": beside,
     "ConversationForkPanels.tsx": beside,
     "Deliverables.tsx": beside,
-    "ForkConversation.tsx": { n: 2, why: beside.why },
+    "ForkConversation.tsx": beside,
     "OutcomeActions.tsx": beside,
     "ResponseActivity.tsx": beside,
     "SessionPanel.tsx": beside,
@@ -159,6 +159,77 @@ test("one of a few choices is Segmented", () => {
     },
     "Evals.tsx": { n: 1, why: "six schedule presets that wrap so every one is in view on a phone" },
   });
+});
+
+// The console and the parts it shares with other web surfaces (DES-176).
+const shared = join(src, "../../../packages/web/src");
+const web = [
+  ...sources,
+  ...readdirSync(shared)
+    .filter((f) => /\.tsx?$/.test(f) && !f.includes(".test."))
+    .map((file) => ({ file, text: readFileSync(join(shared, file), "utf8") })),
+];
+
+/** How many matches every web file holds together: it may only fall. */
+function atMost(what: string, pattern: RegExp, most: number, use: string) {
+  const code = web.map(({ text }) => text.replace(/^\s*(?:\/\/|\/?\*).*$/gm, ""));
+  const n = code.reduce((sum, text) => sum + [...text.matchAll(pattern)].length, 0);
+  assert.ok(n <= most, `${n} ${what}, ${most} allowed. ${use}`);
+  assert.equal(n, most, `${n} ${what} are left: lower the number here to ${n}.`);
+}
+
+test("choosing several rows has one bar", () => {
+  for (const { file, text } of web) {
+    if (file === "SelectionBar.tsx") continue;
+    assert.ok(
+      !/\bdefaultCopy\.selection\.(?:selected|clear|all)\b|\$\{[^}]*\} selected\b/.test(text),
+      `${file} counts what is picked by itself. Use useSelection and SelectionBar from @humagen/web (DES-176).`,
+    );
+  }
+});
+
+test("yes or no to something proposed is one pair", () => {
+  // A skill proposal's sheet ends in a DrawerFooter, which has the same words in the same order.
+  for (const { file, text } of web) {
+    if (file === "SkillProposals.tsx") continue;
+    assert.ok(
+      !/<Button\b(?:(?!<\/Button>)[\s\S])*?\{\s*\w+(?:\.\w+)*\.(?:decline|deny)\s*\}\s*<\/Button>/.test(
+        text,
+      ) || file === "DecisionPair.tsx",
+      `${file} says no by itself. Use DecisionPair from @humagen/web (DES-177).`,
+    );
+  }
+});
+
+test("an overflow menu's mark is three vertical dots", () => {
+  for (const { file, text } of web)
+    assert.ok(
+      !/\b(?:EllipsisIcon|MoreHorizontal)\b/.test(text),
+      `${file} draws horizontal dots. Use MoreMenu, or EllipsisVerticalIcon (DES-176).`,
+    );
+});
+
+test("a duration is read from the theme with its unit", () => {
+  for (const { file, text } of web)
+    assert.ok(
+      !/(?:parseFloat|Number)\([^;]*(?:getPropertyValue|--(?:aui|humagen)-dur)/.test(text),
+      `${file} reads a duration as a bare number. A built stylesheet writes 180ms as .18s: use cssTime from @humagen/web (DES-181).`,
+    );
+});
+
+test("facts are set apart by space, and no new button is drawn by hand", () => {
+  atMost(
+    "lines that set facts apart with a dot",
+    /^.*(?:content-\['·'\]|"·"|>·<| · ).*$/gm,
+    24,
+    "Use a gap (DES-002, DES-176).",
+  );
+  atMost(
+    "buttons with a shape of their own",
+    /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
+    150,
+    "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
+  );
 });
 
 /**

@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -109,8 +110,12 @@ func loadedOf(meta map[string]string) (loadedSkill, bool) {
 // SkillFindings is what use_skill answers: the skill's findings, each
 // found_by skill-runner#<skill>.
 type SkillFindings struct {
-	Skill    string                 `json:"skill"`
-	FoundBy  string                 `json:"found_by"`
+	Skill   string `json:"skill"`
+	FoundBy string `json:"found_by"`
+	// Stopped says who stopped the skill's run, for one that did not finish.
+	// The console and Slack read it (stoppedSkillLine in
+	// packages/adapter/src/run.ts), so it never reads as one that did.
+	Stopped  string                 `json:"stopped,omitempty"`
 	Summary  string                 `json:"summary,omitempty"`
 	Findings []github.ReviewFinding `json:"findings"`
 }
@@ -376,6 +381,12 @@ func (p *Platform) useSkill(ctx context.Context, parent runtime.Request, id, ski
 	ctx = context.WithValue(ctx, loadingKey{}, l)
 	req := call.Request{Key: id, Agent: BuiltinSkillRunner, Text: task, Mode: call.Subagent, CallID: id}
 	answer, err := p.waitForCall(ctx, parent, req, ToolUseSkill, report)
+	var stopped stoppedCallError
+	if errors.As(err, &stopped) {
+		found := skillFindings(skill, stopped.handback())
+		found.Stopped = stopped.Error()
+		return found, nil
+	}
 	if err != nil {
 		return SkillFindings{}, err
 	}

@@ -297,6 +297,11 @@ export const ThreadRoom = lazyView(
   () => import("./Room.tsx"),
   (m) => m.ThreadRoom,
 );
+/** The same session before the server has said it exists, from the moment its first message is sent. */
+export const StartingRoom = lazyView(
+  () => import("./StartingRoom.tsx"),
+  (m) => m.StartingRoom,
+);
 export const RunsConversation = lazyView(
   () => import("./ChatConversation.tsx"),
   (m) => m.RunsConversation,
@@ -399,6 +404,7 @@ export function preloadLink(route: Route): void {
 /** The conversation Home's Send opens; read even when `sparing()`, as Send needs it. */
 export function preloadConversation(): void {
   void ThreadRoom.preload();
+  void StartingRoom.preload();
 }
 
 /**

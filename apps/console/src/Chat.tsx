@@ -24,12 +24,14 @@ import {
   type ThreadSummary,
 } from "./api.ts";
 import { asksOf } from "./asks.ts";
+import { AUTO } from "./availability.ts";
 import { bangCommand, commandHint, commandHold, commandsHere } from "./BangCommand.tsx";
 import { type Branding, workspaceCoordinator } from "./branding.ts";
 import { aiNoticeHeight, Composer, type ComposerSeed } from "./Composer.tsx";
 import { ComposerFooter } from "./ComposerFooter.tsx";
 import type { ConversationForkActions } from "./ConversationForkPanels.tsx";
 import { type Completion, useCompletion } from "./completion.ts";
+import { deriveTitle } from "./conversationList.ts";
 import { rememberDock, useDockArrival } from "./dockArrival.ts";
 import type { HelpSuggestion } from "./FindHelp.tsx";
 import { type HomeAnnouncement, HomePage, type HomeSuggestion } from "./HomePage.tsx";
@@ -40,6 +42,7 @@ import {
   RunsConversation,
   SettingsMenu,
   SkillSuggestions,
+  StartingRoom,
   ThreadRoom,
 } from "./pages.ts";
 import { emptySelection, mentionPicks, type Selection } from "./plusSelection.ts";
@@ -136,8 +139,8 @@ function ChatBar({
   thread?: string;
   /** How a new conversation starts. */
   visibility?: "private" | "shared";
-  /** Called with the agents that may answer in the project, once they are read. */
-  onAvailable?: (available: { name: string }[]) => void;
+  /** Called with the agents that may answer in the project, once they are read, and the one that does when none is tagged. */
+  onAvailable?: (available: { name: string }[], answers?: string) => void;
   project: string;
   agents: Revision[];
   /** Whether the workspace's agents are read. The bar is drawn before, and the project's list read beside them. */
@@ -162,7 +165,8 @@ function ChatBar({
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per list read
   useEffect(() => {
-    if (tags.agents) onAvailable?.(tags.agents);
+    if (tags.agents)
+      onAvailable?.(tags.agents, tags.defaultAgent === AUTO ? undefined : tags.defaultAgent);
   }, [tags.agents]);
   const voice = useVoiceNotes();
   // The skills that may fit the draft; one picked is written ahead of it.
@@ -390,6 +394,10 @@ export function Chat({
   const [mentioned, setMentioned] = useState<string[]>([]);
   // Home's bar, remembered as it leaves for the conversation its first message opens.
   const bar = useRef<HTMLDivElement>(null);
+  // The first message, from the moment it is sent until its session opens at its address.
+  const [starting, setStarting] = useState<{ message: QueuedMessage; agent?: string } | null>(null);
+  // Who answers in the picked project when no agent is tagged.
+  const answersHere = useRef<string | undefined>(undefined);
   // The agents that can answer in the picked project, once read.
   const [offered, setOffered] = useState<Set<string> | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -560,6 +568,7 @@ export function Chat({
     })),
   });
   const giveBack = (m: QueuedMessage, why: string | null) => {
+    setStarting(null);
     setProblem(why);
     queue.reject();
     if (!threadId) {
@@ -647,6 +656,17 @@ export function Chat({
     if (!threadId) {
       if (ahead.current < 2) preloadConversation();
       ahead.current = 2;
+      // The bar and its footer move down into the conversation as one piece,
+      // and the message shows there now: a server that takes a second to say
+      // the session exists is not a second of nothing.
+      if (!composerOnly && !command) {
+        rememberDock(bar.current?.querySelector(".humagen-composer-container") ?? null);
+        const tagged = mentionsIn(
+          m.text,
+          agents.map((a) => a.spec.name),
+        )[0];
+        setStarting({ message: m, agent: tagged ?? answersHere.current });
+      }
       coworking
         .start({
           project: project ?? "",
@@ -660,8 +680,12 @@ export function Chat({
         })
         .then((p) => {
           if (p.page) keepStarted(p.page);
-          // The bar and its footer move down into the conversation as one piece.
-          rememberDock(bar.current?.querySelector(".humagen-composer-container") ?? null);
+          // Still on its way down, it goes on from where it is.
+          rememberDock(
+            (bar.current ?? document.querySelector("[data-dock-picture]"))?.querySelector(
+              ".humagen-composer-container",
+            ) ?? null,
+          );
           onThread(p.thread.id);
           done(p.runs);
         })
@@ -966,7 +990,8 @@ export function Chat({
         onAvailable={
           threadId
             ? undefined
-            : (available) => {
+            : (available, answers) => {
+                answersHere.current = answers;
                 const names = new Set(available.map((a) => a.name));
                 setOffered(names);
                 // A mention of an agent that cannot answer here says so; its words stay the person's.
@@ -1192,6 +1217,28 @@ export function Chat({
 
   if (!threadId && composerOnly) return composer || null;
 
+  if (!threadId && starting) {
+    const title = deriveTitle(starting.message.text);
+    return (
+      <LazyFrame
+        resetKey="starting"
+        fallback={
+          <ConversationLoading title={title} busy>
+            <ConversationSkeleton />
+          </ConversationLoading>
+        }
+      >
+        <StartingRoom
+          text={starting.message.text}
+          files={starting.message.uploads?.map((f) => ({ name: f.name }))}
+          agent={starting.agent}
+          me={me}
+          dock={<DockPlaceholder />}
+        />
+      </LazyFrame>
+    );
+  }
+
   if (!threadId || path.length === 0) {
     return (
       <HomePage
@@ -1304,7 +1351,7 @@ function DockPlaceholder() {
       className="humagen-composer-placeholder mx-auto flex w-full max-w-4xl flex-col gap-1.5 px-4 pb-3"
     >
       {html ? (
-        <div ref={picture} inert aria-hidden className="pointer-events-none" />
+        <div ref={picture} data-dock-picture="" inert aria-hidden className="pointer-events-none" />
       ) : (
         <>
           <div

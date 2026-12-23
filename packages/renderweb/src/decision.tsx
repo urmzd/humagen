@@ -1,24 +1,36 @@
 import type { DecisionPanelProps } from "@humagen/primitives";
 import { type ReactNode, useId } from "react";
-import { CheckIcon, ChevronRightIcon } from "./icons";
+import { CheckIcon, ChevronDownIcon, HandIcon } from "./icons";
 
+/**
+ * Something that waits for a person, laid out as a failure's line is: a shape
+ * and the words from the left edge, what to press at the right end. What it is
+ * about sits under the words, on their edge, and the buttons then follow it.
+ * Once settled it is one line, and its chevron opens what was decided on.
+ */
 export function DecisionPanel({
   kind,
   state,
   heading,
-  status,
   children,
   controls,
   meta,
   detailsLabel,
 }: DecisionPanelProps) {
   const title = useId();
-  const footer = (controls || meta) && (
-    <div className="aui-decision-footer">
-      {meta}
-      {controls}
+  const settled = state === "recorded";
+  const mark = (
+    <span className="aui-decision-mark" aria-hidden="true">
+      {settled ? <CheckIcon size={16} /> : <HandIcon size={16} />}
+    </span>
+  );
+  const words = (
+    // biome-ignore lint/a11y/useSemanticElements: Shared Text renders a paragraph and cannot sit inside a native heading.
+    <div id={title} role="heading" aria-level={3} className="aui-decision-heading">
+      {heading}
     </div>
   );
+  const content = children && <div className="aui-decision-content">{children}</div>;
   return (
     <section
       aria-labelledby={title}
@@ -26,32 +38,32 @@ export function DecisionPanel({
       data-aui-decision={kind}
       data-state={state}
     >
-      <div className="aui-decision-heading">
-        {status && (
-          <p className="aui-decision-status">
-            {state === "pending" && <span aria-hidden="true" />}
-            {status}
-          </p>
-        )}
-        {/* biome-ignore lint/a11y/useSemanticElements: Shared Text renders a paragraph and cannot sit inside a native heading. */}
-        <div id={title} role="heading" aria-level={3} className="min-w-0">
-          {heading}
-        </div>
-      </div>
-      {state === "recorded" && footer}
-      {children &&
-        (detailsLabel ? (
-          <details className="aui-decision-details">
-            <summary>
-              <ChevronRightIcon size={14} aria-hidden="true" />
-              {detailsLabel}
-            </summary>
-            <div className="aui-decision-content">{children}</div>
-          </details>
-        ) : (
-          <div className="aui-decision-content">{children}</div>
-        ))}
-      {state === "pending" && footer}
+      {settled && content && detailsLabel ? (
+        <details className="aui-decision-details">
+          <summary>
+            {mark}
+            {words}
+            {meta && <div className="aui-decision-meta">{meta}</div>}
+            <span className="aui-decision-more" title={detailsLabel}>
+              <ChevronDownIcon size={14} aria-hidden="true" />
+              <span className="sr-only">{detailsLabel}</span>
+            </span>
+          </summary>
+          {content}
+        </details>
+      ) : (
+        <>
+          {mark}
+          {words}
+          {content}
+          {(controls || meta) && (
+            <div className="aui-decision-footer">
+              {meta && <div className="aui-decision-meta">{meta}</div>}
+              {controls}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }

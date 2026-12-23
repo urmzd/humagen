@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import {
   CheckIcon,
   DiffIcon,
-  EllipsisIcon,
+  EllipsisVerticalIcon,
   FolderIcon,
   LayersIcon,
   ListChecksIcon,
@@ -10,6 +10,7 @@ import {
   ZapIcon,
 } from "@humagen/renderweb";
 import {
+  type ComponentProps,
   type ComponentType,
   createContext,
   type ReactNode,
@@ -18,27 +19,35 @@ import {
   useRef,
   useState,
 } from "react";
+import type { SessionProgress } from "./ActiveRuns.tsx";
 import { menuRow, Popover } from "./ui.tsx";
 
 const words = defaultCopy.sessionPanel;
 
 /**
- * A header control that folds into ⋯ on a phone, where the header keeps its
+ * A header control that folds into ⋮ on a phone, where the header keeps its
  * title and two controls (docs/reference/ui-review.md, Page actions). The
  * header still draws it on a wider screen.
  */
 export interface FoldedControl {
   id: string;
   label: string;
-  /** Drawn at the header's size there, and at the menu's in ⋯. */
+  /** Drawn at the header's size there, and at the menu's in ⋮. */
   icon: ComponentType<{ size?: number }>;
   onSelect: () => void;
   /** Keep this row out of the menu on desktop, even beside a narrow pane. */
   phoneOnly?: boolean;
 }
 
-/** The header's controls that ⋯ also lists on a phone. */
+/** The header's controls that ⋮ also lists on a phone. */
 export const PhoneFolded = createContext<readonly FoldedControl[]>([]);
+
+/**
+ * What else the header holds, People and the open alerts, drawn after the
+ * views and before ⋮: the overflow menu is the last control in its row, on
+ * screen and for a keyboard alike (DES-176).
+ */
+export const BeforeOverflow = createContext<ReactNode>(null);
 
 /**
  * A view of the session a person can open from its header: the panel
@@ -83,8 +92,42 @@ const focus =
 const headerIcon = `inline-flex size-9 shrink-0 pointer-coarse:size-11 items-center justify-center ${focus}`;
 
 /**
+ * Opens a session's Details, and counts the agents that have not finished
+ * (DES-097): amber while one waits on the reader, which it also says, and
+ * the accent while they work.
+ */
+export function DetailsButton({
+  progress,
+  mark,
+  ...rest
+}: {
+  progress?: SessionProgress;
+  mark?: ReactNode;
+} & Pick<ComponentProps<"button">, "aria-pressed" | "aria-expanded" | "onClick">) {
+  const open = progress?.open ?? 0;
+  const label = defaultCopy.details.open(open, progress?.waiting);
+  const tone = progress?.waiting ? "text-aui-warn" : progress?.working ? "text-aui-accent" : "";
+  return (
+    <button
+      type="button"
+      data-session-details
+      data-working={progress?.working ? "" : undefined}
+      data-waiting={progress?.waiting ? "" : undefined}
+      className={`${headerIcon} gap-0.5 ${tone}`}
+      aria-label={label}
+      title={label}
+      {...rest}
+    >
+      {mark ?? <ListChecksIcon size={18} />}
+      {open > 0 && <span className="text-aui-xs tabular-nums">{open}</span>}
+    </button>
+  );
+}
+
+/**
  * The header's view controls, in a fixed order: Details, then Files,
- * Changes and Computers, then More Views with the rest. Each is pressed
+ * Changes and Computers, then People and the open alerts, then More Views
+ * with the rest. Each is pressed
  * while its view is open, and pressing it again closes the pane. In a narrow header
  * only Details and More Views show, and the menu holds every view; there Details
  * stands for the whole workbench, so it is pressed while any of its tabs is open
@@ -108,8 +151,8 @@ export function SessionViews({
   phoneMenu?: (views: (close: () => void) => ReactNode) => ReactNode;
   /** The view open beside the thread, if one of these is. */
   active?: SessionView;
-  /** Calls running or waiting on a person, shown on Details; highlighted while working. */
-  progress?: { open: number; working: boolean };
+  /** The agents that have not finished, counted on Details. */
+  progress?: SessionProgress;
   onOpen: (view: SessionView) => void;
   onClose: () => void;
   /** Views the reader cannot use here, left out. */
@@ -117,6 +160,7 @@ export function SessionViews({
 }) {
   const shows = (v: SessionView) => !hidden.includes(v);
   const folded = useContext(PhoneFolded);
+  const before = useContext(BeforeOverflow);
   const group = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(() => window.innerWidth < 768);
   useEffect(() => {
@@ -218,19 +262,12 @@ export function SessionViews({
       aria-label={words.views}
       className="relative flex items-center gap-0.5"
     >
-      <button
-        type="button"
-        data-session-details
-        data-working={progress?.working ? "" : undefined}
-        className={`${headerIcon} gap-0.5 ${progress?.working ? "text-aui-accent" : ""}`}
-        aria-label={defaultCopy.details.open(progress?.open ?? 0)}
-        title={defaultCopy.details.open(progress?.open ?? 0)}
+      <DetailsButton
+        mark={mark}
+        progress={progress}
         aria-pressed={detailsOn}
         onClick={() => toggle("details")}
-      >
-        {mark ?? <ListChecksIcon size={18} />}
-        {!!progress?.open && <span className="text-aui-xs tabular-nums">{progress.open}</span>}
-      </button>
+      />
       {!compact &&
         PRIMARY_VIEWS.filter(shows).map((v) => {
           const Mark = icon[v];
@@ -249,6 +286,7 @@ export function SessionViews({
             </button>
           );
         })}
+      {before}
       {phoneMenu ? (
         phoneMenu(viewRows)
       ) : (
@@ -259,7 +297,7 @@ export function SessionViews({
           align="right"
           narrow
           className={`${headerIcon} ${held ? "bg-aui-hover text-aui-fg" : ""}`}
-          button={<EllipsisIcon size={18} />}
+          button={<EllipsisVerticalIcon size={18} />}
         >
           {(close) => (
             <div role="menu" aria-label={words.more} className="flex min-w-52 flex-col">

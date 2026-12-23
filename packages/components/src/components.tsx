@@ -267,19 +267,18 @@ function PreviewView({ preview, url }: { preview: ApprovalPreview; url?: string 
   return <Fields items={preview.items} {...(url ? { url } : {})} />;
 }
 
-function fileWritePreview(preview: ApprovalPreview, copy: Copy): ApprovalPreview {
+/**
+ * A file to write is the file: its path is the name of the page its text is
+ * on, not a field beside one. Anything else the call sets stays a field.
+ */
+function fileWritePreview(preview: ApprovalPreview): ApprovalPreview {
   const path = preview.items.find((item) => item.label === "path");
-  if (!path) return preview;
+  const content = preview.items.find((item) => item.label === "content");
+  if (!path || !content) return preview;
   return {
     items: [
-      { ...path, label: copy.conversation.decisionCard.file },
-      ...preview.items
-        .filter((item) => item !== path)
-        .map((item) =>
-          item.label === "content"
-            ? { ...item, label: copy.conversation.decisionCard.contents, block: "text" as const }
-            : item,
-        ),
+      { label: path.value, value: content.value, block: "text" },
+      ...preview.items.filter((item) => item !== path && item !== content),
     ],
   };
 }
@@ -367,7 +366,7 @@ function ApprovalCardBase({
   const { decision } = approval;
   const proposed = approvalPreview(approval, copy);
   const fileWrite = web && approval.tool === "file_write";
-  const preview = fileWrite ? fileWritePreview(proposed, copy) : proposed;
+  const preview = fileWrite ? fileWritePreview(proposed) : proposed;
   const summary = directControls && web ? approvalTitle(approval, copy) : approval.summary;
   const heading = <Text text={`**${summary}**`} />;
   const detail = <PreviewView preview={preview} {...(url ? { url } : {})} />;
@@ -438,27 +437,54 @@ function ApprovalCardBase({
       approval.actsForPerson ? copy.actsForPerson : null,
       approval.expiresAt ? copy.expires(timeToken(approval.expiresAt)) : null,
     ].filter((x): x is string => x !== null);
+    const edit = <Button label={copy.edit} action={{ id: ActionId.edit, payload }} />;
+    const ask = <Button label={copy.askApproval} action={{ id: ActionId.ask, payload }} />;
+    const decline = compactWebDecision ? (
+      <Button
+        label={copy.decline}
+        action={{ id: ActionId.deny, payload }}
+        accessibilityLabel={`${denyLabel}: ${summary}`}
+        // What to do instead goes with the decline, to the agent. A call that acts as
+        // the person takes words only from them, and a card cannot tell who reads it.
+        note={approval.actsForPerson ? undefined : copy.supervision.declineNote}
+      />
+    ) : (
+      <Button
+        label={denyLabel}
+        action={{ id: ActionId.deny, payload }}
+        accessibilityLabel={approval.budget ? undefined : `${denyLabel}: ${approval.summary}`}
+      />
+    );
+    const agentDecides =
+      offerAgent && !approval.budget
+        ? [
+            {
+              label: copy.approvals.letAgentDecide,
+              action: { id: ActionId.approvalMode, payload: { turnId, target: "auto" } },
+            },
+          ]
+        : [];
+    // Saying yes to more than this one call is a step away from saying yes to it.
+    const wider = [
+      ...(approval.rememberable
+        ? [{ label: copy.alwaysAllow(approval.tool), action: { id: ActionId.remember, payload } }]
+        : []),
+      ...agentDecides,
+    ];
     return (
       <>
         <Summary text={copy.approvalNeeded(summary)} />
         <DecisionPanel
           kind="approval"
           state="pending"
-          status={copy.conversation.decisionCard.approval}
           heading={heading}
           meta={meta.length > 0 && <Context items={meta} />}
           controls={
             <Actions blockId={`approval:${approval.id}:r${approval.revision ?? 0}`}>
-              {compactWebDecision && (
-                <Button
-                  label={copy.decline}
-                  action={{ id: ActionId.deny, payload }}
-                  accessibilityLabel={`${denyLabel}: ${summary}`}
-                  // What to do instead goes with the decline, to the agent. A call that acts as
-                  // the person takes words only from them, and a card cannot tell who reads it.
-                  note={approval.actsForPerson ? undefined : copy.supervision.declineNote}
-                />
-              )}
+              {/* On the web the way out comes first and the one filled button ends the row. */}
+              {web && approval.editable && !approval.actsForPerson && edit}
+              {web && !directControls && !approval.budget && ask}
+              {web && decline}
               <Button
                 label={approveLabel}
                 style={approval.destructive ? "danger" : "primary"}
@@ -467,38 +493,19 @@ function ApprovalCardBase({
                 accessibilityLabel={approval.budget ? undefined : `${approveLabel}: ${summary}`}
                 confirm={approval.destructive ? copy.confirmDestructive : undefined}
               />
-              {approval.editable && !approval.actsForPerson && (
-                <Button label={copy.edit} action={{ id: ActionId.edit, payload }} />
-              )}
-              {!directControls && !approval.budget && (
-                <Button label={copy.askApproval} action={{ id: ActionId.ask, payload }} />
-              )}
-              {approval.rememberable && (
+              {web && wider.length > 0 && <Menu label={copy.moreOptions} items={wider} />}
+              {!web && approval.editable && !approval.actsForPerson && edit}
+              {!web && !directControls && !approval.budget && ask}
+              {!web && approval.rememberable && (
                 <Button
                   label={copy.alwaysAllow(approval.tool)}
                   action={{ id: ActionId.remember, payload }}
                 />
               )}
-              {!compactWebDecision && (
-                <Button
-                  label={denyLabel}
-                  action={{ id: ActionId.deny, payload }}
-                  accessibilityLabel={
-                    approval.budget ? undefined : `${denyLabel}: ${approval.summary}`
-                  }
-                />
-              )}
+              {!web && decline}
               {/* The conversation's mode, not this call: a menu, so it never reads as a decision. */}
-              {offerAgent && !approval.budget && (
-                <Menu
-                  label={copy.moreOptions}
-                  items={[
-                    {
-                      label: copy.approvals.letAgentDecide,
-                      action: { id: ActionId.approvalMode, payload: { turnId, target: "auto" } },
-                    },
-                  ]}
-                />
+              {!web && agentDecides.length > 0 && (
+                <Menu label={copy.moreOptions} items={agentDecides} />
               )}
             </Actions>
           }
@@ -620,6 +627,7 @@ function ApprovalBatchBase({
   url,
   copy = defaultCopy,
 }: ApprovalBatchProps) {
+  const web = useSurface().surface === "web";
   const name = `batch:${turnId}`;
   const listed = approvals.filter((a) => shownInBatch(a, copy));
   const card = (a: ApprovalT) => (
@@ -636,17 +644,25 @@ function ApprovalBatchBase({
   if (listed.length < 2) return <>{approvals.map(card)}</>;
   const alone = approvals.filter((a) => !listed.includes(a));
   const acting = listed.filter((a) => a.actsForPerson).map((a) => a.summary);
+  const declines = (
+    <Button
+      label={copy.declineSelected}
+      collects={name}
+      action={{ id: ActionId.deny, payload: { turnId, target: name } }}
+    />
+  );
   return (
     <>
       <Summary text={copy.approvalNeeded(copy.batchTitle(approvals.length))} />
       <DecisionPanel
         kind="approval"
         state="pending"
-        status={copy.conversation.decisionCard.approval}
         heading={<Text text={`**${copy.batchTitle(listed.length)}**`} />}
         meta={acting.length > 0 && <Context items={[copy.actsForPersonIn(acting)]} />}
         controls={
           <Actions blockId={`${name}:actions`}>
+            {/* On the web the way out comes first, as on one approval's card. */}
+            {web && declines}
             <Button
               label={copy.approveSelected}
               style="primary"
@@ -682,11 +698,7 @@ function ApprovalBatchBase({
                 },
               ]}
             />
-            <Button
-              label={copy.declineSelected}
-              collects={name}
-              action={{ id: ActionId.deny, payload: { turnId, target: name } }}
-            />
+            {!web && declines}
           </Actions>
         }
       >
@@ -803,7 +815,6 @@ function ClarificationCardBase({
       <DecisionPanel
         kind="question"
         state="pending"
-        status={copy.conversation.decisionCard.question}
         heading={<Text text={body} />}
         controls={
           <Actions

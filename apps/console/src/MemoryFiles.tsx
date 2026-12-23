@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { Input } from "@humagen/renderweb/ui/input";
-import { CodeEditor, FileBrowser } from "@humagen/web";
+import { CodeEditor, DecisionPair, FileBrowser } from "@humagen/web";
 import { type ReactNode, useEffect, useState } from "react";
 import type {
   DriveVersion,
@@ -768,32 +768,20 @@ export function MemoryFiles({
                   </p>
                 </div>
                 {tree.can_write && (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className={button}
-                      disabled={busy}
-                      onClick={() =>
-                        void change(() =>
-                          api.decideMemoryProposal({ scope, project, agent }, p.id, "approve"),
-                        )
-                      }
-                    >
-                      {copy.approve}
-                    </button>
-                    <button
-                      type="button"
-                      className={button}
-                      disabled={busy}
-                      onClick={() =>
-                        void change(() =>
-                          api.decideMemoryProposal({ scope, project, agent }, p.id, "discard"),
-                        )
-                      }
-                    >
-                      {copy.discard}
-                    </button>
-                  </div>
+                  <DecisionPair
+                    about={p.message || p.changes.map((c) => c.path).join(", ")}
+                    busy={busy}
+                    onDecline={() =>
+                      void change(() =>
+                        api.decideMemoryProposal({ scope, project, agent }, p.id, "discard"),
+                      )
+                    }
+                    onApprove={() =>
+                      void change(() =>
+                        api.decideMemoryProposal({ scope, project, agent }, p.id, "approve"),
+                      )
+                    }
+                  />
                 )}
               </li>
             ))}

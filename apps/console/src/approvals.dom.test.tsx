@@ -37,7 +37,7 @@ function open(message: QueuedApproval, viewer: string) {
 
 /** Denies the one approval on screen and returns what was sent. */
 async function deny(): Promise<unknown> {
-  fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Decline: / }));
   const posted = () => (net?.seen ?? []).find((s) => s.method === "POST");
   await waitFor(() => assert.ok(posted()));
   return posted()?.body;
@@ -145,9 +145,9 @@ test("the page lists every agent's held calls, and its filters narrow the read t
   assert.equal(first.get("kind"), "approval");
   assert.equal(first.get("state"), "open");
   assert.equal(first.has("agent"), false, "every agent's");
-  // Waiting is the row's status, as a pill.
+  // The filter says these wait, so no row repeats it.
   const row = screen.getByRole("listitem");
-  assert.ok(within(row).getByText("Waiting"));
+  assert.equal(within(row).queryByText("Waiting"), null);
   fireEvent.click(screen.getByRole("button", { name: "Answered" }));
   assert.deepEqual(filtered.at(-1), { agent: undefined, state: "answered" });
 
@@ -189,12 +189,15 @@ test("an answered call says how it was settled and by whom, never by subject, an
   render(<Approvals agents={["boss"]} state="answered" viewer="ben" onFilter={() => {}} />);
   await screen.findByText("Search the wiki?");
   assert.ok(screen.getByText("Approved"));
-  assert.ok(screen.getByText(/By Ana/));
+  fireEvent.click(
+    screen.getByRole("button", { name: defaultCopy.approvals.show("Search the wiki?") }),
+  );
+  assert.ok(await screen.findByText(/By Ana/));
   assert.ok(!screen.queryByText(/example\.com/));
-  assert.ok(!screen.queryByRole("button", { name: "Approve" }));
+  assert.ok(!screen.queryByRole("button", { name: /^Approve: / }));
 });
 
-test("a reader who may not answer a call is shown it without Approve or Deny", async () => {
+test("a reader who may not answer a call is shown it without Approve or Decline", async () => {
   net = stubFetch({
     "GET /api/v1/inbox": () => ({
       messages: [
@@ -214,8 +217,8 @@ test("a reader who may not answer a call is shown it without Approve or Deny", a
   });
   render(<Approvals agents={["boss"]} state="waiting" viewer="ben" onFilter={() => {}} />);
   await screen.findByText("Search the wiki?");
-  assert.ok(!screen.queryByRole("button", { name: "Approve" }));
-  assert.ok(!screen.queryByRole("button", { name: "Deny" }));
+  assert.ok(!screen.queryByRole("button", { name: /^Approve: / }));
+  assert.ok(!screen.queryByRole("button", { name: /^Decline: / }));
 });
 
 test("a run held at a limit is answered here with plain words, by someone who may change limits", async () => {
@@ -237,8 +240,8 @@ test("a run held at a limit is answered here with plain words, by someone who ma
   });
   open(held(["approve", "deny"]), "ben");
   await screen.findByText(/reached the daily spend limit/);
-  assert.ok(screen.getByRole("button", { name: "Allow More" }));
-  fireEvent.click(screen.getByRole("button", { name: "Keep Stopped" }));
+  assert.ok(screen.getByRole("button", { name: /^Allow More: / }));
+  fireEvent.click(screen.getByRole("button", { name: /^Keep Stopped: / }));
   const posted = () => (net?.seen ?? []).find((s) => s.method === "POST");
   await waitFor(() => assert.ok(posted()));
   assert.deepEqual(posted()?.body, { action: "deny" });
@@ -248,6 +251,6 @@ test("a run held at a limit is answered here with plain words, by someone who ma
   // Without billing:write the server offers no answer, and the row says who answers.
   open(held([]), "ben");
   await screen.findByText(/reached the daily spend limit/);
-  assert.ok(!screen.queryByRole("button", { name: "Allow More" }));
+  assert.ok(!screen.queryByRole("button", { name: /^Allow More: / }));
   assert.ok(screen.getByText("Only someone who can change limits can answer this."));
 });

@@ -36,54 +36,30 @@ async function openGroup(page: Page, text: RegExp) {
     await line.click();
 }
 
-async function assertRetryDock(page: Page) {
-  const list = page.getByRole("list", { name: "Active runs" });
-  const row = list.getByRole("button", { name: /Retrying · attempt 13/ });
-  const label = row.getByText("Retrying · attempt 13", { exact: true });
+/** Every live agent has its row: a ring that stops it, what it does and how it goes, on one line. */
+async function assertLiveAgents(page: Page) {
+  const list = page.getByRole("region", { name: "In progress" });
+  const row = list.getByRole("button", { name: /Retrying, attempt 13/ });
+  const label = row.getByText("Retrying, attempt 13", { exact: true });
   await label.waitFor();
   const stop = list.getByRole("button", { name: "Stop GitHub Reviewer" });
-  const [rowBox, labelBox, stopBox, listBox] = await Promise.all([
+  const [rowBox, labelBox, stopBox] = await Promise.all([
     row.boundingBox(),
     label.boundingBox(),
     stop.boundingBox(),
-    list.boundingBox(),
   ]);
-  assert.ok(rowBox && labelBox && stopBox && listBox);
-  assert.ok(labelBox.x >= rowBox.x && labelBox.x + labelBox.width <= rowBox.x + rowBox.width);
-  assert.ok(
-    stopBox.x >= rowBox.x + rowBox.width && stopBox.x + stopBox.width <= listBox.x + listBox.width,
-  );
-  assert.equal(await label.evaluate((el) => getComputedStyle(el).whiteSpace), "nowrap");
+  assert.ok(rowBox && labelBox && stopBox);
+  assert.ok(stopBox.x + stopBox.width <= rowBox.x + 1, "The ring leads the row");
+  assert.ok(labelBox.x + labelBox.width <= rowBox.x + rowBox.width, "The status fits its row");
+  assert.ok(rowBox.height <= 45, "A row is one line");
   assert.ok(await list.evaluate((el) => el.scrollWidth <= el.clientWidth), "No sideways scroll");
-  if ((page.viewportSize()?.width ?? 0) <= 390 && (page.viewportSize()?.height ?? 0) >= 640) {
-    // Exercise the CSS hook Safari's visual viewport uses when its keyboard covers the page.
-    await page.evaluate(() => {
-      document.documentElement.dataset.keyboard = "";
-    });
-    const keyboard = await list.boundingBox();
-    assert.ok(keyboard && keyboard.height <= 45, "The keyboard also limits the dock to one row");
-    await page.evaluate(() => {
-      delete document.documentElement.dataset.keyboard;
-    });
-  }
-  if ((page.viewportSize()?.height ?? 0) < 640) {
-    assert.ok(listBox.height <= 45, "A short phone keeps just one row visible");
-    assert.ok(rowBox.height <= 45, "Retry stays on one line");
-    assert.ok(stopBox.height >= 44, "Stop keeps its touch target");
-    const agent = row.locator(".humagen-run-label > :first-child");
-    const task = row.locator(".humagen-run-label > :nth-child(2)");
-    const agentBox = await agent.boundingBox();
-    assert.ok(agentBox && agentBox.width >= 35, "The agent has room before the status");
-    assert.equal(await task.isVisible(), false, "Only the task yields its space");
-    assert.match(
-      (await row.getAttribute("aria-label")) ?? "",
-      /Check the PR and write a long report/,
-    );
-  }
+  const first = list.getByRole("listitem").first();
+  await first.getByText("Needs approval").waitFor();
+  assert.equal(await list.locator('[data-aui="stop-ring"]').count(), 4, "Each agent has its ring");
 }
 
 const scenes: Scene[] = [
-  { name: "active-runs", scene: "active-runs", act: assertRetryDock },
+  { name: "active-runs", scene: "active-runs", act: assertLiveAgents },
   {
     name: "failed-delegated",
     scene: "failed",
@@ -154,7 +130,7 @@ try {
           vp.height < 640 || (only?.length === 1 && only[0] === "active-runs" && vp.width <= 390),
       });
       const page = await context.newPage();
-      // Gallery data is local; a retry dock's nested-call trace is empty.
+      // Gallery data is local; a live agent's nested-call trace is empty.
       await page.route("**/api/v1/**", (route) =>
         route.fulfill({
           json: { nodes: [], hidden: 0, truncated: false },

@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { EllipsisIcon } from "@humagen/renderweb";
+import { EllipsisVerticalIcon } from "@humagen/renderweb";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -133,7 +133,7 @@ export function GitHubRules({
                     aria-label={`More for ${r.name}`}
                     className="inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
                   >
-                    <EllipsisIcon size={16} />
+                    <EllipsisVerticalIcon size={16} />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onSelect={() => setEditing(i)}>Edit</DropdownMenuItem>

@@ -19,7 +19,7 @@ import { servedBranding } from "./branding.ts";
 import { Chat } from "./Chat.tsx";
 import { RunsConversation } from "./ChatConversation.tsx";
 import { takeDeparture } from "./dockArrival.ts";
-import { liveEventSource, stubEventSource, stubFetch } from "./dom.ts";
+import { calloutMore, liveEventSource, stubEventSource, stubFetch } from "./dom.ts";
 import { forgetConfiguredProviders } from "./ModelChain.tsx";
 import { globex } from "./projects.fixtures.ts";
 
@@ -570,7 +570,7 @@ function open(turn: Run, me: string, turns: Run[] = [turn]) {
   );
 }
 
-test("a run-only conversation's Active runs uses its transcript's retry projection", async () => {
+test("a run-only conversation's Details lists its agents with its transcript's retry projection", async () => {
   const live = liveEventSource();
   restoreEvents = live.restore;
   const { error: _, ...base } = failed({ id: "ana", user: "ana" });
@@ -585,7 +585,7 @@ test("a run-only conversation's Active runs uses its transcript's retry projecti
       room={null}
       projects={[]}
       where=""
-      shownView={{}}
+      shownView={{ panel: "details" }}
       openPanel={() => {}}
       canRun
       canLearn={false}
@@ -601,7 +601,9 @@ test("a run-only conversation's Active runs uses its transcript's retry projecti
       activityOpen={false}
     />,
   );
-  const list = within(await screen.findByRole("list", { name: "Active runs" }));
+  const list = within(
+    await screen.findByRole("region", { name: defaultCopy.conversation.activeRuns.label }),
+  );
   await list.findByRole("button", { name: /Working/ });
   act(() => {
     live.send({ run: running.id, agent: running.agent, type: "run.accepted.v1" });
@@ -668,6 +670,26 @@ test("Retry of the first turn of a project's conversation files it in that proje
   });
 });
 
+const moreActions = defaultCopy.conversation.moreActions;
+const failureDrawn = () =>
+  waitFor(() => assert.ok(document.querySelector('[data-aui="status-callout"]')));
+/** What each message's menu offers. */
+async function answerOffers(): Promise<string[]> {
+  const offered: string[] = [];
+  for (const trigger of screen.queryAllByRole("button", { name: moreActions })) {
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const menu = await screen.findByRole("menu");
+    offered.push(
+      ...within(menu)
+        .queryAllByRole("menuitem")
+        .map((i) => i.textContent ?? ""),
+    );
+    fireEvent.keyDown(menu, { key: "Escape" });
+    await waitFor(() => assert.equal(screen.queryByRole("menu"), null));
+  }
+  return offered;
+}
+
 test("Retry is not offered on another person's turn, nor on one that acted for nobody, and nothing is asked", async () => {
   for (const [actor, tag, says] of [
     [
@@ -694,8 +716,9 @@ test("Retry is not offered on another person's turn, nor on one that acted for n
     ],
   ] as const) {
     open(failed(actor, tag), "ben");
-    await screen.findByText(says);
+    await failureDrawn();
     assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+    assert.ok((await calloutMore()).includes(says), says);
     // It can be retried, by someone else, so it does not say it cannot.
     assert.ok(!screen.queryByText(/can't be retried/));
     assert.ok(
@@ -715,11 +738,12 @@ test("Regenerate is offered only on an answered turn that acted for the reader",
   ] as const) {
     open(answered(actor, tag), "ben");
     await screen.findByText("Filed.");
-    assert.ok(!screen.queryByRole("button", { name: "Regenerate" }), JSON.stringify(actor));
+    assert.ok(!(await answerOffers()).includes("Regenerate"), JSON.stringify(actor));
     close();
   }
   open(answered({ id: "ben", display: "Ben", user: "ben" }), "ben");
-  fireEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: moreActions }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Regenerate" }));
   await waitFor(() =>
     assert.ok(net?.seen.some((r) => r.method === "POST" && r.path === "/api/v1/runs")),
   );
@@ -735,15 +759,17 @@ test("a reader's own turn from before humagen said whom a run acts for may be as
   );
   close();
   open(answered(before, "api-3-ben-k1"), "ben");
-  fireEvent.click(await screen.findByRole("button", { name: "Regenerate" }));
+  fireEvent.keyDown(await screen.findByRole("button", { name: moreActions }), { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Regenerate" }));
   await waitFor(() =>
     assert.ok(net?.seen.some((r) => r.method === "POST" && r.path === "/api/v1/runs")),
   );
   close();
   // Someone else's is still not the reader's.
   open(failed(before, "api-r-0123456789abcdefghijkl"), "ana");
-  await screen.findByText("This turn acted for Ben, so only they can retry it.");
+  await failureDrawn();
   assert.ok(!screen.queryByRole("button", { name: "Retry" }));
+  assert.match(await calloutMore(), /This turn acted for Ben, so only they can retry it\./);
 });
 
 const id = "api-r-conversation";
@@ -862,13 +888,12 @@ test("a turn from before humagen said whom a run acts for is not the reader's wh
     failed(bens, "api-r-bbbbbbbbbbbbbbbbbbbbbb"),
   ]) {
     open(turn, "ben", [anas, turn]);
-    await screen.findByText(
-      turn.status === "failed"
-        ? "This turn acted for nobody, so it is not retried here, where it would act for you."
-        : "Filed.",
-    );
+    if (turn.status === "failed") {
+      await failureDrawn();
+      assert.match(await calloutMore(), /This turn acted for nobody, so it is not retried here/);
+    } else await screen.findByText("Filed.");
     assert.ok(
-      !screen.queryByRole("button", { name: "Regenerate" }),
+      !(await answerOffers()).includes("Regenerate"),
       "ben's Regenerate of ana's words is not his",
     );
     assert.ok(
@@ -882,13 +907,12 @@ test("a turn from before humagen said whom a run acts for is not the reader's wh
     failed(bens, "api-9-svc-slack-slack-T1-C1-1700000000-000100"),
   ]) {
     open(turn, "ben");
-    await screen.findByText(
-      turn.status === "failed"
-        ? "This turn acted for nobody, so it is not retried here, where it would act for you."
-        : "Filed.",
-    );
+    if (turn.status === "failed") {
+      await failureDrawn();
+      assert.match(await calloutMore(), /This turn acted for nobody, so it is not retried here/);
+    } else await screen.findByText("Filed.");
     assert.ok(
-      !screen.queryByRole("button", { name: "Regenerate" }),
+      !(await answerOffers()).includes("Regenerate"),
       "a turn the Slack app asked for ben is not his here",
     );
     assert.ok(!screen.queryByRole("button", { name: "Retry" }));
@@ -1128,7 +1152,7 @@ test("Home's first message says what it did in the conversation it opens", async
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ad"]));
 });
 
-test("Home's mark hops at rest, thinks from Send until the conversation opens, and rests again when the send fails", async () => {
+test("Home's mark hops at rest, gives way to the conversation at Send, and rests again when the send fails", async () => {
   const motion = () => document.querySelector("svg.hm-mark")?.getAttribute("data-motion");
   const { opened } = openChat(workspace("lead"), { branding: servedBranding() });
   assert.equal(motion(), "idle", "at rest");
@@ -1144,10 +1168,12 @@ test("Home's mark hops at rest, thinks from Send until the conversation opens, a
     "POST /api/v1/sessions": () => new Promise<Response>((done) => (answer = done)),
   });
   fireEvent.keyDown(box(), { key: "Enter" });
-  await waitFor(() => assert.equal(motion(), "thinking"));
+  const log = await screen.findByRole("log");
   await waitFor(() => assert.ok(net?.seen.some((r) => r.method === "POST")));
-  assert.equal(motion(), "thinking", "it thinks while the send is on its way");
-  assert.deepEqual(opened, [], "the conversation is not open yet");
+  assert.ok(within(log).getByRole("article", { name: "Message from ada" }), "the message is there");
+  assert.ok(within(log).getByRole("status", { name: "Working" }), "and the agent at work on it");
+  assert.equal(document.querySelector(".humagen-home"), null, "Home has gone");
+  assert.deepEqual(opened, [], "the server has not answered yet");
 
   // The send fails: the mark goes back to rest, and the words go back to the box.
   answer(new Response(JSON.stringify({ error: "no" }), { status: 500 }));
@@ -1899,4 +1925,40 @@ test("a flat coordinator still exposes a keyboard-accessible stop button", () =>
   );
   fireEvent.click(screen.getByRole("button", { name: "Stop humagen" }));
   assert.ok(stopped);
+});
+
+test("an answer's words stand in one column under its agent's name, and its time ends that line", () => {
+  const turn = {
+    ...emptyTurn("columns", { name: "ops" }),
+    text: "The deploy failed on a bad token.",
+    status: "failed" as const,
+    failure: { kind: "internal" as const, message: "It ran out of steps." },
+  };
+  const said = (extra: { coordinator?: boolean; timeAbove?: boolean } = {}) => {
+    cleanup();
+    const { container } = render(
+      <WebSurface>
+        <AgentMessage turn={turn} timestamp="just now" {...extra} />
+      </WebSurface>,
+    );
+    return container;
+  };
+  const named = said();
+  const words = named.querySelector(".aui-voice .aui-says");
+  assert.ok(words, "an answer has a column for its words");
+  assert.ok(words.textContent?.includes("bad token"), "the text is in the words' column");
+  assert.ok(words.querySelector(".aui-marked .aui-mark"), "and the failure's shape hangs from it");
+  const time = named.querySelector("header [data-aui='message-time']");
+  assert.equal(time?.textContent, "just now");
+  assert.equal(time, time?.parentElement?.lastElementChild, "the last thing on the name's line");
+  assert.match(time?.className ?? "", /pointer-coarse:opacity-100/, "shown on a touch screen");
+  // The message right above said the same time, so a touch screen waits for a tap.
+  const again = said({ timeAbove: true }).querySelector("[data-aui='message-time']");
+  assert.ok(again, "still there for a pointer and a tap");
+  assert.doesNotMatch(again.className, /pointer-coarse:opacity-100/);
+  // The coordinator has no picture and no name, so nothing is set in under one.
+  const flat = said({ coordinator: true });
+  assert.ok(!flat.querySelector(".aui-says, .aui-voice header"));
+  assert.ok(flat.textContent?.includes("bad token"));
+  cleanup();
 });

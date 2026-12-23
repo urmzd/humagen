@@ -1,14 +1,13 @@
 import { defaultCopy } from "@humagen/components";
 import {
   CheckIcon,
-  EllipsisIcon,
   EllipsisVerticalIcon,
   PlusIcon,
   SearchIcon,
   Tooltip,
   XIcon,
 } from "@humagen/renderweb";
-import { AgentInitials, AgentOrb, type OrbState, usePresence } from "@humagen/web";
+import { AgentInitials, type OrbState, usePresence } from "@humagen/web";
 import { createPortal } from "react-dom";
 import { agentHue, requestAgentHue, subscribeHues } from "./agentHues.ts";
 import { agentShown, brandShown } from "./branding.ts";
@@ -850,14 +849,13 @@ export function AgentTint({
 }
 
 /**
- * An agent's mark is its bot in its own color. The same mark sits beside its
- * answers, where it moves while the agent works, so the mark in a list and
- * the presence in a conversation are one thing. Below 16px there is no room
- * for a bot, and the mark is the orb alone, in the agent's color. The entry
- * agent is the product itself: its mark is Humagen's at every size, in the
- * theme's own black or white, or the workspace's logo when it has one.
- * Humagen's mark moves only by the `state` it is given: with none it is
- * still. `hop` asks for its idle hop, where the mark is the subject.
+ * An agent's mark is its mascot in its own color, the same drawing at every
+ * size (AgentInitials), so the mark in a list and the one beside an answer,
+ * where it moves while the agent works, are one thing. The entry agent is the
+ * product itself: its mark is Humagen's at every size, in the theme's own
+ * black or white, or the workspace's logo when it has one. Humagen's mark
+ * moves only by the `state` it is given: with none it is still. `hop` asks for
+ * its idle hop, where the mark is the subject.
  */
 export function AgentMark({
   name,
@@ -881,11 +879,7 @@ export function AgentMark({
       className="inline-flex shrink-0 items-center align-middle"
       style={{ "--aui-accent-h": hueOf(name) } as CSSProperties}
     >
-      {size >= 16 ? (
-        <AgentInitials name={brandShown(name)} lookOf={name} state={state} size={size} hop={hop} />
-      ) : (
-        <AgentOrb state={state} size={size} label="" hop={hop} agent={name} />
-      )}
+      <AgentInitials name={brandShown(name)} lookOf={name} state={state} size={size} hop={hop} />
     </span>
   );
 }
@@ -1140,15 +1134,17 @@ export function Segmented<T extends string>({
 }) {
   const strip = useStrip<HTMLDivElement>(value);
   // A fieldset is as wide as its content unless told otherwise, so min-w-0 lets it
-  // fit the column; its choices then scroll inside the box, each on one line.
+  // fit the column; its choices then scroll inside the box, each on one line. On touch
+  // the strip is 44px tall behind a box of the same small size, so the choices' touch
+  // targets are not clipped by the scroll.
   return (
     <fieldset
-      className={`inline-flex ${filterHeight} pointer-coarse:h-auto min-w-0 max-w-full w-fit rounded-aui border border-input p-0.5`}
+      className={`inline-flex ${filterHeight} min-w-0 max-w-full w-fit rounded-aui border border-input p-0.5`}
     >
       <legend className="sr-only">{label}</legend>
       <div
         ref={strip}
-        className="humagen-strip humagen-segments flex min-w-0 overflow-x-auto [scrollbar-width:none]"
+        className="humagen-strip humagen-segments flex min-w-0 overflow-x-auto [scrollbar-width:none] pointer-coarse:-my-[7px] pointer-coarse:py-[7px]"
       >
         {options.map((o) => (
           <button
@@ -1159,7 +1155,7 @@ export function Segmented<T extends string>({
             disabled={o.disabled}
             title={o.title}
             onClick={() => onChange(o.id)}
-            className="inline-flex h-[30px] pointer-coarse:h-11 pointer-coarse:min-w-11 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-aui-sm px-2.5 text-aui-xs text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:text-aui-fg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-aui-muted motion-reduce:transition-none"
+            className="inline-flex h-[30px] pointer-coarse:min-w-11 justify-center shrink-0 items-center gap-1.5 whitespace-nowrap rounded-aui-sm px-2.5 text-aui-xs text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:text-aui-fg disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:text-aui-muted motion-reduce:transition-none"
           >
             {o.icon}
             {o.label}
@@ -1433,7 +1429,7 @@ export function PageActions({
   );
 }
 
-/** The More control: a square icon button with three vertical dots, after a page's other actions. */
+/** The More control: a square icon button with three vertical dots, the last control in its row (DES-176). */
 const moreControl =
   "inline-flex size-9 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-expanded:bg-aui-hover aria-expanded:text-aui-fg";
 
@@ -1471,6 +1467,14 @@ export function MoreMenu({
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   const shift = useInsideGutter(list, root, open);
+  // At the foot of the screen, as in a phone's selection bar, it opens upwards.
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return setUp(false);
+    const at = root.current?.getBoundingClientRect();
+    const tall = (list.current?.offsetHeight ?? 0) + 16;
+    if (at) setUp(at.bottom + tall > window.innerHeight && at.top > tall);
+  }, [open]);
   const everyday = items.filter((i) => !i.destructive);
   const destructive = items.filter((i) => i.destructive);
 
@@ -1537,7 +1541,7 @@ export function MoreMenu({
           }
         }}
       >
-        <EllipsisIcon size={18} />
+        <EllipsisVerticalIcon size={18} />
       </button>
       {open && (
         <div
@@ -1567,7 +1571,7 @@ export function MoreMenu({
               close();
             }
           }}
-          className="humagen-glass-pop absolute top-full right-0 z-40 mt-2 flex w-56 max-w-[calc(100vw-2rem)] flex-col rounded-aui-lg p-1.5"
+          className={`humagen-glass-pop absolute right-0 z-40 flex w-56 max-w-[calc(100vw-2rem)] flex-col rounded-aui-lg p-1.5 ${up ? "bottom-full mb-2" : "top-full mt-2"}`}
         >
           {everyday.map(entry)}
           {everyday.length > 0 && destructive.length > 0 && <MenuSeparator />}
@@ -1971,22 +1975,6 @@ export type Option<T extends string = string> = {
   spoken?: string;
 };
 
-/** Where a pane's menu may open: its scroller's box, within the window. */
-function roomIn(root: HTMLElement): { top: number; bottom: number } {
-  let top = 0;
-  let bottom = window.innerHeight;
-  for (let at = root.parentElement; at && at !== document.body; at = at.parentElement) {
-    if (!/auto|scroll|hidden|clip/.test(getComputedStyle(at).overflowY)) continue;
-    const box = at.getBoundingClientRect();
-    top = Math.max(top, box.top);
-    bottom = Math.min(bottom, box.bottom);
-    break;
-  }
-  return { top, bottom };
-}
-
-const PANE_GAP = 12;
-
 /** Whether the person points with a finger. */
 export const coarse = () =>
   typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
@@ -2004,7 +1992,6 @@ export function Menu<T extends string>({
   onChange,
   disabled,
   quiet,
-  pane,
   shows,
   header,
   filterLabel,
@@ -2020,13 +2007,6 @@ export function Menu<T extends string>({
   disabled?: boolean;
   /** Text only, for a menu that sits in a line of other controls. */
   quiet?: boolean;
-  /**
-   * On a line of its own in a pane: a text action (44px on touch), a panel as
-   * wide as the line inside the pane's scroller, and on touch it opens on the
-   * list, not the filter, so no keyboard covers it. While `disabled` it is
-   * aria-disabled, so it keeps focus that was on it or was moved to it.
-   */
-  pane?: boolean;
   /** What the button says, when it is not the chosen option's label. */
   shows?: ReactNode;
   /** The filter's name, when "Filter" does not say what it matches. */
@@ -2037,7 +2017,6 @@ export function Menu<T extends string>({
   const [open, setOpen] = useState(false);
   const present = usePresence(open);
   const [up, setUp] = useState(false);
-  const [room, setRoom] = useState<number>();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   // Whether keys moved to the active row, which is then ringed.
@@ -2050,7 +2029,7 @@ export function Menu<T extends string>({
   const filter = useRef<HTMLInputElement>(null);
   const typed = useRef({ text: "", at: 0 });
   const id = useId();
-  const shift = useInsideGutter(panel, root, open && !pane);
+  const shift = useInsideGutter(panel, root, open);
 
   const searchable = options.length > 8;
   const listFocused = !searchable || onList;
@@ -2064,14 +2043,9 @@ export function Menu<T extends string>({
 
   const show = (keys = false) => {
     const box = root.current?.getBoundingClientRect();
-    if (box && root.current) {
-      // Measured in a pane's scroller, it is not cut off nor makes the pane scroll.
-      const { top, bottom } = pane ? roomIn(root.current) : { top: 0, bottom: window.innerHeight };
-      const below = bottom - box.bottom;
-      const above = box.top - top;
-      const upward = below < 300 && above > below;
-      setUp(upward);
-      setRoom(pane ? Math.max(0, (upward ? above : below) - PANE_GAP) : undefined);
+    if (box) {
+      const below = window.innerHeight - box.bottom;
+      setUp(below < 300 && box.top > below);
     }
     setQuery("");
     setActive(
@@ -2081,7 +2055,7 @@ export function Menu<T extends string>({
       ),
     );
     setByKeys(keys);
-    setOnList(!!pane && coarse());
+    setOnList(false);
     setOpen(true);
   };
   const hide = (refocus = true) => {
@@ -2161,16 +2135,12 @@ export function Menu<T extends string>({
         setByKeys(false);
       }}
       onClick={() => pick(o)}
-      className={`flex cursor-pointer items-center gap-2.5 rounded-aui px-2.5 py-1.5 text-aui-sm text-aui-fg data-[active=true]:bg-aui-hover data-[via=keys]:outline-2 data-[via=keys]:-outline-offset-2 data-[via=keys]:outline-aui-accent ${pane ? "pointer-coarse:min-h-11" : ""}`}
+      className="flex cursor-pointer items-center gap-2.5 rounded-aui px-2.5 py-1.5 text-aui-sm text-aui-fg data-[active=true]:bg-aui-hover data-[via=keys]:outline-2 data-[via=keys]:-outline-offset-2 data-[via=keys]:outline-aui-accent pointer-coarse:min-h-11"
     >
       {o.mark}
       <span className="min-w-0 flex-1">
         <span className="block truncate">{o.label}</span>
-        {o.hint && (
-          <span className={`${pane ? "line-clamp-2" : "block"} text-aui-xs text-aui-muted`}>
-            {o.hint}
-          </span>
-        )}
+        {o.hint && <span className="block text-aui-xs text-aui-muted">{o.hint}</span>}
       </span>
       {o.value === value && shows === undefined && <CheckIcon size={14} className="text-aui-fg" />}
     </li>
@@ -2184,37 +2154,29 @@ export function Menu<T extends string>({
   const activeId = shown[active] ? `${id}-${active}` : undefined;
 
   return (
-    <div
-      ref={root}
-      className={`relative ${pane ? "flex w-full" : quiet ? "inline-flex" : "flex"} ${className}`}
-    >
+    <div ref={root} className={`relative ${quiet ? "inline-flex" : "flex"} ${className}`}>
       <button
         type="button"
         aria-label={chosen ? `${label}: ${chosen.label}` : value ? `${label}: ${value}` : label}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        disabled={pane ? undefined : disabled}
-        aria-disabled={pane && disabled ? true : undefined}
+        disabled={disabled}
         // A click from the keyboard (detail 0) opens with the row ringed.
         onClick={(e) => {
-          if (pane && disabled) return;
           if (open) hide();
           else show(e.detail === 0);
         }}
         onKeyDown={(e) => {
-          if (pane && disabled) return;
           if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
             e.preventDefault();
             show(true);
           }
         }}
         className={
-          pane
-            ? `${textAction} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`
-            : quiet
-              ? "inline-flex h-7 max-w-60 items-center gap-1 rounded-aui px-1.5 text-aui-sm text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg"
-              : `flex ${filterHeight} pointer-coarse:h-11 w-full min-w-0 items-center gap-2 rounded-aui border border-input bg-aui-bg px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:border-aui-ring focus-visible:border-aui-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aui-ring disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-aui-accent`
+          quiet
+            ? "inline-flex h-7 max-w-60 items-center gap-1 rounded-aui px-1.5 text-aui-sm text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg"
+            : `flex ${filterHeight} pointer-coarse:h-11 w-full min-w-0 items-center gap-2 rounded-aui border border-input bg-aui-bg px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:border-aui-ring focus-visible:border-aui-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-aui-ring disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-aui-accent`
         }
       >
         {shows === undefined && chosen?.mark}
@@ -2231,15 +2193,10 @@ export function Menu<T extends string>({
           style={
             {
               ...(shift ? { translate: `${shift}px 0` } : {}),
-              ...(room !== undefined ? { maxHeight: Math.min(320, room) } : {}),
               "--humagen-pop-origin": `${up ? "bottom" : "top"} ${align}`,
             } as CSSProperties
           }
-          className={`humagen-glass-pop humagen-pop absolute z-40 flex max-h-80 flex-col rounded-aui-lg p-1 ${
-            pane
-              ? "left-0 w-full"
-              : `max-w-[min(22rem,calc(100vw-2rem))] min-w-full ${quiet ? "w-max min-w-44" : ""} ${align === "right" ? "right-0" : "left-0"}`
-          } ${up ? "bottom-full mb-1.5" : "top-full mt-1.5"}`}
+          className={`humagen-glass-pop humagen-pop absolute z-40 flex max-h-80 max-w-[min(22rem,calc(100vw-2rem))] min-w-full flex-col rounded-aui-lg p-1 ${quiet ? "w-max min-w-44" : ""} ${align === "right" ? "right-0" : "left-0"} ${up ? "bottom-full mb-1.5" : "top-full mt-1.5"}`}
         >
           {header && (
             <div className="shrink-0 border-[var(--humagen-rule)] border-b px-2.5 pt-1.5 pb-2 text-aui-xs text-aui-muted">
@@ -2276,7 +2233,7 @@ export function Menu<T extends string>({
             aria-activedescendant={listFocused ? activeId : undefined}
             tabIndex={-1}
             onFocus={() => setOnList(true)}
-            className={`aui-scroll min-h-0 overflow-y-auto outline-none ${pane ? "overscroll-contain" : ""}`}
+            className="aui-scroll min-h-0 overflow-y-auto outline-none"
           >
             {shown.length === 0 && (
               <li className="px-2.5 py-2 text-aui-sm text-aui-muted">{picker.nothingMatches}</li>

@@ -16,7 +16,7 @@ import {
 } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { RunSteps } from "./RunSteps.tsx";
+import { calloutMore } from "./dom.ts";
 import {
   connectTurn,
   failedTurn,
@@ -29,7 +29,6 @@ import {
 afterEach(() => cleanup());
 
 const line = defaultCopy.conversation.toolLine;
-const steps = defaultCopy.runSteps;
 const call = defaultCopy.conversation.callFailure;
 
 function show(node: ReactNode, onAction: (a: UiAction) => void = () => {}) {
@@ -43,17 +42,17 @@ test("the failed count opens the steps at the failures, each saying why", () => 
   const reasons = screen.getAllByTestId("failure-reason").map((r) => r.textContent ?? "");
   assert.equal(reasons.length, 2);
   assert.ok(reasons[0]?.includes("no GitHub connection can read urmzd/humagen"));
-  // Only the first line is said; the rest waits behind Show Details.
+  // Only the first line is said; the rest opens under the step.
   assert.ok(!reasons[0]?.includes("refused before it was sent"));
   const failed = screen
     .getAllByTestId("tool-row")
     .find((r) => r.getAttribute("data-failed") === "true") as HTMLElement;
-  fireEvent.click(within(failed).getByRole("button", { name: line.showDetails }));
+  fireEvent.click(within(failed).getByRole("button", { expanded: false }));
   assert.ok(within(failed).getByText(/refused before it was sent/));
-  assert.ok(within(failed).getByRole("button", { name: line.hideDetails }));
+  assert.ok(within(failed).getByRole("button", { expanded: true }));
 });
 
-test("a failed answer is one callout: what failed in plain words, and no title or icon over it", () => {
+test("a failed answer is one callout: what failed in plain words, and no title or icon over it", async () => {
   const raw =
     'durable: max attempts exhausted: runtime: run r1: agent "github-reviewer" version 1.0.0: platform: model provider: @github-reviewer needs a model provider its models name (anthropic); an administrator enables one in Settings, under Model providers';
   const turn: Turn = {
@@ -69,9 +68,15 @@ test("a failed answer is one callout: what failed in plain words, and no title o
   );
   const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
   assert.equal(callout.getAttribute("data-tone"), "bad");
+  // The line is what happened. What to do about it is behind its chevron, before anything else.
   assert.equal(
     callout.querySelector("[data-callout-lead]")?.textContent,
-    words.because.no_model_provider,
+    "Its model provider is off.",
+  );
+  assert.ok(!callout.textContent?.includes("An admin can turn it on in Settings."));
+  assert.match(
+    await calloutMore(),
+    /^Its model provider is off\.An admin can turn it on in Settings\./,
   );
   // The header says Failed: the callout has no title of its own, and the old callout is gone.
   assert.ok(!callout.textContent?.includes(words.couldNotRun("GitHub Reviewer")));
@@ -84,20 +89,41 @@ test("a failed answer is one callout: what failed in plain words, and no title o
 
 test("a failure Retry can help offers Retry, and Report Issue is the host's", () => {
   const turn: Turn = {
-    ...emptyTurn("r-denied", { name: "helper" }),
+    ...emptyTurn("r-slow", { name: "helper" }),
     status: "failed",
-    failure: failureOf("sandbox: exec: egress: denied", "r-denied"),
+    failure: failureOf("llm call exceeded timeout 30s: context deadline exceeded", "r-slow"),
   };
   const actions: UiAction[] = [];
   show(<AgentMessage turn={turn} disclaimer={false} />, (a) => actions.push(a));
-  assert.ok(document.body.textContent?.includes(defaultCopy.runFailure.because.permission_denied));
+  const lead = document.querySelector("[data-callout-lead]")?.textContent ?? "";
+  assert.ok(defaultCopy.runFailure.because.timeout.startsWith(lead) && lead);
   fireEvent.click(screen.getByRole("button", { name: defaultCopy.retry }));
   assert.equal(actions[0]?.id, ActionId.retry);
   assert.equal(screen.queryByRole("button", { name: defaultCopy.report }), null);
-  assert.ok(!document.body.textContent?.includes("egress"));
+  assert.ok(!document.body.textContent?.includes("deadline"));
 });
 
-test("an error no cause matches is said in its own words, each try behind Show Details", () => {
+test("a failure the same request meets again offers no Retry, and still says what happened", () => {
+  const errors = [
+    "sandbox: exec: egress: denied",
+    "agent: max iterations reached",
+    'provider anthropic (model claude, status 400): 400 {"message":"prompt is too long"}',
+  ];
+  for (const error of errors) {
+    const turn: Turn = {
+      ...emptyTurn("r-again", { name: "helper" }),
+      status: "failed",
+      failure: failureOf(error, "r-again"),
+    };
+    show(<AgentMessage turn={turn} disclaimer={false} />);
+    const callout = screen.getByRole("region", { name: defaultCopy.status.failed });
+    assert.ok(callout.querySelector("[data-callout-lead]")?.textContent, error);
+    assert.equal(within(callout).queryByRole("button", { name: defaultCopy.retry }), null, error);
+    cleanup();
+  }
+});
+
+test("an error no cause matches is said in its own words, each try behind Show Details", async () => {
   const turn: Turn = {
     ...emptyTurn("r-odd", { name: "helper" }),
     status: "failed",
@@ -116,18 +142,19 @@ test("an error no cause matches is said in its own words, each try behind Show D
     callout.querySelector("[data-callout-lead]")?.textContent,
     "It stopped on an error: provider: 529 overloaded.",
   );
-  assert.ok(callout.textContent?.includes(defaultCopy.turnCallout.tries(2)));
   assert.equal(screen.queryByTestId("tries"), null);
+  assert.equal(callout.querySelector("[data-callout-facts]"), null);
   fireEvent.click(
     within(callout).getByRole("button", { name: defaultCopy.turnCallout.showDetails }),
   );
   const tries = screen.getByTestId("tries");
+  assert.ok(callout.textContent?.includes(defaultCopy.turnCallout.tries(2)));
   assert.match(tries.textContent ?? "", /Try 1.*529 overloaded.*Try 2.*overloaded again/s);
   assert.ok(within(tries).getByRole("button", { name: defaultCopy.turnCallout.copy }));
   fireEvent.click(
     within(callout).getByRole("button", { name: defaultCopy.turnCallout.hideDetails }),
   );
-  assert.equal(screen.queryByTestId("tries"), null);
+  await waitFor(() => assert.equal(screen.queryByTestId("tries"), null));
 });
 
 test("while the runtime tries again the callout says which try, and a try that worked leaves one quiet line", () => {
@@ -160,7 +187,7 @@ test("while the runtime tries again the callout says which try, and a try that w
   assert.equal(document.querySelector('[data-aui="status-callout"]'), null);
   const quiet = document.querySelector<HTMLElement>('[data-aui="retried-line"]') as HTMLElement;
   assert.ok(quiet.textContent?.includes(defaultCopy.turnCallout.retried(1)));
-  fireEvent.click(within(quiet).getByRole("button", { name: defaultCopy.turnCallout.details }));
+  fireEvent.click(within(quiet).getByRole("button", { name: defaultCopy.turnCallout.showDetails }));
   assert.match(screen.getByTestId("tries").textContent ?? "", /529 overloaded/);
 });
 
@@ -185,7 +212,7 @@ test("the try under way is counted from the failed ones, and never past the budg
   show(<AgentMessage turn={working([2, 3, 4, 5, 6], 5)} disclaimer={false} />);
   const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
   assert.equal(callout.querySelector("[data-callout-lead]")?.textContent, words.allTriesFailed(5));
-  assert.doesNotMatch(document.body.textContent ?? "", /6 of 5|Retrying · 6/);
+  assert.doesNotMatch(document.body.textContent ?? "", /6 of 5|Retrying, 6/);
   fireEvent.click(within(callout).getByRole("button", { name: words.showDetails }));
   // Each try is named by its place, as "5 tries" counts them.
   const lines = [...screen.getByTestId("tries").querySelectorAll("li > span:first-child")].map(
@@ -246,7 +273,7 @@ test("a try a later one replaced keeps its words and steps behind Show Details, 
   );
 });
 
-test("between tries the answer keeps the failed try's words and steps where they were, quiet and named as that try's, until the next try speaks", () => {
+test("between tries the answer keeps the failed try's words and steps where they were, quiet and named as that try's, until the next try speaks", async () => {
   const words = defaultCopy.turnCallout;
   const failedTry = {
     attempt: 1,
@@ -272,10 +299,7 @@ test("between tries the answer keeps the failed try's words and steps where they
   assert.doesNotMatch(held.className, /opacity-|animate|transition/);
   const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
   assert.equal(callout.querySelector("[data-callout-lead]")?.textContent, words.retrying(2, 5));
-  assert.match(
-    callout.querySelector("[data-callout-facts]")?.textContent ?? "",
-    new RegExp(words.heldTry(1)),
-  );
+  assert.match(await calloutMore(), new RegExp(words.heldTry(1)));
   // The held words come before the retry line, where the try said them.
   assert.ok(held.compareDocumentPosition(callout) & Node.DOCUMENT_POSITION_FOLLOWING);
 
@@ -493,7 +517,7 @@ test("a turn that ended with calls under way draws them still, with no result, n
     const changes = within(answer).getByTestId("turn-changes");
     assert.match(changes.textContent ?? "", /notes\.md/, status);
     assert.doesNotMatch(changes.textContent ?? "", /plan\.md/, status);
-    assert.match(changes.textContent ?? "", /1 file changed/, status);
+    assert.equal(changes.getAttribute("aria-label"), "1 file changed", status);
     cleanup();
   }
 });
@@ -696,20 +720,6 @@ test("a call that handed work over is not left without a result by its caller's 
     assert.doesNotMatch(handed.textContent ?? "", /no result/i, status);
     assert.match(handed.textContent ?? "", /Working/, status);
     cleanup();
-    // The Steps card says the same of each: it names the handed-over call as under way, as its row does.
-    render(<RunSteps turn={turn} />);
-    const card = document.querySelector<HTMLElement>("[data-run-steps]");
-    const summary = card?.querySelector("summary");
-    assert.ok(summary, status);
-    assert.match(summary.textContent ?? "", new RegExp(`Scout${steps.state.started}$`), status);
-    assert.doesNotMatch(summary.textContent ?? "", new RegExp(steps.state.noResult), status);
-    const states = [...(card?.querySelectorAll("ol li") ?? [])].map((li) => li.textContent);
-    assert.deepEqual(
-      states,
-      [`○Scout${steps.state.noResult}`, `○Scout${steps.state.started}`],
-      status,
-    );
-    cleanup();
   }
   // Between tries, a held try ends everything it holds, a call that handed work over too.
   const held: Turn = {
@@ -719,11 +729,11 @@ test("a call that handed work over is not left without a result by its caller's 
     tries: [{ attempt: 1, error: "sandbox: no runtime", text: "I asked scout.", tasks }],
     tryMark: { text: 0, reasoning: 0, thoughts: 0, tasks: 0 },
   };
-  render(<RunSteps turn={held} />);
-  const heldStates = [...document.querySelectorAll("[data-run-steps] ol li")].map(
-    (li) => li.textContent,
-  );
-  assert.deepEqual(heldStates, [`○Scout${steps.state.noResult}`, `○Scout${steps.state.noResult}`]);
+  show(<AgentMessage turn={held} disclaimer={false} />);
+  const calls = [...document.querySelectorAll<HTMLElement>('[data-aui="agent-call"]')];
+  assert.equal(calls.length, 2);
+  for (const call of calls) assert.ok(within(call).getByText(line.noResult));
+  cleanup();
 });
 
 test("a failed try's words that run past their first lines open in full with Show More", () => {
@@ -801,7 +811,7 @@ test("a failure a later call recovered reads as retried, quietly, with its reaso
   // Nothing failed that still stands: no failed count, and no alarm color on the line.
   assert.equal(within(group).queryByTestId("failed-count"), null);
   assert.equal(group.querySelector(".text-aui-bad"), null);
-  // Opened, the attempt is there, said as retried, and its reason waits behind Show Details.
+  // Opened, the attempt is there, said as retried, and the rest of its reason opens under it.
   fireEvent.click(within(group).getByRole("button", { expanded: false }));
   const rows = screen.getAllByTestId("tool-row");
   const retried = rows.find((r) => r.getAttribute("data-retried") === "true") as HTMLElement;
@@ -810,7 +820,7 @@ test("a failure a later call recovered reads as retried, quietly, with its reaso
   assert.ok(within(retried).getByText(line.retriedRow));
   assert.ok(within(retried).getByTestId("failure-reason").textContent?.includes("undeliverable"));
   assert.equal(retried.querySelector(".text-aui-bad"), null);
-  fireEvent.click(within(retried).getByRole("button", { name: line.showDetails }));
+  fireEvent.click(within(retried).getByRole("button", { expanded: false }));
   assert.ok(within(retried).getByText(/urmzd\/humagen/, { selector: "pre, code, span, p, div" }));
 });
 
@@ -843,7 +853,8 @@ test("a failed delegated run says why, opens its run, and Retry asks the agent a
     failure.textContent?.includes("GitHub is not connected for the person this run acts for"),
   );
   assert.ok(!failure.textContent?.includes("three times"));
-  fireEvent.click(within(failure).getByRole("button", { name: call.details }));
+  // The line above the reason is what opens the run.
+  fireEvent.click(document.querySelector('button[aria-haspopup="dialog"]') as HTMLElement);
   assert.deepEqual(seen.at(-1), {
     id: ActionId.openRun,
     payload: { turnId: "turn-failed", target: "r-reviewer-1" },
@@ -858,8 +869,11 @@ test("a failed delegated run says why, opens its run, and Retry asks the agent a
       turnId: "turn-failed",
       agent: "github-reviewer",
       text: "Check the CI status and open pull requests of urmzd/humagen and urmzd/humagen-sdk.",
+      // Why it failed, for the host to say whether asking again can help.
+      error: asked[0]?.error,
     },
   ]);
+  assert.match(asked[0]?.error ?? "", /GitHub is not connected/);
   // Posted, it says so and is not pressed again.
   const sent = () =>
     within(failure).getByRole("button", {

@@ -204,7 +204,7 @@ test("Sandboxes shows the session sandbox and a nested sandbox per agent run", a
   // A file it left opens in Files.
   fireEvent.click(screen.getByRole("button", { name: words.openFile("report.md") }));
   assert.equal(activeKey(views.at(-1) ?? {}), "file:report.md");
-  assert.ok(await screen.findByRole("textbox", { name: "Edit report.md" }));
+  assert.ok(await screen.findByRole("region", { name: "report.md" }));
 });
 
 test("a run that left nothing and a conversation with no runs say so", async () => {

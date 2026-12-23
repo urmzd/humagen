@@ -33,8 +33,8 @@ export function startedWork(tool: string | undefined, output: string | undefined
 }
 
 /**
- * A call whose agent was stopped, as the platform records it: the call ends
- * in error with "<agent> was stopped: <why>" (internal/platform/delegate.go).
+ * A call whose agent was stopped, as a turn shows it: ended without its
+ * answer, with "<agent> was stopped: <why>" (stoppedCallLine in the adapter).
  * Read after a reload, when nothing on this page asked for the stop.
  */
 export function stoppedCall(agent: string, status: string, output: string | undefined): boolean {

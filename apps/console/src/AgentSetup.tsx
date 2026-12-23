@@ -96,7 +96,7 @@ function TestResult({ run, onRefresh }: { run: Run; onRefresh: () => void }) {
       </WebSurface>
       <Problem message={problem} />
       {answered.note && (
-        <p role="status" className="text-aui-xs text-aui-muted">
+        <p role="status" className="aui-says text-aui-xs text-aui-muted">
           {answered.note}
         </p>
       )}

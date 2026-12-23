@@ -419,53 +419,107 @@
   min-width: 6rem;
 }
 
+/*
+ * A message in two columns (DES-182): whose it is, then all of its words.
+ * The picture stands in the first, 28px wide, and so does the small shape
+ * that starts a step, a failure or a decision, centred under it. The name,
+ * the text and every one of those lines start on one edge, 2.25rem in.
+ *
+ * `aui-voice` is a message, `aui-says` what it says under its name. A line
+ * that starts with a shape is `aui-marked`, its shape is an `aui-mark`, and
+ * what opens under it is `aui-under-mark`. A message with no name over it,
+ * the coordinator's, has the shapes on the text's own edge. One agent's
+ * message inside another's goes back to the first column.
+ */
+.aui-voice {
+  margin-inline-start: calc(-1 * var(--aui-words, 0rem));
+}
+.aui-voice > * {
+  --aui-words: 0rem;
+  --aui-mark: 1.5rem;
+  --aui-hang: 0rem;
+}
+.aui-says {
+  --aui-words: 2.25rem;
+  --aui-mark: 1.875rem;
+  --aui-hang: 1.875rem;
+  padding-inline-start: 2.25rem;
+}
+.aui-marked {
+  margin-inline-start: calc(-1 * var(--aui-hang, 0rem));
+}
+.aui-mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: var(--aui-mark, 1.5rem);
+}
+.aui-under-mark {
+  padding-inline-start: var(--aui-mark, 1.5rem);
+}
+/* A box under such a line, back on the edge the text around it keeps. */
+.aui-on-words {
+  margin-inline-start: var(--aui-hang, 0rem);
+}
+.aui-on-words > * {
+  --aui-mark: 1.5rem;
+  --aui-hang: 0rem;
+}
+
+/*
+ * A decision lines up with every other line of an answer: its shape where
+ * theirs are, and its words where theirs start. What it is about starts under
+ * the words, so one line drawn down the page meets the title, the file, the
+ * fields and the choices.
+ */
 .aui-decision {
-  --decision-space: 0.875rem;
-  display: grid;
+  --decision-indent: var(--aui-mark, 1.5rem);
+  margin-inline-start: calc(-1 * var(--aui-hang, 0rem));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   min-width: 0;
-  border: 1px solid var(--aui-border);
-  border-radius: var(--radius-aui-lg);
-  background: var(--aui-surface);
+  gap: 0.25rem 0;
+  font-size: var(--text-aui-sm);
   overflow-wrap: anywhere;
 }
-.aui-decision-heading {
-  display: grid;
-  gap: 0.25rem;
-  padding: var(--decision-space);
-  font-size: var(--text-aui-base);
-  font-weight: 600;
-}
-.aui-decision-status {
+.aui-decision-mark {
   display: flex;
-  width: fit-content;
+  flex: none;
   align-items: center;
-  gap: 0.375rem;
-  margin: 0;
+  align-self: flex-start;
+  width: var(--decision-indent);
+  height: calc(1lh + 0.5rem);
+  color: var(--aui-warn);
+}
+[data-aui-decision="question"] .aui-decision-mark {
+  color: var(--aui-info);
+}
+.aui-decision[data-state="recorded"] .aui-decision-mark {
   color: var(--aui-muted);
-  font-size: var(--text-aui-xs);
+}
+.aui-decision-heading {
+  flex: 1 1 11rem;
+  min-width: 0;
+  padding-block: 0.25rem;
   font-weight: 500;
 }
-.aui-decision-status > span {
-  width: 0.375rem;
-  height: 0.375rem;
-  border-radius: 100%;
-  background: var(--aui-warn);
-}
-[data-aui-decision="question"] .aui-decision-status > span {
-  background: var(--aui-info);
+.aui-decision-heading strong {
+  font-weight: inherit;
 }
 .aui-decision-content {
   display: grid;
+  flex: 1 0 100%;
   min-width: 0;
-  gap: 0.625rem;
-  padding: 0 var(--decision-space) var(--decision-space);
+  gap: 0.375rem;
+  padding-inline-start: var(--decision-indent);
 }
 .aui-decision-content:empty {
   display: none;
 }
 .aui-decision-content [data-aui="fields"] {
   grid-template-columns: minmax(3rem, min(36%, 8rem)) minmax(0, 1fr);
-  row-gap: 0.25rem;
+  row-gap: 0.125rem;
 }
 .aui-decision-content [data-aui="fields"] :is(dt, dd) {
   min-width: 0;
@@ -474,76 +528,109 @@
 .aui-decision-content [data-aui="fields"] dd {
   white-space: pre-wrap;
 }
+/* A file's page starts where the message's text does, and its words are inside it. */
+.aui-decision-content [data-document] {
+  --page-edge: calc(var(--decision-indent) - var(--aui-hang, 0rem));
+  margin-inline-start: calc(-1 * var(--page-edge));
+  padding-inline-start: max(0.75rem, var(--page-edge));
+}
 .aui-decision-footer {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: 0.25rem 0.75rem;
   min-width: 0;
-  padding: 0.625rem var(--decision-space);
-}
-[data-aui-decision="approval"][data-state="pending"] > .aui-decision-footer {
-  border-top: 1px solid var(--aui-border);
-}
-[data-aui-decision="approval"] .aui-decision-footer > [data-aui="actions"] {
   margin-inline-start: auto;
 }
-[data-aui-decision="question"] .aui-decision-footer > [data-aui="actions"] {
+/* Under what it is about, the way out of it takes the whole line. */
+.aui-decision-content:not(:empty) + .aui-decision-footer {
+  flex: 1 0 100%;
+  padding-top: 0.25rem;
+}
+.aui-decision-footer > [data-aui="actions"] {
+  margin-inline-start: auto;
+}
+.aui-decision-meta {
+  min-width: 0;
+  color: var(--aui-muted);
+  font-size: var(--text-aui-xs);
+}
+.aui-decision-content + .aui-decision-footer > .aui-decision-meta {
+  flex: 1 1 8rem;
+  padding-inline-start: var(--decision-indent);
+}
+/* A question's choices, or a note that goes with a decline, need the line. */
+.aui-decision-footer:has(.aui-decision-option, form, .aui-inline-reply, [role="alertdialog"]) {
+  flex: 1 0 100%;
+}
+.aui-decision-footer:has(.aui-decision-option, form, .aui-inline-reply, [role="alertdialog"])
+  > [data-aui="actions"] {
   width: 100%;
 }
-[data-aui-decision="question"] > .aui-decision-footer,
 .aui-decision[data-state="recorded"] > .aui-decision-footer {
-  padding-top: 0;
+  margin-inline-start: 0;
+  flex: 1 0 100%;
+  padding-inline-start: var(--decision-indent);
 }
-.aui-decision[data-state="recorded"] {
-  background: transparent;
+.aui-decision[data-state="recorded"] > .aui-decision-footer > .aui-decision-meta {
+  padding-inline-start: 0;
 }
-.aui-decision[data-state="recorded"] > .aui-decision-heading {
-  padding-bottom: 0.375rem;
+.aui-decision-details {
+  flex: 1 0 100%;
+  min-width: 0;
 }
 .aui-decision-details > summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem;
-  width: fit-content;
-  min-height: 2rem;
-  margin: 0 var(--decision-space) 0.375rem;
+  column-gap: 0;
   border-radius: var(--radius-aui-sm);
-  color: var(--aui-muted);
   cursor: pointer;
-  font-size: var(--text-aui-xs);
   list-style: none;
 }
 .aui-decision-details > summary::-webkit-details-marker {
   display: none;
 }
-.aui-decision-details > summary:hover {
+.aui-decision-details > summary > .aui-decision-heading {
+  flex: 0 1 auto;
+}
+.aui-decision-details > summary > .aui-decision-meta {
+  flex: 0 1 auto;
+  padding-inline-start: 0.75rem;
+}
+.aui-decision-more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--aui-muted);
+}
+.aui-decision-details > summary:hover .aui-decision-more {
   color: var(--aui-fg);
 }
-.aui-decision-details[open] > summary > svg {
-  transform: rotate(90deg);
+.aui-decision-more > svg {
+  transition: transform var(--aui-dur-row);
 }
+.aui-decision-details[open] .aui-decision-more > svg {
+  transform: rotate(180deg);
+}
+/* A choice is a line of its own: its mark under the question's shape. */
 .aui-decision-option {
   position: relative;
   display: flex;
   flex: 1 0 100%;
   align-items: flex-start;
-  gap: 0.625rem;
   min-width: 0;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--aui-border);
-  border-radius: var(--radius-aui);
+  min-height: 2rem;
+  padding-block: 0.3125rem;
+  border-radius: var(--radius-aui-sm);
   cursor: pointer;
   font-size: var(--text-aui-sm);
 }
-.aui-decision-option:hover {
-  background: var(--aui-hover);
-}
-.aui-decision-option:has(input:checked) {
-  border-color: var(--aui-ring);
-  background: var(--aui-hover);
+.aui-decision-option:hover .aui-decision-option-mark {
+  border-color: var(--aui-fg);
 }
 .aui-decision-option:has(input:disabled) {
   cursor: default;
@@ -565,14 +652,18 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: 1rem;
+  height: 1rem;
   margin-top: 0.1875rem;
+  margin-inline-end: 0.5rem;
   border: 1px solid var(--aui-muted);
   border-radius: 50%;
+  transition-property: border-color, background-color;
+  transition-duration: var(--aui-dur-row);
 }
 .aui-decision-option-mark > svg {
-  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--aui-dur-row);
 }
 .aui-decision-option input:checked + .aui-decision-option-mark {
   border-color: var(--aui-fg);
@@ -580,7 +671,7 @@
   color: var(--aui-bg);
 }
 .aui-decision-option input:checked + .aui-decision-option-mark > svg {
-  visibility: visible;
+  opacity: 1;
 }
 .aui-decision-option-description {
   display: block;
@@ -599,6 +690,26 @@
   .aui-decision-details > summary {
     min-height: 2.75rem;
   }
+  .aui-decision-option {
+    padding-block: 0.6875rem;
+  }
+}
+/* A file someone is asked about: a page of its words, the whole of it one thing to press. */
+[data-document] {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-aui);
+  background: color-mix(in oklab, var(--aui-subtle) 50%, transparent);
+  transition: background-color var(--aui-dur-row);
+}
+[data-document]:hover {
+  background: var(--aui-subtle);
+}
+/* A page of a file that goes on fades at its end, and the line under it says how far. */
+.aui-fades-out {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 3.5rem), transparent);
 }
 
 /* Consecutive rows read as one list: a hairline between them, no gap. */
@@ -818,14 +929,15 @@
   vertical-align: -0.125em;
   border-radius: 1px;
   background: var(--aui-accent);
-  animation: aui-blink 1s steps(2, start) infinite;
+  animation: aui-blink 1.4s ease-in-out infinite;
 }
 
 /* ---------- Motion ---------- */
 
+/* It fades rather than switches: a hard blink reads as a fault, not as writing. */
 @keyframes aui-blink {
-  to {
-    visibility: hidden;
+  50% {
+    opacity: 0.2;
   }
 }
 
@@ -839,6 +951,19 @@
 .aui-spinner {
   transform-origin: 50% 50%;
   animation: aui-rotate 0.8s linear infinite;
+}
+
+/* Work under way beside its word (StateMark): a ring with a gap, turning evenly. */
+.aui-work-ring {
+  border-radius: 9999px;
+  border: 2px solid color-mix(in oklab, currentColor 28%, transparent);
+  border-top-color: currentColor;
+  animation: aui-rotate 1.1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aui-work-ring {
+    animation: none;
+  }
 }
 
 /*
@@ -968,6 +1093,99 @@
     transform var(--aui-dur-row) var(--aui-ease-arrive) 40ms;
 }
 
+/* Mounted as it opens (Expand): it starts shut, so it eases open too. */
+@starting-style {
+  .aui-expand[data-open="true"] {
+    grid-template-rows: 0fr;
+  }
+  .aui-expand[data-open="true"] > * {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+/* A row that eases open clips what it holds until it is open, then lets a menu in it reach out. */
+.aui-unclip {
+  animation: aui-unclip var(--aui-dur-row);
+}
+
+/* A tooltip waits for the pointer to rest, then fades in: passing over a row of icons shows none. */
+.aui-tip {
+  animation: aui-scrim-in var(--aui-dur-press) var(--aui-ease-arrive) 300ms backwards;
+}
+
+/* A state that changed: the new shape and word fade in where the old ones stood. */
+.aui-state-in {
+  animation: aui-scrim-in var(--aui-dur-row) var(--aui-ease-arrive) backwards;
+}
+
+/*
+ * What opens in place grows and shuts, so what is under it slides rather than
+ * jumps: every details, and a list folded by its heading (aui-fold, given once
+ * it has been folded, so nothing grows as the page loads). A browser without
+ * these opens them at once, as before.
+ */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root {
+      interpolate-size: allow-keywords;
+    }
+    details::details-content {
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        block-size var(--aui-dur-row) var(--aui-ease-arrive),
+        opacity var(--aui-dur-press) var(--aui-ease-leave),
+        content-visibility var(--aui-dur-row) allow-discrete,
+        overflow 0s allow-discrete;
+    }
+    details[open]::details-content {
+      block-size: auto;
+      overflow: visible;
+      opacity: 1;
+      transition:
+        block-size var(--aui-dur-page) var(--aui-ease-arrive),
+        opacity var(--aui-dur-row) var(--aui-ease-arrive),
+        content-visibility var(--aui-dur-page) allow-discrete,
+        overflow 0s var(--aui-dur-page) allow-discrete;
+    }
+    .aui-fold {
+      block-size: auto;
+      /* In a column a list is never shorter than its rows unless told it may be. */
+      min-block-size: 0;
+      flex-shrink: 0;
+      transition:
+        block-size var(--aui-dur-row) var(--aui-ease-arrive),
+        padding-block var(--aui-dur-row) var(--aui-ease-arrive),
+        opacity var(--aui-dur-row) var(--aui-ease-arrive),
+        overflow 0s var(--aui-dur-row) allow-discrete,
+        display var(--aui-dur-row) allow-discrete;
+    }
+    .aui-fold[hidden] {
+      block-size: 0;
+      /* Over the list's own spacing, a utility, or its last few pixels would jump. */
+      padding-block: 0 !important;
+      overflow: clip;
+      opacity: 0;
+      /* Clipped from the first frame, so its rows are never seen over what follows. */
+      transition:
+        block-size var(--aui-dur-row) var(--aui-ease-arrive),
+        padding-block var(--aui-dur-row) var(--aui-ease-arrive),
+        opacity var(--aui-dur-press) var(--aui-ease-leave),
+        display var(--aui-dur-row) allow-discrete;
+    }
+    @starting-style {
+      .aui-fold:not([hidden]) {
+        block-size: 0;
+        padding-block: 0 !important;
+        overflow: clip;
+        opacity: 0;
+      }
+    }
+  }
+}
+
 .aui-pop-in {
   animation: aui-pop-in var(--aui-dur-overlay) var(--aui-ease-overlay) backwards;
 }
@@ -1000,6 +1218,9 @@
 @keyframes aui-scrim-out {
   to { opacity: 0; }
 }
+@keyframes aui-unclip {
+  from, 99% { overflow: hidden; }
+}
 @keyframes aui-expand {
   from { height: 0; opacity: 0; }
   to { height: var(--radix-collapsible-content-height); opacity: 1; }
@@ -1028,7 +1249,8 @@
   .aui-spinner,
   .aui-streaming > :last-child::after,
   .aui-verb-in,
-  .aui-initials {
+  .aui-state-in,
+  .aui-tip {
     animation: none;
   }
   /* Travel becomes a short fade: the thing still arrives, it just doesn't move. */
@@ -1288,941 +1510,48 @@
     opacity: 0.5;
   }
 
-  /* ---------- Agent initials ----------
-   * An agent's face: its initials in its own color, inside a thin ring of
-   * that color. No glow: it would spill past the edge of a scrolling thread.
-   * While it works the ring breathes, and from 24px it holds its prop (AgentProp).
+  /* ---------- An agent's mascot (Mascot.tsx) ----------
+   * One drawing at every size, in the agent's color. At work it breathes from
+   * its feet and blinks, slowly enough to be noticed only when looked at;
+   * otherwise it is still.
    */
-  .aui-initials {
-    --s: var(--initials-size, 28px);
-    position: relative;
-    display: inline-flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: var(--s);
-    height: var(--s);
-    border-radius: 9999px;
-    font-size: calc(var(--s) * 0.38);
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    line-height: 1;
-    color: var(--aui-accent);
-    background: color-mix(in oklab, var(--aui-accent) 14%, var(--aui-bg, transparent));
-    box-shadow: 0 0 0 1px color-mix(in oklab, var(--aui-accent) 45%, transparent);
-    user-select: none;
-  }
-  /* An agent's bot (AgentInitials): the canvas, in the agent's color. */
   .aui-bot {
     --s: var(--initials-size, 28px);
-    position: relative;
     display: inline-flex;
     flex-shrink: 0;
     width: var(--s);
     height: var(--s);
     color: var(--aui-accent);
+    vertical-align: middle;
   }
-  /* What an agent holds while it works (AgentProp): at the mark's top right
-     corner, clear of the face and inside the row's height (rows clip), with
-     a thin halo of the page behind it so it reads over the body too. */
-  .aui-prop {
-    position: absolute;
-    top: calc(var(--prop-size) * -0.2);
-    right: calc(var(--prop-size) * -0.5);
-    display: block;
-    width: var(--prop-size);
-    height: var(--prop-size);
-    pointer-events: none;
-    filter: drop-shadow(0 0 0.75px var(--aui-bg)) drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.35));
-    animation: aui-prop-in 150ms ease-out;
-    transition: opacity 150ms ease-out;
-  }
-  .aui-prop svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-    overflow: visible;
-  }
-  .aui-prop[data-leaving] {
-    opacity: 0;
-  }
-  .aui-prop[data-anchor="beside"] {
-    top: auto;
-    bottom: calc(var(--prop-size) * -0.08);
-    right: calc(var(--prop-size) * -0.45);
-  }
-  .aui-prop[data-prop="microscope"] svg {
-    transform: scaleX(-1);
-  }
-  .aui-prop :is(.aui-prop-move, .aui-prop-knob, .aui-prop-dot, .aui-prop-trail) {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-  /* Microscope: the tube eases down to focus, the knob turns, the lamp glows. */
-  .aui-prop[data-prop="microscope"] .aui-prop-move {
-    animation: aui-prop-focus 2.8s ease-in-out infinite;
-  }
-  .aui-prop[data-prop="microscope"] .aui-prop-knob {
-    animation: aui-prop-spin 2.8s ease-in-out infinite;
-  }
-  .aui-prop[data-prop="microscope"] .aui-prop-glow {
-    animation: aui-prop-pulse 2.8s ease-in-out infinite;
-  }
-  /* Thought: the dots come one by one, the small clouds rise. */
-  .aui-prop .aui-prop-dot {
-    animation: aui-prop-dot 1.4s ease-in-out infinite;
-  }
-  .aui-prop .aui-prop-dot:nth-of-type(2) {
-    animation-delay: 0.2s;
-  }
-  .aui-prop .aui-prop-dot:nth-of-type(3) {
-    animation-delay: 0.4s;
-  }
-  .aui-prop[data-prop="thought"] .aui-prop-trail {
-    animation: aui-prop-rise 2.8s ease-in-out infinite;
-  }
-  .aui-prop[data-prop="thought"] .aui-prop-late {
-    animation-delay: 0.5s;
-  }
-  /* The bot's hand: it turns the knob, taps its chin, or waves. */
-  .aui-prop .aui-prop-hand {
-    transform-box: view-box;
-    /* A little darker than the face, as the bot's fur is in shade at its side. */
-    color: color-mix(in oklab, currentColor 80%, black);
-  }
-  .aui-prop[data-motion="loop"] .aui-prop-twist {
-    animation: aui-prop-twist 2.8s ease-in-out infinite;
-  }
-  .aui-prop[data-motion="loop"] .aui-prop-tap {
-    animation: aui-prop-tap 1.4s ease-in-out infinite;
-  }
-  .aui-prop[data-motion="loop"] .aui-prop-wave {
-    animation: aui-prop-wave 1.2s ease-in-out infinite alternate;
-  }
-  /* Wrench: the hand swings the handle back and forth on the bolt. */
-  .aui-prop[data-prop="wrench"] .aui-prop-move {
-    transform-box: view-box;
-    transform-origin: 21px 9px;
-    animation: aui-prop-sweep 1.6s ease-in-out infinite alternate;
-  }
-  /* Pencil: it writes a line, and the line draws under it. */
-  .aui-prop[data-prop="pencil"] .aui-prop-move {
-    animation: aui-prop-write 1.8s ease-in-out infinite;
-  }
-  .aui-prop[data-prop="pencil"] .aui-prop-ink {
-    stroke-dasharray: 1;
-    animation: aui-prop-ink 1.8s ease-in-out infinite;
-  }
-  /* Bubbles: the first message rocks, the answer types. */
-  .aui-prop[data-prop="bubbles"] .aui-prop-move {
-    animation: aui-prop-rock 2.4s ease-in-out infinite;
-  }
-  @keyframes aui-prop-in {
-    from {
-      opacity: 0;
-      transform: scale(0.8);
-    }
-  }
-  @keyframes aui-prop-sweep {
-    from {
-      transform: rotate(-22deg);
-    }
-    to {
-      transform: rotate(10deg);
-    }
-  }
-  @keyframes aui-prop-focus {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(1.4px);
-    }
-  }
-  @keyframes aui-prop-spin {
-    0%,
-    100% {
-      transform: rotate(0deg);
-    }
-    50% {
-      transform: rotate(160deg);
-    }
-  }
-  @keyframes aui-prop-pulse {
-    0%,
-    100% {
-      opacity: 0.35;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-  @keyframes aui-prop-dot {
-    0%,
-    60%,
-    100% {
-      opacity: 0.35;
-      transform: translateY(0);
-    }
-    30% {
-      opacity: 1;
-      transform: translateY(-1.2px);
-    }
-  }
-  @keyframes aui-prop-rise {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: translateY(0.8px);
-    }
-    50% {
-      opacity: 1;
-      transform: translateY(-0.8px);
-    }
-  }
-  @keyframes aui-prop-write {
-    0%,
-    100% {
-      transform: translate(0, 0);
-    }
-    25% {
-      transform: translate(1.6px, -0.6px);
-    }
-    50% {
-      transform: translate(3.2px, 0.4px);
-    }
-    75% {
-      transform: translate(4.8px, -0.4px);
-    }
-  }
-  @keyframes aui-prop-ink {
-    0% {
-      stroke-dashoffset: 1;
-    }
-    70%,
-    100% {
-      stroke-dashoffset: 0;
-    }
-  }
-  @keyframes aui-prop-twist {
-    0%,
-    100% {
-      transform: rotate(-12deg);
-    }
-    50% {
-      transform: rotate(18deg);
-    }
-  }
-  @keyframes aui-prop-tap {
-    0%,
-    100% {
-      transform: translateY(0) rotate(0deg);
-    }
-    50% {
-      transform: translateY(-1.2px) rotate(-8deg);
-    }
-  }
-  @keyframes aui-prop-wave {
-    from {
-      transform: rotate(-22deg);
-    }
-    to {
-      transform: rotate(22deg);
-    }
-  }
-  @keyframes aui-prop-rock {
-    0%,
-    100% {
-      transform: rotate(-4deg);
-    }
-    50% {
-      transform: rotate(4deg);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .aui-prop,
-    .aui-prop * {
-      animation: none !important;
-      transition: none;
-    }
-  }
-  /* ---------- Mascots (Mascot.tsx): poses that move as the work does ---------- */
   .hm-mascot {
-    overflow: visible;
+    display: block;
     flex-shrink: 0;
   }
-  /* A bot out of view holds still: nothing of it is drawn again. */
-  .hm-mascot[data-away],
-  .hm-mascot[data-away] * {
-    animation-play-state: paused !important;
-  }
-  .hm-mascot[data-quiet]:not([data-act]),
-  .hm-mascot[data-quiet]:not([data-act]) * {
-    animation: none !important;
-  }
-  /* Playful moves of an idle bot: it hops, spins, waves or wiggles, then rests. */
-  .hm-mascot .m-actor {
-    transform-box: view-box;
+  .hm-mascot[data-moving] .m-body {
     transform-origin: 52px 107px;
+    animation: m-breathe 2.4s ease-in-out infinite;
   }
-  .hm-mascot .m-shadow {
-    transform-box: fill-box;
-    transform-origin: center;
+  .hm-mascot[data-moving] .m-blink {
+    animation: m-blink 4.8s ease-in-out infinite;
   }
-  .hm-mascot[data-act="hop"] .m-actor {
-    animation: m-hop 0.7s cubic-bezier(0.3, 0.7, 0.4, 1) !important;
-  }
-  .hm-mascot[data-act="hop"] .m-shadow,
-  .hm-mascot[data-act="spin"] .m-shadow {
-    animation: m-shadow 0.7s ease-in-out !important;
-  }
-  .hm-mascot[data-act="spin"] .m-actor {
-    animation: m-spin 1s ease-in-out !important;
-  }
-  .hm-mascot .m-turn,
-  .hm-mascot .m-only-hat > g > :not(.m-hat),
-  .hm-mascot .m-no-hat .m-hat {
-    display: none;
-  }
-  .hm-mascot[data-act="spin"] .m-turn {
-    display: inline;
-  }
-  .hm-mascot[data-act="spin"] .m-still {
-    visibility: hidden;
-  }
-  .hm-mascot :is(.m-front, .m-turn-hat, .m-arm-l, .m-arm-r) {
-    transform-box: view-box;
-    transform-origin: 52px 0;
-  }
-  .hm-mascot[data-act="spin"] .m-strip {
-    animation: m-strip 0.76s steps(16, end) 0.12s backwards !important;
-  }
-  .hm-mascot[data-act="spin"] .m-front {
-    animation: m-spin-front 0.76s linear 0.12s backwards !important;
-  }
-  .hm-mascot[data-act="spin"] .m-turn-hat {
-    animation: m-spin-hat 0.76s linear 0.12s backwards !important;
-  }
-  .hm-mascot[data-act="spin"] .m-arm-r {
-    animation: m-spin-arm-r 0.76s linear 0.12s backwards !important;
-  }
-  .hm-mascot[data-act="spin"] .m-arm-l {
-    animation: m-spin-arm-l 0.76s linear 0.12s backwards !important;
-  }
-  .hm-mascot[data-act="wave"] .m-right-upper {
-    animation: m-wave-up 1.3s ease-in-out !important;
-  }
-  .hm-mascot[data-act="wave"] .m-right-fore {
-    animation: m-wave 1.3s ease-in-out !important;
-  }
-  .hm-mascot[data-act="wiggle"] .m-actor {
-    animation: m-wiggle 0.8s ease-in-out !important;
-  }
-  @keyframes m-hop {
-    0% {
-      transform: none;
-    }
-    16% {
-      transform: scale(1.1, 0.86);
-    }
-    42% {
-      transform: translateY(-16px) scale(0.93, 1.1);
-    }
-    62% {
-      transform: translateY(-15px) scale(1, 1);
-    }
-    86% {
-      transform: scale(1.08, 0.9);
-    }
-    100% {
-      transform: none;
-    }
-  }
-  @keyframes m-shadow {
-    0%,
-    100% {
-      transform: none;
-      opacity: 0.22;
-    }
-    45%,
-    60% {
-      transform: scale(0.6);
-      opacity: 0.12;
-    }
-  }
-  @keyframes m-spin {
-    0%,
-    100% {
-      transform: none;
-    }
-    12% {
-      transform: scale(1.06, 0.92);
-    }
-    30%,
-    70% {
-      transform: translateY(-12px);
-    }
-    88% {
-      transform: scale(1.06, 0.93);
-    }
-  }
-  /* The turn itself, in the air: the body frame by frame, its front sliding
-     round and hiding behind it, its hat and arms turning with it. */
-  @keyframes m-strip {
-    from {
-      transform: translateX(0);
-    }
-    to {
-      transform: translateX(-2400px);
-    }
-  }
-  @keyframes m-spin-front {
-    0%,
-    100% {
-      transform: none;
-      opacity: 1;
-    }
-    12.5% {
-      transform: translateX(8.5px) scaleX(0.71);
-    }
-    23% {
-      transform: translateX(11.6px) scaleX(0.2);
-      opacity: 1;
-    }
-    24%,
-    76% {
-      opacity: 0;
-    }
-    77% {
-      transform: translateX(-11.6px) scaleX(0.2);
-      opacity: 1;
-    }
-    87.5% {
-      transform: translateX(-8.5px) scaleX(0.71);
-    }
-  }
-  @keyframes m-spin-hat {
-    0%,
-    100% {
-      transform: none;
-    }
-    12.5% {
-      transform: scaleX(0.75);
-    }
-    25% {
-      transform: scaleX(0.4);
-    }
-    37.5% {
-      transform: scaleX(-0.75);
-    }
+  @keyframes m-breathe {
     50% {
-      transform: scaleX(-1);
-    }
-    62.5% {
-      transform: scaleX(-0.75);
-    }
-    75% {
-      transform: scaleX(-0.4);
-    }
-    87.5% {
-      transform: scaleX(0.75);
-    }
-  }
-  /* The arms are in front of the body: they turn with it and hide behind it
-     while it faces away. */
-  @keyframes m-spin-arm-r {
-    0%,
-    100% {
-      transform: none;
-      opacity: 1;
-    }
-    12% {
-      transform: translateX(6px) scaleX(0.6);
-      opacity: 1;
-    }
-    14%,
-    86% {
-      opacity: 0;
-    }
-    88% {
-      transform: translateX(-6px) scaleX(0.6);
-      opacity: 1;
-    }
-  }
-  @keyframes m-spin-arm-l {
-    0%,
-    100% {
-      transform: none;
-      opacity: 1;
-    }
-    12% {
-      transform: translateX(6px) scaleX(0.6);
-      opacity: 1;
-    }
-    14%,
-    86% {
-      opacity: 0;
-    }
-    88% {
-      transform: translateX(-6px) scaleX(0.6);
-      opacity: 1;
-    }
-  }
-
-  @keyframes m-wave-up {
-    0%,
-    100% {
-      transform: rotate(0deg);
-    }
-    20%,
-    80% {
-      transform: rotate(-125deg);
-    }
-  }
-  @keyframes m-wave {
-    0%,
-    20%,
-    80%,
-    100% {
-      transform: rotate(0deg);
-    }
-    30%,
-    50%,
-    70% {
-      transform: rotate(28deg);
-    }
-    40%,
-    60% {
-      transform: rotate(-24deg);
-    }
-  }
-  @keyframes m-wiggle {
-    0%,
-    100% {
-      transform: rotate(0deg);
-    }
-    20% {
-      transform: rotate(-8deg);
-    }
-    40% {
-      transform: rotate(7deg);
-    }
-    60% {
-      transform: rotate(-5deg);
-    }
-    80% {
-      transform: rotate(3deg);
-    }
-  }
-  .hm-mascot .m-limb {
-    color: color-mix(in oklab, currentColor 86%, black);
-  }
-  .hm-mascot:not([data-pose="waiting"]) .m-blink {
-    animation: m-blink 5.2s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="idle"] .m-body {
-    animation: m-breathe 3.4s ease-in-out infinite;
-  }
-  .hm-mascot:not([data-pose="idle"], [data-pose="waiting"]) .m-body {
-    animation: m-bob 1.4s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="idle"] .m-right-fore {
-    animation: m-sway 3.4s ease-in-out infinite alternate;
-  }
-  .hm-mascot .m-smoke {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: m-smoke 2.8s ease-out infinite;
-  }
-  .hm-mascot .m-late {
-    animation-delay: 0.6s;
-  }
-  /* Investigating: the hand turns the knob, the tube eases down, the lamp glows. */
-  .hm-mascot[data-pose="searching"] .m-right-fore {
-    animation: m-twist 2.8s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="searching"] .m-focus {
-    animation: m-focus 2.8s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="searching"] .m-glow {
-    animation: m-pulse 2.8s ease-in-out infinite;
-  }
-  /* Thinking: the hand taps the chin; the dots come one by one. */
-  .hm-mascot[data-pose="thinking"] .m-right-fore {
-    animation: m-tap 1.4s ease-in-out infinite;
-  }
-  .hm-mascot .m-dot {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: m-dot 1.4s ease-in-out infinite;
-  }
-  .hm-mascot .m-dot:nth-of-type(2) {
-    animation-delay: 0.2s;
-  }
-  .hm-mascot .m-dot:nth-of-type(3) {
-    animation-delay: 0.4s;
-  }
-  .hm-mascot .m-trail {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: m-rise 2.8s ease-in-out infinite;
-  }
-  /* Using a tool: the arm swings the wrench back and forth. */
-  .hm-mascot[data-pose="calling"] .m-right-upper {
-    animation: m-swing 0.8s ease-in-out infinite alternate;
-  }
-  /* Writing: the hand moves the pencil and the lines fill the page. */
-  .hm-mascot[data-pose="composing"] .m-right-fore {
-    animation: m-write 0.45s ease-in-out infinite alternate;
-  }
-  .hm-mascot[data-pose="composing"] .m-right-upper {
-    animation: m-across 2.7s ease-in-out infinite;
-  }
-  .hm-mascot .m-ink {
-    stroke-dasharray: 1;
-    animation: m-ink 2.7s linear infinite;
-  }
-  /* Handing off: it conducts, or waves the work over. */
-  .hm-mascot[data-pose="delegating"] .m-right-fore {
-    animation: m-conduct 0.7s ease-in-out infinite alternate;
-  }
-  .hm-mascot .m-rock {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: m-rock 2.4s ease-in-out infinite;
-  }
-  /* The agent's remote: its light blinks, and sends its signal while it works. */
-  .hm-mascot .m-led {
-    animation: m-led 1.6s steps(1, end) infinite;
-  }
-  .hm-mascot .m-signal {
-    transform-box: fill-box;
-    transform-origin: 50% 100%;
-    animation: m-signal 1.2s ease-out infinite;
-  }
-  @keyframes m-led {
-    50% {
-      opacity: 0.25;
-    }
-  }
-  @keyframes m-signal {
-    from {
-      opacity: 1;
-      transform: scale(0.7);
-    }
-    to {
-      opacity: 0;
-      transform: scale(1.3);
-    }
-  }
-  /* The tools (MascotProps.tsx): each moves as the real thing would. */
-  .hm-mascot :is(.p-knob, .p-cloud, .p-bead, .p-trail, .p-pop, .p-spark, .p-glint, .p-lamp) {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-  .hm-mascot .p-late {
-    animation-delay: 0.35s !important;
-  }
-  .hm-mascot .p-later {
-    animation-delay: 0.7s !important;
-  }
-  .hm-mascot[data-pose="searching"] .p-knob {
-    animation: p-turn 2.8s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="searching"] .p-focus {
-    animation: m-focus 2.8s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="searching"] .p-beam {
-    animation: p-flicker 2.8s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="searching"] .p-lamp {
-    animation: p-lamp 2.8s ease-in-out infinite;
-  }
-  .hm-mascot[data-pose="searching"] .p-glint {
-    animation: p-glint 2.8s ease-in-out infinite;
-  }
-  .hm-mascot .p-cloud {
-    transform-origin: 50% 80%;
-    animation: p-breathe 2.6s ease-in-out infinite;
-  }
-  .hm-mascot .p-bead {
-    animation: p-bead 1.2s cubic-bezier(0.3, 0, 0.3, 1) infinite;
-  }
-  .hm-mascot .p-bead:nth-of-type(2n) {
-    animation-delay: 0.15s;
-  }
-  .hm-mascot .p-bead:nth-last-of-type(1) {
-    animation-delay: 0.3s;
-  }
-  .hm-mascot .p-trail {
-    animation: m-rise 2.6s ease-in-out infinite;
-  }
-  .hm-mascot .p-pop {
-    transform-origin: 20% 100%;
-    animation: p-pop 2.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
-  }
-  .hm-mascot .p-spark {
-    animation: p-spark 0.8s ease-out infinite;
-  }
-  .hm-mascot .p-ink {
-    stroke-dasharray: 1;
-    animation: m-ink 2.7s linear infinite;
-  }
-  .hm-mascot .p-led {
-    animation: p-led 1.4s ease-in-out infinite;
-  }
-  .hm-mascot .p-signal {
-    transform-box: fill-box;
-    transform-origin: 50% 100%;
-    animation: m-signal 1.2s ease-out infinite;
-  }
-  @keyframes p-turn {
-    0%,
-    100% {
-      transform: rotate(-35deg);
-    }
-    50% {
-      transform: rotate(40deg);
-    }
-  }
-  @keyframes p-flicker {
-    0%,
-    100% {
-      opacity: 0.45;
-    }
-    50% {
-      opacity: 0.95;
-    }
-  }
-  @keyframes p-lamp {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: scale(0.9);
-    }
-    50% {
-      opacity: 1;
-      transform: scale(1.15);
-    }
-  }
-  @keyframes p-glint {
-    0%,
-    40% {
-      opacity: 0;
-      transform: translateX(0);
-    }
-    55% {
-      opacity: 0.95;
-    }
-    75%,
-    100% {
-      opacity: 0;
-      transform: translateX(8px);
-    }
-  }
-  @keyframes p-breathe {
-    0%,
-    100% {
-      transform: scale(1) translateY(0);
-    }
-    50% {
-      transform: scale(1.04) translateY(-0.8px);
-    }
-  }
-  @keyframes p-bead {
-    0%,
-    60%,
-    100% {
-      transform: translateY(0) scale(1);
-    }
-    25% {
-      transform: translateY(-2.6px) scale(1.12);
-    }
-  }
-  @keyframes p-pop {
-    0% {
-      transform: scale(0.2);
-      opacity: 0;
-    }
-    18%,
-    82% {
-      transform: scale(1);
-      opacity: 1;
-    }
-    100% {
-      transform: scale(0.9);
-      opacity: 0;
-    }
-  }
-  @keyframes p-spark {
-    0% {
-      opacity: 0;
-      transform: translate(0, 0) scale(0.4);
-    }
-    30% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-      transform: translate(2.4px, -2px) scale(1.2);
-    }
-  }
-  @keyframes p-led {
-    0%,
-    100% {
-      opacity: 0.35;
-    }
-    50% {
-      opacity: 1;
+      transform: scale(1.03, 0.93);
     }
   }
   @keyframes m-blink {
     0%,
-    94%,
+    44%,
+    52%,
     100% {
       transform: scaleY(1);
     }
-    97% {
+    48% {
       transform: scaleY(0.12);
     }
   }
-  @keyframes m-breathe {
-    50% {
-      transform: translateY(-0.8px);
-    }
-  }
-  @keyframes m-bob {
-    50% {
-      transform: translateY(-1.6px);
-    }
-  }
-  @keyframes m-sway {
-    from {
-      transform: rotate(-4deg);
-    }
-    to {
-      transform: rotate(4deg);
-    }
-  }
-  @keyframes m-smoke {
-    from {
-      opacity: 0.7;
-      transform: translateY(0) scale(0.8);
-    }
-    to {
-      opacity: 0;
-      transform: translateY(-6px) scale(1.5);
-    }
-  }
-  @keyframes m-twist {
-    0%,
-    100% {
-      transform: rotate(-7deg);
-    }
-    50% {
-      transform: rotate(9deg);
-    }
-  }
-  @keyframes m-focus {
-    50% {
-      transform: translateY(1.2px);
-    }
-  }
-  @keyframes m-pulse {
-    0%,
-    100% {
-      opacity: 0.35;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-  @keyframes m-tap {
-    0%,
-    100% {
-      transform: rotate(0deg);
-    }
-    50% {
-      transform: rotate(-9deg);
-    }
-  }
-  @keyframes m-dot {
-    0%,
-    60%,
-    100% {
-      opacity: 0.35;
-      transform: translateY(0);
-    }
-    30% {
-      opacity: 1;
-      transform: translateY(-1.2px);
-    }
-  }
-  @keyframes m-rise {
-    0%,
-    100% {
-      opacity: 0.55;
-      transform: translateY(0.8px);
-    }
-    50% {
-      opacity: 1;
-      transform: translateY(-0.8px);
-    }
-  }
-  @keyframes m-swing {
-    from {
-      transform: rotate(-16deg);
-    }
-    to {
-      transform: rotate(10deg);
-    }
-  }
-  @keyframes m-write {
-    from {
-      transform: rotate(-5deg);
-    }
-    to {
-      transform: rotate(5deg);
-    }
-  }
-  @keyframes m-across {
-    0%,
-    100% {
-      transform: rotate(4deg);
-    }
-    50% {
-      transform: rotate(-8deg);
-    }
-  }
-  @keyframes m-ink {
-    0% {
-      stroke-dashoffset: 1;
-    }
-    80%,
-    100% {
-      stroke-dashoffset: 0;
-    }
-  }
-  @keyframes m-conduct {
-    from {
-      transform: rotate(-26deg);
-    }
-    to {
-      transform: rotate(18deg);
-    }
-  }
-  @keyframes m-rock {
-    0%,
-    100% {
-      transform: rotate(-4deg);
-    }
-    50% {
-      transform: rotate(4deg);
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
-    .hm-mascot,
     .hm-mascot * {
       animation: none !important;
     }
@@ -2295,87 +1624,46 @@
       transform: scale(0.7);
     }
   }
-  /* Working: the squares hop in turn, with a squash before and after. */
+  /* Working: the squares ease back and return in turn, a wave with no jump in it. */
   .hm-mark[data-motion="working"] rect {
-    transform-origin: 50% 100%;
-    animation: hm-mark-hop 1.5s linear infinite;
+    animation: hm-mark-wave 1.6s ease-in-out infinite;
   }
-  .hm-mark[data-motion="working"] .tl {
-    animation-delay: 0s;
+  .hm-mark[data-motion]:not([data-motion="thinking"]) .tr {
+    animation-delay: 0.16s;
   }
-  .hm-mark[data-motion="working"] .tr {
-    animation-delay: 0.13s;
+  .hm-mark[data-motion]:not([data-motion="thinking"]) .br {
+    animation-delay: 0.32s;
   }
-  .hm-mark[data-motion="working"] .bl {
-    animation-delay: 0.26s;
+  .hm-mark[data-motion]:not([data-motion="thinking"]) .bl {
+    animation-delay: 0.48s;
   }
-  .hm-mark[data-motion="working"] .br {
-    animation-delay: 0.39s;
-  }
-  @keyframes hm-mark-hop {
-    0% {
-      transform: translateY(0) scale(1, 1);
-      animation-timing-function: ease-out;
-    }
-    8% {
-      transform: translateY(0) scale(1.1, 0.86);
-      animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-    }
-    24% {
-      transform: translateY(-2.4px) scale(0.95, 1.07);
-      animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-    }
-    38% {
-      transform: translateY(0) scale(1.1, 0.88);
-      animation-timing-function: ease-out;
-    }
-    48%,
+  @keyframes hm-mark-wave {
+    0%,
+    60%,
     100% {
-      transform: translateY(0) scale(1, 1);
+      transform: scale(1);
+      opacity: 1;
+    }
+    30% {
+      transform: scale(0.76);
+      opacity: 0.45;
     }
   }
   /* Idle, where it was asked for: the mark rests, and once in 7 s
-     (HUMAGEN_MARK_IDLE_MS) its squares make one small hop in the same order:
-     half the working hop's height and a lighter squash, so idle never reads
-     as work. The hop is the first second of the loop and the rest is rest.
-     Only the product's own mark where it is the subject asks for it: Home's
-     headline and the default agent's own pages (DES-094). */
+     (HUMAGEN_MARK_IDLE_MS) the same wave goes round it, far shallower, so idle
+     never reads as work. Only the product's own mark where it is the subject
+     asks for it: Home's headline and the default agent's own pages (DES-094). */
   .hm-mark[data-motion="idle"] rect {
-    transform-origin: 50% 100%;
-    animation: hm-mark-idle 7s linear infinite;
-  }
-  .hm-mark[data-motion="idle"] .tl {
-    animation-delay: 0s;
-  }
-  .hm-mark[data-motion="idle"] .tr {
-    animation-delay: 0.13s;
-  }
-  .hm-mark[data-motion="idle"] .bl {
-    animation-delay: 0.26s;
-  }
-  .hm-mark[data-motion="idle"] .br {
-    animation-delay: 0.39s;
+    animation: hm-mark-idle 7s ease-in-out infinite;
   }
   @keyframes hm-mark-idle {
-    0% {
-      transform: translateY(0) scale(1, 1);
-      animation-timing-function: ease-out;
-    }
-    1.7% {
-      transform: translateY(0) scale(1.05, 0.93);
-      animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-    }
-    5.1% {
-      transform: translateY(-1.2px) scale(0.98, 1.03);
-      animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.5);
-    }
-    8.1% {
-      transform: translateY(0) scale(1.05, 0.94);
-      animation-timing-function: ease-out;
-    }
-    10.3%,
+    0%,
+    16%,
     100% {
-      transform: translateY(0) scale(1, 1);
+      transform: scale(1);
+    }
+    8% {
+      transform: scale(0.92);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -2407,18 +1695,6 @@
     width: var(--s);
     height: var(--s);
     color: var(--aui-fg);
-  }
-  .aui-initials[data-live="true"] {
-    animation: aui-initials-glow 2.4s ease-in-out infinite;
-  }
-  @keyframes aui-initials-glow {
-    0%,
-    100% {
-      box-shadow: 0 0 0 1px color-mix(in oklab, var(--aui-accent) 45%, transparent);
-    }
-    50% {
-      box-shadow: 0 0 0 1.5px color-mix(in oklab, var(--aui-accent) 80%, transparent);
-    }
   }
 
   /* ---------- Agent orb ---------- */
@@ -2776,6 +2052,23 @@
   [data-slot] { scroll-behavior: auto; transition-duration: 0s; animation-duration: 0s; }
 }
 
+/*
+ * A phone is held closer and read on the move, so every step is one size up:
+ * 16px for what is read, 14px beside it, 13px for a count or a time in a Pill
+ * (DES-176). The steps keep their names, so no component picks a size by width.
+ */
+@media (max-width: 47.99rem) {
+  :root {
+    --text-aui-2xs: 0.8125rem;
+    --text-aui-2xs--line-height: 1.125rem;
+    --text-aui-xs: 0.875rem;
+    --text-aui-xs--line-height: 1.25rem;
+    --text-aui-sm: 1rem;
+    --text-aui-sm--line-height: 1.375rem;
+    --text-aui-base: 1rem;
+  }
+}
+
 /* The turn bars use the desktop transcript gutter. */
 .aui-wave-rail {
   width: 1.75rem;
@@ -2785,6 +2078,36 @@
   .aui-wave {
     display: none;
   }
+}
+
+/*
+ * A message or an agent a finger can hold (useHold.ts). Its text is not
+ * selected by the hold; Select Text in the menu lets it be. While its menu
+ * is open the held one is tinted, so it is plain what the menu is about.
+ */
+@media (pointer: coarse) {
+  [data-holds]:not([data-selecting]) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  [data-holds] a {
+    -webkit-touch-callout: default;
+  }
+}
+[data-holds],
+[data-holds] [data-message-text] {
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--aui-dur-row);
+}
+[data-holds][data-held]:not([data-side="mine"]) {
+  border-radius: var(--radius-aui-sm);
+  background-color: var(--aui-hover);
+  box-shadow: 0 0 0 0.5rem var(--aui-hover);
+}
+/* A person's own message is a bubble, so the bubble is what is held. */
+[data-holds][data-held][data-side="mine"] [data-message-text] {
+  box-shadow: 0 0 0 0.25rem var(--aui-hover);
 }
 
 /*
@@ -2802,6 +2125,22 @@
   .aui-message-actions :is(button, a) > svg:only-child {
     width: 0.875rem;
     height: 0.875rem;
+  }
+}
+/*
+ * A finger's 44px button would set its mark 14px in from the words above it.
+ * The first one, or the last in a row that ends at the right, is drawn
+ * without that margin, and its touch area still reaches past it.
+ */
+@media (pointer: coarse) {
+  .aui-message-actions:not([data-end]) > button:first-child,
+  .aui-message-actions:not([data-end]) > :first-child > button {
+    width: 1.875rem;
+    justify-content: flex-start;
+  }
+  .aui-message-actions[data-end] > button:last-child {
+    width: 1.875rem;
+    justify-content: flex-end;
   }
 }
 .group\/message:focus {

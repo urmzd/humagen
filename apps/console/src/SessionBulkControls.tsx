@@ -1,11 +1,12 @@
 import { defaultCopy } from "@humagen/components";
-import { ArchiveIcon, CheckIcon, PinIcon, ProjectIcon, TrashIcon } from "@humagen/renderweb";
-import { Modal } from "@humagen/web";
-import { useRef, useState } from "react";
+import { ArchiveIcon, PinIcon, ProjectIcon, TrashIcon } from "@humagen/renderweb";
+import { Button } from "@humagen/renderweb/ui/button";
+import { Modal, SelectionBar, UndoNote, useMedia } from "@humagen/web";
+import { type ReactNode, useRef, useState } from "react";
 import type { ProjectView } from "./api.ts";
 import { ProjectChoices } from "./ProjectPicker.tsx";
 import { StopMark } from "./sessionStops.tsx";
-import { button, MoreMenu, Problem, textAction } from "./ui.tsx";
+import { MoreMenu, Problem } from "./ui.tsx";
 
 const words = defaultCopy.sessionSelection;
 type Action = "archive" | "restore" | "pin" | "move" | "delete" | "stop";
@@ -16,21 +17,9 @@ export type BulkSessionAction = (
   destination?: string,
 ) => Promise<unknown>;
 
-/** The selection count and the same session actions on either list. */
-export function SessionBulkControls({
-  visible,
-  picked,
-  all,
-  projects,
-  canWrite,
-  canPin,
-  onAll,
-  onClear,
-  onComplete,
-  onBusy,
-  act,
-  live,
-}: {
+export interface SessionBulk {
+  /** The view it acts on: another one drops what the last action said. */
+  scope: string;
   visible: boolean;
   picked: string[];
   all: boolean;
@@ -47,13 +36,50 @@ export function SessionBulkControls({
    * offers Stop for the picked ones that do; each row says Stopping itself.
    */
   live?: (id: string) => boolean;
-}) {
+  /**
+   * The bar has no room for Archive's name beside a finger's 44px targets, so
+   * Archive is under ⋮, where it is named: touch has no hover to say it.
+   */
+  tight?: boolean;
+}
+
+/**
+ * The shared selection bar with what can be done to sessions, Archive in
+ * reach and the rest under ⋮, and apart from it what the last action did,
+ * with its Undo, which stays when the bar goes.
+ */
+export function useSessionBulk({
+  scope,
+  visible,
+  picked,
+  all,
+  projects,
+  canWrite,
+  canPin,
+  onAll,
+  onClear,
+  onComplete,
+  onBusy,
+  act,
+  live,
+  tight = false,
+}: SessionBulk): { bar: ReactNode; notes: ReactNode } {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [prompt, setPrompt] = useState<{ action: "move" | "delete"; ids: string[] }>();
   const [notice, setNotice] = useState<string>();
   const [problem, setProblem] = useState<string>();
   const [undo, setUndo] = useState<string[]>([]);
+  const latest = useRef(scope);
+  latest.current = scope;
+  const [of, setOf] = useState(scope);
+  if (of !== scope) {
+    setOf(scope);
+    setPrompt(undefined);
+    setNotice(undefined);
+    setProblem(undefined);
+    setUndo([]);
+  }
   const run = async (action: Action, ids = picked, destination?: string) => {
     if (inFlight.current || ids.length === 0) return;
     inFlight.current = true;
@@ -76,113 +102,95 @@ export function SessionBulkControls({
       }
     }
     if (action !== "restore") onComplete(succeeded);
-    if (action === "archive") setUndo(succeeded);
-    if (action === "restore") setUndo(failed);
-    if (succeeded.length) setNotice(words.result[action](succeeded.length));
-    if (failed.length) setProblem(words.failed(failed.length, reason));
+    if (latest.current === scope) {
+      if (action === "archive") setUndo(succeeded);
+      if (action === "restore") setUndo(failed);
+      if (succeeded.length) setNotice(words.result[action](succeeded.length));
+      if (failed.length) setProblem(words.failed(failed.length, reason));
+    }
     inFlight.current = false;
     setBusy(false);
     onBusy(false);
   };
   const count = picked.length;
   const going = live && canWrite ? picked.filter(live) : [];
-  const buttonClass = `${button} min-h-11 gap-1.5`;
-  return (
+  const archive = {
+    label: words.archive,
+    icon: <ArchiveIcon size={16} />,
+    onSelect: () => void run("archive"),
+  };
+  const more = [
+    ...(tight ? [{ ...archive, disabled: busy }] : []),
+    ...(going.length
+      ? [
+          {
+            label: words.stop(going.length),
+            disabled: busy,
+            icon: <StopMark />,
+            onSelect: () => void run("stop", going),
+          },
+        ]
+      : []),
+    ...(canPin
+      ? [
+          {
+            label: words.pin(count),
+            disabled: busy,
+            icon: <PinIcon size={16} />,
+            onSelect: () => void run("pin"),
+          },
+        ]
+      : []),
+    ...(canWrite && projects.length
+      ? [
+          {
+            label: words.move(count),
+            disabled: busy,
+            icon: <ProjectIcon size={16} />,
+            onSelect: () => setPrompt({ action: "move", ids: picked }),
+          },
+        ]
+      : []),
+    ...(canWrite
+      ? [
+          {
+            label: words.remove(count),
+            disabled: busy,
+            icon: <TrashIcon size={16} />,
+            destructive: true,
+            onSelect: () => setPrompt({ action: "delete", ids: picked }),
+          },
+        ]
+      : []),
+  ];
+  const bar = visible ? (
+    <SelectionBar
+      label={words.actions}
+      prompt={words.prompt}
+      count={count}
+      all={all}
+      allLabel={words.selectLoaded}
+      busy={busy}
+      status={words.updating}
+      onAll={onAll}
+      onClear={onClear}
+      actions={tight ? [] : [archive]}
+      more={more.length > 0 && count > 0 ? <MoreMenu label={words.more} items={more} /> : undefined}
+    />
+  ) : null;
+  const notes = (
     <>
-      {visible && (
-        <div
-          role="toolbar"
-          aria-label={words.actions}
-          aria-busy={busy}
-          className="flex min-w-0 items-center gap-x-1 rounded-aui border border-aui-border bg-aui-bg px-2 py-1"
-        >
-          <span className="block grow whitespace-nowrap text-aui-xs font-medium tabular-nums">
-            {busy ? words.updating : words.selected(count)}
-          </span>
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={busy || !count}
-            onClick={() => void run("archive")}
-          >
-            <ArchiveIcon size={14} /> {words.archive}
-          </button>
-          <MoreMenu
-            label={words.more}
-            items={[
-              {
-                label: all ? words.deselect : words.selectLoaded,
-                disabled: busy,
-                icon: <CheckIcon size={14} />,
-                onSelect: onAll,
-              },
-              ...(going.length
-                ? [
-                    {
-                      label: words.stop(going.length),
-                      disabled: busy,
-                      icon: <StopMark />,
-                      onSelect: () => void run("stop", going),
-                    },
-                  ]
-                : []),
-              ...(canPin
-                ? [
-                    {
-                      label: words.pin(count),
-                      disabled: busy || !count,
-                      icon: <PinIcon size={14} />,
-                      onSelect: () => void run("pin"),
-                    },
-                  ]
-                : []),
-              ...(canWrite && projects.length
-                ? [
-                    {
-                      label: words.move(count),
-                      disabled: busy || !count,
-                      icon: <ProjectIcon size={14} />,
-                      onSelect: () => setPrompt({ action: "move", ids: picked }),
-                    },
-                  ]
-                : []),
-              ...(canWrite
-                ? [
-                    {
-                      label: words.remove(count),
-                      disabled: busy || !count,
-                      icon: <TrashIcon size={14} />,
-                      destructive: true,
-                      onSelect: () => setPrompt({ action: "delete", ids: picked }),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <button
-            type="button"
-            className={`${textAction} min-h-11`}
-            disabled={busy}
-            onClick={onClear}
-          >
-            {words.done}
-          </button>
-        </div>
-      )}
       {notice && (
-        <output className="flex flex-wrap items-center gap-x-2 text-aui-xs text-aui-muted">
+        <UndoNote
+          busy={busy}
+          onUndo={undo.length > 0 ? () => void run("restore", undo) : undefined}
+          onDismiss={() => {
+            setNotice(undefined);
+            setUndo([]);
+          }}
+        >
           {notice}
-          {undo.length > 0 && (
-            <button
-              type="button"
-              className={`${textAction} min-h-11`}
-              disabled={busy}
-              onClick={() => void run("restore", undo)}
-            >
-              {words.undo}
-            </button>
-          )}
-        </output>
+        </UndoNote>
       )}
       <Problem message={problem ?? null} />
       {prompt?.action === "move" && (
@@ -204,20 +212,30 @@ export function SessionBulkControls({
           <div className="flex flex-col gap-4 p-5">
             <p className="text-aui-sm">{words.deletionApproval}</p>
             <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" className={buttonClass} onClick={() => setPrompt(undefined)}>
+              <Button variant="outline" onClick={() => setPrompt(undefined)}>
                 {words.cancel}
-              </button>
-              <button
-                type="button"
-                className={`${buttonClass} text-aui-bad`}
-                onClick={() => void run("delete", prompt.ids)}
-              >
+              </Button>
+              <Button variant="destructive" onClick={() => void run("delete", prompt.ids)}>
                 {words.confirmDelete}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>
       )}
+    </>
+  );
+  return { bar, notes };
+}
+
+/** Both together, for the sidebar, which reads this file when a selection starts. */
+export function SessionBulkControls(props: SessionBulk) {
+  // A phone's bar is along the bottom edge, with room for each name.
+  const tight = useMedia("(pointer: coarse) and (min-width: 48rem)");
+  const { bar, notes } = useSessionBulk({ ...props, tight });
+  return (
+    <>
+      {bar}
+      {notes}
     </>
   );
 }

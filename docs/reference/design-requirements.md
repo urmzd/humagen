@@ -27,7 +27,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | ID | Requirement | Status |
 | --- | --- | --- |
 | DES-096 | Controls of one kind look one way on every screen of the console: a menu's button carries no arrow beside its words (a session's title), the + menu contains Approval mode on New and in a session, the + menu leaves out the image row where runs are not sandboxed, every setting is named in body text with its hint in secondary text, a session's header on a phone keeps its title and two controls with People & Access under ⋯, a list on a phone says when in the fewest characters so the name keeps its width, and New's mark stands above its question on the composer's center line | Implemented: `SessionActions.tsx` (no arrow beside the title), `SettingsMenu.tsx` and `Plus.tsx` (the approval mode), `noImages` in `SettingsMenu.tsx`, `HomePage.tsx` (the mark above the question), `PhoneFolded` in `SessionViews.tsx` and `ConversationShell.tsx`, `settingName` and `settingHint` in `SettingsFormRow.tsx` (Profile, Notifications, Appearance and the workspace router rows), the Updated column in `Projects.tsx`. Evidence: `session-context-panel.dom.test.tsx` and `projects.test.tsx`; before and after captures at 1280, 390 and 320 wide, light and dark, described in the pull request. The owner's call on 2026-12-02: "I hate how the arrows look (drop down)". The Sessions list's Updated column (`SessionCenter.tsx`) was deferred. PR #575 is closed. The + menu shows Approval mode and Talk Live as inline radios. Workspace shows one list with the coordinator, approval, and automation settings first. [Live comparisons](../plans/humagen-side-by-side/README.md#live-comparison). Dropdowns carry no arrow either: `SelectTrigger` and `NativeSelect` in renderweb and `Menu` in `ui.tsx` (DES-160). A disclosure in Details draws the console's chevron, not the browser's triangle: the Context row's calls by agent (`ContextSection` in `SessionSections.tsx`, `session-context-panel.dom.test.tsx`). |
-| DES-080 | A transcript says why work failed and what to do next: a failed turn is one callout (a thin edge and tint in its tone, no title or icon) whose first line is the cause in plain words from the run's real error, then its tries, when, and the alert it opened, each try with its time and error behind Show Details with Copy, Retry only for someone who may retry (who may is said to anyone else), and ⋯ with Report Issue (a bug in the project's action items), Copy Details, Open Run and Mark Alert Done; while the runtime tries again it says which try of the budget is under way, counted from the failed tries and never past the budget (a person's Retry counts on from the failed run's tries, with a budget of its own), each try writes the answer afresh while a failed try's words and steps stay with it behind Show Details (and, until the next try speaks, in place, quiet and named as that try's), a step or call that a held try or a turn whose run has ended (failed, stopped or done) left unfinished is drawn still, with no result and no Stop, never named by an outcome it did not reach (alone it is named by what it was, "File write plan.md | no result"; beside others it is counted and the line names the rest), and a write it never finished is no file changed, and on Slack such a call's card ends with "No result" rather than staying in progress where Slack can still change it, posted or on the message still streaming (a task card has only in progress, complete and error, so it is drawn as error), while a card on a message already closed is left as that message shows it, however the ending changed it, and no message is opened only to settle it, and a plan is not settled: posted, its steps are drawn as its tasks say, and streamed they stay as they were sent (a streamed card has no pending, so a step that never started streams as in progress); a call that handed work over without waiting, which the platform says by starting its run delegated (a record that does not say, such as a called agent's thread read from its trace, falls back to the call's `background`), is not ended by its caller's ending: its thread says what that agent's own run says (a delegated run works on after its caller, with its running step's mark, time and Stop), and its row, its line in the Steps card and its Slack card keep the call's own status; the Steps summary and the Active runs row follow the try under way, a run whose last try failed reads failed as soon as the ledger ends it, and a turn that worked after failed tries is one quiet line; a failed step or delegated run shows its error's first line with Show Details, the failed count opens the steps at the failures, a failed call that a later call in the turn recovered (the same tool at the same target, or a repository read narrowed to one of its items; never a different write) is said quietly as retried rather than failed, a failed delegated run offers Retry, a connection the run needed is a card with Connect, GitHub pull requests, issues and commits in an answer are chips, and an open run of steps is a card with each call's input as a table, a command with Copy and a running step's live time | Implemented: `StatusCallout` and `TurnCallout` in `packages/web/src/StatusCallout.tsx`, `failureLine` and `tryOf` in `packages/adapter/src/run.ts`, `useFailureCard` and `retryChains` in `apps/console/src/FailureCard.tsx`, `POST /api/v1/runs/{id}/retry` and `POST /api/v1/runs/{id}/report` (`internal/httpapi/run_failure.go`, `runs.Report`), bugs with Mark Done in `ProjectActionItems.tsx`; `StepGroup`, `ToolRow`, `Elapsed` and `WorkingMark` in `packages/web/src/WorkSteps.tsx`; `AgentCall` and `ConnectCards` in `packages/web/src/AgentMessage.tsx`; `packages/renderweb/src/github-refs.tsx`; `ActionId.retryCall`, handled in `Room.tsx`; `needs_connection` on a run (`pkg/runs/connections.go`, recorded by `noteConnectionNeed` in `internal/platform/connection_need.go` when a tool group needs the person's own credential); `Task.startedAt` from the adapter. `recoveredCalls` in `packages/core/src/command.ts`. Evidence: `alerts-transcript.dom.test.tsx` (the callout's alert, Report Issue, retry chains and who may retry, and no budget said where a failed run's journal is gone), `room.dom.test.tsx`, adapter `run.test.ts` (causes, lines and tries), `TestAFailedTurnIsReportedOnceAsABugInItsProjectsActionItems`, `TestAFailedTurnIsRetriedInItsConversationOnlyByWhomTheInboxAllows`, `TestRunTriesMatchTheConsole`, live captures in PR #832; tries: core `events.test.ts` (tries), adapter `run.test.ts` ("each try after a failed one writes the answer afresh, and the failed try keeps its words and steps", "a run whose every try failed ends from its record showing the last try, with each try's error"), `transcript.dom.test.tsx` ("the try under way is counted from the failed ones, and never past the budget", "a try a later one replaced keeps its words and steps behind Show Details, and the answer is the try under way"), `active-runs.dom.test.tsx` ("while a run is tried again, its steps and its Active runs row follow the try under way"), adapter `run.test.ts` ("a try that replays a failed one's finished work brings back what that try said and did", "a terminal failure while a step is being written keeps the try's words and steps as the answer"), `transcript.dom.test.tsx` ("a failed try's words that run past their first lines open in full with Show More"), `conversation-overview.dom.test.tsx` ("overview keeps what a failed try did: a run that failed on every try and one retried to success"), `TestARunTheLedgerFailedIsToldToItsThreadsWatchers`, `retry-chain.dom.test.tsx` ("a retry whose every try fails is counted the same live and read again, and its turn and Active runs say the same try": also a person's Retry's budget, "Retrying · 7 of 10", and each try's answer afresh), `session-stream.test.ts` (a run's backlog, let go once the run ends, and its bounds), core `events.test.ts` ("holds the last failed try that said anything until the try under way speaks"), `transcript.dom.test.tsx` ("between tries the answer keeps the failed try's words and steps where they were, quiet and named as that try's, until the next try speaks", and "a held try's steps it left unfinished are drawn still, say they have no result, and have no Stop", with components `timeline.test.ts` "counts the calls an ended try left unfinished beside the line, and names none of them alone as done"; for a turn that ended, "a turn that ended with calls under way draws them still, with no result, no Stop and no file changed", with core `timeline.test.ts` "counts only a write that finished", components `work.test.ts` and renderslack `work.test.tsx` for Slack's line and changed files, and a failed Home send seen at 1024x664 and 390x844 with the stream's tool results dropped; for the agents it called, `transcript.dom.test.tsx` "an agent a turn that ended handed work to works on in its own thread, with its mark, its time and its Stop" and `message-refs.dom.test.tsx` "an agent handed work goes on in its own thread after the answer that handed it ended", live and read again, through `callThreadsOf`; for how a step or call left unfinished is named and how Slack draws it, components `timeline.test.ts` "names a lone call an ended try left unfinished by what it was, and no unfinished call by an outcome" and `work.test.ts`, renderslack `work.test.tsx` "draws a call to another agent the turn left unfinished as ended with no result, and one that handed work over as its own status says" and `stream.test.ts` "settles the cards of steps and calls a turn that ended left unfinished, with no result, but not a call that handed work over", humagen-slack `present.test.tsx` "a turn that ended with steps under way settles their cards on the message it streams, before that message closes", "a run that ends while it waits on its question, with a step under way, opens no message to settle that step's card" and "a step whose message was closed at Slack's limit is not drawn again when the turn ends", "a step approved just before the run ended, while its question's message was the last, opens no message for its card", "a step whose message was closed at Slack's limit is not drawn again when the ending changes it", "a step's card on a message near Slack's limit is settled on that message, and none opens for it" and "a step a failed try left running is settled on the message it streams, with no result", renderslack `stream.test.ts` "leaves a card on a message already closed as that message has it, and draws one not yet sent as ended", "sends nothing, once the turn has ended, for a card on a message already closed, even when the ending changed it", "draws every card it sends once the turn has ended as ended, one already settled on this message too", "settles a card a failed try left running on the message being streamed, as its held try is drawn", "keeps an update to a card on the message it is on, however full that message is" and "sends nothing more for a plan's steps once the turn has ended: an ended plan is not settled", slackhost `turn.test.tsx` "settles a step's card a turn that ended left running on the message it streams, with no result", "settles a step's card on a message near Slack's limit there, and opens no message for it" and "does not draw a step again in the next message when the ending changes a card on a message closed at a page turn", in a called agent's thread `message-refs.dom.test.tsx` "an agent a called agent handed work to keeps its own status in that agent's thread after it ended", for which runs outlive their caller components `timeline.test.ts` "takes the platform's word for whether a called run outlives its caller, over the call's input" with adapter `run.test.ts` (`Subagent.lifecycle`) and a delegated call whose input was cut short in renderslack `work.test.tsx`, `transcript.dom.test.tsx` "a lone step an ended try or turn left unfinished is named by what it was, never by an outcome it did not reach" and "a call that handed work over is not left without a result by its caller's ending, while one waited on is" (its row and the Steps card, and a held try ending both), core's `unfinishedTurn` fixture accepted by Slack's `blocks.validate` in `pnpm validate:slack`, and a failed Home send seen at 1024x664 and 390x844 reading "File write plan.md | no result"), `active-runs.dom.test.tsx` ("between tries the Steps card keeps the failed try's steps, quiet, until the next try calls one", also that no step that ended reads as the turn's outcome while it goes, and "steps reflect observed calls, separate requests from starts and keep arguments out"); `transcript.dom.test.tsx`, `timeline.dom.test.tsx`, `workspace.dom.test.tsx`, core `command.test.ts`, components `timeline.test.ts` and `work.test.ts`, adapter `fold.test.ts` and `run.test.ts`, `TestARunRecordsEachConnectionItNeededOnceWithinBounds`, `TestAToolGroupWithoutThePersonsConnectionIsRecordedOnTheRunAndItsTurn`, `TestOtherExpansionFailuresNameNoConnection`; before and after captures of `transcript-gallery.html` at 1280x800 and 390x844, light and dark (`scripts/screens/transcript.ts`). Not built: Retry on a single tool call (no route runs one call again), the platform's word on a call in a called agent's thread (its trace carries no run lifecycle, so the call's `background` decides), a step still waiting on a person when its turn ended (it keeps reading as waiting, on the web and on Slack), a pull request's state and checks on its chip, a connection named only in the agent's words, and, on Slack: the state of a run a call handed over (Slack does not follow that run, so its card keeps the status the call last reported); settling an ended plan's unfinished task, and a pending step in a streamed plan (the adapter starts no plan, so only fixtures have one); and a card a step left running on a message already closed (on the question's message, when the run ends while it waits, it stays in progress; on a message closed at Slack's 10-minute limit it reads complete, as every running step does at a page break), since Slack takes no more chunks on a closed message and whether `chat.update` can redraw a streamed task card is not known here. Not seen: a live run that records `needs_connection`, and the error card with "No result" drawn in a real Slack workspace (Slack's `blocks.validate` accepts the posted card; a streamed `task_update` is not checked by it). |
+| DES-080 | A transcript says why work failed and what to do next: a failed turn is one callout (a thin edge and tint in its tone, no title or icon) whose first line is the cause in plain words from the run's real error, then its tries, when, and the alert it opened, each try with its time and error behind Show Details with Copy, Retry only for someone who may retry (who may is said to anyone else) and only where asking the same thing again can end another way (`retryHelps`: not a request the model provider turned down, an account out of credit, a missing permission, key or connection, or a limit the same request meets again), and ⋯ with Report Issue (a bug in the project's action items), Copy Details, Open Run and Mark Alert Done; while the runtime tries again it says which try of the budget is under way, counted from the failed tries and never past the budget (a person's Retry counts on from the failed run's tries, with a budget of its own), each try writes the answer afresh while a failed try's words and steps stay with it behind Show Details (and, until the next try speaks, in place, quiet and named as that try's), a step or call that a held try or a turn whose run has ended (failed, stopped or done) left unfinished is drawn still, with no result and no Stop, never named by an outcome it did not reach (alone it is named by what it was, "File write plan.md | no result"; beside others it is counted and the line names the rest), and a write it never finished is no file changed, and on Slack such a call's card ends with "No result" rather than staying in progress where Slack can still change it, posted or on the message still streaming (a task card has only in progress, complete and error, so it is drawn as error), while a card on a message already closed is left as that message shows it, however the ending changed it, and no message is opened only to settle it, and a plan is not settled: posted, its steps are drawn as its tasks say, and streamed they stay as they were sent (a streamed card has no pending, so a step that never started streams as in progress); a call that handed work over without waiting, which the platform says by starting its run delegated (a record that does not say, such as a called agent's thread read from its trace, falls back to the call's `background`), is not ended by its caller's ending: its thread says what that agent's own run says (a delegated run works on after its caller, with its running step's mark, time and Stop), and its row and its Slack card keep the call's own status; its row in Details follows the try under way, a run whose last try failed reads failed as soon as the ledger ends it, and a turn that worked after failed tries is one quiet line; a failed step or delegated run shows its error's first line with Show Details, the failed count opens the steps at the failures, a failed call that a later call in the turn recovered (the same tool at the same target, or a repository read narrowed to one of its items; never a different write) is said quietly as retried rather than failed, a failed delegated run offers Retry, a connection the run needed is a card with Connect, GitHub pull requests, issues and commits in an answer are chips, and an open run of steps is a card with each call's input as a table, a command with Copy and a running step's live time | Implemented: `StatusCallout` and `TurnCallout` in `packages/web/src/StatusCallout.tsx`, `failureLine` and `tryOf` in `packages/adapter/src/run.ts`, `useFailureCard` and `retryChains` in `apps/console/src/FailureCard.tsx`, `POST /api/v1/runs/{id}/retry` and `POST /api/v1/runs/{id}/report` (`internal/httpapi/run_failure.go`, `runs.Report`), bugs with Mark Done in `ProjectActionItems.tsx`; `StepGroup`, `ToolRow`, `Elapsed` and `WorkingMark` in `packages/web/src/WorkSteps.tsx`; `AgentCall` and `ConnectCards` in `packages/web/src/AgentMessage.tsx`; `packages/renderweb/src/github-refs.tsx`; `ActionId.retryCall`, handled in `Room.tsx`; `needs_connection` on a run (`pkg/runs/connections.go`, recorded by `noteConnectionNeed` in `internal/platform/connection_need.go` when a tool group needs the person's own credential); `Task.startedAt` from the adapter. `recoveredCalls` in `packages/core/src/command.ts`. Evidence: `alerts-transcript.dom.test.tsx` (the callout's alert, Report Issue, retry chains and who may retry, and no budget said where a failed run's journal is gone), `room.dom.test.tsx`, adapter `run.test.ts` (causes, lines and tries), `TestAFailedTurnIsReportedOnceAsABugInItsProjectsActionItems`, `TestAFailedTurnIsRetriedInItsConversationOnlyByWhomTheInboxAllows`, `TestRunTriesMatchTheConsole`, live captures in PR #832; tries: core `events.test.ts` (tries), adapter `run.test.ts` ("each try after a failed one writes the answer afresh, and the failed try keeps its words and steps", "a run whose every try failed ends from its record showing the last try, with each try's error"), `transcript.dom.test.tsx` ("the try under way is counted from the failed ones, and never past the budget", "a try a later one replaced keeps its words and steps behind Show Details, and the answer is the try under way"), `active-runs.dom.test.tsx` ("while a run is tried again, its row in Details follows the try under way"), adapter `run.test.ts` ("a try that replays a failed one's finished work brings back what that try said and did", "a terminal failure while a step is being written keeps the try's words and steps as the answer"), `transcript.dom.test.tsx` ("a failed try's words that run past their first lines open in full with Show More"), `conversation-overview.dom.test.tsx` ("overview keeps what a failed try did: a run that failed on every try and one retried to success"), `TestARunTheLedgerFailedIsToldToItsThreadsWatchers`, `retry-chain.dom.test.tsx` ("a retry whose every try fails is counted the same live and read again, and its turn and its row in Details say the same try": also a person's Retry's budget, "Retrying, 7 of 10", and each try's answer afresh), `session-stream.test.ts` (a run's backlog, let go once the run ends, and its bounds), core `events.test.ts` ("holds the last failed try that said anything until the try under way speaks"), `transcript.dom.test.tsx` ("between tries the answer keeps the failed try's words and steps where they were, quiet and named as that try's, until the next try speaks", and "a held try's steps it left unfinished are drawn still, say they have no result, and have no Stop", with components `timeline.test.ts` "counts the calls an ended try left unfinished beside the line, and names none of them alone as done"; for a turn that ended, "a turn that ended with calls under way draws them still, with no result, no Stop and no file changed", with core `timeline.test.ts` "counts only a write that finished", components `work.test.ts` and renderslack `work.test.tsx` for Slack's line and changed files, and a failed Home send seen at 1024x664 and 390x844 with the stream's tool results dropped; for the agents it called, `transcript.dom.test.tsx` "an agent a turn that ended handed work to works on in its own thread, with its mark, its time and its Stop" and `message-refs.dom.test.tsx` "an agent handed work goes on in its own thread after the answer that handed it ended", live and read again, through `callThreadsOf`; for how a step or call left unfinished is named and how Slack draws it, components `timeline.test.ts` "names a lone call an ended try left unfinished by what it was, and no unfinished call by an outcome" and `work.test.ts`, renderslack `work.test.tsx` "draws a call to another agent the turn left unfinished as ended with no result, and one that handed work over as its own status says" and `stream.test.ts` "settles the cards of steps and calls a turn that ended left unfinished, with no result, but not a call that handed work over", humagen-slack `present.test.tsx` "a turn that ended with steps under way settles their cards on the message it streams, before that message closes", "a run that ends while it waits on its question, with a step under way, opens no message to settle that step's card" and "a step whose message was closed at Slack's limit is not drawn again when the turn ends", "a step approved just before the run ended, while its question's message was the last, opens no message for its card", "a step whose message was closed at Slack's limit is not drawn again when the ending changes it", "a step's card on a message near Slack's limit is settled on that message, and none opens for it" and "a step a failed try left running is settled on the message it streams, with no result", renderslack `stream.test.ts` "leaves a card on a message already closed as that message has it, and draws one not yet sent as ended", "sends nothing, once the turn has ended, for a card on a message already closed, even when the ending changed it", "draws every card it sends once the turn has ended as ended, one already settled on this message too", "settles a card a failed try left running on the message being streamed, as its held try is drawn", "keeps an update to a card on the message it is on, however full that message is" and "sends nothing more for a plan's steps once the turn has ended: an ended plan is not settled", slackhost `turn.test.tsx` "settles a step's card a turn that ended left running on the message it streams, with no result", "settles a step's card on a message near Slack's limit there, and opens no message for it" and "does not draw a step again in the next message when the ending changes a card on a message closed at a page turn", in a called agent's thread `message-refs.dom.test.tsx` "an agent a called agent handed work to keeps its own status in that agent's thread after it ended", for which runs outlive their caller components `timeline.test.ts` "takes the platform's word for whether a called run outlives its caller, over the call's input" with adapter `run.test.ts` (`Subagent.lifecycle`) and a delegated call whose input was cut short in renderslack `work.test.tsx`, `transcript.dom.test.tsx` "a lone step an ended try or turn left unfinished is named by what it was, never by an outcome it did not reach" and "a call that handed work over is not left without a result by its caller's ending, while one waited on is" (its row, and a held try ending both), core's `unfinishedTurn` fixture accepted by Slack's `blocks.validate` in `pnpm validate:slack`, and a failed Home send seen at 1024x664 and 390x844 reading "File write plan.md | no result"), `active-runs.dom.test.tsx`; `transcript.dom.test.tsx`, `timeline.dom.test.tsx`, `workspace.dom.test.tsx`, core `command.test.ts`, components `timeline.test.ts` and `work.test.ts`, adapter `fold.test.ts` and `run.test.ts`, `TestARunRecordsEachConnectionItNeededOnceWithinBounds`, `TestAToolGroupWithoutThePersonsConnectionIsRecordedOnTheRunAndItsTurn`, `TestOtherExpansionFailuresNameNoConnection`; before and after captures of `transcript-gallery.html` at 1280x800 and 390x844, light and dark (`scripts/screens/transcript.ts`). Not built: Retry on a single tool call (no route runs one call again), the platform's word on a call in a called agent's thread (its trace carries no run lifecycle, so the call's `background` decides), a step still waiting on a person when its turn ended (it keeps reading as waiting, on the web and on Slack), a pull request's state and checks on its chip, a connection named only in the agent's words, and, on Slack: the state of a run a call handed over (Slack does not follow that run, so its card keeps the status the call last reported); settling an ended plan's unfinished task, and a pending step in a streamed plan (the adapter starts no plan, so only fixtures have one); and a card a step left running on a message already closed (on the question's message, when the run ends while it waits, it stays in progress; on a message closed at Slack's 10-minute limit it reads complete, as every running step does at a page break), since Slack takes no more chunks on a closed message and whether `chat.update` can redraw a streamed task card is not known here. Not seen: a live run that records `needs_connection`, and the error card with "No result" drawn in a real Slack workspace (Slack's `blocks.validate` accepts the posted card; a streamed `task_update` is not checked by it). |
 | DES-082 | A project's page is a chat landing page: one surface with a trail back to Projects and its menu at the top, its title and one-line description, and the conversation's floating composer pinned at the bottom. A project with no sessions leads with its setup as steps to get started, each done or not, with how many are done; once it has sessions it leads with Recents, and the setup is a summary beside them, folded above them on a phone. Setup and Recents are plain rows on hairlines, never boxed cards or "No ..." lines | Implemented: `ProjectPage`, `Setup`, `SetupRow`, `Recents` (`apps/console/src/Projects.tsx`), `ComposerDock` and `useComposerDock` shared with `Thread` (`packages/web/src/Thread.tsx`). Evidence: `projects.dom.test.tsx`; before and after captures at 1280x800 and 390x844, light and dark, on the pull request. |
 | DES-080 | A session has one panel, reached from its header, that shows where it runs, how full its context is, the connectors it may reach, what it made and what it changed, and only actionable rows open another view; the header opens the workbench's views directly and the rest from More Views, and its title is the session's menu | Implemented: `SessionViews.tsx` (Details, Files, Changes, Terminal and Browser in the header, Artifacts and session-specific Background Tasks in More Views), `SessionSections.tsx` and `sessionContext.ts` (Environment, Context, Connectors, Changes), the title menu with Rename in place (`SessionActions.tsx`), the meta line said once (`SessionPlace.tsx`), and session titles without a leading mention, retitled after a greeting (`runs.SessionTitle`, `runs.Greeting`). No new route: the panel reads `GET /api/v1/sessions/{id}/sandboxes`, `GET /api/v1/me/credentials`, `GET /api/v1/github/pull` and each run's usage. Evidence: `session-context-panel.dom.test.tsx`, `TestSessionTitle*`, `TestGreeting`; before and after captures at 1280x800 and 390x844, light and dark, against a docker sandbox. One style for every section and row (2026-12-22): `Section`, `Row` and `OpensInPlace` in `SessionSections.tsx`, used by `SessionPanel.tsx`, `Background.tsx` and `RepositoryGuidance.tsx`; the DOM tests check that every heading is visible and alike. Captured before and after in Chromium with stubbed answers at a 384px pane, a 390px phone and expanded, light and dark; not yet captured against a running server. |
 | DES-080 | A conversation is one surface with the composer floating over it, on a named z-index scale, and Stop works at two levels: the composer stops everything in the session, each running agent, call to another agent, step and background task stops from its own row; the composer's + menu holds approval. Workbench shows who coordinates. Its footer holds a usage bar that opens the session's usage and the limits that hold it | Implemented: `Thread` `footer` (`packages/web/src/Thread.tsx`), the `--aui-z-*` scale (`packages/renderweb/src/theme.css`), `ItemStopControl` and `ItemStopsContext` (renderweb `stop.tsx`, `meta.tsx`), `Composer` `stopAll` and `footer`, `stops.tsx`, `SessionUsage.tsx`, `GET /api/v1/sessions/{id}/usage` (`internal/platform/session_usage.go`). Evidence: `composer-overlay.dom.test.tsx`, `TestThreadUsage*` and `foldUsage` tests; before and after captures at 1280x800 and 390x844, light and dark, on PR #474. Not done: Run in Background for a call already running (the runtime starts a call in the background only when the model asks, with `background: true`); a real iOS keyboard. |
@@ -37,12 +37,12 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-079 | Run and Answer: in a session set to it, the approval agent also answers a question an agent asks a person when the session already settles it, as the person who chose it, and hands them the rest | Implemented: `threads.ApprovalDecide` (`pkg/threads/approval.go`), `internal/platform/approval_questions.go`, the `answer` field and `DescribeQuestion` in `pkg/approve`, `PUT /api/v1/sessions/{id}/approval` with `decide`, Answer Questions beside Run in `ApprovalToggle.tsx`, and the judgement on a question's card (`ClarificationCard`). Evidence: `TestRunAndAnswerAnswersAChoiceTheSessionSettles`, `TestRunAndAnswerAnswersAReply`, `TestWhatRunAndAnswerDoesNotSettleWaitsForAPerson`, `TestRunAndAnswerNeverAnswersForSomeoneElse`, `TestRunAndAnswerLeavesWhatSomeoneElseAskedFor`, `TestRunLeavesQuestionsForAPerson`, `TestRunAndAnswerIsAModeAPersonChooses`, `TestApprovalModeIsSetOnItsOwnAndKept`, `TestAQuestionsAnswerIsReadBesideTheDecision`; `approval-toggle.dom.test.tsx`, `ui.test.tsx`. Not run: `pnpm validate:slack` (needs the Slack bench) and a screen check in a running console. |
 | DES-081 | An agent is made goal first and is met on its home: a new agent starts from a searchable list of outcomes (Start from scratch first), is given a name, a shape and a color with its bot drawn as it will be, and opens on a home where it introduces itself, offers jobs to hand it and takes a message addressed to it; its settings are grouped as General, Access, Tools and Behavior, and General shows what it completed this week, how it answers in Slack, Pause and Retire | Implemented: see [DES-081](#des-081-goal-first-agents-a-home-and-grouped-settings). |
 | DES-084 | An agent's health says what is checked and what to do next: one row (status pill, recent pass rate, a How evaluation works icon with the docs, an icon Refresh health that spins while it reads and says when it last read), checks on recent runs beside each eval suite's last result, schedule and Run Now, runs flagged for review linking to the queue, a schedule editor with presets inside the one hour to thirty day bound that says who the schedule runs as, and figures that show a value or an explained dash | Implemented: `AgentHealth.tsx` (`AgentHealth`, `AgentStats`), `evalHealth.ts`, the schedule editor in `Evals.tsx`, `next_run_at` and `created_by_name` on `GET /api/v1/evals` and `flagged` on agent health, words in `copy.agentHealth`, `copy.agentStats` and `copy.evalSchedule`. Composes with #480's health row: one header row with an actions slot, pills, no separators and no explanatory paragraph. Evidence: `TestNextRunCountsFromTheLatestStart`, `TestAgentHealthCountsTheRunsFlaggedForReview`, `TestASuiteListingSaysWhenItsScheduleNextRunsAndForWhom`, `agent-health.dom.test.tsx`, `evalHealth.test.tsx`; before and after captures at 1280 and 390, light and dark, in pull request 482. Pass-rate bars are neutral when a run reached its threshold, warn below it and bad only when it could not run, each labelled by how long ago it ran; the schedule presets wrap rather than scroll at phone width. The refresh glyph turning is the one spinner on the page; it is a control's own state, and the content it refreshes stays on view. |
-| DES-090 | An agent's mascot feels alive and says what it is doing without drawing the eye: a small idle mark makes a rare blink or glance, finishes its move on open eyes when the pointer leaves or its work stops, and from 24px holds a prop that names its activity; a mascot never carries the orb | Implemented: `useIdleGlance`, `useSettle`, `eyesOpen`, `AgentProp`, `agentPropOf` and `PropMark` in `packages/web/src/AgentOrb.tsx`, `.aui-prop` in `packages/renderweb/src/theme.css`. Evidence: `agent-props.dom.test.tsx`; gallery and transcript captures at 2x, light and dark, before and after, in the pull request text; in Chrome, 30 seconds sampled showed glances of 1.2 to 2 seconds and none under reduced motion, and frames after the pointer left a mark showed it land its hop and hold still with open eyes. The orb stays only where no mascot is drawn: an `AgentMark` under 16px, a host's avatar picture and the status line. Since DES-094 the status line and a host avatar's small mark are Humagen's own mark, and so is the entry agent's mark under 16px; every other agent's mark under 16px is still the orb. |
+| DES-090 | An agent's mascot feels alive and says what it is doing without drawing the eye | Superseded by DES-180: a mascot moves only while its agent works, holds nothing, and the line beside it says what is being done |
 | DES-091 | One component vocabulary (shadcn/ui) and one layout rule for every page: one row of tabs at most, an item's sections as a side list, the path on the title line, rows for things to compare and act on, cards only for things browsed by picture, one control per row (a split button for the rest), and drawers with one job | Implemented for the parts and the pages named in its section: `packages/renderweb/src/ui/` (item, card, field, button-group, breadcrumb, table), `SplitButton.tsx`, `Page` `sections` and the breadcrumb title line in `ui.tsx`; Knowledge, a source, a skill, the Store, Connections, the People drawer and the session drawers follow it; web tests pass; checked in the browser at 1280 and 390, light and dark. The pages listed under "Not yet" in its section still use their own parts |
 | DES-093 | Default coordination is visible in the Workbench. The workspace coordinator reads context and decides which specialists to call. Each specialist continues its own thread within the session. | Implemented in the Workbench, the built-in entry agent and the existing agent call path. A scripted two-turn test verifies that the same specialist receives its prior answer and an uncalled agent stays idle. [Workbench comparison](../assets/ui-refresh/workbench-coordination.png). |
 | DES-092 | A GitHub app lists its repositories, and each repository has its own settings: automatic review and on which events, the agent that answers a mention naming none, instructions, reads made before a run, and whether runs elsewhere may read it; the app's settings are the defaults | Implemented: `apps/console/src/GitHubRepositories.tsx` (a `DataTable` at `/settings/apps/github/<client>/repositories`, one repository's form at `.../<owner>/<repo>`), linked from the app's sheet under Apps; `pkg/reposettings`, `internal/platform/github_repo_settings.go`, `internal/httpapi/github_repos.go`. Evidence: `github-repositories.dom.test.tsx`, `route.test.ts`, `pkg/reposettings` store tests, `TestARepositorysSettingsDecideItsAutomaticReview`, `TestAMentionFollowsTheRepositorysAgentInstructionsAndReads`, `TestARepositoryKeptToItsOwnRunsIsNotReadElsewhere`; browser captures at 1440x900 and 390x844, light and dark, list, form, empty and loading. Not seen: the list from a real App installation (a local token client has none, so the page shows its "not listed" line). |
 | DES-093 | A session's Details has a Memory section: the notes every agent answering in the session is sent, proposals listed first and marked and approved or discarded in place, a note added in one line, and for someone who may only read, the notes alone | Implemented: `MemorySection` in `apps/console/src/SessionSections.tsx`, `GET`, `POST /api/v1/sessions/{id}/memory`, `POST .../approve`, `DELETE .../{note}`. Proposals come before the kept notes and every one is shown; Show More folds only kept notes, past the first three rows. Evidence: `session-memory.dom.test.tsx`, `TestASessionsMemoryIsItsReadersAlone`; captures of the section before and after at 1280 and 390, light and dark, in the pull request text. |
-| DES-094 | The product's mark is the mark of work under way: the entry agent, which answers when a person names no agent, is drawn as Humagen's mark wherever an avatar is shown (see DES-171 for messages), and the status line and a host avatar's small mark are that mark too; the mark is always the theme's own black or white, never an agent's color and never an outcome's; every other agent keeps its mascot, and under 16px its orb in its own color; its four squares grade round while the agent thinks and hop in turn while it works, and it is still at rest, while waiting on a person, when ended, and under reduced motion; a mark given no state does not move; the default agent's own mark at rest makes one small hop about every 7 seconds only where it is the subject, on Home and on its own pages, and Home's headline mark thinks from Send until the conversation opens; an agent with a character of its own keeps it, and a workspace with a logo of its own shows that logo, still, and never Humagen's squares | Implemented: `HumagenMark` with `motion` (`packages/web/src/HumagenMark.tsx`), `markMotionOf`, `AgentOrb` and `AgentInitials` (`packages/web/src/AgentOrb.tsx`), `configureEntryAgent` (`packages/web/src/entryAgent.ts`) told by `brandCopy` (`apps/console/src/branding.ts`), `.hm-mark` in `packages/renderweb/src/theme.css`. `BrandMark` with `motion` and `HomePage`'s `sending` (`apps/console/src/BrandMark.tsx`, `HomePage.tsx`, `Chat.tsx`). Evidence: `entry-mark.dom.test.tsx` and the Home test in `chat.dom.test.tsx`; gallery and transcript captures, light and dark, at 1280 and 390 wide, before and after, with frames of thinking and working held at 0.5 s and of the idle hop held 0.3 s in, in the pull request text; in Chrome, the running animations counted per state, with and without reduced motion, and counted on Home, an agent list and a transcript; Home at rest and thinking after Send, light and dark, at 1280 and 390 wide. Not seen: a run of the entry agent thinking on a real model; the frames are driven from fixtures. |
+| DES-094 | The product's mark is the mark of work under way: the entry agent, which answers when a person names no agent, is drawn as Humagen's mark wherever an avatar is shown (see DES-171 for messages), and the status line and a host avatar's small mark are that mark too; the mark is always the theme's own black or white, never an agent's color and never an outcome's; every other agent keeps its mascot at every size; its four squares grade round while the agent thinks and ease back in turn while it works, and it is still at rest, while waiting on a person, when ended, and under reduced motion; a mark given no state does not move; the default agent's own mark at rest makes one shallow wave about every 7 seconds only where it is the subject, on Home and on its own pages, and Home's headline mark thinks from Send until the conversation opens; an agent with a character of its own keeps it, and a workspace with a logo of its own shows that logo, still, and never Humagen's squares | Implemented: `HumagenMark` with `motion` (`packages/web/src/HumagenMark.tsx`), `markMotionOf`, `AgentOrb` and `AgentInitials` (`packages/web/src/AgentOrb.tsx`), `configureEntryAgent` (`packages/web/src/entryAgent.ts`) told by `brandCopy` (`apps/console/src/branding.ts`), `.hm-mark` in `packages/renderweb/src/theme.css`. `BrandMark` with `motion` and `HomePage`'s `sending` (`apps/console/src/BrandMark.tsx`, `HomePage.tsx`, `Chat.tsx`). Evidence: `entry-mark.dom.test.tsx` and the Home test in `chat.dom.test.tsx`; gallery and transcript captures, light and dark, at 1280 and 390 wide, before and after, with frames of thinking and working held at 0.5 s and of the idle hop held 0.3 s in, in the pull request text; in Chrome, the running animations counted per state, with and without reduced motion, and counted on Home, an agent list and a transcript; Home at rest and thinking after Send, light and dark, at 1280 and 390 wide. Not seen: a run of the entry agent thinking on a real model; the frames are driven from fixtures. |
 | DES-095 | Humagen is never a blank page: its mark lands from the first paint, where a title card's mark stands, while the console loads; every page in place of the console (no role yet, signed out, a sign-in that did not finish, the platform not reachable) is one title card, still and continuing from that frame, except that the no-role card and the card after Sign Out play the friendly intro once (owner, 2026-12-02), the mark, the name and one line on one centre line with what to do right under them (owner, 2026-12-10), at one size and spacing, light and dark, desktop and phone; a deployment or workspace with a logo of its own never shows Humagen's mark | Implemented: `apps/console/src/bootPage.ts` written into `index.html` by `vite.config.ts`, `boot.ts`, `TitleCard.tsx` (`TitleCard`, `SignedOut`), `Splash.tsx`, `signInProblem.ts`; `signInProblem` in `internal/httpapi/session.go`; `bootPlain` and `publicLogo` in `internal/branding`. Evidence: `splash.test.tsx`, `title-card.dom.test.tsx`, `mark-intro.test.tsx`, `TestASignInThatDidNotFinishShowsWhyOnTheConsole`, `TestALogoOfItsOwnHidesHumagensMarkWhileTheConsoleLoads`; captures before and after, light and dark, at 1280 and 390, in the pull request text. Not seen: Google's own sign-in page under IAP, which Humagen does not draw |
 | DES-089 | A session has no Side Chat: a second line of questions is a new session that refers to this one | Implemented: `WorkbenchSidechat.tsx`, `sidechat.ts`, the `sidechat` tab id, its header view and its key are removed; `session-context-panel.dom.test.tsx` and `route.test.ts` pass; checked in the browser that More Views and the workbench strip no longer list it |
 | DES-088 | The destination for work an agent starts without being asked is Automations, with a lightning mark, and has no Background tab: a session's background work is a section of that session's Details | Implemented: `Automations.tsx`, the entry in `Sidebar.tsx`, `/automations` in `route.ts` (old `/scheduled` addresses open it), `SessionBackground` in `Background.tsx` shown by `SessionPanel.tsx`; `automations.dom.test.tsx`, `background.dom.test.tsx`, `route.test.ts` and the sidebar tests pass; the page and the sidebar checked in the browser, the Background tasks section by DOM tests and with stubbed answers in Chromium |
@@ -60,19 +60,28 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-155 | Reach the person: Settings > You > Notifications shows a new person's defaults (Urgent Immediately, Normal Digest, Low Off, Approvals and Questions Immediately), the zone as saved, and a Notifications on this device switch kept on the device; updates are pushed to a device it is on for, with Humagen open or closed, a press opens the update in the console that is open, and the app's icon carries the number beside Inbox; where no push can reach a computer, its console shows what arrives while it is in the background, and a phone says it cannot rather than stay on; signing out stops them there; the browser's zone is saved once at first sign-in; Alerts has an Updates tab, the mailbox of results, files and mentions, whose unread count stays on its tab and never reaches the sidebar's badge, and every old inbox link opens it; People has a Waiting tab of who signed in holding no role, with the groups that grant each role | Implemented (RFC 0019, slice 3): `BrowserNotificationsRow`, the Approvals and Questions rows and `withBrowserZone` in `PersonalPreferences.tsx`; `useBrowserNotifications` and `useBrowserZone` in `browserReach.ts`; `pushDevice.ts`, `DeviceReach.tsx` and `appBadge.ts`, read once Home is on screen, and `swPush.ts` in the service worker; `canNotify` in `App.tsx`, on every page; the Updates tab in `AlertsPage.tsx`, drawing the mailbox (`mailbox` in `App.tsx`, `tabs` on `InboxPage`) at `/alerts/updates`, and `inboxAt` in `route.ts` for `/inbox`, `/notifications` and `?view=inbox` links; the Waiting tab in `Directory.tsx` at `/settings/people/waiting` (`GET /api/v1/people?view=waiting`). Evidence: `push.dom.test.tsx`, `swPush.test.ts`, `reach.dom.test.tsx`, `notifications.dom.test.tsx`, `route.test.ts`, `entry-graph.test.ts`. Checked by hand in Chromium at a phone's size, from the switch to a pressed notification and signing out. Not done: a try on a real iPhone or Android phone; copy elsewhere that still says inbox. |
 | DES-156 | Crew hygiene: Agents is the shared table, each agent by its shown name with its job as a Tag (Coordinator, Approval, Housekeeper, Skill runner, Specialist, and none for the workspace's own), a Health Pill on every row with its flagged answers beside it, one Last 24h cell in place of five columns, and its manager; no picker of an agent to give work to offers a platform role (a schedule, a project's schedule, a GitHub rule, a repository's agent, an app's default agent, a session's handoff), and each starts on the workspace's default, else the entry agent; Agent assignments reads Automatic for Session naming, turns Memory and Alert triage on with a switch that chooses the Housekeeper, and says each job's runs and spend over 7 days; Session Details, Who coordinates, names the agent that answers the session with a Tag for where that is set; a repository with automatic review on says Review not installed, with Install Review | RFC 0021 supersedes the platform-role picker exclusions and job tags. Current servers return Specialist for platform-written handlers, and ordinary worker choices follow their existing access rules. Older servers keep their original role restrictions. The one exception is a session's handoff: `Platform.HandOff` refuses a platform role, so `SessionHandoff` leaves out the approver, the housekeeper and skill-runner on current servers too, by built-in name (`refusesHandoff` in `workers.ts`, DES-093), while a schedule, a GitHub rule, a repository's agent and an app's default agent still offer them (`crew.dom.test.tsx`, "on a current server"). Implemented (RFC 0019 slice 4, console; gap register `crew-roster-hides-jobs`, `nav-agents-empty-columns`, `crew-agents-list-breaks-rules`, and the console halves of `crew-system-agents-offered-as-workers`, `crew-coordinator-shows-wrong-agent`, `project-schedule-defaults` and `first-housekeeping-off`): `Agents.tsx` on `DataTable`, with no lede, the name's Tags in its first column, `HealthCell` (a skeleton while the agent's health is read, Unknown when it cannot be, never Healthy over no checked runs, and the flagged count opening Agent > Evals), `DayCell` (runs, the share that succeeded and spend from the day's analytics, else when it last ran from the roster, else No runs, and the sessions working or waiting now, each opening them) and the roster's manager, else None; Last 24h hides below 36rem of the table and Manager below 44rem. `jobs` from `GET /api/v1/agents` and the workspace's default (`GET /api/v1/projects/~/agents`) are kept by `App.tsx` in `agentJobs.ts` (`keepCrew`, the only part Home loads) and read by `workers.ts` (`workers`, `preferredWorker`, `readWorkers`, `isPlatformRole`, `refusesHandoff`, `useAgentJobs`) in `ScheduleForm` (`Schedules.tsx`, which keeps showing a role a schedule already names so it can be changed), the project's `ScheduleForm` (`Projects.tsx`), `GitHubRules.tsx`, `GitHubRepositories.tsx`, `InstalledClientSetup.tsx` and `SessionHandoff` (`WhoAnswers.tsx`). `WorkspaceAgentSettings.tsx`: the naming menu's empty choice reads Automatic; Memory and Alert triage are switches, and turning one on saves the Housekeeper, else the first agent that meets its requirements, with the agent's menu in the row below while it is on; each job's runs and spend over 7 days are read from `housekeeping` on `GET /api/v1/usage` for a reader with `billing:read` (the memory agent's history summaries count with Memory, and the Approval row says its decisions); the approval agent and the skill runner are never offered for housekeeping. `coordinator` on a session's view reaches `DetailsTab` (`SessionPanel.tsx`) through `sessionAdapter.ts`, `Room.tsx` and `Workbench.tsx`, with its Tag from `coordinatorFrom` (This session, App default, Project default, Workspace default, Built-in); with no coordinator nobody is named in its place. `missingPackage` in `GitHubRepositories.tsx` reads `GET /api/v1/store/packages` and warns while automatic review is on as the form stands and the agent that reviews is a store agent the workspace has not installed; Install Review opens `/agent-store/<package>`, as the workspace alert does, for someone who may change the repository. Words in `copy.ts` (`agentOperations.table`, `preferences.platformAgents.week`, `agentFor` and `roles.housekeeper`, `workbench.coordination.from`, `githubRepos.notInstalled` and `install`). Evidence: `crew.dom.test.tsx` (loaded by `crew.test.ts`), `agents.dom.test.tsx`, `agents.test.tsx`, `entry-graph.test.ts`. Not done: screenshots, as this step ran no server; the Assignments tab still offers every agent, as its route refuses no platform role; a reader without `billing:read` sees no week under a job; the Skill runner Tag is in sentence case, as Tags are. |
 | DES-157 | The project week: a project's Scheduled sheet offers Weekly Update as its first action, and one press fills the schedule form with the project's weekly update as the server words it (the entry agent each Monday at a minute past 8:00, posted in the project and held for its owners to publish), made only on Create Schedule; adding a schedule in that sheet is the Automations form, filed in the project; Automations with no automation yet is its title and one action, Start a Weekly Brief, which fills the form with the reader's brief the same way; the schedule form shows the time zone, the reader's saved zone at first, and under When how many times the schedule runs on a day it runs; its quick picks start on Weekdays at 9:00 and end on Every minute; it lists no platform role; a schedule's times are said in its own zone; and a weekly update suggestion's Add Weekly Update opens the project with its Scheduled sheet | Implemented (RFC 0019 slice 5, console; gap register `project-weekly-update`, `crew-no-brief-by-default`, `project-schedule-defaults`, and the schedule form's half of `first-timezone-utc`): `scheduleList` (`schedulePresets.ts`, read only by the pages that offer a preset, so Home does not load it) reads `presets` from `GET /api/v1/schedules`, with `?project=` for the project's Weekly Update, and an older server's answer without them offers none. `ScheduledSheet` in `Projects.tsx` lists the project's schedules, then Weekly Update while the server offers it, which remounts `ScheduleForm` from `Schedules.tsx` with the preset as `initial` (`aria-pressed` once pressed); the project's own form is gone, so the sheet's form is the Automations form with `project` fixed and `sheet` drawn without a card or a title. `Automations.tsx` draws Start a Weekly Brief in `Empty` for a reader with `schedules:write` while the server offers a `weekly_brief` preset. `ScheduleForm` shows Time zone beside When, from `timezone` when changing a schedule, else `zone` (`prefs.personal.timezone`, passed by `App.tsx` to Automations and the project page), and sends it; under When, `whenHint` joins the expression in words and `runsADay` (`cron.ts`, the minutes times the hours by the server's cron grammar, none for an expression the server refuses); `presets` in `cron.ts` are Weekdays at 9:00, Daily at 9:00, Hourly and Every minute, named with no zone; `SendTo` keeps a preset's delivery as a toggle (My Updates for the reader's own brief, Its Creator when changing one, Its Project) and says `heldForOwners` while `agent_posts` is review, which is sent only with `deliver: project`. `inWords(expression, zone)` says the hour as people say it and names the schedule's `timezone` after a time of day on Automations cards, a schedule's page and the Scheduled sheet, whose upcoming and recent times are in that zone too. The sheet's address is `/projects/<name>?sheet=scheduled` (`sheet` on the project route in `route.ts`): `SetupRow` opens a row's sheet from `open` and `onOpenChange` on its item, which `ProjectPage` sets from `sheet` and `onSheet` (`App.tsx` puts it in the address, or takes it out, in place), so the suggestion's button (`alertPage`) opens it. Words in `copy.ts`: `automations.startBrief`, `projects.page.scheduled.weeklyUpdate`, `schedules.zone`, `runsADay`, `whenHint`, `sendMine` and `heldForOwners`; `sendInbox` and `sendProject` no longer say older; `schedules.when` takes the zone, UTC when it is left out, so the approval card's words do not change. Evidence: `project-week.dom.test.tsx` (loaded by `project-week.test.ts`), `cron.test.tsx`, `route.test.ts`, `projects.dom.test.tsx`, `automations.dom.test.tsx`, `crew.dom.test.tsx`, `suggestions.dom.test.tsx`, `entry-graph.test.ts` (Home's budget raised by 1 kB for the address and the zones), adapter `schedule.test.ts`. Looked at in static renders of the server-side markup with the built CSS: Automations empty and with the brief filled in, the new form, and the Scheduled sheet's content filled with a Weekly Update, at 1280, 448 and 390 wide, light and dark. Not done: captures of the running console before and after, as this step ran no server, so the sheet opening from its address, its focus, and the agents' marks were not seen; the zone is typed as an IANA name, as in Notifications, and one the server cannot read is refused with its message on Save; the approval card for a schedule an agent proposes (`schedulePreview` in `packages/adapter/src/schedule.ts`) still words its cron and next run in UTC, though the server now reads that cron in the person's saved zone unless the agent names one. |
-| DES-172 | A phone is a remote for running work: a tab bar in thumb reach, a session that fills the screen, quiet replies, and context as a ring. The sidebar has four places, Inbox, Projects, Library and Customize, and sessions are grouped by what they need | Implemented: `PhoneTabs.tsx`, `PhoneBack` and `placeOf` in `workspace-navigation.ts`, `InboxTabs.tsx`, `FilterToggle.tsx`, the flush rows of `AlertsPage.tsx` and `DataTable.tsx`, `sessionGroups` in `conversationList.ts`, `SessionUsageRing` in `SessionUsage.tsx`, `styles.css`. Covered by `phone-tabs.dom.test.tsx`, `workspace-navigation.test.ts`, `customize.test.ts` and the sidebar DOM tests; 52 console screens captured at 390x844 with simulated safe areas and at 1280x800. A real iPhone is not checked. |
+| DES-172 | A phone is a remote for running work: a tab bar in thumb reach, a session that fills the screen, quiet replies, and context as a ring. The sidebar has four places, Inbox, Projects, Library and Customize, and sessions are grouped by what they need | Implemented: `PhoneTabs.tsx`, `DrawerButton` in `Sidebar.tsx`, `placeOf` in `workspace-navigation.ts`, `InboxTabs.tsx`, `FilterToggle.tsx`, the flush rows of `AlertsPage.tsx` and `DataTable.tsx`, `sessionGroups` in `conversationList.ts`, `SessionUsageRing` in `SessionUsage.tsx`, `styles.css`. Covered by `phone-tabs.dom.test.tsx`, `workspace-navigation.test.ts`, `customize.test.ts` and the sidebar DOM tests; 52 console screens captured at 390x844 with simulated safe areas and at 1280x800. A real iPhone is not checked. |
 | DES-173 | Messages that wait survive a reload of the tab and go only when the person says; agents read by name in the composer, with Auto when nobody is mentioned; a company's logo can stand ahead of the product's, and a workspace's owners alone set its branding | Implemented: `BrandingSettings.tsx`, `internal/branding/chosen.go`, `keptQueue.ts`, `restoredQueue` in `packages/core`, `agentPickerRow` in `ComposerChoices.tsx`, `branding.company_logo` and `CompanyMark`. Covered by `kept-queue.dom.test.tsx`, `queue.test.ts`, `branding-settings.dom.test.tsx`, `branding_test.go`, `branding_chosen_test.go` and the API contract test. |
 | DES-174 | Setting up is a guide with an end, not a section of Settings: Get Started leads to a first answer, then to a workspace of one's own, and a tip in the sidebar names the next step until it is done or hidden | Implemented: `GetStarted.tsx` at `/get-started` and `/get-started/<step>`, `setupSteps.ts`, `SetupTip.tsx`, `useSetupTip` in `readiness.ts`; the old `/settings/setup` addresses open it. Covered by `get-started.dom.test.tsx`, `route.test.ts`, `navigation.dom.test.tsx` and the `get-started` screen. Driven in Chromium against a new local workspace at 1280x800 and 390x844; saving a provider key and connecting Slack or GitHub are covered by DOM tests only. |
 | DES-175 | The session composer offers one relevant suggestion. A person can reuse a recent prompt, start a proposed next step or open setup for a disconnected service. | Implemented in `SessionHint.tsx` and `sessionHints.ts`. Tab completes a prompt at its end. Escape dismisses. Accepting a suggestion never sends a message. See [phone](../assets/core-coordination/phone-light.png) and [desktop](../assets/core-coordination/desktop-dark.png). |
 | DES-175 | Several people talk to the coordinator at once: each person's work is their own line, one specialist can work for several of them side by side, an answer that is not under its own message says whose it is to, and work under way is one closed line with its time | Implemented: `coordinates` and `followupOf` (`internal/platform/followup.go`), `besideNote` (`beside.go`), `specialistLanes` (`session_calls.go`), `repliesOutOfPlace` (`apps/console/src/turns.ts`), `ReplyTo` (`Room.tsx`) and `StepGroup` (`packages/web/src/WorkSteps.tsx`). Evidence: `TestTheCoordinatorAnswersPeopleSideBySide`, `TestEachPersonsMessagesKeepTheirOwnOrder`, `TestAVerbStillStopsSomebodyElsesWork`, `TestTheCoordinatorIsToldOfItsOtherWork`, `TestOneSpecialistWorksForSeveralPeopleAtOnce`, `turns.test.ts`, `room.dom.test.tsx` and `transcript.dom.test.tsx`. Not seen: a real model answering two people at once; the tests script it. |
+| DES-176 | One way to choose several rows, one place for a menu, one form for a failure, and defaults that say nothing. Each is settled for a phone and for a desktop on its own | Implemented: `SelectionBar`, `SelectionRow`, `UndoNote` and `useSelection` in `@humagen/web`, used by the sidebar, Sessions, Alerts and the notification mailbox; `BeforeOverflow` in `SessionViews.tsx`; `StatusCallout.tsx`; `RowStatusWord` in `Sidebar.tsx`; `alertCause` in `alertWords.ts`. `consolidation-guard.test.ts` keeps the old ways out; `session-center`, `sidebar-views` and `notification-views` DOM tests; `sidebar-selection`, `sessions-selection`, `alerts-selection`, `sidebar-sources` and `session-step-limit-failed` screens at 390x844 and 1280x800. Not yet: the buttons still drawn by hand, one icon size scale, one menu part |
+| DES-177 | One yes and no: Decline then Approve, in words, at the end of the line, wherever something proposed is settled | Implemented: `DecisionPair` (`packages/web/src/DecisionPair.tsx`), used by memory and the approvals list; the approval card in `packages/components/src/components.tsx` and a skill proposal's footer have the same words in the same order. `consolidation-guard.test.ts` keeps a second pair out. Captured as `session-details-memory`, `session-approval` and `session-review` at 390x844 and 1280x800 |
+| DES-178 | A file reads like a page: a proposed one is its name and text and opens whole when pressed, and the Files pane is a list or one open file with one line of controls | Implemented: `WorkspaceFiles.tsx`, `Workspace.tsx`, `TurnChanges.tsx`. Covered by `workspace-files.dom.test.tsx`; captured as `session-details-files` and `session-review` |
+| DES-179 | A conversation starts at once: Enter shows the message in its place and who works on it, before the server answers | Implemented: `StartingRoom.tsx`, `Chat.tsx`, `Room.tsx`. Covered by `send-opens-chat.dom.test.tsx`; measured by `scripts/screens/first-message.ts` |
+| DES-180 | An agent is one small character in its color, drawn the same at every size: a smooth body, two eyes and what its role wears, with no arms, fur or tools | Implemented: `Mascot` (`packages/web/src/Mascot.tsx`), drawn by `AgentInitials`. Covered by `mascot.dom.test.tsx`; seen on `/mascot-gallery.html` from 12 to 96px, dark and light. Supersedes DES-090 and the drawing in DES-035 |
+| DES-181 | Everything eases and nothing jumps: rows glide to their places, what opens grows, menus and changed states fade, and a tooltip covers nothing | Implemented: `useGlide` (`packages/web/src/useGlide.ts`), `theme.css`, `Tooltip.tsx`, `MessageTime.tsx`. Covered by `glide.dom.test.tsx`, `entry-mark.dom.test.tsx` and the motion tests in `ui.test.tsx`; `<details>` ease only in a browser with `::details-content` and `interpolate-size` |
+| DES-182 | A message is two columns: the picture and every small shape in the first, the name and all of its words on one edge in the second, and the time at the right end of the name's line | Implemented: `.aui-voice`, `.aui-says`, `.aui-marked` and `.aui-mark` in `packages/renderweb/src/theme.css`, used by `AgentMessage`, `StepGroup`, `StatusCallout`, `Reasoning`, `.aui-decision`, `Room` and `ResponseActivity`. Covered by `chat.dom.test.tsx` and the `session` screens, which measure the edges in a browser |
+| DES-183 | An answer's work is one line: every step, thought, short remark and call to another agent between its first words and its answer folds under it, and calls that repeat fold again inside | Implemented: `foldWork` and `isRemark` (`packages/core/src/timeline.ts`), `StepGroup` (`packages/web/src/WorkSteps.tsx`), `toolsLine` (`packages/components/src/timeline.ts`). Covered by `timeline.test.ts` in both packages, `timeline.dom.test.tsx`, the `session` screen (`assertOneLineOfWork`), and the `working` and `worked` scenes of `/transcript-gallery.html`. Supersedes the Steps card |
+| DES-184 | A ring stands around every agent that has not finished, and is how it is stopped; what it had said goes back to the agent that called it | Implemented: `StoppableMark` (`packages/web/src/AgentMessage.tsx`), drawn on an answer, on an agent called in one (`CallDetail` and `AgentCallLane` in `ResponseActivity.tsx`) and on a row of Details (`ActiveRuns.tsx`); `stoppedCallError`, `orHandback` and `tellStopped` in `internal/platform/delegate.go`. Covered by `active-runs.dom.test.tsx`, `message-refs.dom.test.tsx`, `room.dom.test.tsx`, `run.test.ts` in the adapter, `stop_called_test.go` and the `session-approval` screen. Replaces the word Stop beside a called agent |
 | DES-160 | Navigation reaches every place: search finds pages and actions as well as records, one list of keys opens with ?, either settings group reaches the other, each place has one glyph and one name, the Sessions table keeps its titles at any width, New, Search and the places scroll with sessions, and a phone reaches Search and New Session without the drawer | Implemented (gap register, Navigation): Go To and Actions in `QuickSwitcher.tsx`, built by `navigationLists.ts` from the sidebar's places, the Agents hub's tabs and the settings list the person may use, with an action's keys printed beside it from the one registry (`shortcuts.ts`). ? opens Keyboard Shortcuts (`ShortcutHelp.tsx`); Search shows this device's keys (⌘ K or Ctrl K) at rest. The inbox's j/k line is gone from its empty pane. Assignments is a tab of the Agents hub at `/assignments`, and an agent's Open Handoffs (`AgentOperations.tsx`) opens the agent network at `/agent-network?agent=`. Settings is one place: the account menu holds one Settings item, and SettingsNav lists You, then the workspace's sections in four groups (Workspace: Set up, General, People, Apps; Models and tools: Model providers, Voice, Environments; Rules and limits: Limits, Action Policies, Agent Controls; Records: Usage, Health, Audit, Deletion queue), each group only for someone who may see one of its sections; `/settings` opens Profile, and on a phone the list is one labelled picker (`SectionNav`, shared with an agent's settings) above every section (owner, 2026-12-10: "consolidate these or properly split it up"). One glyph per place (`placeIcons.tsx`): Automations keeps the lightning (DES-088), Skills the bookmark, Files the file, Notifications the inbox, Audit the scroll, Environments the cloud. One name per place in `copy.ts` `navigation`, read by the sidebar, settings, search and the browser tab: Health and People no longer open as Monitor and Directory, and search says Sessions. DataTable hides columns by its own width (container queries) and keeps a share for the name as the name cell's own minimum, so the name never runs under the next column, and a row's control may hide by the same widths (`controlHide`); the Sessions priority Pill is in Status from 52rem of table, and Updated says when in words from 60rem. New, Search and the places scroll with sessions (DES-006). The phone bar adds Search and New Session, except in a session, whose header keeps its title and two controls (DES-111). A session's project is a link, with Open Project in its phone menu, and the composer's Project chip shows on phones. Dropdowns carry no arrow (DES-096). Evidence: `navigation.dom.test.tsx`, `shortcuts.test.ts`, `route.test.ts`, `workspace-navigation.test.ts`, the `sidebar-views`, `sidebar-recents` and `notification-views` DOM tests, and `scripts/screens/sidebar-scroll.ts`. Not done: screenshots, as this step ran no server; the inbox's keys in the list, as no inbox is reachable before RFC 0019 slice 3; the lightning still marks Background Tasks in a session's views. DES-172 replaces the hubs in the sidebar with four places and leaves Search and New Session out of the phone bar on pages whose tabs fill it: Sessions is one tap away in the tab bar. |
-| DES-161 | A person supervises running work from where it is listed: a list says whether a session waits on them and for what, with a Needs you Pill, and filters by Needs you and Stopped; a session's row, its title menu, a selection and each Active runs row stop its work, also while it waits on a person, and say Stopping until the run ledger records the end; a failed answer whose cause names its fix offers the page that does it to a reader who may act there; Decline carries an optional note of what to do instead; Alerts names an agent by its shown name and a source in plain words, with one Pill on a row; and a returning reader sees where new messages start, and the session opens there | Implemented (gap register, Supervision): the Status column, Needs you and Stopped (`status=needs` asks for waiting sessions and keeps those `waiting_on_you`) in `SessionsPage.tsx`, with `SessionStatus` and `SessionRowMenu` in `sessionStatus.tsx`; so the session's name keeps its room, what a session waits for shows beside its Pill from 60rem of table (5rem at most), a row that waits on the reader carries no priority Pill, and a row's ⋯ hides below 36rem, where a selection's Stop still ends work; the sidebar row's Needs you Pill in place of its dot (`Sidebar.tsx`), which `scripts/screens/sidebar-sources.ts` checks. Stop: `useRunStops` (`RunStop.tsx`) on each Active runs row with the shared `ItemStopControl` (`ActiveRuns.tsx`), and `useSessionStops` (`sessionStops.tsx`) for a Sessions row's ⋯, a sidebar row's menu, the selection's ⋯ (`SessionBulkControls.tsx`) and the title menu (`SessionActions.tsx`), through `POST /api/v1/runs/{id}/stop` and `POST /api/v1/sessions/{id}/stop` with child sessions; the composer's Stop hint no longer promises Esc. A failure's next action is `useFailureFix` (`FailureFix.tsx`) in its row (`Room.tsx`, `ChatConversation.tsx`): Open Model Providers with `clients:write`, Open Limits with `billing:write`, Open Apps with `clients:write` and Open Agent Access with `agents:write`; where no model provider answers, anyone else may Tell an Admin (`POST /api/v1/me/tell-admin`), once a day; Retry stays only where the adapter says it can succeed. Decline's note is `note` on the Button contract (`packages/primitives`), a note box in the web Button (`packages/renderweb/src/buttons.tsx`), the approval card's Decline (`ApprovalCard`) and `note` in `answerOfAction` (`packages/adapter/src/question.ts`); a call that acts as the person declines with none, as the server lets only that person add one, and Slack sends Decline alone. Alerts: `alertTitle` and `alertSource` (`alertWords.ts`) in `AlertsPage.tsx`, whose row keeps its priority Pill, the triage's severity staying in its panel. New since you looked: `useSeenBefore` (`marks.ts`), kept as the sidebar marks a newly opened session read, and `useNewSince` and `NewSinceRule` (`newSince.tsx`), drawn in the reader's unread color, still. All words are in `copy.ts` `supervision`. Evidence: `supervision.dom.test.tsx`, `active-runs.dom.test.tsx`, `sidebar-views.dom.test.tsx`, `session-center.dom.test.tsx`, `route.test.ts`, adapter `question.test.ts`; `pnpm validate:slack` passes. Not done: Stop Run in a pending card's ⋯ (each Active runs row stops a waiting run); telling an admin about a spending limit, a refused sign-in or an agent's access, which no route takes yet; alert titles built from shown names on the server (`raiseOnlineHealth`) and check names such as step_limit in plain words; screenshots, as this step ran no server. |
+| DES-161 | A person supervises running work from where it is listed: a list says whether a session waits on them and for what, with a Needs you Pill, and filters by Needs you and Stopped; a session's row, its title menu, a selection and each agent listed in its Details stop its work, also while it waits on a person, and say Stopping until the run ledger records the end; a failed answer whose cause names its fix offers the page that does it to a reader who may act there; Decline carries an optional note of what to do instead; Alerts names an agent by its shown name and a source in plain words, with one Pill on a row; and a returning reader sees where new messages start, and the session opens there | Implemented (gap register, Supervision): the Status column, Needs you and Stopped (`status=needs` asks for waiting sessions and keeps those `waiting_on_you`) in `SessionsPage.tsx`, with `SessionStatus` and `SessionRowMenu` in `sessionStatus.tsx`; so the session's name keeps its room, what a session waits for shows beside its Pill from 60rem of table (5rem at most), a row that waits on the reader carries no priority Pill, and a row's ⋯ hides below 36rem, where a selection's Stop still ends work; the sidebar row's Needs you Pill in place of its dot (`Sidebar.tsx`), which `scripts/screens/sidebar-sources.ts` checks. Stop: `useRunStops` (`RunStop.tsx`) on each Active runs row with the shared `ItemStopControl` (`ActiveRuns.tsx`), and `useSessionStops` (`sessionStops.tsx`) for a Sessions row's ⋯, a sidebar row's menu, the selection's ⋯ (`SessionBulkControls.tsx`) and the title menu (`SessionActions.tsx`), through `POST /api/v1/runs/{id}/stop` and `POST /api/v1/sessions/{id}/stop` with child sessions; the composer's Stop hint no longer promises Esc. A failure's next action is `useFailureFix` (`FailureFix.tsx`) in its row (`Room.tsx`, `ChatConversation.tsx`): Open Model Providers with `clients:write`, Open Limits with `billing:write`, Open Apps with `clients:write` and Open Agent Access with `agents:write`; where no model provider answers, anyone else may Tell an Admin (`POST /api/v1/me/tell-admin`), once a day; Retry stays only where the adapter says it can succeed. Decline's note is `note` on the Button contract (`packages/primitives`), a note box in the web Button (`packages/renderweb/src/buttons.tsx`), the approval card's Decline (`ApprovalCard`) and `note` in `answerOfAction` (`packages/adapter/src/question.ts`); a call that acts as the person declines with none, as the server lets only that person add one, and Slack sends Decline alone. Alerts: `alertTitle` and `alertSource` (`alertWords.ts`) in `AlertsPage.tsx`, whose row keeps its priority Pill, the triage's severity staying in its panel. New since you looked: `useSeenBefore` (`marks.ts`), kept as the sidebar marks a newly opened session read, and `useNewSince` and `NewSinceRule` (`newSince.tsx`), drawn in the reader's unread color, still. All words are in `copy.ts` `supervision`. Evidence: `supervision.dom.test.tsx`, `active-runs.dom.test.tsx`, `sidebar-views.dom.test.tsx`, `session-center.dom.test.tsx`, `route.test.ts`, adapter `question.test.ts`; `pnpm validate:slack` passes. Not done: Stop Run in a pending card's ⋯ (each Active runs row stops a waiting run); telling an admin about a spending limit, a refused sign-in or an agent's access, which no route takes yet; alert titles built from shown names on the server (`raiseOnlineHealth`) and check names such as step_limit in plain words; screenshots, as this step ran no server. |
 | DES-162 | A project says how it stands and who owns it, and every way into it leads somewhere: New Project starts from Blank or one of the server's templates and offers Private first, from the Projects page and the composer alike, as one form; People adds a member by name, email address or a person found in the directory, keeps `role:<name>` as typed, and the access line names the project's owners; the project's ⋯ holds Post Update and History, each a sheet; an empty Context sheet offers Add Source and an empty External references sheet offers Connect Slack; one muted line under the title says what runs, what is unread and how many sessions and sub-projects it holds, each fact a field of its own (DES-002), and its row in Projects carries one still dot, Working or else Unread; Setup lists the project's Files | Implemented (gap register, Projects: `project-templates-unused`, `first-project-templates-hidden`, `project-create-access-split`, `project-people-subject`, `project-announce-history-hidden`, `project-context-dead-end`, `project-state-at-a-glance`, and the console half of `project-files-unseen`): `NewProjectForm` in `NewProject.tsx`, which reads `GET /api/v1/project-templates` when it opens and holds the templates' place with skeleton rows until they arrive, sends `template` with no kind of its own, and sends `visibility: private`, which makes the creator its one owner on the server; `ProjectsPage` draws it in its sheet, and the composer's `ProjectChoices` (`ProjectPicker.tsx`) draws it inline inside the message's form, where Enter makes the project and never sends the message, so the picker's second form is gone. `ProjectPeople` (`ProjectTabs.tsx`) searches `GET /api/v1/people` as Who is typed (`usePeopleSearch`) and adds a person found by `@handle`, which the server keeps by subject, as it does a name or an address typed in; a role or everyone is never searched for. `AccessLine` in `Projects.tsx` reads `owners` from `GET /api/v1/projects/{name}/members` and names them (`ownerNames`), never by subject. Post Update (`PostUpdate`, which the project's inbox shares) and History (`ProjectHistory`) open from `ProjectPage`'s ⋯; Post Update is offered only where the project lets the reader announce. `EmptySheet` gives the empty Context sheet Add Source, a link to Knowledge for someone with `knowledge:write`, and the empty Slack form Connect Slack, a link to Slack in Apps. `standingOf` and `StandingDot` read the project's own counts, so the line and the dot cost no request. The Files row (`useProjectFiles`, `FilesSheet`) reads `GET /api/v1/memory/files?scope=project-files` for a project other than the workspace and a Personal one, for a reader with `runs:read`, and its sheet lists the first 20 paths with Open Files, the project's tab under Files. Words in `copy.ts` (`projects.form`, `projects.page.standing`, `update`, `history`, `files`, `context.addSource`, `slack.connect`, `visibility.ownedBy`, and `project.whoHint`, `whoFound` and `addOne`). Evidence: `project-gaps.dom.test.tsx` (loaded by `project-gaps.test.ts`), `projects.dom.test.tsx`, `projects.test.tsx`, `roles.dom.test.tsx`. Not done: screenshots, as this step ran no server; project runs reading the project's files, which is the platform's half of `project-files-unseen` (`saved_file_context` reads My Files only); `ProjectRollup` stays unmounted, so an initiative's risks, decisions and attention items across its sub-projects are not shown; the composer offers New Project to someone without `projects:write`, which the server refuses, as `Chat.tsx` does not pass `canCreateProject` to the picker. |
 | DES-163 | A row in People shows the person's picture or initial, never an empty circle, their name, their handle, You on the reader's own row, their own projects as references (a personal project is never one), and their role at the right; the reader changes their own name in place on their row and nobody else's; a role is the server configuration's, shown read-only with one line saying so, and no row has a control the reader cannot use; Get Started asks someone with no name of their own for one as its first step, filled in under development sign-in with the server's `git config user.name`, and never asks someone whose sign-in gave a name | Implemented: `PersonRow` in `Directory.tsx` and `PersonMark` (`PersonMark.tsx`), which takes the person's `picture`; `projectsOf` in `internal/httpapi/people.go` leaves personal projects out; `ask_name` and `suggested_name` on `GET /api/v1/me` (`askName` in `internal/httpapi/server.go`; `DevName`, read once at start by `gitUserName` in `internal/app/authn.go`); `YourName` in `GetStarted.tsx` at `/get-started/name`, which saves the display name Profile saves. Words in `copy.ts` (`directory`, `workspaceSetup.name`). Evidence: `directory.dom.test.tsx`, `get-started.dom.test.tsx`, `route.test.ts`, `ask_name_test.go`, `directory_test.go`, `authn_test.go`; captures at 1440 and 390, light and dark, in the local screenshot library (2026-12-10). Not done: changing a role, as no API grants one (roles come from `auth.groups.roles` or `policy_file`); a ⋯ menu with Remove From Workspace, as no API removes a person. |
 | DES-164 | Every form or picker opened from a page opens in one drawer, `Drawer` from `@humagen/web`: it slides in from the right and leaves on the same 200ms quadratic ease-in-out curve as menus and dialogs, the page behind it dims, and under reduced motion it neither slides nor fades. Its header holds the title on one line and Close, on the page header's line (DES-027); its body scrolls; a form in it ends with `DrawerFooter`, which keeps Cancel and the primary action on the drawer's bottom edge. Focus stays inside while it is open, Escape closes it, and focus goes back to what opened it. `Inspector` stays for a panel that docks beside a conversation. The owner asked for "proper drawers with standard animations" and for components "so we can use the same underlying principles consistency throughout" (2026-12-10). | Implemented: `packages/web/src/Drawer.tsx` on the Radix sheet primitive (`SheetPanel`, `SheetBar`, `SheetBody`, `SheetFooter` in `packages/renderweb/src/ui/sheet.tsx`) and the `aui-drawer-in`, `aui-drawer-out` and `aui-scrim-*` animations in `theme.css`. Moved to it: New Project, Edit Project, Post Update, the project history and every project setup row and access sheet (`Projects.tsx`), model providers, the Connections MCP sheet, New Source (`Knowledge.tsx`, was an Inspector), New Folder and Add File (`SkillsLibrary.tsx`, were Inspectors), the memory editor (`MemoryLibrary.tsx`), Add MCP (`ToolServers.tsx`) and Fork Project. `consolidation-guard.test.ts` fails on a new import of the sheet primitive, a side panel drawn by hand, a native `<dialog>`, or an Inspector outside the conversation panels. Corpus forms and pickers use the same Drawer, including New Corpus, source filing, source setup and hand-off. Workspace setup presents its steps inline. |
 | DES-165 | An empty state is `Empty` from `apps/console/src/ui.tsx`: a title and at most one action, the way to fill it. A whole view that holds nothing uses the default, a display title with an optional line; a list inside a section, a sheet or a card uses `inline`, one muted line, with the action under it. Never a bare paragraph. The owner asked for components "so we can use the same underlying principles consistency throughout" (2026-12-10). | Implemented: `Empty` gained `action` and `inline`; `EmptySheet` (Projects), the composable shadcn Empty (Context health) and about 90 ad hoc muted paragraphs across the console moved to it. `consolidation-guard.test.ts` fails on a new empty-state paragraph or an import of `@humagen/renderweb/ui/empty`, and names each one that stays with its reason. |
 | DES-166 | Every settings page is built from `SettingsGroup` and `SettingRow` (`apps/console/src/SettingsParts.tsx`): a titled box of rows, each row its name and hint at the left and its control at the right, a field in a column of its own (`field`) or across the row (`wide`). With `id`, the name is the control's label and the hint its description. The owner asked for components "so we can use the same underlying principles consistency throughout" (2026-12-10). | Implemented: `SettingRow` gained `id`, `icon` and `field`; `SettingsFormRow` is retired and its call sites in Your settings (profile, notifications, memory), Workspace settings (suggested skills, conversation history), workspace agents and the router moved to boxed `SettingRow`s. `consolidation-guard.test.ts` fails if `SettingsFormRow` comes back. |
-| DES-167 | A form's choice from a list is `NativeSelect` (no arrow, DES-096); a choice in a toolbar or a page's header is `Menu`, and so is one agent chosen to act on in a pane (`Menu` with `pane`, as Hand Off is, DES-093). People, roles and agents are picked in one `TokenField` or `ApproversField`, as reviewers are; `PickMany` stays for attaching things that each carry a line of their own (sources, skills). The owner asked for components "so we can use the same underlying principles consistency throughout" (2026-12-10). | Implemented: raw `<select>`s across the console moved to `NativeSelect`. `consolidation-guard.test.ts` fails on a new raw select or a `PickMany` of people, roles or agents. Left: two selects inline in a sentence (`AgentAlertRules.tsx`, `GitHubTab.tsx`); follow-ups in files another change owns (`Assignments.tsx`, `AgentDefaultSkills.tsx`, `FilesPage.tsx`, `Governance.tsx`, and the corpus readers and agents in `Corpora.tsx`). |
+| DES-167 | A form's choice from a list is `NativeSelect` (no arrow, DES-096); a choice in a toolbar or a page's header is `Menu`, in a pane as anywhere else. People, roles and agents are picked in one `TokenField` or `ApproversField`, as reviewers are; `PickMany` stays for attaching things that each carry a line of their own (sources, skills). The owner asked for components "so we can use the same underlying principles consistency throughout" (2026-12-10). | Implemented: raw `<select>`s across the console moved to `NativeSelect`. `consolidation-guard.test.ts` fails on a new raw select or a `PickMany` of people, roles or agents. Left: two selects inline in a sentence (`AgentAlertRules.tsx`, `GitHubTab.tsx`); follow-ups in files another change owns (`Assignments.tsx`, `AgentDefaultSkills.tsx`, `FilesPage.tsx`, `Governance.tsx`, and the corpus readers and agents in `Corpora.tsx`). |
 | DES-168 | One of a few choices is `Segmented` from `apps/console/src/ui.tsx`, never a row of toggle buttons drawn by hand. The owner asked for components "so we can use the same underlying principles consistency throughout" (2026-12-10). | Implemented: Usage's range, Analytics' time range, a scratchpad's Edit and Preview, a workspace file's Edit, Preview and Changes, and Changes' compare choice moved to it. `consolidation-guard.test.ts` fails on a new literal list mapped to pressed buttons. Left, each named in the test: the approval queue's Waiting and Answered (`Governance.tsx`, follow-up once its owner lands), an artifact's view tabs (`Deliverables.tsx`, a follow-up to `Tabs`), the eval schedule presets and the search kind filters, which wrap so every choice stays in view, and the look editor's picture grid. |
 | DES-170 | A shared session shares conversation context. Each person has a computer of their own there, on when they join, with the session loaded and Browser, Terminal and Files as its first tabs. No panel asks them to start one. A side thread branches at a message and opens as a tab beside the session. One with no room waits in line, and a lost connection comes back by itself. The agent's browser is a tab too, read-only. | Implemented in `WorkbenchComputers`, `myWork.tsx`, `SideThread.tsx`, `SideThreadButton.tsx`, `ComputerStream`, `internal/computer` and the platform computer registry. See `workbench-computers.dom.test.tsx`, `side-thread.dom.test.tsx`, `TestJoiningASessionTurnsOnAComputerWithTheSessionInIt`, `TestComputerWaitsItsTurnAndOpensByItself` and `TestComputerPlacesAreGivenInOrder`. Captured as `my-computer`, `my-computer-waiting`, `side-thread-draft` and `side-thread-beside`. [Access rules and release checks](../guides/computers.md). |
 | DES-171 | The coordinator speaks as flat text. Name the specialists it delegates to, group adjacent delegations and keep decisions and failures visible. | Implemented in `AgentMessage`, `Room` and `ChatConversation`. Covered by `chat.dom.test.tsx`. Supersedes the answer mark in DES-094. |
@@ -112,7 +121,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-033 | A turn shows its thinking and steps inline, where they happened, with what each was given and returned | Implemented in `WorkSteps.tsx` and renderweb `StepIO`; web and core tests pass; checked live |
 | DES-034 | A finished turn says how long it worked | Superseded by DES-086 (2026-11-21): the console shows no "Worked" line and no control under an answer. `turn.completed` still carries `durationMs`, which Slack's plan title uses |
 | DES-086 | A turn is its own activity: steps and called agents in time order where they happened, each called agent a full message of its own with its stream and its own rating, and no line or control that sums the turn | Implemented: `CallThreadContext` and the `embedded` form in `AgentMessage.tsx`, `CallThreads` in `MessageRefs.tsx`, `turnOfCall` in `callTurn.ts`; core, web and console tests pass; checked in the browser on a real run with two agents in parallel |
-| DES-097 | Keep active runs in a compact, scrollable list above the composer. Open a run's question or approval in the conversation, where its request, full details and controls appear together. Keep each agent's Stop on its mark. On a session's page, one answer at work alone, with no call of it open and nobody waited on, is not listed again: its turn just above says how it goes (its mark, its retry line and Steps), its mark stops it and the composer's Stop stops it too (DES-080, DES-025). On a touch screen the mark's Stop is then the one per-run Stop, so it takes 44 by 44px: drawn at 28px with the invisible margin every control has there (DES-040), and the agent's name beside it at least 44px wide, so the name's own margin no longer reaches over the mark. The list is there once two things go or one waits on a person, when the composer offers no Stop and the row keeps its own (DES-161), and while a Stop asked of its row has still to say how it went. | Agent replies keep their place under DES-086. The [OpenBot](https://openbot.run/) example informed the run list. [AI UX Playground's Human in the loop pattern](https://aiuxplayground.com/pattern/human-in-the-loop) informed the inline review. A shared card groups the request, evidence and controls. It retains a receipt with the decision and the proposed action. A confirmed approval or decline replaces the buttons without a reload, including when the session opened already waiting (see `room.dom.test.tsx`). Yes and No submit on click. Other choices have a Send Answer button. A failed written answer keeps its draft. [Implemented comparison and evidence](../plans/humagen-side-by-side/README.md#conversation-decisions). One answer at work alone: `drawnAbove` on `ActiveRuns` (`ActiveRuns.tsx`), set by the session's page (`Room.tsx`); a run-only conversation (`ChatConversation.tsx`) keeps its row. Evidence: `active-runs.dom.test.tsx` ("with its turn drawn above, one answer at work alone is not listed again; two, or one waiting on a person, are"), `room.dom.test.tsx` ("Active runs matches each transcript's live retry count, yields to approval, and is not drawn for one answer at work alone"), `retry-chain.dom.test.tsx`; seen after a Home send at 1024x664. At 390x844 with a touch screen, the mark's Stop measured 28 by 28px drawn and, by where a touch lands, 44px tall but only about 39px wide, the name's margin covering all but 3px to its right; now about 44 by 44px (8px of margin each side, the name starting where the margin ends). Measured there: from send through five tries to the end the composer did not move (before, the card's coming and going moved it 46px at the start and at the end). The card still comes and goes when what it lists changes (a decision asked or answered, a second run): each row moves the composer by its height, 46px for one row at that size; a reader scrolled up stays where they were, and one at the end keeps the last line clear of the composer (DES-080), so the words move with it. |
+| DES-097 | The agents that have not finished are listed first in a session's Details, under In progress: each answer at work and each agent it called, with what it does and how it goes. Those that wait on the reader come first. Nothing stands over the prompt bar for them: the turns above already show the same agents, and a card there moved the composer as it came and went. The header's Details button counts them, in amber while one waits on the reader, which its name also says ("Details, 1 waiting for you, 2 working"). A row goes to what it names in the conversation, a question or an approval with its request, full details and controls together. Where Details covers the conversation, on a phone and a tablet, it closes first. The ring on a row's mark stops that agent (DES-184), and the row reads Stopping until the run ledger records the end. | Implemented: `useActiveRuns` and `ActiveRuns` (`ActiveRuns.tsx`), held once by the page (`Room.tsx`, `ChatConversation.tsx`) for the count (`DetailsButton` in `SessionViews.tsx`) and the list (`DetailsTab` and `SessionPanel` in `SessionPanel.tsx`). Until 2026-12-23 the list was a card above the composer. Owner: "the agent above the prompt bar is a bit useless since it already exists above - the details bar should have access to all those items". Agent replies keep their place under DES-086. [AI UX Playground's Human in the loop pattern](https://aiuxplayground.com/pattern/human-in-the-loop) informed the inline review: a shared card groups the request, evidence and controls, and keeps a receipt with the decision and the proposed action. A confirmed approval or decline replaces the buttons without a reload, including when the session opened already waiting (see `room.dom.test.tsx`). Yes and No submit on click. Other choices have a Send Answer button. A failed written answer keeps its draft. [Implemented comparison and evidence](../plans/humagen-side-by-side/README.md#conversation-decisions). Covered by `active-runs.dom.test.tsx`, `room.dom.test.tsx`, `chat.dom.test.tsx`, `retry-chain.dom.test.tsx`, the `session-approval` screen (`assertLiveAgent`) and the `active-runs` scene of `/transcript-gallery.html` |
 | DES-098 | Use the shared picker for Workspace automation assignments. Let admins require agent instructions or declared tools for session naming, memory and alert triage. | The picker filters eligible agents. The server validates assignments and checks the published agent revision before starting its automation. Platform roles and automations share the Agent assignments section and align their controls. Each automation keeps its picker and requirements together. Platform role rows open their model and profile settings. From RFC 0019 slice 4, Session naming reads Automatic, Memory and Alert triage are turned on by a switch that chooses the Housekeeper, and each job says its runs and spend over 7 days (DES-156). |
 | DES-099 | Offer quick composer actions through slash commands. Attachment, agent selection and approval open the existing controls. | The + menu uses the same controls. Published skills keep their commands. The one-message Post Only option was removed from the + menu. |
 | DES-100 | Workspace settings contain workspace controls. The personal Profile holds account access and a collapsed permissions list. | Workspace uses the existing Projects navigation and omits the deployment introduction. The old Access address opens Profile. |
@@ -124,21 +133,21 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-106 | Workspace owners can prepare a cloud environment from a registry image or export files for an approved build. | A build uses a pinned base and keeps its setup script offline. Registration checks and pins the resulting image. An environment can suggest repositories already available to the workspace. Workspace editors can rename a registered environment, add a description, or change its default repositories for new sessions. The build recipe accepts a setup script from a local file. |
 | DES-107 | The composer shows Talk Live when duplex is available. | When it is off, the composer menu links to Voice settings. The ordinary microphone follows its own availability. |
 | DES-108 | Environments places New environment at the right of the page heading. | The list shows the pinned image and update action. It explains on-demand sandboxes and the image layer cache. |
-| DES-109 | The message action bar opens an anchored reaction picker. | Pick an emoji to post it. Keep the count under the message. In a session, Side Thread is a direct button in the same bar, and an answer's shows its name. In other conversations Fork is, after the picker. Neither is an item in More actions. Show the Add reaction tooltip above its button to fit narrow screens, checked by `side-thread`. |
+| DES-109 | Under a message are Copy and, on an answer, the two ratings. Holding the message, on touch or with a mouse, opens its emoji and the rest of what can be done with it. | The same choices are under ⋮ at the end of the row, because a hold cannot be seen and a screen reader cannot make one. An answer's emoji leave out the thumbs: those are the rating. A Side Thread is offered there and in the menu of the name of the agent it would be with; once the reader has one, the message says so and that opens it. There is no Fork and no Hand Off (DES-093). See `room.dom.test.tsx`, `side-thread.dom.test.tsx` and the `session-feedback` and `side-thread` screens. |
 | DES-110 | Opening the Browser pane shows a connected browser immediately. | Capture on open when there is no recent local screenshot. Keep navigation and refresh in the pane. |
-| DES-111 | Keep the session title and two action controls in the phone header. | Details stays visible. Session actions collects New Session, personal pinning, copy ID, session management, and workspace views. If the deployment accepts registered images, the menu also opens Environments. DES-172 puts Back ahead of the title and draws Details as a ring of the context used when the model says how much it holds. |
+| DES-111 | Keep the session title and two action controls in the phone header. | Details stays visible. Session actions collects New Session, personal pinning, copy ID, session management, and workspace views. If the deployment accepts registered images, the menu also opens Environments. DES-172 puts the drawer button ahead of the title and draws Details as a ring of the context used when the model says how much it holds. |
 | DES-112 | A person can publish a private cloud environment and control what its sessions can access. | Partial. Private computers implement image and size selection, expiry, SSH and stop. Remaining environment controls are proposed in [RFC 0013](../rfcs/0013-reusable-environments.md#secure-cloud-sessions). Cover repositories, setup, outbound internet, SSH, HTTP previews, HTTP secrets, variables, workload identity federation, private networking, and sharing. Show effective access and expiry. Verify denial and revocation against a running sandbox. |
-| DES-035 | Agents are told apart by a bot in their color; a mention opens a profile on hover | Implemented: `AgentInitials` (drawn by `bot-avatars`, initials where there is no canvas), `MentionLink`; `ui.test.tsx` passes; marks checked in the browser on `/gallery.html`, dark and light. In an agent's answer: `remarkMentions` (`packages/renderweb/src/mentions.tsx`), `mentions.test.ts` passes, checked in the browser on a local run, dark and light |
+| DES-035 | Agents are told apart by a bot in their color; a mention opens a profile on hover | Implemented: `AgentInitials` (drawn by `Mascot`, DES-180), `MentionLink`; `ui.test.tsx` passes; marks checked in the browser on `/gallery.html`, dark and light. In an agent's answer: `remarkMentions` (`packages/renderweb/src/mentions.tsx`), `mentions.test.ts` passes, checked in the browser on a local run, dark and light |
 | DES-036 | The composer holds what is picked, and the first message posts before anything else runs | Implemented in `Composer.tsx` and `Chat.tsx`; web tests and the `home` screens pass |
 | DES-037 | Health reports active model providers and dependencies. Workspace settings group configured and available providers, put Add in the header and offer a reversible switch for workspace-managed providers | Implemented: `GET /api/health`, `Health.tsx`, `ModelProviders.tsx`, `PATCH /api/v1/model-providers/{name}`; platform, HTTP and web DOM coverage. Fireworks shows under available providers, checked in the browser at 1100 and 390 wide, light and dark |
 | DES-038 | Screens open ready to read, filter once, and keep message actions quiet at rest | Implemented in #112; web, core and Slack tests pass; phone and desktop screens pass |
 | DES-039 | Changing screens never blanks or jumps; chrome is glass on one app frame | Implemented: `transition.ts`, delayed skeletons, frame and chrome glass; web tests and Console screens pass; navigation CLS measured 0 at no added latency. Revised 2026-12-01: a change of screen waits on its own reads alone, drops the hold where reads are too slow for it to bridge, and pictures only the content area, so a press on the sidebar during the fade is taken; the hold measured about 95ms where it was about 350ms at 250ms a read. Revised 2026-12-02: a session's page reads its session first and draws its last answers whole, with what the agents they called answered, so nothing jumps into the thread; layout shift 0.0001 to 0.0009 where it was 0.037 to 0.11 |
 | DES-040 | The console works on a phone and installs as an app: touch targets, the keyboard, safe areas, a modal drawer, an Inspector sheet, an offline screen and a prompt for new versions | Implemented: `styles.css`, `viewport.ts`, `pwa.ts`, `sw.ts`; web and Go tests pass; Console screens pass at 320, 375, 390, 430 and 844x390 with 44px touch targets and 16px fields; iOS keyboard and install need a real device |
 | DES-041 | Agents a message goes to are its @mentions, never chips beside the project; a message has no cap on mentioned agents | Implemented: `mentionsIn`, `withMention`, `withoutMention` in `tags.ts`, `mentionPicks` in `Plus.tsx`; `pkg/threads.Decide` runs every tagged agent; web, tags and platform tests pass; `chat-mentions`, `channel-plus` and `workspace-find-help-selection` screens pass |
-| DES-042 | On a phone the console fills the installed app's screen, the navigation bar keeps page controls clear of the drawer button, and Home keeps the chat bar in reach of a thumb | Implemented: `App.tsx`, `viewport.ts`, `styles.css`, `HomePage.tsx`, `PaneMenu.tsx`; the screen harness rejects drawer overlap; Chromium captures use simulated device insets; installed iOS needs device verification DES-172 adds a tab bar under the pages; the drawer button is left out where tabs fill the bar and in a session. `.humagen-status-strip` in `index.html` stands behind the status bar, so iOS 26 does not blur the header; checked against WebKit's rule, not on a real iPhone. |
+| DES-042 | On a phone the console fills the installed app's screen, the navigation bar keeps page controls clear of the drawer button, and Home keeps the chat bar in reach of a thumb | Implemented: `App.tsx`, `viewport.ts`, `styles.css`, `HomePage.tsx`, `PaneMenu.tsx`; the screen harness rejects drawer overlap; Chromium captures use simulated device insets; installed iOS needs device verification DES-172 adds a tab bar under the pages; the drawer button is left out where tabs fill the bar. `.humagen-status-strip` in `index.html` stands behind the status bar, so iOS 26 does not blur the header; checked against WebKit's rule, not on a real iPhone. |
 | DES-043 | The brand's colors edge the page round its corners and glow round the chat bar, turning while a reply is in flight | Implemented: `styles.css`, `Composer.tsx`; web tests pass; screens pass light and dark at 1280x800 and 390x844 |
 | DES-044 | A conversation has a wave down its left edge to scan and scrub through its turns, and the keyboard opens and closes cleanly on a phone | Implemented: `TurnRail.tsx`, `Thread.tsx`, `Chat.tsx`, `Room.tsx`, `viewport.ts`; web tests pass (`wave.dom.test.tsx`, `pwa.test.ts`); screens pass at 390x844 and 1280x800; the keyboard on iOS needs a real device |
-| DES-045 | A phone reads like a native chat app: quiet message actions, a one-line chat bar and header, Chat and Work at the top of Home, a swipe from the edge for the drawer, and the installed app opening on Chat | Implemented: `theme.css`, `styles.css`, `Composer.tsx`, `ConversationShell.tsx`, `ModeSwitch.tsx`, `Sidebar.tsx`, `manifest.webmanifest`; web tests pass; screens pass at 390x844 and 1280x800 DES-172 changes the phone: a session has Back in place of the drawer button, and the places are a tab bar. |
+| DES-045 | A phone reads like a native chat app: quiet message actions, a one-line chat bar and header, Chat and Work at the top of Home, a swipe from the edge for the drawer, and the installed app opening on Chat | Implemented: `theme.css`, `styles.css`, `Composer.tsx`, `ConversationShell.tsx`, `ModeSwitch.tsx`, `Sidebar.tsx`, `manifest.webmanifest`; web tests pass; screens pass at 390x844 and 1280x800 DES-172 changes the phone: the places are a tab bar. |
 | DES-046 | A structured review reads as a card with its evidence in place, the same in Slack | Implemented: core `readReview`, components `ReviewCard`, the `Review` primitive in renderweb and renderslack, `GET /api/v1/github/source`; core, Slack, web DOM and Go tests pass; `pnpm validate:slack` passes; `conversation-review-*` screens pass at phone and desktop |
 | DES-047 | Skills are slash commands, the only way the console offers them: `/` opens a menu of the skills a message here can name, fuzzy filtered with the match highlighted; `@` offers no skill or `@skill:`, `$` opens nothing, and a posted `$name` or `@skill:name` shows as a `/name` chip | Implemented: `commands.ts`, `tags.ts`, `Composer.tsx`, `ui.tsx` (`Mentioned`), `pkg/threads/tags.go`; web, threads and platform tests pass; `chat-at`, `chat-slash`, `chat-slash-picked` and `composer-menu-skill-selection` screens at 390x844 and 1280x800 |
 | DES-048 | A turn reads as a transcript: words and runs of tool calls in the order they came, each run one line that names what it did, a file written opening in the Workspace, and the reader's messages on the right | Implemented: `packages/core/src/timeline.ts`, `packages/components/src/timeline.ts`, `WorkSteps.tsx`, `ToolLines` for Slack, `Room.tsx` message sides; core, components, adapter, renderslack and web DOM tests pass; `pnpm validate:slack` passes; screen `conversation-timeline` passes at 390x844 and 1280x800 |
@@ -149,7 +158,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-052 | Conversation files, scratchpads, code editing, change review and artifact publication, in one Workspace panel opened from Conversation Settings beside a compact header | Implemented: `WorkspaceFiles.tsx`, `Workspace.tsx`, `ConversationShell.tsx`, `/api/v1/sessions/{id}/files`, `GET /api/v1/sessions/{id}/sandboxes`; web, route, Go race and confinement suites pass; `conversation-header`, `workspace-*` and `ide-*` screens pass at 390x844 and 1280x800 |
 | DES-053 | Notifications sort into the reader's own views: Inbox, Unread, Hidden and Done, with per-reader hide and delete | Implemented; per-reader marks and counters, bulk API with isolation tests, DOM and route tests, phone/desktop captures |
 | DES-060 | Pull requests across workspace repositories, with board/list views and filters | Implemented; `pull_requests.go`, `History.tsx`, endpoint and DOM tests; `history-all` and `history-github` screens registered for CI |
-| DES-054 | The sidebar lists Participated, Pinned and Recent with counts, Recent newest first with By project, By day and Archived as groupings; each row is its title, then its age and where it started (Slack, GitHub, a schedule, the console), with its status as a compact badge on that same line; red means failure only; the sidebar's edge resizes it | Implemented: `conversationList.ts`, `marks.ts`, `Sidebar.tsx`, `pkg/marks`, `PATCH /api/v1/sessions/{id}/marks`, `waiting` and `last` on thread summaries; Go, web and DOM tests pass; `sidebar-sources`, `sidebar-recents`, `sidebar-row-actions`, `sidebar-projects` and `sidebar-archived` screens pass at 390x844 and 1280x800 |
+| DES-054 | The sidebar lists Participated, Pinned and Recent with counts, Recent newest first with By project, By day and Archived as groupings; each row is its title, then its age, its status in a word and where it started when that is not the console, on one line; red means failure only; the sidebar's edge resizes it | Implemented: `conversationList.ts`, `marks.ts`, `Sidebar.tsx`, `pkg/marks`, `PATCH /api/v1/sessions/{id}/marks`, `waiting` and `last` on thread summaries; Go, web and DOM tests pass; `sidebar-sources`, `sidebar-recents`, `sidebar-row-actions`, `sidebar-projects` and `sidebar-archived` screens pass at 390x844 and 1280x800 |
 | DES-055 | A sidebar row previews itself on hover, a long press or keyboard focus, with its status in words, and the wave's preview carries its author's mark | Implemented: `RowPreview.tsx`, `peek.ts`, `TurnRail.tsx`; web, DOM and screens pass (`sidebar-preview` checks the card is centred on its row, `conversation-wave-preview`) at 390x844 and 1280x800 |
 | DES-056 | A one-time tip teaches search, dismissed once per person | Evidence: `sidebar-search` checks the replacement Search navigation button; the tip card was removed |
 | DES-057 | Home shows project, environment and repository controls below the prompt when available; a conversation's approval mode is Manual or Auto in the composer's + menu, within policy and audited | Implemented: `ApprovalModePicker.tsx`, `HomePage.tsx`, `pkg/threads/approval.go`, `internal/platform/approval_mode.go`, `PUT /api/v1/sessions/{id}/approval`; Go, DOM and screens pass (`home-project-below`, `composer-approval-mode`). Per-message model and effort were removed (DES-067). In Slack: an approval's menu lets the approval agent decide the thread, set as the person through the same route with `act_as` and said in the thread with the way back; an agent-decided card shows its reason; Ask a Question asks the agent in the thread while the call waits. Go, adapter, renderslack and Slack app tests pass; live Slack not yet checked |
@@ -1163,8 +1172,9 @@ a Stop for the whole session, and each running item has a Stop in words.
 - Stopping asks the runtime (`POST /api/v1/runs/{id}/stop`). The mark shows
   stopping until the run ledger records an end; it never claims the run ended
   first. orchestration stops runs attached to it; runs it delegated keep going.
-- A run waiting on a person is not working: its mark is still and offers no
-  stop by hover. Anything waiting on a person must not animate.
+- A run waiting on a person is not working, and its mark is still. It can be
+  stopped from its mark all the same, since the composer offers no Stop then
+  (DES-184). Anything waiting on a person must not animate.
 - The composer only sends. While the reply to the last message works, a new
   message queues behind it and waits at the end of the conversation (DES-087). Esc in an
   empty composer stops the agents the last message started.
@@ -1308,21 +1318,17 @@ the entry agent answers, and that agent is the product itself.
 - Where the product itself is meant and no mascot is drawn, Humagen's mark
   replaces the orb: the status line and a host avatar's small mark, moving by
   state.
-- Every other agent under 16px is the orb in its own color, as before. If
-  every agent wore black or white squares there, they would all look alike,
-  and all look like the default agent, so the squares belong to the default
-  agent alone. The owner has not yet confirmed this reading of the request;
-  the gallery's "Under 16px" list shows it. An entry agent that picked a
-  character is the orb there too.
+- Every other agent is its own mascot in its own color at every size, down to
+  12px (DES-180), so agents are told apart and none looks like the default one.
 - The mark stays as drawn. Only its four squares move, each about its own
   centre:
 
   | State | Motion |
   | --- | --- |
   | thinking | each square is one degree larger than the one before it, and the largest place goes round clockwise, once in 1.6 s; at 24px and under the range is narrower, so the smallest square stays a square |
-  | searching, calling, delegating, composing | the squares hop in turn, with a squash before and after, once in 1.5 s |
+  | searching, calling, delegating, composing | the squares ease back and return in turn, clockwise from the top left, once in 1.6 s; nothing travels or squashes |
   | idle, waiting, done, error, stopped | none |
-  | idle, where the hop is asked for | the mark rests, and once in 7 s its squares make one small hop in the same order: half the working hop's height and a lighter squash, over in the first second |
+  | idle, where it is asked for (`hop`) | the mark rests, and once in 7 s the same wave goes round it, less than half as deep and with no fade, so rest never reads as work |
 
 - A mark moves only by a state it is given. A mark given no state is still.
   Only the answer's header, live voice, the status line and a host avatar's
@@ -1332,8 +1338,9 @@ the entry agent answers, and that agent is the product itself.
   checkpoint lines, @ tags and references, the session header, Details and
   Activity, the inbox, alerts and usage. A mark under 16px is still unless a
   state is passed.
-- The idle hop (owner request, 2026-12-01: "idle should actually periodically
-  move, just like a little jump from all of them in order") is not a mark's
+- The idle wave (owner request, 2026-12-01: "idle should actually periodically
+  move, just like a little jump from all of them in order"; made a wave in
+  place of a hop on 2026-12-23: "too jumpy instead of smooth") is not a mark's
   default. The place that draws the mark asks for it (`hop` on `AgentMark`,
   `AgentInitials` and `AgentOrb`, `motion` on `BrandMark`), and only the
   product's own mark takes it: a mascot and a workspace's logo do not.
@@ -1348,12 +1355,12 @@ the entry agent answers, and that agent is the product itself.
   session's header or panels, the inbox, or any mark under 16px in the
   console.
 - This is an exception to "Anything waiting on a person must not animate",
-  made by the owner. Home waits on a person, and its headline mark hops.
+  made by the owner. Home waits on a person, and its headline mark moves.
   Nothing else that waits on a person moves. A mark in the `waiting` state,
-  or one that has ended, never hops, even where the hop is asked for. Reduced
-  motion stops the hop too.
+  or one that has ended, never moves, even where the wave is asked for. Reduced
+  motion stops it too.
 - Home's headline mark is the default agent at rest. It keeps the brand's own
-  ink (black or white, not an agent's color) and its 36px. At rest it hops.
+  ink (black or white, not an agent's color) and its 36px. At rest it makes the wave.
   From Send until the conversation opens it thinks, whichever agent the
   person named, because work is then under way. If the send fails it goes
   back to rest. Naming an agent in the composer does not change it. Opening
@@ -1363,7 +1370,7 @@ the entry agent answers, and that agent is the product itself.
 - A workspace with a logo of its own (`branding.logo`) never shows Humagen's
   squares. Its entry agent is drawn as that logo, always still, in the dark
   theme's variant when it has one, and the orb is drawn as before where no
-  mascot is. Home's headline is that logo, with no hop and no thinking. A
+  mascot is. Home's headline is that logo, with no wave and no thinking. A
   slide or document preview's mark is drawn through `BrandMark` too.
 - One component owns the motion: `HumagenMark` takes a `motion`, and its
   keyframes are written once, in `theme.css`.
@@ -1459,59 +1466,11 @@ surface look professional throughout, one family on one centre line.
 
 ### DES-090: A mark that feels alive and says what it is doing
 
-Owner request, 2026-11-21: make the agents' mascots feel alive, "not often so
-it's distracting", show what an agent is doing with a small prop, "a little
-microscope when investigating", and "on hover it starts; off hover, let it
-complete the cycle".
-
-- A mark under 32px that is idle, done, failed or stopped holds still, but
-  every 12 to 25 seconds it moves for 1.2 to 2 seconds: a blink, a glance or
-  a small turn of the head, never a hop. The first wait is set by the
-  agent's name, so a list of agents does not move in unison.
-- A mark that waits on a person never moves of its own accord. Under reduced
-  motion no mark moves of its own accord. A mark off screen schedules
-  nothing, and a mark that goes clears its timers.
-- Under the pointer a mark moves at once. When the pointer leaves, or the
-  agent stops working, it does not freeze: it keeps moving for 1.4 seconds,
-  so its hop lands and it eases back to rest, then until its eyes are open
-  (read from its canvas, for at most 1.2 seconds more), and then holds
-  still. A glance ends on open eyes the same way. A pointer that comes back
-  meanwhile keeps it moving.
-- From 24px a mark holds a prop at its top right, clear of the face, at
-  about 40% of its size, in the muted text color:
-
-  | State | Prop | Motion |
-  | --- | --- | --- |
-  | searching | a microscope | the tube moves a little, as if focusing |
-  | thinking | two dots rising to a cloud | the dots rise and fade in turn |
-  | calling | a wrench | turns a few degrees each way |
-  | composing | a pencil | a small writing stroke |
-  | delegating | two overlapping bubbles | the back bubble fades in and out |
-  | waiting | an hourglass | none |
-
-- A mascot never carries the orb (owner request, 2026-11-21: "remove the
-  orbs if the mascots exist"), in the drawn bot or in its initials ring.
-  Under 24px a working mascot shows its work by its own hop alone. The orb
-  stays where no mascot is drawn: an `AgentMark` under 16px, a host's avatar
-  picture and the status line.
-  Since DES-094 the status line and a host avatar's small mark are Humagen's
-  own mark, and so is the entry agent's under 16px. Every other agent's mark
-  under 16px is still the orb.
-- A prop fades in and out in 150 ms, and its loop stops under reduced
-  motion.
-- The bot's shape, color and look do not change: only its motion and the
-  prop do.
-- Acceptance: `agent-props.dom.test.tsx` passes; in the gallery at 2x, light
-  and dark, each prop reads at 24px and 32px and covers no face.
-
-The props are drawn as the objects themselves, in their own colors and
-shading: a lab microscope (base, lamp, stage with a slide, arm, a tube that
-eases down to focus, a turning knob), a cloud with three dots that come in
-turn, a steel wrench that turns, a yellow pencil that writes a line, a grey
-message and a blue answer that types, and a wooden hourglass that holds
-still. A thought or a message floats above the head; a thing the bot uses
-stands at its side. `/mascot-gallery.html` on the dev server shows every
-state at 28, 48 and 96px, with `?theme=light` for the light theme.
+Owner request, 2026-11-21. Superseded by DES-180 on 2026-12-23: the owner found
+the arms odd and the marks too busy. A mascot no longer glances, hops under the
+pointer or holds a prop. What still stands is that a mascot never carries the
+orb ("remove the orbs if the mascots exist"), and that one that waits on a
+person does not move.
 
 ### DES-091: One component vocabulary, one layout rule
 
@@ -1589,85 +1548,17 @@ This replaces the composer routing picker and the workspace join controls.
   while it is at work opens another thread for that specialist rather than
   being refused, and each person's next ask returns to the thread that did
   their last (DES-175). Other specialists may work concurrently.
-- Workbench shows the default and links to the specialist threads. An
-  explicit session handoff is available there to the people who could
-  already make it, and not in a specialist's own thread or to someone who
-  may only read.
-- Hand Off is an underlined text action on its own line directly under the
-  coordinator's hint, 44px tall on touch (DES-040). Its keyboard focus ring,
-  like Hand Back's, Retry's and every text action's, stands clear of its
-  letters and underline without moving them (`textRing` in `ui.tsx`). It opens the shared
-  `Menu` in its `pane` form, not a `Popover`: below 1024px the inspector is
-  a modal dialog and a popover's portal would be inert under it. The menu is
-  as wide as the section, measured against the pane's scroller so it opens
-  without moving the sections below it, and on touch it opens on the list,
-  not the filter, so no keyboard covers it.
-- The menu lists the agents that can coordinate, each with its mark, its
-  display name and one line (why it is offered, else its description, else
-  its handle). "In this session" comes first, the previous coordinator then
-  the session's specialists; then the workspace default under its source;
-  then "Other agents" by name. The previous coordinator, and Hand Back's
-  agent, are the server's `coordinator.previous`: the agent the newest
-  handoff came from, read from the whole transcript, never from the turns
-  the console holds, which for a long session or a page read around a
-  linked message may not reach back to that handoff, or may hold an older
-  one. Without it the menu tags no previous coordinator and no Hand Back is
-  offered, so neither ever names a wrong agent. The current coordinator, a named answerer and
-  platform roles (Approver, Housekeeper, Skill Runner) are left out: by
-  their job on an older server, by built-in name on a current one, unless
-  the workspace made an agent of that name first. On a current server only
-  the handoff leaves them out; the other agent pickers offer them (RFC 0021,
-  DES-156). The server refuses a platform role too, and fails
-  closed: an agent whose revisions it cannot read is not handed the
-  session. Past eight agents a filter
-  matches name or handle as a combobox; Escape there clears it and nothing
-  else. A pick sends nothing.
-- A pick asks in place, "Hand to <name>?", with what changes and Hand Off
-  (primary) and Keep It. This is a deliberate exception to `Confirm`'s rule
-  that an act that can be undone acts at once: the owner kept the question
-  (2026-12-17) because a handoff changes who answers every untagged message
-  that follows and the list is long. Escape or Keep It drops the question
-  and returns focus to Hand Off.
-- While it sends, Hand Off reads Handing Off… and stays focused but
-  `aria-disabled`, and a polite status says only that. On success the
-  status says Handed to <name>., focus returns to Hand Off, and Hand Back
-  offers the agent the server says it was handed from (`coordinator.previous`
-  on the session it answers with), until the next
-  handoff: a Hand Back that went through is not offered to undo itself. A
-  success whose session another agent coordinates, because someone else's
-  handoff landed after it, says who coordinates now and offers no Hand
-  Back. A failure the server may still have applied is re-read before it is
-  reported: if the session moved to the agent asked for, it counts as done;
-  if not, an alert says who still coordinates, or, when someone else moved
-  it meanwhile, who coordinates now, and Hand Off tries again. A refusal
-  (400, 403) is reported with the server's reason and no retry; focus moves
-  to Keep It. Hand Back fails the same way: an alert it describes, with focus
-  kept on Hand Back to try again, or, refused, Hand Back goes and focus
-  moves to Hand Off.
-- Where the handoff stands (the question, a request on its way, a failure,
-  the outcome and Hand Back) is the room's, not the Details tab's: someone
-  who moves to Changes while it is sent, or after, finds it as it is when
-  they come back, and a request answered while they were away still lands.
-- While the agents load, Hand Off is `aria-disabled`, so it can hold focus.
-  Agents that could not be read show a line and Retry; focus goes from Retry
-  to Hand Off while they are read again, and back to Retry if they still
-  cannot be.
-  See `who-answers.dom.test.tsx` (with the room's own: no Hand Off in a
-  child session, a read-only archive, or for someone who may only read, a
-  handoff kept across a change of tab, and the previous coordinator the
-  server records whatever turns were read),
-  `TestASessionsPreviousCoordinatorHoldsOnEveryPage`,
-  `menu.dom.test.tsx`, `crew.dom.test.tsx`,
-  `TestASessionIsNeverHandedToAPlatformRole` and
-  `TestPlatformRoleFailsClosedOnARevisionItCannotRead`. The
-  `session-handoff` screen checks the order, no platform role, 44px targets,
-  that a pick sends nothing, Escape and Keep It, a held send (aria-disabled,
-  focus kept), a failure with its alert, and a retry that goes through and is
-  handed back, then captures the question. `session-handoff-failed` captures
-  the failure at rest: the question, its alert and Hand Off focused as the
-  retry. The sending state is checked there and not captured: it lasts only
-  while a request is held, and the canonical suite captures no held request
-  (a screen has no step to release one before the next).
+- Workbench shows the default and links to the specialist threads.
+- Nobody hands a session off by hand (owner request, 2026-12-23: "the handoff
+  item no longer makes sense either since the top level already holds the
+  orchestration"). The top level coordinates, and an agent that wants another
+  to go on hands over itself, which the transcript records in one line
+  (`WhoAnswers.tsx`). To talk to one agent directly, a person opens a side
+  thread with it: from the agent's name on its answer, or from its message.
+  The server still takes a handoff through its API, still refuses a platform
+  role (`TestASessionIsNeverHandedToAPlatformRole`,
+  `TestPlatformRoleFailsClosedOnARevisionItCannotRead`) and still says who
+  coordinated before (`TestASessionsPreviousCoordinatorHoldsOnEveryPage`).
 - Existing audit entries and API settings still read. A saved automatic
   mode in a session owned by the coordinator uses the coordinator.
 
@@ -1877,8 +1768,9 @@ not, the work should read in the order it happened, each called agent should
 own its thread in the turn, and a control under the answer that opens the
 same activity again makes no sense.
 
-- A turn reads top to bottom in time order: its words, its runs of steps and
-  the agents it called, each where it happened.
+- A turn reads top to bottom in time order: its words, its work and the agents
+  it called, each where it happened. Since DES-183 the steps of one stretch of
+  work, and the remarks between them, are one line that opens to that order.
 - An agent is shown by a proper name (owner request, 2026-11-21): its
   look's display name, else the workspace's name for its entry agent, else
   its handle written as a name ("security-reviewer" is "Security
@@ -1928,11 +1820,7 @@ the context limit indicator at 86% using the same fixture before and after.
 
 ### DES-035: Initials and mention profiles
 
-- An agent's mark at 16px or more is a small bot in its color, its shape
-  drawn from its name. A working agent's bot hops, and from 24px the orb on
-  its corner moves with what it is doing. Where there is no canvas the mark is
-  its initials on its color: two words give two letters, one word adds A for
-  agent ("LA" for lead).
+- An agent's mark is its mascot in its color, at every size (DES-180).
 - A mention of an agent is a link to its profile. Hover or focus shows a card
   with its initials, name, model or model policy and description.
 - An agent that names an agent as `@name` in its own answer is linked the
@@ -2542,10 +2430,7 @@ groups easier to read, and calm the red hover, selection and focus. Then: rows l
 another product's, the title over "2 hours ago" and its source, sections for
 Participated, Pinned and Recent with counts, state in words instead of
 marks, and a wider sidebar that can be resized. The latest request keeps every row at two lines
-and shows status with a distinct badge.
-Archived view; and dots for what is running and what needs the reader. A later request: show where each session came from (Slack, GitHub and so
-on) instead of unexplained red dots, make Recents, Pinned and the project
-groups easier to read, and calm the red hover, selection and focus.
+and shows status with a distinct badge. DES-176 makes that badge a word.
 
 Rules:
 
@@ -2572,19 +2457,19 @@ Rules:
   it; a group that started empty opens when its rows arrive, unless the
   reader folded it.
 - A row has two lines: its **title** (cut with an ellipsis), then how long
-  ago it moved ("5m ago", "Just now"), **where it started**, and its badge
-  when it has a status. Sources have a glyph and a label: Slack, Slack DM,
-  GitHub, Schedule, Assignment or Console. The tooltip says it in full ("From a Slack DM") and a
+  ago it moved ("5m ago", "Just now"), its status when it has one, and
+  **where it started** when that is somewhere else. Sources have a glyph and a label: Slack, Slack DM,
+  GitHub, Schedule or Assignment. The console is the default and is not named (DES-176). The tooltip says it in full ("From a Slack DM") and a
   screen reader hears it after the title. Spacing, not a dot, separates them
   (DES-002). The thread summary's `source` names a Slack thread or direct
   message, a pull request or a schedule; a run's origin is the fallback,
   since a Slack message posts through the API.
-- A compact **status badge** stays on the second line when the row menu
-  appears, one badge for the most pressing status: waiting, then a failure,
-  then work, then an open alert. Its glyph tells approval, question, other
-  waits, failure, work and alerts apart. The row's preview (DES-055) says the
+- The **status** stays on the second line when the row menu
+  appears, one for the most pressing: waiting on the reader (a **Needs you**
+  Pill), then waiting on someone else, a failure, work and an open alert, each
+  one word with no dot. The row's preview (DES-055) says the
   full reason in words, on hover, a held finger or keyboard focus, so it does
-  not need a mouse; the badge's tooltip and the row's accessible description
+  not need a mouse; the word's tooltip and the row's accessible description
   carry it too: **Waiting for you: approve file_write** or **Waiting for you:
   <the question>**, waiting for someone, **Failed: <why>**, **Working**,
   **Alert: <its title>**. Waiting on the reader and urgent alerts use the
@@ -3253,24 +3138,28 @@ Rules:
 - The tab bar holds Sessions, Inbox, Projects, Library and Customize, in that
   order, as icons with accessible names. Inbox carries a dot while something
   waits. The bar leaves while the keyboard is up, and in a session, which fills
-  the screen and has Back.
+  the screen and has the drawer button.
 - The sidebar holds the same places above the sessions. Agents, Skills,
   Automations and Store are tabs of Customize. Alerts, Approvals, Updates and
   Watching are tabs of Inbox.
 - The sidebar's sessions are grouped Needs You, Working, Ready and Earlier. The
   last is not called Done, since it can hold a session that failed.
-- In a session the header floats: Back, the title, then Details and the
-  session's menu. Messages scroll under it through a fade.
+- In a session the header floats: the drawer button, the title, then Details
+  and the session's menu. Messages scroll under it through a fade. The button is
+  the one every other page has, in the same place: it holds the sessions and
+  every place, one tap away. A round Back stood there until 2026-12-23. It went
+  only to the list of sessions, and left the drawer to a swipe that nothing on
+  the screen shows.
 - Only the last reply keeps its actions in view. Another's show when it is
-  focused or tapped, or when it carries a reaction or a rating. A finished
-  Steps card is left out on a phone; each step stays in the reply.
+  focused or tapped, or when it carries a reaction or a rating. Nothing under
+  a reply lists its steps again; they are in the reply (DES-183).
 - One left edge. A list on a phone is flush rows with a rule between, never
   cards with gaps: the title with its menu at the end of the same line, one
   line of facts, then at most two actions of one size side by side (owner,
   2026-12-21, on the Alerts list).
 - One menu a row. A lone icon that changes something is written in words or
   goes in the menu. Boxes to tick show only while selecting, which starts from
-  a row's menu.
+  Select over the list or from a row's menu (DES-176).
 - One row of filters. What the list is about stays in view; what narrows it
   further opens from one Filters button, which is marked while any is on.
 - Color is for what is urgent. Normal and Low say nothing on a phone.
@@ -3328,6 +3217,244 @@ Not built: a person's own second message starting beside their first, which the
 composer's queue (DES-173) holds until the first ends. Adding someone to a
 private session after the coordinator has called a specialist still needs a
 reviewed summary, so people who will work together join before then.
+
+### DES-176: Choosing several, menus, failures and defaults
+
+Owner request, 2026-12-23, of the sessions list and a failed session: "identify
+the common reoccurring issues", naming "how we multi select; the alerting
+format; where the data is located; the three dots in between a bunch of icons
+instead of vertically at the end; standard patterns; icon usage; defaults",
+then "mobile vs desktop considerations".
+
+Rules:
+
+- **Choosing several is one part.** `useSelection` holds what is picked and
+  `SelectionBar` acts on it: a box for all, how many, an × to stop, the actions,
+  then ⋮ for the rest. There is no Done, Cancel or Clear button. The first
+  action is always in view, never only behind ⋮.
+- It behaves one way everywhere: Shift picks a range, Escape stops, pressing a
+  row picks it while choosing, unpicking the last row stops, and a live refresh
+  of the list keeps what is picked.
+- Starting to choose moves no row. On a desktop the bar takes the place of the
+  list's heading. On a phone it takes the place of the tab bar at the bottom,
+  where a thumb reaches, with 44px targets and words under its icons.
+- On a tablet the sidebar's bar is as tall as the heading it replaces, and
+  Archive is under ⋮, where it has its name: beside 44px targets there is room
+  for an icon alone, and touch has no hover to say what it is.
+- On a phone choosing starts from **Select** over the list or in a row's menu,
+  since there is no hover and no Shift. On a desktop it starts from a row's box
+  or a Shift click.
+- **What was done says so in one form**: `UndoNote`, a line with Undo and an ×.
+- **A menu's mark is three vertical dots, last in its row**, at the right end.
+  Nothing follows it: in a session's header People and the bell come before it.
+- **A failure is said once, in one form**: one short line of what happened, in
+  plain words, ending in one split button, `Retry ⌄`. Retry is what nearly
+  everyone wants, and the chevron joined to it holds what else can be done
+  (Report Issue, Copy Details, Open Run, Mark Alert Done). Where the same
+  request would only fail again there is no Retry, and no sentence says to try
+  again: what fixes the cause takes its place where a page does, and the
+  chevron stands alone where none does. The inbox, Slack and a failed call to
+  another agent follow the same rule (`retryHelps` in
+  `packages/adapter/src/run.ts`), which is the runtime's own for its tries. A
+  new cause has to say there whether Retry can help. More to read, the
+  tries with their times and errors, opens in place from the line. There is no stripe down
+  its side, no "Show Details" and no ⋮ beside it. It is the same line on a
+  phone. A mark is not
+  repeated by a second dot beside it, and a list's row says the same sentence
+  as the session, never the runtime's error.
+- **Status is a word.** A dot alone is not a status. Red is for failure.
+  `StateMark` draws every state of work as one shape and one word (Working,
+  Needs you, Waiting, Done, Failed, Stopped), and each shape differs without
+  its color.
+- **A chevron is one of two things**: joined to a button, a menu of what else
+  can be done; at the end of a row, more of the same row, which opens in place.
+  What opens has one left edge with what opened it.
+- **A default says nothing.** A row from the console does not name it, and a
+  count of none is not drawn.
+- **Facts are set apart by space**, not by dots (DES-002).
+
+### DES-177: One yes and no
+
+Owner request, 2026-12-23: "for all the memory items - alignment - approve and
+dent in mobile make sense? Does it need to be shifted - can it be smaller - all
+different perspectives to consider".
+
+- `DecisionPair` is the one way to say yes or no to something proposed: Decline,
+  then Approve, at the end of the line: a memory, or a row of the
+  approvals list. The card an agent's own request draws in a conversation
+  (`packages/components`) has the same two words in the same order. There is no
+  Discard, Keep, Deny or Dismiss for it.
+- Words, not icons: a tick and a cross beside each other are easy to mistake
+  and easy to miss. Approve stands last, where the thumb and the eye end.
+- Approve is filled only where the page asks one question. In a list both are
+  quiet, so ten rows are not ten loud buttons.
+- On touch each is drawn at 32px and takes 44px, with space between, so one is
+  not pressed for the other.
+- What is approved is seen first. A row whose content does not fit opens
+  before it can be approved, and raw text is shown as it will be written.
+
+### DES-178: A file reads like a page
+
+Owner request, 2026-12-23: "make it more text like - thinking of the Apple
+experience; something that's a bit more natural where if the user clicked it
+they could view there".
+
+- A proposed file is its name and its text, set as a page. Pressing it opens
+  the whole of it in a viewer, over the session. There is no box in a box, no
+  "Contents" label and no path said twice.
+- The Files pane is a list, or one open file. An open file has one line of
+  controls: back, its name, Preview and Edit, then ⋮. Save joins them once
+  there is something to save, and no control moves as a person types.
+- The list reads itself again often while agents work, now and then otherwise,
+  and when the person comes back to the tab or saves. There is no Refresh
+  button. One + at the end of the list's heading holds New File and Import.
+- What a turn changed is one line: one file is its own row, several are one
+  row that opens.
+
+### DES-179: A conversation starts at once
+
+Owner request, 2026-12-23: "a message starts a conversation and instantly we
+should get the idea and be able to tail".
+
+- Enter opens the conversation with the message in place and who works on it,
+  before the server has answered (`StartingRoom.tsx`). The room that follows
+  puts the message in the same place, so nothing moves.
+- A message the server refuses goes back in the box, with why.
+- Sending and following are two requests: `POST /api/v1/sessions` answers with
+  the session, and `GET /api/v1/sessions/{id}/stream` follows it. The agent
+  works in the background, so nothing depends on who is watching: a stream
+  opened late starts from the beginning, a dropped one resumes from
+  `Last-Event-ID`, and an answer nobody follows is still finished. An answer is
+  not streamed from the POST (owner, 2026-12-23: "post the message and tail
+  because the loop runs in the background").
+- `scripts/screens/first-message.ts` measures it: the time from Enter to the
+  message, to the first word, and where the message stands in every frame. With
+  800 ms added to the server's answer, the message shows after about 35 ms.
+
+### DES-180: An agent is one small character
+
+Owner requests, 2026-12-23: "our little agent icons ... make them simpler? Make
+them smoother", then of the flat faces that followed, "I liked what we had
+before - can we just have those but more cleaned up?" and "the arms are also
+weird".
+
+- An agent is one of seven characters in its own color: a smooth body, small
+  feet, two eyes and what its role wears, such as a beret or a hard hat. It
+  has no arms, no fur and no tool, which at the size of a line of text were
+  specks around the edge.
+- It is the same drawing at every size, from a row in a menu to the agent's own
+  page (`Mascot.tsx`), so an agent is one character everywhere.
+- A role word in the agent's name picks the character, and the Look tab can pick
+  another. Most names have no such word and get the plain one, so agents are
+  told apart by color and by the name, which always stands beside the mark.
+- At work it breathes slowly and blinks. When the work ends it finishes that
+  breath, so it is never cut off, and then holds still. It is still at rest,
+  while it waits on a person, when it has ended and under reduced motion.
+- What an agent is doing is said in words beside it, not by the drawing.
+
+### DES-181: Everything eases, nothing jumps
+
+Owner request, 2026-12-23: "the animation for the entire system are too jumpy
+instead of smooth transitions for every possible event".
+
+- **Rows go to their places.** When a row leaves, the ones under it close up;
+  when one arrives, they make room and it fades in. `useGlide` does this for
+  the sidebar, `DataTable`, alerts, approvals and the mailbox. The first rows
+  of a list do not move, and past 80 rows none do.
+- **What opens in place grows**, and shuts the same way: `Expand`, every
+  `<details>`, and a list folded by its heading.
+- **Menus and selects fade and scale a little** from their button, open and
+  shut, as every other overlay does.
+- **A state that changes fades** from one shape and word to the next.
+- **A tooltip waits 300 ms**, so passing over a row of icons shows none. It
+  never covers its control, and a touch screen shows none.
+- Only `transform`, `translate` and `opacity` move, with the `--aui-dur-*` and
+  `--aui-ease-*` tokens. The one exception is the height of something opened in place.
+- Something that waits on a person never moves. Under reduced motion nothing
+  travels.
+- Code that needs a token's time reads it with `cssTime` (`@humagen/web`). A
+  built stylesheet writes `180ms` as `.18s`, so a bare number is a fifth of a
+  millisecond and nothing is seen to move, while every DOM test still passes.
+  The `sessions` screen follows a fold in a real browser for that reason.
+
+### DES-182: A message is two columns
+
+Owner request, 2026-12-23: "the placement of just now - the mascot and the tab,
+justification of the steps underneath needs to be cleaned up".
+
+An agent's answer had three left edges: its picture, its steps' words and its
+name. A person's message already had two, so an answer now takes that layout.
+
+- **The first column is for marks.** It is 28px wide and holds the picture of
+  whoever speaks, with the small shape of each step, failure and decision
+  centred under it.
+- **The second is for words.** The name, the text, each step, each failure, a
+  file and the row of actions start on one edge, 2.25rem in.
+- **The time is at the right end of the name's line**, where a list has its
+  times too. With a pointer it shows over the message. A touch screen shows it,
+  unless the message right above was sent within the same minute.
+- An agent that another one called is a message like any other: its picture is
+  in the same first column and its words on the same edge. It is not set in
+  further.
+- The coordinator has no picture and no name (DES-171), so its text starts at
+  the first column and its steps' shapes stand on that edge.
+- A new part of an answer that starts with a shape is `aui-marked` with an
+  `aui-mark`, and what opens under it is `aui-under-mark`. It sets no padding of
+  its own.
+
+### DES-183: An answer's work is one line
+
+Owner request, 2026-12-23: "the write and tasks should be together and it should
+be expandable grouping repeating running tasks under a banner so it's not taking
+a significant amount of space", with AI Elements named for inspiration. Its Task
+and Chain of Thought, and the Trace that shadcn/ui now builds both on, are one
+summary line that opens to the steps, starts closed, and says work under way in
+the present tense.
+
+- **One line for a stretch of work.** It holds the steps, the thinking, the calls
+  to other agents drawn as rows, and the short remarks between them, however many
+  there are. It starts closed and stays as the reader leaves it.
+- **At work it says what runs now**, for how long, and how many steps there are so
+  far: "Running pnpm test 42s 9 steps". Done, it says what was done: "Read 2
+  files, updated 2 files, ran 5 commands". Of more than three kinds it names what
+  was written and what was done most, then counts the rest.
+- **Open, it reads in the order it happened.** Three or more calls of one kind in
+  a row are one row that opens to each. The list scrolls past 60% of the screen.
+- **What matters never folds.** The first words stay above the line and the newest
+  words under it, in one place as steps come and go. Words with a list, a heading,
+  code, a table, a quote or a link, or over 160 characters, stay in view and start
+  a new line of work after them (`isRemark`).
+- **What needs a person, or shows something, stands alone**: a step that waits, a
+  decision, a review, a graph, a failed call to an agent, and an agent that
+  answers as a message. Failed steps are counted on the line, and the count opens
+  to the first of them.
+- **Nothing says it twice.** The Steps card under an answer is gone, on every
+  screen size.
+- Slack keeps its own line for the work of a turn. It shares the words, so its
+  live line names the command too.
+
+### DES-184: The ring that stops an agent
+
+Owner request, 2026-12-23: "there should be a ring around each agent so it can be
+exited - which would feedback to the orchestrator so it retains that state".
+
+- **A ring means it has not finished and you can stop it.** It stands around the
+  agent's mark in its answer, on the line of an agent called in an answer, and on
+  its row in Details. It is gone once the run has ended, and is not drawn for a
+  reader who may not stop it in a session.
+- **Its color says which**: the agent's own while it works or waits its turn,
+  amber while it waits on a person. It never moves. The mark in it moves while the
+  agent works.
+- **Hover, focus or a first touch turns the mark into a stop square.** A click
+  stops, and on a touch screen the second tap does. The control is named
+  `Stop <agent>`, then `Stopping <agent>` until the run ledger records the end.
+- **It stops that agent alone**, with what is attached to it. The agent that
+  called it goes on.
+- **Its work is not lost.** The caller reads who stopped it and what it had said
+  by then, as the call's result, and carries on with that. It does not have the
+  work done again unless a person asks, and can then have the same agent go on
+  from where it was ([agent calls](../architecture/agent-calls.md#stopping-a-called-agent)).
+- To the reader the call says Stopped, never that it answered or failed.
 
 ### DES-174: Get Started
 
@@ -3734,15 +3861,15 @@ Terminal and Browser tabs taking a result.
 ### DES-080: Failures, connections and references in a transcript
 
 - A failed step says why under its row: the first line of its error, without
-  the runtime's "action failed:" lead, in the bad tone, with Show Details for
-  the rest. A run of steps counts its failures beside its line; the count is
+  the runtime's "action failed:" lead, in the bad tone. The row opens on the
+  rest. A run of steps counts its failures beside its line; the count is
   its own button that opens the run at the first failed step.
-- A failed call to another agent says why under its item, with Show Details,
-  which opens its run, and Retry where the host can post (`RetryCallContext`):
+- A failed call to another agent says why under its item. The line opens its
+  run, and there is Retry where the host can post (`RetryCallContext`):
   it asks the same agent the same brief as the conversation's next message,
   tagging that agent alone (other agents the brief names become plain words).
   Retry is offered only to the person the run acted for, and never for a brief
-  too long for one message. A refused post leaves Retry ready again; a sent
+  too long for one message or a call that would only fail the same way. A refused post leaves Retry ready again; a sent
   one reads "Asked again". There is no Retry on a single tool call, since no
   route runs one call again.
 - The Connect card shows only to the person the run acted for: the
@@ -3770,25 +3897,25 @@ Terminal and Browser tabs taking a result.
 - The one-line summaries stay muted and the agent's words primary.
 - While the runtime tries a turn again, the callout says which try is under
   way out of the turn's budget, counted from the tries that failed
-  ("Retrying · 3 of 5"). The runtime's attempt numbers also count a park and
+  ("Retrying, 3 of 5"). The runtime's attempt numbers also count a park and
   its resume, so they are not a try's place: Show Details names each try by
   its place (Try 1, Try 2), as "5 tries" counts them. Once every try in the
   budget has failed, no other comes: the line says "All 5 tries failed" until
   the run's record ends the turn, and never names a try past the budget.
-  With no budget known it says "Retrying · attempt 3". The Active runs row
+  With no budget known it says "Retrying, attempt 3". Its row in Details
   shows the same words, taken from the turn before the page is painted, so
   the two never name different tries.
 - A person's Retry is a new run with a budget of its own (vocabulary: try),
   drawn as one turn with the failed run it asks again: its tries are counted
   after the failed run's, and the turn's budget is the tries already made
-  plus the new run's, so the line reads "Retrying · 6 of 10" after five
-  failed tries, as an automatic retry reads "Retrying · 2 of 5", and "All 10
+  plus the new run's, so the line reads "Retrying, 6 of 10" after five
+  failed tries, as an automatic retry reads "Retrying, 2 of 5", and "All 10
   tries failed" once the new run's budget is spent too. It never says
   "attempt N" for a chain while its tries are known. Until the failed run's
   journal is read (it is read when Retry is pressed), the turn names no try
   rather than a wrong one. Where that journal no longer holds the run's
   tries, its record stands as one try and how many it made is not known, so
-  no budget is said ("Retrying · attempt 2") rather than one guessed from
+  no budget is said ("Retrying, attempt 2") rather than one guessed from
   that one try.
   Each run writes its own answer afresh, as each try does: the failed run's
   words stay with its tries behind Show Details.
@@ -3807,8 +3934,8 @@ Terminal and Browser tabs taking a result.
   longer), then its steps on one line ("Steps: File write failed, File list
   failed"). Copy, Copy Details and Report Issue carry the same words and
   steps. The answer goes back to where the try began: words said before a
-  park the try resumed from stay. The answer, the Steps summary and the
-  Active runs row follow the try under way, so a step a later try calls
+  park the try resumed from stay. The answer, its line of work and its
+  row in Details follow the try under way, so a step a later try calls
   again starts as requested, not failed. A turn that ends with nothing said
   since its last try failed shows the last try that said or did anything as
   its answer, and so does a try that replays a failed one's finished work
@@ -3822,10 +3949,10 @@ Terminal and Browser tabs taking a result.
   muted text colour, which keeps them at 4.5:1 or more, rather than faded
   over steps that still open; still, with no motion) and named as that
   try's ("What try 2 said" for assistive technology, "Above is what try 2
-  said" in the retry line), and the Steps card does the same. That try has
+  said" in the retry line). That try has
   ended, so a step or a call it left unfinished is not drawn running: it
   neither moves nor counts its time, says it has no result, as Show Details
-  and the Steps card do, and has no Stop, and a write it left unfinished is
+  does, and has no Stop, and a write it left unfinished is
   not said to have written its file. A step it left unfinished is never
   named by an outcome it did not reach. The line over a run of its steps
   names the rest as it would name them alone and says how many it left
@@ -3846,7 +3973,7 @@ Terminal and Browser tabs taking a result.
   unfinished as a held try does: still, with no time counted, saying it has
   no result, with no Stop, and counted beside the line that names the rest.
   The answer under the failure callout no longer reads "Running plan.md 1s"
-  beside a working mark while the Steps card says "No result". A write the
+  beside a working mark. A write the
   run never finished is no file changed: the card under the answer counts
   only the calls that finished (`turnChanges` in core), as the overview
   does. Slack's ended turn says the same in its one line ("File write
@@ -4106,8 +4233,7 @@ who coordinates, Environment, Context, Connectors, Background tasks, then
 Changes, Outputs, Agents, Memory, Repository guidance and Used. Expanded, the
 second group stands beside the first.
 
-- **Who coordinates.** The coordinator and where that is set, Hand Off, then
-  a row for each specialist thread. A specialist with several threads
+- **Who coordinates.** The coordinator and where that is set, then a row for each specialist thread. A specialist with several threads
   (DES-175) has them numbered from the second.
 - **Environment.** The image, named, with what it is pinned to on hover and
   under Sandbox. The sandbox and where it stands: Isolated (its runs
