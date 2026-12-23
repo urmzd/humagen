@@ -113,6 +113,7 @@ func TestEveryMethodSendsItsRequestAndReadsItsAnswer(t *testing.T) {
 		"POST /api/v1/sessions/s_1/stop":             {204, ``},
 		"POST /api/v1/sessions/s_1/handoff":          {200, viewJSON},
 		"POST /api/v1/runs/r_1/questions/q_1/answer": {200, `{"id":"m_1"}`},
+		"POST /api/v1/sessions/s_1/compact":          {200, `{"status":"next","by":"Ana"}`},
 		"PUT /api/v1/sessions/s_1/approval":          {200, `{"id":"s_1"}`},
 	})
 	ctx := t.Context()
@@ -225,6 +226,10 @@ func TestEveryMethodSendsItsRequestAndReadsItsAnswer(t *testing.T) {
 	}
 	check("POST", "/api/v1/runs/r_1/questions/q_1/answer", "", map[string]any{"action": "choose", "choice": "red"})
 
+	if asked, err := c.Compact(ctx, "s_1"); err != nil || asked.Status != "next" || asked.By != "Ana" {
+		t.Fatalf("compact: %+v, %v", asked, err)
+	}
+	check("POST", "/api/v1/sessions/s_1/compact", "", nil)
 	if err := c.SetApproval(ctx, "s_1", "auto"); err != nil {
 		t.Fatal(err)
 	}
@@ -291,6 +296,7 @@ func TestBadIDsAndNamesAreRefusedBeforeAnyRequest(t *testing.T) {
 			func() error { _, err := c.Handoff(ctx, id, "a"); return err },
 			func() error { return c.Answer(ctx, id, "q", Answer{Action: "approve"}) },
 			func() error { return c.Answer(ctx, "r", id, Answer{Action: "approve"}) },
+			func() error { _, err := c.Compact(ctx, id); return err },
 			func() error { return c.SetApproval(ctx, id, "ask") },
 		}
 		for i, call := range calls {

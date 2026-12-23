@@ -823,8 +823,8 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   concern. It keeps readiness, local start and stop of `humagenctl`,
   settings and suites, and adds sessions: `Me`, `Agents`, `AgentMarks`,
   `SessionOptions`, `Sessions`, `CreateSession`, `Session`, `Send`, `Watch`
-  (the session stream, resumed with `Last-Event-ID`), `Stop`, `Handoff`,
-  `Answer` and `SetApproval`. It imports nothing under `internal/`, so the
+  (the session stream, resumed with `Last-Event-ID`), `Stop`, `Compact`,
+  `Handoff`, `Answer` and `SetApproval`. It imports nothing under `internal/`, so the
   humagen CLI builds on it without the server. Tested with `httptest` in
   `pkg/client`, and against the real routes in
   `internal/httpapi/client_contract_test.go`, which also fails when a
