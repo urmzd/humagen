@@ -113,7 +113,7 @@ type onceUnreadSettings struct {
 }
 
 func (s *onceUnreadSettings) Lookup(ctx context.Context, ns, tenant, key string) (state.Record, error) {
-	if ns == "settings" && strings.Contains(string(debug.Stack()), "(*Platform).resolveModel") && s.armed.CompareAndSwap(true, false) {
+	if ns == "settings" && strings.Contains(string(debug.Stack()), "(*Platform).resolveRevisionModel") && s.armed.CompareAndSwap(true, false) {
 		return state.Record{}, errors.New("settings store unavailable")
 	}
 	return s.Store.Lookup(ctx, ns, tenant, key)
