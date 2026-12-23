@@ -451,9 +451,12 @@ function Console({
   const [builtin, setBuiltin] = useState<string[]>([]);
   // The agents the builder's tools may not change. Unknown, every agent is one.
   const [builderProtected, setBuilderProtected] = useState<string[]>();
+  // Where each agent answers, for one held to a session, project or workspace.
+  const [scoped, setScoped] = useState<{
+    scopes?: Record<string, AgentHome["scope"]>;
+    scope_sessions?: Record<string, string>;
+  }>({});
   // The project each agent is homed in, which says who sees it.
-  const [scopes, setScopes] = useState<Record<string, AgentHome["scope"]>>({});
-  const [scopeSessions, setScopeSessions] = useState<Record<string, string>>({});
   const [homes, setHomes] = useState<Record<string, string>>({});
   const [enabledIn, setEnabledIn] = useState<Record<string, string[]>>({});
   // Who answers a message that tags no agent in the workspace itself: the Workspace Default.
@@ -612,8 +615,7 @@ function Console({
         setBuilderProtected(r.protected);
         keepCrew({ jobs: r.jobs ?? {}, builtin: r.builtin ?? [], actsOn: r.acts_on ?? {} });
         setHomes(r.homes ?? {});
-        setScopes(r.scopes ?? {});
-        setScopeSessions(r.scope_sessions ?? {});
+        setScoped(r);
         setEnabledIn(r.enabled_in ?? {});
       })
       .catch(() => setAgentRead("error"));
@@ -2015,8 +2017,8 @@ function Console({
                         projects={projectNames}
                         tree={projects ?? []}
                         home={route.name ? homes[route.name] : undefined}
-                        scope={route.name ? scopes[route.name] : undefined}
-                        scopeSession={route.name ? scopeSessions[route.name] : undefined}
+                        scope={scoped.scopes?.[route.name ?? ""]}
+                        scopeSession={scoped.scope_sessions?.[route.name ?? ""]}
                         entryAgent={branding.entry_agent || "humagen"}
                         canReadRuns={can("runs:read")}
                         personalProject={me.personal_project}

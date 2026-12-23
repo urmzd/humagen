@@ -1,6 +1,6 @@
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
-import { type AgentHome, ApiError, api, type ProjectView } from "./api.ts";
+import { type AgentHome, ApiError, call, type ProjectView } from "./api.ts";
 import { homeName, titleOf } from "./projects.ts";
 import { href } from "./route.ts";
 import { SettingRow } from "./SettingsParts.tsx";
@@ -8,6 +8,12 @@ import { type AgentSessionSummary, sessionCenter } from "./sessionCenter.ts";
 import { button, Problem, primary, textAction, textLink } from "./ui.tsx";
 
 type Scope = NonNullable<AgentHome["scope"]>;
+/** Says where an agent answers. Read with this page only, so Home does not load it. */
+const setAgentScope = (
+  agent: string,
+  input: { project: string; scope: Scope; session?: string; approve_expansion?: boolean },
+) => call<AgentHome>("PUT", `/api/v1/agents/${encodeURIComponent(agent)}/home`, input);
+
 type Props = {
   name: string;
   home?: string;
@@ -70,7 +76,7 @@ export function AgentScopeEditor({
     if (!kind || disabled || !valid || !changed || (expands && !approved)) return;
     setSaving(true);
     try {
-      await api.setAgentScope(name, {
+      await setAgentScope(name, {
         scope: kind,
         project: target || "~",
         ...(kind === "session" ? { session: selected } : {}),
