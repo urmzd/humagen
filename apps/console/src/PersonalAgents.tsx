@@ -1,6 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { useEffect, useState } from "react";
+import { setAgentHome } from "./agentHome.ts";
 import { type AgentControl, api, type ProjectView, type Revision } from "./api.ts";
 import { href } from "./route.ts";
 import { AgentMark, card, Empty, Problem, SkeletonRows } from "./ui.tsx";
@@ -74,7 +75,7 @@ export function PersonalAgents() {
     setBusy(true);
     setFailed(false);
     try {
-      await api.setAgentHome(name, destination[name]);
+      await setAgentHome(name, destination[name]);
       setReview(undefined);
       setRefresh((value) => value + 1);
     } catch {
