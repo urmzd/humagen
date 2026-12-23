@@ -9,6 +9,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/call"
+	"github.com/urmzd/humagen/pkg/library"
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
@@ -128,5 +129,66 @@ func TestACallerStillWorkingIsToldThatHandedOverWorkWasStopped(t *testing.T) {
 		if !strings.Contains(last, want) {
 			t.Errorf("the caller did not read %q: %s", want, last)
 		}
+	}
+}
+
+// An agent a person mentioned beside others can be stopped alone. The one
+// answer is written from what the others said and what it had said by then.
+func TestAStoppedMentionedAgentGivesWhatItHadSaidToTheOneAnswer(t *testing.T) {
+	c := entryCast([][]sdktypes.Delta{say("## @ops\n\nStopped.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
+		"ops":     {},
+		"analyst": {say("It cost three dollars.")},
+	})
+	c.talks = map[string]talk{"ops": {text: "A migration was"}}
+	p := stageEntry(t, c)
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := sessionRun(t, v)
+	ops := called(t, p, root.ID, "ops", runs.Running)
+	within(t, "ops is talking", func() bool { _, ok := c.talking.Load("ops"); return ok })
+	if _, err := p.StopRun(t.Context(), admin, ops.ID); err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, ops.ID, runs.Stopped)
+	await(t, p, root.ID, runs.Completed)
+	sent := c.requests(platform.BuiltinEntry)
+	for _, want := range []string{"<answer agent=\"ops\" stopped=\"true\">\n@ops was stopped: Stopped by ada. What it had said by then:\nA migration was\n</answer>", "<answer agent=\"analyst\">\nIt cost three dollars."} {
+		if len(sent) != 1 || !strings.Contains(sent[0], want) {
+			t.Errorf("the one answer was not told %q: %s", want, sent)
+		}
+	}
+}
+
+// A skill's run that a person stops hands back what it had written as its
+// summary. It offers nobody a followup, since a skill's run cannot go on.
+func TestAStoppedSkillHandsBackWhatItHadWritten(t *testing.T) {
+	c := &cast{
+		says:  map[string][][]sdktypes.Delta{"lead": {loadingSkill("load-1", "secure-review"), say("Merged the findings.")}},
+		talks: map[string]talk{platform.BuiltinSkillRunner: {text: "The handler logs a token"}},
+	}
+	p := loading(t, c, map[string][]string{"lead": {"secure-review"}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "secure-review", "FOLLOW THE SECURE REVIEW CHECKLIST", nil)
+	first, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "stop-skill", Agent: "lead", Text: "Review the login change."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := called(t, p, first.ID, platform.BuiltinSkillRunner, runs.Running)
+	within(t, "the skill is writing", func() bool { _, ok := c.talking.Load(platform.BuiltinSkillRunner); return ok })
+	if _, err := p.StopRun(t.Context(), admin, child.ID); err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, child.ID, runs.Stopped)
+	await(t, p, first.ID, runs.Completed)
+	sent := c.requests("lead")
+	last := sent[len(sent)-1]
+	for _, want := range []string{platform.BuiltinSkillRunner + " was stopped: Stopped by ada", "The handler logs a token"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("the caller did not read %q: %s", want, last)
+		}
+	}
+	if strings.Contains(last, "with followup") {
+		t.Errorf("a stopped skill offered a followup: %s", last)
 	}
 }
