@@ -329,7 +329,7 @@ func TestBuiltinsShipWithAChainAndRunOnWhatIsEnabled(t *testing.T) {
 		for _, f := range writer.Spec.Fallbacks {
 			def.Spec.Fallbacks = append(def.Spec.Fallbacks, native.ModelRef{Provider: f.Provider, Model: f.Model})
 		}
-		got, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
+		got, err := p.resolveRevisionModel(runtime.Request{Tenant: "acme", Definition: def}, writer)
 		return got.Definition.Spec, err
 	}
 	if _, err := run(); !errors.Is(err, ErrModelProvider) || !strings.Contains(err.Error(), "anthropic, openai, google") {
@@ -395,7 +395,7 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 		for _, f := range writer.Spec.Fallbacks {
 			def.Spec.Fallbacks = append(def.Spec.Fallbacks, native.ModelRef{Provider: f.Provider, Model: f.Model})
 		}
-		got, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: def})
+		got, err := p.resolveRevisionModel(runtime.Request{Tenant: "acme", Definition: def}, writer)
 		return got.Definition.Spec, err
 	}
 	if s, err := run(); err != nil || s.Provider != workspaceRef("acme", KindAnthropic) {

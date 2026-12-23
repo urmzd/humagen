@@ -703,34 +703,8 @@ func (p *Platform) CheckModelProvider(ctx context.Context, who auth.Principal, n
 	return c, nil
 }
 
-// shippedChain is the chain a call runs on, given the workspace's own
-// providers. An agent still on a chain the platform ships (BuiltinChain, or
-// the housekeeper's) runs on the model an administrator chose for a provider
-// (ModelProvider.Model), and then on every other provider that has one. So a
-// workspace whose only provider is a server of its own has agents that
-// answer. A chain someone edited is theirs, and is returned as it is.
-func (p *Platform) shippedChain(providers []ModelProvider, chain []native.ModelRef) []native.ModelRef {
-	// The entry agent's leaves out providers its definition cannot name
-	// (entryBuiltin), so the first model and some of the rest, in order.
-	ships := func(list []wire.ModelRef) bool {
-		at := 0
-		for i, c := range chain {
-			n := slices.Index(list[at:], wire.ModelRef{Provider: c.Provider, Model: c.Model})
-			if n < 0 || (i == 0 && n != 0) {
-				return false
-			}
-			at += n + 1
-		}
-		return len(chain) > 1
-	}
-
-	base := BuiltinChain
-	if !ships(base) {
-		base = housekeeperChain()
-		if !ships(base) {
-			return chain
-		}
-	}
+// shippedChain retains effort settings for providers in the pinned revision.
+func (p *Platform) shippedChain(providers []ModelProvider, chain []native.ModelRef, base []wire.ModelRef) []native.ModelRef {
 	refs := p.availableModels(providers, base)
 	out := make([]native.ModelRef, 0, len(refs))
 	for _, ref := range refs {

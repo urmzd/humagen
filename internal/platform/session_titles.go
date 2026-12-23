@@ -408,7 +408,7 @@ func (p *Platform) titler(ctx context.Context, tenant, agent string) Titler {
 	if err != nil {
 		return nil
 	}
-	req, err := p.resolveModel(runtime.Request{Tenant: tenant, Definition: def})
+	req, err := p.resolveRevisionModel(runtime.Request{Tenant: tenant, Definition: def}, rev)
 	if err != nil {
 		return nil
 	}
