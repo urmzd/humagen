@@ -79,8 +79,9 @@ func ModelProviderKinds() []string {
 // environment variable the server's configuration gives the workspace
 // (Config.SecretRefs), or as a value in Secrets, as a client's secret is.
 type ModelProvider struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
+	ModelCapabilities spec.ModelCapabilities `json:"model_capabilities,omitempty"`
+	Name              string                 `json:"name"`
+	Kind              string                 `json:"kind"`
 	// BaseURL sends a provider's calls to another address: a proxy, or a
 	// server that speaks the kind's API, OpenAI's, Anthropic's or Google's
 	// (docs/reference/openai-compatible.md).
@@ -122,14 +123,16 @@ type ModelProvider struct {
 // value to keep; KeyRef a reference. With neither, a provider that is
 // replaced keeps the key it had.
 type ModelProviderInput struct {
-	Kind             string                 `json:"kind"`
-	BaseURL          string                 `json:"base_url,omitempty"`
-	Vertex           *spec.Vertex           `json:"vertex,omitempty"`
-	Bedrock          *spec.Bedrock          `json:"bedrock,omitempty"`
-	WorkloadIdentity *spec.WorkloadIdentity `json:"workload_identity,omitempty"`
-	Model            string                 `json:"model,omitempty"`
-	KeyRef           string                 `json:"key_ref,omitempty"`
-	Key              string                 `json:"key,omitempty"`
+	// Omission keeps declarations only at the same address. An empty map clears them.
+	ModelCapabilities spec.ModelCapabilities `json:"model_capabilities,omitempty"`
+	Kind              string                 `json:"kind"`
+	BaseURL           string                 `json:"base_url,omitempty"`
+	Vertex            *spec.Vertex           `json:"vertex,omitempty"`
+	Bedrock           *spec.Bedrock          `json:"bedrock,omitempty"`
+	WorkloadIdentity  *spec.WorkloadIdentity `json:"workload_identity,omitempty"`
+	Model             string                 `json:"model,omitempty"`
+	KeyRef            string                 `json:"key_ref,omitempty"`
+	Key               string                 `json:"key,omitempty"`
 	// NativeTools replaces the tools the provider may run itself. Left
 	// out, a replaced provider keeps its list and a new one allows none.
 	NativeTools *[]string `json:"native_tools,omitempty"`
@@ -362,6 +365,10 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	}
 	had, replacing := p.workspaceProvider(tenant, name)
 	next := ModelProvider{Name: name, Kind: in.Kind, BaseURL: in.BaseURL, Vertex: in.Vertex, Bedrock: in.Bedrock, WorkloadIdentity: in.WorkloadIdentity, Model: in.Model, AddedBy: who.Subject, AddedAt: p.now()}
+	next.ModelCapabilities = in.ModelCapabilities
+	if replacing && in.ModelCapabilities == nil && had.Kind == next.Kind && sameAddress(p.providerBlock(had), p.providerBlock(next)) {
+		next.ModelCapabilities = had.ModelCapabilities
+	}
 	switch {
 	case in.NativeTools != nil:
 		if err := spec.CheckNativeTools(*in.NativeTools); err != nil {
@@ -439,6 +446,7 @@ func (p *Platform) SetModelProvider(ctx context.Context, who auth.Principal, nam
 	if err != nil {
 		return ModelProvider{}, err
 	}
+	p.builtinsRead.forget(tenant)
 	// A key that moved from a value to a reference leaves no value behind.
 	if replacing && had.KeyStored && !next.KeyStored && p.secrets != nil {
 		_ = p.secrets.Drop(tenant, secretsOwner(name))
@@ -493,6 +501,7 @@ func (p *Platform) SetModelProviderEnabled(ctx context.Context, who auth.Princip
 		return ModelProvider{}, err
 	}
 	if changed {
+		p.builtinsRead.forget(who.Tenant)
 		p.log.Info("platform: model provider availability changed", "tenant", who.Tenant, "provider", name, "enabled", enabled, "by", who.Subject)
 	}
 	return next, nil
@@ -515,6 +524,9 @@ func (p *Platform) checkProviderName(name string) error {
 
 // checkProviderShape holds a provider to what its kind needs.
 func (p *Platform) checkProviderShape(m ModelProvider) error {
+	if err := m.ModelCapabilities.Check(); err != nil {
+		return fmt.Errorf("%w: %w", ErrModelProvider, err)
+	}
 	key := m.hasKey()
 	if err := checkKeyRefKind(m.Kind, m.KeyRef); err != nil {
 		return err
@@ -612,6 +624,7 @@ func (p *Platform) DeleteModelProvider(ctx context.Context, who auth.Principal, 
 	if p.secrets != nil {
 		_ = p.secrets.Drop(tenant, secretsOwner(name))
 	}
+	p.builtinsRead.forget(tenant)
 	p.log.Info("platform: model provider removed", "tenant", tenant, "provider", name, "by", who.Subject)
 	return nil
 }
@@ -690,38 +703,65 @@ func (p *Platform) CheckModelProvider(ctx context.Context, who auth.Principal, n
 	return c, nil
 }
 
-// shippedChain is the chain a call runs on, given the workspace's own
-// providers. An agent still on a chain the platform ships (BuiltinChain, or
-// the housekeeper's) runs on the model an administrator chose for a provider
-// (ModelProvider.Model), and then on every other provider that has one. So a
-// workspace whose only provider is a server of its own has agents that
-// answer. A chain someone edited is theirs, and is returned as it is.
-func shippedChain(providers []ModelProvider, chain []native.ModelRef) []native.ModelRef {
-	// The entry agent's leaves out providers its definition cannot name
-	// (entryBuiltin), so the first model and some of the rest, in order.
-	ships := func(list []wire.ModelRef) bool {
-		at := 0
-		for i, c := range chain {
-			n := slices.Index(list[at:], wire.ModelRef{Provider: c.Provider, Model: c.Model})
-			if n < 0 || (i == 0 && n != 0) {
-				return false
+// shippedChain retains effort settings for providers in the pinned revision.
+func (p *Platform) shippedChain(providers []ModelProvider, chain []native.ModelRef, base []wire.ModelRef) []native.ModelRef {
+	refs := p.availableModels(providers, base)
+	out := make([]native.ModelRef, 0, len(refs))
+	for _, ref := range refs {
+		next := native.ModelRef{Provider: ref.Provider, Model: ref.Model}
+		for _, old := range chain {
+			if old.Provider == ref.Provider {
+				next.Effort = old.Effort
+				break
 			}
-			at += n + 1
 		}
-		return len(chain) > 1
+		out = append(out, next)
 	}
-	if !ships(BuiltinChain) && !ships(housekeeperChain()) {
-		return chain
+	return out
+}
+
+// availableModels keeps the shipped order for standard names, then
+// deployment aliases by name and workspace aliases in setup order.
+func (p *Platform) availableModels(providers []ModelProvider, base []wire.ModelRef) []wire.ModelRef {
+	defaults := map[string]string{KindFireworks: smallModels[KindFireworks]}
+	var names []string
+	for _, ref := range base {
+		defaults[ref.Provider] = ref.Model
+		names = append(names, ref.Provider)
 	}
-	out := slices.Clone(chain)
+	names = append(names, p.cfg.Ext.ProviderNames()...)
+	byName := map[string]ModelProvider{}
 	for _, m := range providers {
-		if m.Disabled || m.Model == "" {
+		byName[m.Name] = m
+		names = append(names, m.Name)
+	}
+	var out []wire.ModelRef
+	seen := map[string]bool{}
+	for _, name := range names {
+		if seen[name] {
 			continue
 		}
-		if i := slices.IndexFunc(out, func(c native.ModelRef) bool { return c.Provider == m.Name }); i >= 0 {
-			out[i].Model = m.Model
-		} else {
-			out = append(out, native.ModelRef{Provider: m.Name, Model: m.Model})
+		seen[name] = true
+		model := defaults[name]
+		if p.cfg.Ext.Providers[name] != nil {
+			if override, ok := p.cfg.DeclaredBuiltinModels[name]; ok {
+				model = override
+			} else if kind := p.cfg.DeclaredKinds[name]; kind != "" {
+				model = defaults[kind]
+			}
+		} else if m, ok := byName[name]; ok {
+			if m.Disabled {
+				continue
+			}
+			model = m.Model
+			if model == "" && (m.BaseURL == "" || m.Kind == KindFireworks) {
+				model = defaults[m.Kind]
+			}
+		} else if p.cfg.ConfiguredModelsOnly {
+			continue
+		}
+		if model != "" {
+			out = append(out, wire.ModelRef{Provider: name, Model: model})
 		}
 	}
 	return out

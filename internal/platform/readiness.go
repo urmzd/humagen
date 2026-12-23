@@ -101,7 +101,7 @@ func (p *Platform) entryChain(ctx context.Context, tenant string) ([]string, err
 	if err != nil {
 		return nil, err
 	}
-	req, err := p.resolveModel(runtime.Request{Tenant: tenant, Definition: def})
+	req, err := p.resolveRevisionModel(runtime.Request{Tenant: tenant, Definition: def}, r)
 	if err != nil {
 		return nil, err
 	}

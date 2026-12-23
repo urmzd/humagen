@@ -555,6 +555,9 @@ func (p *Platform) SpecWrittenBy(ctx context.Context, who auth.Principal, old *w
 	if err := spec.Normalize().ValidateWith(p.agentProviders(who.Tenant)); err != nil {
 		return wire.AgentSpec{}, err
 	}
+	if err := p.checkChosenModels(who.Tenant, spec.Normalize()); err != nil {
+		return wire.AgentSpec{}, err
+	}
 	if len(hidden) == 0 {
 		return spec, nil
 	}

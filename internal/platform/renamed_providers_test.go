@@ -10,6 +10,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/spec"
 )
 
 // storePolicies writes policies into tenant's stored settings as an older
@@ -52,7 +53,7 @@ func TestStoredGeminiReadsAsGoogle(t *testing.T) {
 		t.Fatalf("stored after the write = %+v, %v", raw.ModelPolicies, err)
 	}
 
-	if _, err := p.SetModelProvider(ctx, admin("acme"), KindGoogle, ModelProviderInput{Kind: KindGoogle, Key: "sk"}); err != nil {
+	if _, err := p.SetModelProvider(ctx, admin("acme"), KindGoogle, ModelProviderInput{Kind: KindGoogle, Key: "sk", ModelCapabilities: spec.ModelCapabilities{"gemini-3-flash-preview": {"streaming"}}}); err != nil {
 		t.Fatal(err)
 	}
 	req, err := p.resolveModel(runtime.Request{Tenant: "acme", Definition: native.Revision{Name: "old", Version: "1.0.0", Spec: native.Spec{

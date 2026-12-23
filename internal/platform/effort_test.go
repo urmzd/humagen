@@ -8,6 +8,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/spec"
 )
 
 // An agent's effort reaches its own primary model when that model takes it,
@@ -17,7 +18,7 @@ func TestEffortReachesOnlyAPrimaryThatTakesIt(t *testing.T) {
 	p, _ := configured(t, Config{})
 	ctx := context.Background()
 	for _, kind := range []string{KindAnthropic, KindOpenAI} {
-		if _, err := p.SetModelProvider(ctx, admin("acme"), kind, ModelProviderInput{Kind: kind, Key: "sk"}); err != nil {
+		if _, err := p.SetModelProvider(ctx, admin("acme"), kind, ModelProviderInput{Kind: kind, Key: "sk", ModelCapabilities: spec.ModelCapabilities{"claude-sonnet-5-5": {"streaming"}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,7 +58,7 @@ func TestATurnTakesItsRevisionsEffort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := p.withEffort(runtime.Request{Tenant: "acme", Definition: native.Revision{Name: "thinker", Version: wire.VersionOf(rev.Rev), Spec: native.Spec{Name: "thinker", Provider: KindAnthropic, Model: "claude-sonnet-5-5"}}})
+	req, _ := p.withEffort(runtime.Request{Tenant: "acme", Definition: native.Revision{Name: "thinker", Version: wire.VersionOf(rev.Rev), Spec: native.Spec{Name: "thinker", Provider: KindAnthropic, Model: "claude-sonnet-5-5"}}})
 	if req.Definition.Spec.Effort != "medium" {
 		t.Fatalf("effort = %q", req.Definition.Spec.Effort)
 	}
@@ -70,7 +71,7 @@ func TestEachModelInAChainRunsAtItsOwnEffort(t *testing.T) {
 	p, _ := configured(t, Config{})
 	ctx := context.Background()
 	for _, kind := range []string{KindAnthropic, KindOpenAI} {
-		if _, err := p.SetModelProvider(ctx, admin("acme"), kind, ModelProviderInput{Kind: kind, Key: "sk"}); err != nil {
+		if _, err := p.SetModelProvider(ctx, admin("acme"), kind, ModelProviderInput{Kind: kind, Key: "sk", ModelCapabilities: spec.ModelCapabilities{"claude-sonnet-5-5": {"streaming"}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
