@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { BellIcon, BotIcon, PlugIcon, ShieldIcon, UserIcon } from "@humagen/renderweb";
 import { Toaster } from "@humagen/renderweb/ui/sonner";
 import {
+  type ComponentType,
   type ContextType,
   type ReactNode,
   useCallback,
@@ -34,13 +35,15 @@ import {
 } from "./api.ts";
 import { dismissBoot } from "./boot.ts";
 import { accentAttribute, agentShown, brandCopy, servedBranding } from "./branding.ts";
-import { useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
+import { pushDevice, useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
 import { Chat } from "./Chat.tsx";
 import { CONNECT_PERMISSION } from "./connections.ts";
 import { signInAddress } from "./consentReturn.ts";
+import type { DeviceReachProps } from "./DeviceReach.tsx";
 import { clearDrafts, setDraftOwner } from "./drafts.ts";
 import { forgetEarly } from "./early.ts";
 import { coordinatorSuggestions } from "./HomePage.tsx";
+import { whenIdle } from "./lazy.tsx";
 import type { Source as About } from "./mail.ts";
 import { SharedMarks, useMarks } from "./marks.ts";
 import { notificationNews, useNotifications } from "./notificationDelivery.ts";
@@ -256,7 +259,10 @@ export function App({
   const branding = session.branding;
   const signOut = () => {
     preloadSignOutIntro(branding);
-    void api.logout().then(signedOut, signedOut);
+    const out = () => void api.logout().then(signedOut, signedOut);
+    // While they are still signed in, this device stops getting their updates.
+    if (pushDevice()) import("./pushDevice.ts").then((push) => push.leavePush()).then(out, out);
+    else out();
   };
   const signedOut = () => {
     clearDrafts();
@@ -494,6 +500,17 @@ function Console({
   // the browser idle; and any other when a link to it is pointed at or focused.
   useEffect(() => preloadRoute(route), [route]);
   useEffect(() => (arrived ? preloadWhenIdle() : undefined), [arrived]);
+  // The icon's number and push notifications wait for the first screen; failing, there are none.
+  const [Device, setDevice] = useState<ComponentType<DeviceReachProps>>();
+  useEffect(() => {
+    if (!arrived) return;
+    return whenIdle(() => {
+      import("./DeviceReach.tsx").then(
+        (m) => setDevice(() => m.DeviceReach),
+        () => {},
+      );
+    });
+  }, [arrived]);
   useEffect(() => {
     const ahead = (event: Event) => {
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
@@ -1088,6 +1105,7 @@ function Console({
             />
           )}
         </Presence>
+        {Device && <Device waiting={badge} go={go} />}
         <main
           ref={content}
           data-side-conversation={sessionPane || undefined}

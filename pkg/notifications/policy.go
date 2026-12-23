@@ -6,11 +6,11 @@ import (
 	"time"
 )
 
-// RecheckEmailPolicy revisits prepared but unacknowledged relay messages.
-// Native-console delivery remains visible after presentation; email preparation
-// must instead obey policy changes until the relay actually accepts the message.
-func (s *Store) RecheckEmailPolicy(tenant, subject string, p prefs.Personal, now time.Time) error {
-	if s.namespace != emailNamespace || tenant == "" || subject == "" || now.IsZero() {
+// RecheckPolicy revisits what is prepared to be sent and not acknowledged.
+// Native-console delivery remains visible after presentation; an email or a
+// push must instead obey policy changes until it is actually accepted.
+func (s *Store) RecheckPolicy(tenant, subject string, p prefs.Personal, now time.Time) error {
+	if !s.outbound || tenant == "" || subject == "" || now.IsZero() {
 		return ErrInvalid
 	}
 	return state.Retry(func() error {

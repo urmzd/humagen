@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.325.0 -->
+## 0.325.0 (2026-12-23)
+
+### Features
+
+- push notifications to phones and computers, with a number on the app's icon (#997) ([618db61](https://github.com/urmzd/humagen/commit/618db61e910836c00e0ea8466410af277675401f))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.324.0...v0.325.0)
+
+
 <!-- sr:release 0.324.0 -->
 ## 0.324.0 (2026-12-22)
 

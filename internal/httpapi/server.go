@@ -63,6 +63,7 @@ import (
 	"github.com/urmzd/humagen/pkg/prefs"
 	"github.com/urmzd/humagen/pkg/projectforks"
 	"github.com/urmzd/humagen/pkg/projects"
+	"github.com/urmzd/humagen/pkg/push"
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/scratchpads"
@@ -301,6 +302,9 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("POST /api/v1/routing-previews", s.authed(auth.AgentsRead, s.previewJoin))
 	mux.HandleFunc("GET /api/v1/me/notifications", s.authed(auth.RunsRead, s.listNativeNotifications))
 	mux.HandleFunc("POST /api/v1/me/notifications/{id}/ack", s.authed(auth.RunsRead, s.acknowledgeNativeNotification))
+	mux.HandleFunc("GET /api/v1/me/push", s.authed(auth.RunsRead, s.getPush))
+	mux.HandleFunc("PUT /api/v1/me/push/devices", s.authed(auth.RunsRead, s.addPushDevice))
+	mux.HandleFunc("DELETE /api/v1/me/push/devices/{id}", s.authed(auth.RunsRead, s.removePushDevice))
 	mux.HandleFunc("GET /api/v1/library/skills", s.authed(auth.ProjectsRead, s.listLibrarySkills))
 	mux.HandleFunc("POST /api/v1/library/skills", s.authed(auth.ProjectsWrite, s.draftLibrarySkill))
 	mux.HandleFunc("GET /api/v1/library/skills/{id}", s.authed(auth.ProjectsRead, s.getLibrarySkill))
@@ -1741,6 +1745,12 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		failCode(w, http.StatusTooManyRequests, "notification_capacity", "native notification retention capacity reached")
 	case errors.Is(err, notifications.ErrInvalid):
 		failCode(w, http.StatusBadRequest, "notification_invalid", "invalid native notification request")
+	case errors.Is(err, push.ErrInvalid):
+		failCode(w, http.StatusBadRequest, "push_device_invalid", detail(err, push.ErrInvalid))
+	case errors.Is(err, platform.ErrPushUnavailable):
+		failCode(w, http.StatusConflict, "push_unavailable", err.Error())
+	case errors.Is(err, platform.ErrPushRefused):
+		failCode(w, http.StatusBadGateway, "push_refused", platform.ErrPushRefused.Error())
 
 	case errors.Is(err, images.ErrNotFound):
 		notFound(w)

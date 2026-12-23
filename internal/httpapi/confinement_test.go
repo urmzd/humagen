@@ -758,6 +758,8 @@ func (h hidden) value(path, param string) (string, bool) {
 			return h.skillProposal, h.skillProposal != ""
 		case prefix("/api/me/notifications/"):
 			return h.notificationID, true
+		case prefix("/api/v1/me/push/devices/"):
+			return "device", true
 		case prefix("/api/me/memory/"):
 			return h.personalNote, true
 		case prefix("/api/me/background/"), prefix("/api/v1/me/background/"):

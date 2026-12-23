@@ -98,6 +98,9 @@ with the same status, and it does not change.
 | <a id="project_invalid"></a>`project_invalid` | `400` | The project is not valid. `detail` says why. |
 | <a id="project_limit"></a>`project_limit` | `429` | The workspace has as many projects or project forks as it may. |
 | <a id="project_managed"></a>`project_managed` | `409` | The platform file manages this project. |
+| <a id="push_device_invalid"></a>`push_device_invalid` | `400` | The device is not one a push service this server knows can reach. `detail` says why. |
+| <a id="push_refused"></a>`push_refused` | `502` | The device's push service would not send to it. Notifications were not turned on. |
+| <a id="push_unavailable"></a>`push_unavailable` | `409` | Push notifications are off here, or cannot reach this person. |
 | <a id="reconnect_required"></a>`reconnect_required` | `409` | Reconnect this connection to continue. |
 | <a id="repo_settings_invalid"></a>`repo_settings_invalid` | `400` | The repository settings are not valid. `detail` says why. |
 | <a id="repo_settings_limit"></a>`repo_settings_limit` | `429` | The repository settings are at a limit. `detail` names it. |

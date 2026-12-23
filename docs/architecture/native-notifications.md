@@ -6,14 +6,16 @@ delivery projection; acknowledging a delivery does not resolve its alert or
 mark a session read. Compatibility inbox rows carry transport receipts while
 canonical alert state decides whether attention remains open.
 
-The authenticated console worker polls deliveries while the console is open,
-on every page. Reader changes and revoked access clear the projection. Loading,
+The authenticated console worker polls deliveries while the console is open, on
+every page. Reader changes and revoked access clear the projection. Loading,
 empty and failed reads have distinct states, with retry on failure. Personal
 notification settings choose delivery and quiet hours. A person who turns on
-Browser notifications there, which is kept on that device alone, is shown each
-delivery that arrives while the console is in the background; what was waiting
-when the console opened is not shown again. The mailbox those deliveries come
-from is Alerts > Updates, at `/alerts/updates`.
+Notifications on this device there is [pushed](../guides/push-notifications.md)
+each update, with the console open or closed. Where no push can reach the
+device, a computer's console shows each delivery that arrives while it is in
+the background; what was waiting when the console opened is not shown again.
+The mailbox those deliveries come from is Alerts > Updates, at
+`/alerts/updates`.
 
 Session alerts select Immediately, Digest or Off by priority (Urgent, Normal,
 Low). Older transport-only rows keep their per-kind setting during migration.
@@ -29,7 +31,8 @@ Immediate updates appear on the next authenticated console poll, every five
 seconds while the console is open. Digests release on the next hourly boundary.
 Quiet hours defer both until the configured local quiet period ends, using the
 person's IANA time zone. [Email](../guides/email-notifications.md) additionally
-requires operator configuration and explicit personal opt-in.
+requires operator configuration and explicit personal opt-in, and push each
+device to be turned on.
 
 `GET /api/v1/me/notifications` runs the bounded delivery worker with the current
 human Principal. It discovers at most 500 visible transport references per
@@ -62,7 +65,10 @@ canonical session alerts remain eligible until resolved or snoozed.
 
 Console polling evaluates timing only while that person is authenticated. A
 digest that became due while the console was closed appears on the next poll.
-No background process sends private content with an invented or stale identity.
+No background process sends private content with an invented or stale identity:
+email and push decide each send by what the policy grants the person by name at
+that moment (`outbound` in `internal/platform`), and reach nobody whose role is
+known only from a sign-in.
 
 Private personal-memory context is classified before dispatch in an independent
 `context.flags` record and in the immutable private run tag. A failed security

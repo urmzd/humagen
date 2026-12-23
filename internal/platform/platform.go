@@ -106,6 +106,7 @@ import (
 	"github.com/urmzd/humagen/pkg/prefs"
 	"github.com/urmzd/humagen/pkg/projectforks"
 	"github.com/urmzd/humagen/pkg/projects"
+	"github.com/urmzd/humagen/pkg/push"
 	"github.com/urmzd/humagen/pkg/readaudit"
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/rooms"
@@ -156,6 +157,9 @@ type Config struct {
 	ProjectTemplates []projects.Template
 	// Email is a configured relay and explicit tenant/subject recipient mapping. Nil disables email.
 	Email *EmailConfig
+	// Push, when set, sends push notifications to the devices people turn
+	// them on for. Nil sends none.
+	Push *PushConfig
 	// Wording is each workspace's product name and the welcome and email
 	// text its branding replaces. Nil is Humagen's own.
 	Wording func(tenant string) Wording
@@ -587,19 +591,17 @@ type Platform struct {
 	SourceSuggestions    *sourcelinks.Suggestions
 	SourceEvidence       *knowledge.EvidenceStore
 	EmailNotifications   *notifications.Store
-	emailCursor          int
-	emailMu              sync.Mutex
 	emailPreferenceLocks [64]sync.Mutex
-	// emailWakes holds what the inbox's notices said changed, for the
-	// email worker's next pass; emailOwner names this process in its
-	// claims; emailSwept is set once its first pass checked everyone;
-	// emailAllAt is when a change no one person was named for last
-	// checked everyone in a workspace, and emailAllPending one waiting to.
-	emailWakes      *emailWakes
-	emailOwner      string
-	emailSwept      bool
-	emailAllAt      map[string]time.Time
-	emailAllPending map[string]bool
+	// PushNotifications is push's own queue, and PushDevices where each
+	// person turned it on (push_notifications.go).
+	PushNotifications *notifications.Store
+	PushDevices       *push.Devices
+	// emailOut and pushOut reach people away from the console (outbound.go).
+	// Nil is a way this deployment does not use.
+	emailOut, pushOut *outbound
+	pushMu            sync.Mutex
+	pushVia           *push.Client
+	pushTo            pushPeople
 	// AgentColors reserves each workspace's stable agent hues.
 	AgentColors *agentcolors.Store
 	// AgentLooks keeps how each agent is drawn and the name people see.
@@ -853,6 +855,9 @@ func New(cfg Config) (*Platform, error) {
 	if err := projects.ValidateTemplates(cfg.ProjectTemplates); err != nil {
 		return nil, err
 	}
+	if err := validatePush(cfg.Push); err != nil {
+		return nil, err
+	}
 	if err := validateEmail(cfg.Email); err != nil {
 		return nil, err
 	}
@@ -1012,7 +1017,13 @@ func New(cfg Config) (*Platform, error) {
 	}
 	p.closers = append(p.closers, closeGroups)
 	p.closers = append(p.closers, p.closeCheckouts)
-	p.watchEmail()
+	p.emailOut, p.pushOut = p.newEmailOut(), p.newPushOut()
+	for _, o := range []*outbound{p.emailOut, p.pushOut} {
+		if o != nil {
+			o.open()
+			p.closers = append(p.closers, o.close)
+		}
+	}
 
 	if p.cfg.Sandbox.Isolated() {
 		p.log.Info("platform: sandbox: each run's tools execute in an instance of their own", "sandbox", p.cfg.Sandbox.String())
@@ -2158,7 +2169,8 @@ func (p *Platform) Run(ctx context.Context) error {
 	// and moves to another process when this one stops leading.
 	singletons := map[string]func(context.Context) error{
 		"scheduled evals":     p.runEvalSchedule,
-		"email notifications": p.runEmailNotifications,
+		"email notifications": p.emailOut.run,
+		"push notifications":  p.pushOut.run,
 		"background work":     p.runBackground,
 		"background commands": p.watchCommands,
 		"source refresh":      p.refreshSources,

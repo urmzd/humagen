@@ -270,6 +270,9 @@ import type {
   PromoteMemoryBody,
   ProposeLibrarySkillBody,
   PublishThreadSummaryBody,
+  PushDevice,
+  PushNotifications,
+  PushSubscription,
   PutClientCapabilitiesBodyPart2,
   PutMessageReactionBody,
   QueryJournalResponse,
@@ -2143,6 +2146,57 @@ agent must be one the client may route to.
     let path = "/api/v1/me/notifications/{id}/ack";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<void>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** Push notifications reach a person's phone or browser while the console is closed. They are available where the deployment sends them and the caller's permissions come from the workspace's policy, since each one is checked against that policy before it is sent. */
+  async getPushNotifications(options?: RequestOptions): Promise<PushNotifications> {
+    const path = "/api/v1/me/push";
+    return this.request<PushNotifications>("GET", path, {
+      ...options,
+    });
+  }
+
+  async getPushNotificationsRaw(options?: RequestOptions): Promise<ApiResponse<PushNotifications>> {
+    const path = "/api/v1/me/push";
+    return this.rawRequest<PushNotifications>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Takes what the browser's PushSubscription gives. A device new to the caller is sent one notification at once, which says they are on; when its push service refuses, the device is not kept. A device already kept is recorded as still there. A device another person had becomes the caller's. Its address and keys are never returned. */
+  async addPushDevice(body: PushSubscription, options?: RequestOptions): Promise<PushDevice> {
+    const path = "/api/v1/me/push/devices";
+    return this.request<PushDevice>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async addPushDeviceRaw(body: PushSubscription, options?: RequestOptions): Promise<ApiResponse<PushDevice>> {
+    const path = "/api/v1/me/push/devices";
+    return this.rawRequest<PushDevice>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Removing a device the caller does not have changes nothing. */
+  async removePushDevice(id: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/me/push/devices/{id}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async removePushDeviceRaw(id: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/me/push/devices/{id}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<void>("DELETE", path, {
       ...options,
     });
   }
