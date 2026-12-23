@@ -1,7 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import type { Failure, FailureCause } from "@humagen/core";
-import { buttonClass } from "@humagen/renderweb";
-import { cn } from "@humagen/renderweb/lib/utils";
+import { calloutButton } from "@humagen/web";
 import { type ReactNode, useEffect, useState } from "react";
 import { ApiError, api, call } from "./api.ts";
 import { follow } from "./cards.tsx";
@@ -80,7 +79,7 @@ export function forgetFailureFixes() {
   held = undefined;
 }
 
-const control = cn(buttonClass("default"), "h-6 px-2 py-0 text-aui-xs pointer-coarse:min-h-11");
+const control = calloutButton;
 
 /**
  * Tell an Admin, for a reader who cannot fix a model provider: one workspace

@@ -15,7 +15,7 @@ import {
 } from "react";
 import { DecisionOption } from "./decision";
 import { useGroup } from "./form";
-import { AlertTriangleIcon, ChevronDownIcon, EllipsisIcon, RefreshIcon } from "./icons";
+import { AlertTriangleIcon, ChevronDownIcon, EllipsisVerticalIcon, RefreshIcon } from "./icons";
 import { cn } from "./lib/utils.ts";
 import { ActionsExtraContext, SuppressContext } from "./meta";
 import { buttonVariants } from "./ui/button.tsx";
@@ -559,7 +559,7 @@ export function Menu({ label, items }: PrimitiveProps["Menu"]) {
           }
         }}
       >
-        {split ? <ChevronDownIcon size={13} /> : <EllipsisIcon size={16} />}
+        {split ? <ChevronDownIcon size={13} /> : <EllipsisVerticalIcon size={16} />}
       </button>
       {open && (
         <div

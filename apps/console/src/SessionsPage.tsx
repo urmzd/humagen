@@ -1,4 +1,5 @@
 import { defaultCopy } from "@humagen/components";
+import { useSelection } from "@humagen/web";
 import { useEffect, useRef, useState } from "react";
 import { coworking, type ProjectView } from "./api.ts";
 import { agentShown } from "./branding.ts";
@@ -10,7 +11,7 @@ import { useMarks } from "./marks.ts";
 import { type ProjectRef, readableProject } from "./projects.ts";
 import { href, type Route, SESSION_PLACES, type SessionPlaceFilter } from "./route.ts";
 import { applyNamed, type SessionNews } from "./runNews.ts";
-import { type BulkSessionAction, SessionBulkControls } from "./SessionBulkControls.tsx";
+import { type BulkSessionAction, useSessionBulk } from "./SessionBulkControls.tsx";
 import { AlertMark } from "./SessionRow.tsx";
 import {
   type AgentSessionSummary,
@@ -24,7 +25,6 @@ import {
   sessionCenter,
   sessionSource,
 } from "./sessionCenter.ts";
-import { useSessionSelection } from "./sessionSelection.ts";
 import { needsYou, SessionRowMenu, SessionStatus, sessionLive } from "./sessionStatus.tsx";
 import { useSessionStops } from "./sessionStops.tsx";
 import { sessionSourceLink } from "./sourceLink.ts";
@@ -195,7 +195,6 @@ export function SessionsPage({
   const [bulkBusy, setBulkBusy] = useState(false);
   // On a phone: the filters that narrow the list, and the boxes to choose several, open on request.
   const [filtering, setFiltering] = useState(false);
-  const [choosing, setChoosing] = useState(false);
   const [removed, setRemoved] = useState<Set<string>>(() => new Set());
   const { marks, archive } = useMarks(true);
   const filters = {
@@ -279,7 +278,7 @@ export function SessionsPage({
   );
   shown.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
   const bulkScope = JSON.stringify([key, route.q, route.place]);
-  const bulk = useSessionSelection(
+  const bulk = useSelection(
     shown.map((s) => s.id),
     bulkScope,
   );
@@ -307,6 +306,21 @@ export function SessionsPage({
       setRemoved((ids) => new Set(ids).add(id));
     }
   };
+  const { bar, notes } = useSessionBulk({
+    scope: bulkScope,
+    visible: bulk.active,
+    picked: bulk.picked,
+    all: bulk.all,
+    canWrite,
+    canPin: !!onPin,
+    projects,
+    onAll: bulk.selectAll,
+    onClear: bulk.clear,
+    onComplete: bulk.complete,
+    onBusy: setBulkBusy,
+    act: bulkAction,
+    live,
+  });
   return (
     <Page title="Sessions">
       <div className="flex min-w-0 flex-col gap-2 @min-[55rem]:flex-row @min-[55rem]:items-center">
@@ -399,33 +413,7 @@ export function SessionsPage({
         </span>
       )}
       <Problem message={problem ?? stops.problem ?? null} />
-      <div className="sticky top-0 z-10 bg-aui-bg empty:hidden">
-        <SessionBulkControls
-          key={bulkScope}
-          visible={bulk.active && shown.length > 0}
-          picked={bulk.picked}
-          all={bulk.all}
-          canWrite={canWrite}
-          canPin={!!onPin}
-          projects={projects}
-          onAll={bulk.selectAll}
-          onClear={() => {
-            bulk.clear();
-            setChoosing(false);
-          }}
-          onComplete={bulk.complete}
-          onBusy={setBulkBusy}
-          act={bulkAction}
-          live={live}
-        />
-      </div>
-      {shown.length > 0 && !bulk.active && (
-        <div className="-mb-4 flex justify-end @min-[36rem]:hidden">
-          <button type="button" className={textAction} onClick={() => setChoosing((on) => !on)}>
-            {choosing ? defaultCopy.attention.cancelSelection : defaultCopy.attention.select}
-          </button>
-        </div>
-      )}
+      {notes}
       {!sessions && !problem ? (
         <SkeletonRows count={4} />
       ) : shown.length ? (
@@ -450,7 +438,10 @@ export function SessionsPage({
           // A narrow table gives the name the room: a selection's Stop still ends work there.
           controlHide="sm"
           selection={{
-            active: choosing || bulk.active,
+            active: bulk.active,
+            onStart: bulk.start,
+            pick: (s, range) => !bulkBusy && bulk.select(s.id, range),
+            bar,
             selected: (s) => bulk.picked.includes(s.id),
             header: (
               <label className="flex min-h-11 w-11 cursor-pointer items-center justify-center">

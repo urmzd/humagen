@@ -1,13 +1,24 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, ClockIcon } from "@humagen/renderweb";
+import { CheckIcon, ClockIcon, ListChecksIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
-import { Modal } from "@humagen/web";
+import {
+  Expand,
+  ExpandButton,
+  Modal,
+  SelectionBar,
+  SelectionRow,
+  StateMark,
+  UndoNote,
+  useFocusAfterSelection,
+  useSelection,
+} from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { TriageDetail } from "./AlertTriage.tsx";
-import { alertSource, alertTitle } from "./alertWords.ts";
+import { alertCause, alertSource, alertTitle } from "./alertWords.ts";
 import { type AlertRuleConfig, api } from "./api.ts";
 import { FilterSelect, follow } from "./cards.tsx";
 import { FilterToggle } from "./FilterToggle.tsx";
+import { age } from "./format.ts";
 import { InboxTabs } from "./InboxTabs.tsx";
 import { unreadBadge } from "./inbox.ts";
 import { kindWords, mutedBy, mutedKinds, turnOn } from "./mutedSuggestions.ts";
@@ -51,16 +62,14 @@ const failure = (error: unknown) =>
   error instanceof Error ? error.message : "This could not be loaded. Try again.";
 
 /**
- * One set of tracks for the header and rows of the table. Stacked, a row is
- * flush with the page: its title with the menu at the end of the same line,
- * one line of facts, then its two actions side by side. Every line starts at
- * one edge, so a list of alerts reads down it.
+ * One set of tracks for the header and rows of the table. A row is one line
+ * everywhere: what happened, how pressing, when. Why, what to do next and,
+ * stacked, its actions open under it from the chevron (DES-176).
  */
 const alertTable =
   "@3xl:pointer-fine:grid-cols-[minmax(0,1fr)_6.5rem_4.25rem_5.5rem_12rem_2rem] @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-x-3 @3xl:pointer-fine:relative";
-const cell =
-  "@3xl:pointer-fine:col-start-auto @3xl:pointer-fine:col-end-auto @3xl:pointer-fine:row-start-auto";
-const alertActions = `col-span-full grid min-w-0 grid-cols-2 items-center gap-2 pt-1 sm:max-w-xs @3xl:pointer-fine:max-w-none @3xl:pointer-fine:pt-0 ${cell} @3xl:pointer-fine:flex @3xl:pointer-fine:justify-end`;
+const alertActions =
+  "grid min-w-0 flex-1 grid-cols-2 items-center gap-2 sm:max-w-xs @3xl:pointer-fine:flex @3xl:pointer-fine:max-w-none @3xl:pointer-fine:justify-end";
 /**
  * A row's second action. In the table it is its icon, named by a label that
  * shows on hover and on keyboard focus. In a stacked row it is a button in
@@ -100,16 +109,17 @@ function RowAction({
     </button>
   );
 }
+/** An alert's title: one line, and whole once its row is open or its link has the keyboard's focus. */
+const alertTitleLines = (open: boolean) =>
+  `break-words ${open ? "" : "line-clamp-1 group-focus-visible/title:line-clamp-none"}`;
 /**
- * An alert's title: up to two lines in a stacked row, where touch has no
- * tooltip to carry the rest, and one line in the table, where rows keep one height.
- * A tooltip does not show on keyboard focus, so there the title's link shows it whole.
+ * Boxes are for choosing several: in the table they stand in the page's
+ * gutter, on hover, focus or once one is ticked. Stacked they show only while
+ * selecting, as wide as the chevron they stand in for, so a title keeps its
+ * width and no row changes height.
  */
-const alertTitleLines =
-  "line-clamp-2 break-words @3xl:pointer-fine:line-clamp-1 @3xl:pointer-fine:group-focus-visible/title:line-clamp-none";
-/** Boxes are for choosing several: in the table they stand in the page's gutter, on hover, focus or once one is ticked; stacked, only while selecting. Neither moves the words. */
 const alertCheck = (selecting: boolean) =>
-  `size-6 items-center justify-center pointer-coarse:size-11 @3xl:pointer-fine:absolute @3xl:pointer-fine:inset-y-0 @3xl:pointer-fine:-left-7 @3xl:pointer-fine:h-full @3xl:pointer-fine:w-7 ${selecting ? "inline-flex" : "hidden @3xl:pointer-fine:inline-flex @3xl:pointer-fine:opacity-0 @3xl:pointer-fine:group-hover/alert:opacity-100 @3xl:pointer-fine:focus-within:opacity-100"}`;
+  `relative z-10 size-7 items-center justify-center pointer-coarse:size-11 @3xl:pointer-fine:absolute @3xl:pointer-fine:inset-y-0 @3xl:pointer-fine:-left-7 @3xl:pointer-fine:h-full @3xl:pointer-fine:w-7 ${selecting ? "inline-flex" : "hidden @3xl:pointer-fine:inline-flex @3xl:pointer-fine:opacity-0 @3xl:pointer-fine:group-hover/alert:opacity-100 @3xl:pointer-fine:focus-within:opacity-100"}`;
 
 /**
  * How many alerts are drawn at once; Load More draws as many again. A busy
@@ -151,7 +161,6 @@ export function AlertsPage({
   const [drawn, setDrawn] = useState(ALERTS_SHOWN);
   const request = useRef(0);
   const [rules, setRules] = useState<AlertRuleConfig[]>();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
   // On a phone the filters that narrow the list open on request.
   const [filtering, setFiltering] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -196,15 +205,34 @@ export function AlertsPage({
         },
       );
   }, [key, route.tab, mailboxOn]);
+  // Another view starts over. News reads the same one again in place, so what
+  // is on screen, and what is picked in it, stays until the answer comes.
+  const read = useRef<typeof refresh>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: news is a reason to read again
   useEffect(() => {
-    setRows(undefined);
-    setSelected(new Set());
-    setDrawn(ALERTS_SHOWN);
+    if (read.current !== refresh) {
+      read.current = refresh;
+      setRows(undefined);
+      setDrawn(ALERTS_SHOWN);
+    }
     refresh();
     return () => {
       request.current++;
     };
   }, [refresh, tick]);
+  const kept = (rows ?? []).filter((a) => !route.source || a.kind === route.source);
+  // The rows drawn: a page at a time, and always as far as the alert an address opens.
+  const shown = kept.slice(0, Math.max(drawn, kept.findIndex((a) => a.id === route.alert) + 1));
+  const selection = useSelection(
+    canWrite ? shown.map((a) => a.id) : [],
+    JSON.stringify([key, route.tab]),
+  );
+  const selecting = selection.active;
+  const picked = shown.filter((a) => selection.has(a.id));
+  const table = useRef<HTMLDivElement>(null);
+  useFocusAfterSelection(selecting, () =>
+    table.current?.querySelector<HTMLElement>("[data-selection-row] button"),
+  );
   const change = async (
     items: Alert[],
     state: "open" | "resolved" | "snoozed",
@@ -237,7 +265,6 @@ export function AlertsPage({
         );
         done.push(a);
       }
-      setSelected(new Set());
       if (unmute.length > 0) await turnOn(unmute);
       if (before)
         setMutedNow(
@@ -246,6 +273,7 @@ export function AlertsPage({
     } catch (e) {
       setProblem(failure(e));
     } finally {
+      if (!restore) selection.complete(done.map((a) => a.id));
       setUndo(
         restore ? items.filter((item) => !done.some((updated) => updated.id === item.id)) : done,
       );
@@ -300,11 +328,6 @@ export function AlertsPage({
       setReviewing(undefined);
     }
   };
-  const kept = (rows ?? []).filter((a) => !route.source || a.kind === route.source);
-  // The rows drawn: a page at a time, and always as far as the alert an address opens.
-  const shown = kept.slice(0, Math.max(drawn, kept.findIndex((a) => a.id === route.alert) + 1));
-  const picked = shown.filter((a) => selected.has(a.id));
-  const selecting = picked.length > 0;
   const narrowed = [route.priority, route.mine === false, route.source].filter(Boolean).length;
   const mailbox = mailboxOn && route.tab === "updates";
   // While the mailbox is open it reports its own unread count.
@@ -325,19 +348,18 @@ export function AlertsPage({
     <Page title={defaultCopy.navigation.inbox} tabs={tabs}>
       <Problem message={problem ?? null} />
       {undo.length > 0 && (
-        <p role="status" className="flex items-center gap-3 text-aui-sm">
-          {words.updated(undo.length)}{" "}
+        <UndoNote
+          busy={busy}
+          onUndo={() => void change(undo, "open", true)}
+          onDismiss={() => {
+            setUndo([]);
+            setMutedNow([]);
+          }}
+        >
+          {words.updated(undo.length)}
           {mutedNow.length > 0 &&
-            `${defaultCopy.suggestions.muted(mutedNow.map((k) => kindWords(k).toLowerCase()).join(", "))} `}
-          <button
-            type="button"
-            className={textAction}
-            disabled={busy}
-            onClick={() => void change(undo, "open", true)}
-          >
-            Undo
-          </button>
-        </p>
+            ` ${defaultCopy.suggestions.muted(mutedNow.map((k) => kindWords(k).toLowerCase()).join(", "))}`}
+        </UndoNote>
       )}
       {route.tab === "watching" ? (
         <>
@@ -439,77 +461,63 @@ export function AlertsPage({
             // Laid out as a table, so alerts line up: what it is, how pressing, when, and what to do.
             // It is a list to a screen reader: each row is its own grid with the same tracks,
             // and a narrow or touch row stacks, which a real table cannot do.
-            <div className="flex min-w-0 flex-col">
+            <div ref={table} className="flex min-w-0 flex-col">
+              {canWrite && (
+                <SelectionRow
+                  active={selecting}
+                  onStart={selection.start}
+                  className="-mt-4 @3xl:pointer-fine:mt-0"
+                  rest="@3xl:pointer-fine:hidden"
+                  // Over the headings, with its box in the page's gutter where the rows' are.
+                  over="@3xl:pointer-fine:-mb-11 @3xl:pointer-fine:-ml-7 @3xl:pointer-fine:h-11"
+                  bar={
+                    <SelectionBar
+                      label={words.table.bar}
+                      prompt={words.table.prompt}
+                      count={picked.length}
+                      all={selection.all}
+                      allLabel={words.table.selectAll}
+                      busy={busy}
+                      onAll={selection.selectAll}
+                      onClear={selection.clear}
+                      boxClassName="w-11 @3xl:pointer-fine:w-7"
+                      actions={[
+                        {
+                          label: words.markDone,
+                          name: words.markSelectedDone,
+                          icon: <CheckIcon size={16} />,
+                          onSelect: () => void change(picked, "resolved"),
+                        },
+                        {
+                          label: words.snooze,
+                          name: words.snoozeSelected,
+                          icon: <ClockIcon size={16} />,
+                          onSelect: () => void change(picked, "snoozed"),
+                        },
+                      ]}
+                    />
+                  }
+                />
+              )}
               <div
-                className={`group/alert ${selecting ? "grid" : "hidden @3xl:pointer-fine:grid"} min-h-11 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 border-b border-aui-border text-aui-xs text-aui-muted ${alertTable}`}
+                data-selection-head
+                className={`group/alert hidden min-h-11 border-b border-aui-border text-aui-xs text-aui-muted @3xl:pointer-fine:grid ${selecting ? "invisible" : ""} ${alertTable}`}
               >
-                <label className={alertCheck(selecting)}>
-                  {canWrite && (
+                <label className={alertCheck(false)}>
+                  {/* The bar brings its own while it covers this. */}
+                  {canWrite && !selecting && (
                     <input
                       type="checkbox"
                       aria-label={words.table.selectAll}
-                      checked={picked.length === shown.length}
-                      ref={(box) => {
-                        if (box)
-                          box.indeterminate = picked.length > 0 && picked.length < shown.length;
-                      }}
-                      onChange={(e) =>
-                        setSelected(e.target.checked ? new Set(shown.map((a) => a.id)) : new Set())
-                      }
+                      checked={false}
+                      onChange={selection.selectAll}
                     />
                   )}
                 </label>
-                {picked.length > 0 ? (
-                  <span className="col-start-2 flex min-w-0 items-center gap-x-4 @3xl:pointer-fine:col-span-full @3xl:pointer-fine:col-start-1">
-                    <span className="text-aui-fg">{words.table.selected(picked.length)}</span>
-                    <button
-                      type="button"
-                      className={textAction}
-                      disabled={busy}
-                      aria-label={words.markSelectedDone}
-                      onClick={() => void change(picked, "resolved")}
-                    >
-                      <span className="@3xl:pointer-fine:hidden">{words.markDone}</span>
-                      <span className="hidden @3xl:pointer-fine:inline">
-                        {words.markSelectedDone}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className={textAction}
-                      disabled={busy}
-                      aria-label={words.snoozeSelected}
-                      onClick={() => void change(picked, "snoozed")}
-                    >
-                      <span className="@3xl:pointer-fine:hidden">{words.snooze}</span>
-                      <span className="hidden @3xl:pointer-fine:inline">
-                        {words.snoozeSelected}
-                      </span>
-                    </button>
-                    <span aria-hidden className="flex-1" />
-                    <button
-                      type="button"
-                      className={textAction}
-                      disabled={busy}
-                      onClick={() => setSelected(new Set())}
-                    >
-                      {words.cancelSelection}
-                    </button>
-                  </span>
-                ) : (
-                  <>
-                    <span aria-hidden>{words.table.alert}</span>
-                    <span aria-hidden className="hidden @3xl:pointer-fine:block">
-                      {words.table.source}
-                    </span>
-                    <span aria-hidden className="hidden @3xl:pointer-fine:block">
-                      {words.table.priority}
-                    </span>
-                    <span aria-hidden className="hidden @3xl:pointer-fine:block">
-                      {words.table.when}
-                    </span>
-                  </>
-                )}
+                <span aria-hidden>{words.table.alert}</span>
+                <span aria-hidden>{words.table.source}</span>
+                <span aria-hidden>{words.table.priority}</span>
+                <span aria-hidden>{words.table.when}</span>
               </div>
               <ul aria-label={words.table.label} className="flex min-w-0 flex-col">
                 {shown.map((a) => {
@@ -520,184 +528,192 @@ export function AlertsPage({
                   // A suggestion: its button is named by its kind, its check mark
                   // dismisses it, its ⋯ snoozes it a week, and it has no triage.
                   const suggestion = isSuggestion(a);
+                  const cause = !!a.triage && !suggestion;
+                  const open = !selecting && route.alert === a.id;
                   const title = "min-w-0 max-w-full font-medium text-aui-sm text-aui-fg";
                   return (
                     <li
                       key={a.id}
                       data-selecting={selecting || undefined}
-                      className={`group/alert grid items-start gap-x-2 gap-y-1 border-b border-aui-border py-3 transition-colors @3xl:pointer-fine:hover:bg-aui-hover ${selecting ? "grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-[minmax(0,1fr)_auto]"} ${alertTable} ${selected.has(a.id) ? "bg-aui-hover" : ""}`}
+                      className={`group/alert relative grid items-center gap-x-2 border-b border-aui-border py-1.5 transition-colors @3xl:pointer-fine:py-2.5 @3xl:pointer-fine:hover:bg-aui-hover ${selecting ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto_auto]"} ${alertTable} ${selection.has(a.id) ? "bg-aui-hover" : ""}`}
                     >
                       <label className={alertCheck(selecting)}>
                         {canWrite && (
                           <input
                             type="checkbox"
                             aria-label={`Select ${said}`}
-                            checked={selected.has(a.id)}
+                            checked={selection.has(a.id)}
+                            disabled={busy}
+                            className="size-4 accent-aui-accent"
                             onChange={(e) =>
-                              setSelected((old) => {
-                                const next = new Set(old);
-                                if (e.target.checked) next.add(a.id);
-                                else next.delete(a.id);
-                                return next;
-                              })
+                              selection.select(
+                                a.id,
+                                "shiftKey" in e.nativeEvent && e.nativeEvent.shiftKey === true,
+                                e.target.checked,
+                              )
                             }
                           />
                         )}
                       </label>
-                      <span className="flex min-w-0 flex-col items-start pointer-coarse:pt-2.5 @3xl:pointer-fine:pt-0">
+                      {/* Stacked, its parts are the row's own: the chevron ends the line, after the time. */}
+                      <span className="contents @3xl:pointer-fine:flex @3xl:pointer-fine:min-w-0 @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-1">
                         {to ? (
                           // An alert with no session (maintenance before a workspace has a model) opens its page.
                           <a
                             href={href(to)}
-                            onClick={(event) => follow(event, () => go(to))}
+                            onClick={(event) => {
+                              if (selecting && !event.metaKey && !event.ctrlKey) {
+                                event.preventDefault();
+                                if (!busy) selection.select(a.id, event.shiftKey);
+                              } else follow(event, () => go(to));
+                            }}
                             // The title is as tall as a pointer needs, and on a touch screen as a finger does.
-                            className={`${title} group/title rounded-aui-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent relative inline-flex min-h-6 items-center pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0`}
+                            className={`${title} group/title inline-flex min-h-6 items-center rounded-aui-sm underline-offset-4 focus-visible:outline-2 focus-visible:outline-aui-accent ${selecting ? "static @max-3xl:after:absolute @max-3xl:after:inset-0 pointer-coarse:after:absolute pointer-coarse:after:inset-0" : "relative hover:underline pointer-coarse:min-h-11"}`}
                             title={said}
                           >
-                            <span id={`alert-${a.id}`} className={alertTitleLines}>
+                            <span id={`alert-${a.id}`} className={alertTitleLines(open)}>
                               {said}
                             </span>
                           </a>
                         ) : (
                           <span
                             id={`alert-${a.id}`}
-                            className={`${title} ${alertTitleLines}`}
+                            className={`${title} ${alertTitleLines(open)}`}
                             title={said}
                           >
                             {said}
                           </span>
                         )}
-                        {a.triage && !suggestion && (
-                          // What the triage suggests, in one line; pressed, it opens under the row.
-                          // The row's one Pill is its priority: the triage's severity is in its panel.
-                          <button
-                            type="button"
-                            aria-expanded={route.alert === a.id}
-                            aria-controls={`triage-${a.id}`}
-                            aria-label={words.triage.show(said)}
-                            onClick={() =>
-                              go({ ...route, alert: route.alert === a.id ? undefined : a.id })
-                            }
-                            className="relative flex min-h-6 min-w-0 max-w-full items-center gap-2 rounded-aui-sm text-left text-aui-xs text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-                          >
-                            <span className="min-w-0 truncate">{a.triage.cause}</span>
-                          </button>
+                        {!selecting && (
+                          <ExpandButton
+                            open={open}
+                            controls={cause ? `triage-${a.id}` : `alert-more-${a.id}`}
+                            label={words.triage.show(said)}
+                            onClick={() => go({ ...route, alert: open ? undefined : a.id })}
+                            // In the table a row with nothing to add has none: its actions are in view.
+                            className={`order-1 @3xl:pointer-fine:order-none ${cause ? "" : "@3xl:pointer-fine:hidden"}`}
+                          />
                         )}
                       </span>
-                      {/* Stacked, the facts are one line of text; only an urgent alert is coloured. */}
-                      <span
-                        className={`${selecting ? "col-start-2" : "col-span-full"} flex min-w-0 items-center text-aui-xs text-aui-muted @3xl:pointer-fine:contents`}
-                      >
-                        <span className="order-2 min-w-0 truncate @3xl:pointer-fine:order-none">
+                      <span className="flex min-w-0 items-center gap-x-2.5 text-aui-xs text-aui-muted @3xl:pointer-fine:contents">
+                        <span className="hidden min-w-0 truncate @3xl:pointer-fine:inline">
                           {alertSource(a.kind)}
                         </span>
                         <span className="hidden shrink-0 @3xl:pointer-fine:inline">
                           <AlertMark alert={a} />
                         </span>
+                        {/* Stacked, only an urgent alert says how pressing it is. */}
                         {alertPriority(a) === "urgent" && (
-                          <span className="order-1 shrink-0 font-medium text-aui-bad after:mx-1.5 after:font-normal after:text-aui-muted after:content-['·'] @3xl:pointer-fine:hidden">
-                            Urgent
-                          </span>
+                          <StateMark state="urgent" className="@3xl:pointer-fine:hidden" />
                         )}
-                        <span className="order-3 shrink-0 truncate before:mx-1.5 before:content-['·'] @3xl:pointer-fine:order-none @3xl:pointer-fine:before:content-none">
-                          {ago(a.at)}
-                        </span>
+                        <time dateTime={a.at} title={ago(a.at)} className="shrink-0">
+                          {age(a.at)}
+                        </time>
                       </span>
-                      <span
-                        className={`${alertActions} ${selecting ? "@max-3xl:hidden pointer-coarse:hidden" : ""}`}
-                      >
-                        {/* The title views where it came from; the button asks the agent about it. */}
-                        {canWrite && reviewable(a) ? (
-                          <button
-                            type="button"
-                            className={`${button} min-w-0 @3xl:pointer-fine:w-[9.5rem]`}
-                            disabled={!!reviewing}
-                            onClick={() => void review(a)}
-                          >
-                            <span className="min-w-0 truncate">
-                              {reviewing === a.id
-                                ? words.reviewing
-                                : a.review
-                                  ? words.openReview
-                                  : words.review}
-                            </span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className={`${button} min-w-0 @3xl:pointer-fine:w-[9.5rem]`}
-                            title={label}
-                            onClick={() => {
-                              const page = alertPage(a) ?? to;
-                              if (page) go(page);
-                            }}
-                          >
-                            <span className="min-w-0 truncate">{label}</span>
-                          </button>
-                        )}
-                        {canWrite && (
-                          <RowAction
-                            label={suggestion ? defaultCopy.suggestions.dismiss : words.markDone}
-                            icon={<CheckIcon size={16} />}
-                            disabled={busy}
-                            onClick={() => void change([a], "resolved")}
-                          />
-                        )}
-                      </span>
-                      {canWrite && (
-                        <span
-                          className={`col-start-2 row-start-1 self-start justify-self-end @3xl:pointer-fine:self-center ${cell} ${selecting ? "@max-3xl:hidden pointer-coarse:hidden" : ""}`}
-                        >
-                          <MoreMenu
-                            label={words.more}
-                            describedBy={`alert-${a.id}`}
-                            items={[
-                              {
-                                label: words.select,
-                                icon: <CheckIcon size={16} />,
-                                onSelect: () => setSelected((old) => new Set(old).add(a.id)),
-                              },
-                              suggestion
-                                ? {
-                                    label: defaultCopy.suggestions.snoozeWeek,
-                                    icon: <ClockIcon size={16} />,
-                                    disabled: busy,
-                                    onSelect: () =>
-                                      void change([a], "snoozed", false, suggestionSnooze),
-                                  }
-                                : {
-                                    label: words.snooze,
-                                    icon: <ClockIcon size={16} />,
-                                    disabled: busy,
-                                    onSelect: () => void change([a], "snoozed"),
-                                  },
-                            ]}
-                          />
-                        </span>
-                      )}
-                      {a.triage && !suggestion && route.alert === a.id && (
-                        <div className="col-span-full min-w-0 @3xl:pointer-fine:col-start-1">
-                          <TriageDetail
-                            id={a.id}
-                            title={a.title}
-                            triage={a.triage}
-                            priority={a.priority}
-                            onJudge={
-                              canWrite
-                                ? (verdict) =>
-                                    sessionCenter.judgeTriage(a.id, verdict).then(() => {
-                                      refresh();
-                                      onChanged();
-                                    })
-                                : undefined
-                            }
-                            related={(id) => {
-                              const to: Route = { ...route, alert: id };
-                              return { href: href(to), open: () => go(to) };
-                            }}
-                          />
+                      {cause && (
+                        <div className="order-2 col-span-full min-w-0 @3xl:pointer-fine:order-3">
+                          <Expand open={open}>
+                            <TriageDetail
+                              id={a.id}
+                              title={a.title}
+                              triage={{ ...a.triage!, cause: alertCause(a) }}
+                              priority={a.priority}
+                              onJudge={
+                                canWrite
+                                  ? (verdict) =>
+                                      sessionCenter.judgeTriage(a.id, verdict).then(() => {
+                                        refresh();
+                                        onChanged();
+                                      })
+                                  : undefined
+                              }
+                              related={(id) => {
+                                const to: Route = { ...route, alert: id };
+                                return { href: href(to), open: () => go(to) };
+                              }}
+                            />
+                          </Expand>
                         </div>
                       )}
+                      <span
+                        id={`alert-more-${a.id}`}
+                        // Stacked, its height eases open under the line. In the table they are cells.
+                        className={`order-2 col-span-full grid transition-[grid-template-rows,visibility] duration-(--aui-dur-row) motion-reduce:transition-none @3xl:pointer-fine:visible @3xl:pointer-fine:contents ${open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"}`}
+                      >
+                        <span
+                          className={`flex min-h-0 items-center gap-2 overflow-hidden @3xl:pointer-fine:contents ${open ? "px-0.5 pt-1.5 pb-1" : ""}`}
+                        >
+                          <span className={alertActions}>
+                            {/* The title views where it came from; the button asks the agent about it. */}
+                            {canWrite && reviewable(a) ? (
+                              <button
+                                type="button"
+                                className={`${button} min-w-0 @3xl:pointer-fine:w-[9.5rem]`}
+                                disabled={!!reviewing}
+                                onClick={() => void review(a)}
+                              >
+                                <span className="min-w-0 truncate">
+                                  {reviewing === a.id
+                                    ? words.reviewing
+                                    : a.review
+                                      ? words.openReview
+                                      : words.review}
+                                </span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                // In the table the title already opens it, so Open stands back.
+                                className={`${button} min-w-0 @3xl:pointer-fine:w-[9.5rem] ${label === "Open" ? "@3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none" : ""}`}
+                                title={label}
+                                onClick={() => {
+                                  const page = alertPage(a) ?? to;
+                                  if (page) go(page);
+                                }}
+                              >
+                                <span className="min-w-0 truncate">{label}</span>
+                              </button>
+                            )}
+                            {canWrite && (
+                              <RowAction
+                                label={
+                                  suggestion ? defaultCopy.suggestions.dismiss : words.markDone
+                                }
+                                icon={<CheckIcon size={16} />}
+                                disabled={busy}
+                                onClick={() => void change([a], "resolved")}
+                              />
+                            )}
+                          </span>
+                          {canWrite && (
+                            <MoreMenu
+                              label={words.more}
+                              describedBy={`alert-${a.id}`}
+                              items={[
+                                {
+                                  label: defaultCopy.selection.start,
+                                  icon: <ListChecksIcon size={16} />,
+                                  onSelect: () => selection.select(a.id),
+                                },
+                                suggestion
+                                  ? {
+                                      label: defaultCopy.suggestions.snoozeWeek,
+                                      icon: <ClockIcon size={16} />,
+                                      disabled: busy,
+                                      onSelect: () =>
+                                        void change([a], "snoozed", false, suggestionSnooze),
+                                    }
+                                  : {
+                                      label: words.snooze,
+                                      icon: <ClockIcon size={16} />,
+                                      disabled: busy,
+                                      onSelect: () => void change([a], "snoozed"),
+                                    },
+                              ]}
+                            />
+                          )}
+                        </span>
+                      </span>
                     </li>
                   );
                 })}

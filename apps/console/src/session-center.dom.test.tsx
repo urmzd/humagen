@@ -347,15 +347,16 @@ test("Alerts has one box that selects every row, and the bulk actions show only 
   render(
     <AlertsPage route={{ page: "alerts" }} go={() => {}} canWrite onChanged={() => {}} tick={0} />,
   );
-  const all = (await screen.findByRole("checkbox", {
-    name: "Select all alerts",
-  })) as HTMLInputElement;
+  // The one box is the heading's at rest, and the bar's that covers it while choosing.
+  const all = () => screen.getByRole("checkbox", { name: "Select all alerts" }) as HTMLInputElement;
+  await screen.findByRole("checkbox", { name: "Select all alerts" });
   assert.equal(screen.queryByRole("button", { name: "Mark Selected Done" }), null);
   // One row selected: the header box is neither on nor off.
   fireEvent.click(screen.getByRole("checkbox", { name: "Select Alert one" }));
-  assert.equal(all.indeterminate, true);
-  assert.ok(screen.getByText("1 selected"));
-  fireEvent.click(all);
+  assert.equal(all().indeterminate, true);
+  const bar = screen.getByRole("toolbar", { name: defaultCopy.attention.table.bar });
+  assert.ok(within(bar).getByText("1 selected"));
+  fireEvent.click(all());
   assert.ok(screen.getByText("2 selected"));
   assert.equal(
     (screen.getByRole("checkbox", { name: "Select Alert two" }) as HTMLInputElement).checked,
@@ -557,4 +558,48 @@ test("Sessions reads again only the sessions the news names, with the page's fil
   assert.equal(named[0]?.get("include_shared"), "true");
   view.rerender(page({ seq: 2, sessions: [], whole: true }));
   await waitFor(() => assert.equal(pages.length, 2));
+});
+
+test("a live refresh keeps what is picked in Alerts, Shift picks a range, and Escape ends it", async () => {
+  const rows = ["one", "two", "three", "four"].map((id) => alert(id));
+  let reads = 0;
+  net = stubFetch({
+    "GET /api/v1/alerts": () => {
+      reads++;
+      return { alerts: rows };
+    },
+  });
+  const page = (tick: number) => (
+    <AlertsPage
+      route={{ page: "alerts" }}
+      go={() => {}}
+      canWrite
+      onChanged={() => {}}
+      tick={tick}
+    />
+  );
+  const view = render(page(0));
+  const list = await screen.findByRole("list", { name: defaultCopy.attention.table.label });
+  const boxes = () => within(list).getAllByRole("checkbox") as HTMLInputElement[];
+  fireEvent.click(boxes()[0]!);
+  fireEvent.click(boxes()[2]!, { shiftKey: true });
+  assert.deepEqual(
+    boxes().map((b) => b.checked),
+    [true, true, true, false],
+  );
+  view.rerender(page(1));
+  await waitFor(() => assert.equal(reads, 2));
+  assert.deepEqual(
+    boxes().map((b) => b.checked),
+    [true, true, true, false],
+    "news reads the list again in place",
+  );
+  fireEvent.keyDown(screen.getByRole("toolbar", { name: defaultCopy.attention.table.bar }), {
+    key: "Escape",
+  });
+  assert.equal(screen.queryByRole("toolbar"), null);
+  assert.deepEqual(
+    boxes().map((b) => b.checked),
+    [false, false, false, false],
+  );
 });

@@ -1,9 +1,8 @@
 import type { AgentActivity, Turn, TurnStatus } from "@humagen/core";
-import { autoInk, type BotAvatarGlasses, type BotAvatarHat, type BotAvatarType } from "bot-avatars";
+import type { BotAvatarGlasses, BotAvatarHat, BotAvatarType } from "bot-avatars";
 import {
   type CSSProperties,
   forwardRef,
-  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
@@ -12,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type OrbState as Motion, ThinkingOrb } from "thinking-orbs";
+import { AgentFace, FLAT_BELOW } from "./AgentFace.tsx";
 import { entryHandle, useEntryAgent } from "./entryAgent.ts";
 import { HumagenMark, type HumagenMarkMotion } from "./HumagenMark.tsx";
 import { Mascot, type MascotPersona, mascotPersonaOf } from "./Mascot.tsx";
@@ -411,7 +411,7 @@ const PROPS: Partial<Record<OrbState, AgentProp>> = {
 };
 
 /** The smallest mark a prop is drawn beside; a smaller one keeps just the bot. */
-export const PROP_FROM = 24;
+export const PROP_FROM = FLAT_BELOW;
 /** How long a prop takes to fade in or out, in milliseconds. */
 export const PROP_FADE_MS = 150;
 
@@ -724,101 +724,27 @@ function useReducedMotion(): boolean {
 }
 const REDUCE = "(prefers-reduced-motion: reduce)";
 
-/** Whether the element is on screen, watched only while `watch` holds; without an observer it counts as seen. */
-function useOnScreen(ref: RefObject<Element | null>, watch: boolean): boolean {
-  const [seen, setSeen] = useState(true);
-  useEffect(() => {
-    const el = ref.current;
-    if (!watch || !el || typeof IntersectionObserver === "undefined") return;
-    const o = new IntersectionObserver((entries) => {
-      const last = entries[entries.length - 1];
-      if (last) setSeen(last.isIntersecting);
-    });
-    o.observe(el);
-    return () => o.disconnect();
-  }, [ref, watch]);
-  return seen;
-}
-
-/** The timers an idle glance is scheduled with; tests pass their own. */
-export interface GlanceTimers {
+/** The timers a mark settles with; tests pass their own. */
+export interface SettleTimers {
   set(fn: () => void, ms: number): unknown;
   clear(id: unknown): void;
-  /** 0 to 1. */
-  random(): number;
 }
-const realTimers: GlanceTimers = {
+const realTimers: SettleTimers = {
   set: (fn, ms) => setTimeout(fn, ms),
   clear: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
-  random: Math.random,
 };
 
-/** How often an idle mark moves and for how long, in milliseconds. */
-export const GLANCE = { minGap: 12_000, maxGap: 25_000, minFor: 1_200, maxFor: 2_000 } as const;
-
-/** 0 to 1 from an agent's name: where in the gap its first move falls, so a list does not move in unison. */
-export function glanceOffset(name: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
-  return (Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 2 ** 32;
-}
-
-/**
- * An idle mark's rare small move: every 12 to 25 seconds (the first wait set
- * by the agent's name) it is true for 1.2 to 2 seconds, long enough for a
- * blink or a glance, then false again. Nothing is scheduled while `on` is
- * false, while the mark is off screen, or when the person asked for reduced
- * motion, and the timer is cleared when the mark goes.
- */
-export function useIdleGlance(
-  ref: RefObject<Element | null>,
-  on: boolean,
-  name: string,
-  timers: GlanceTimers = realTimers,
-): boolean {
-  const reduced = useReducedMotion();
-  const seen = useOnScreen(ref, on && !reduced);
-  const active = on && !reduced && seen;
-  const [glancing, setGlancing] = useState(false);
-  useEffect(() => {
-    if (!active) return;
-    let id: unknown;
-    let first = true;
-    const wait = () => {
-      const r = first ? glanceOffset(name) : timers.random();
-      first = false;
-      id = timers.set(move, GLANCE.minGap + r * (GLANCE.maxGap - GLANCE.minGap));
-    };
-    const move = () => {
-      setGlancing(true);
-      id = timers.set(
-        () => {
-          setGlancing(false);
-          wait();
-        },
-        GLANCE.minFor + timers.random() * (GLANCE.maxFor - GLANCE.minFor),
-      );
-    };
-    wait();
-    return () => {
-      timers.clear(id);
-      setGlancing(false);
-    };
-  }, [active, name, timers]);
-  return active && glancing;
-}
-
-/** How long a small mark keeps moving after its motion stops, in milliseconds. */
+/** How long a mark keeps moving after its motion stops, in milliseconds. */
 export const SETTLE_MS = 1_400;
 
 /**
- * True while `moving`, and for `SETTLE_MS` after it stops: a small mark that
+ * True while `moving`, and for `SETTLE_MS` after it stops: a mark that
  * loses the pointer, or whose agent stops working, finishes its move (lands
  * its hop and eases back to rest) instead of freezing mid-move. Moving again
  * within that time just keeps it moving. Under reduced motion it stops at
  * once, and the timer is cleared when the mark goes.
  */
-export function useSettle(moving: boolean, timers: GlanceTimers = realTimers): boolean {
+export function useSettle(moving: boolean, timers: SettleTimers = realTimers): boolean {
   const reduced = useReducedMotion();
   const [was, setWas] = useState(moving);
   const [settling, setSettling] = useState(false);
@@ -835,99 +761,13 @@ export function useSettle(moving: boolean, timers: GlanceTimers = realTimers): b
   return moving || settling;
 }
 
-/** The longest a bot keeps moving to finish a blink, in milliseconds. */
-export const FINISH_MS = 1_200;
-
 /**
- * Whether the latest of these counts of face-ink pixels, one per frame, shows
- * the eyes open: near the most seen over the last 0.6 s and not closing. A
- * blink shrinks the eyes to a line for about 0.17 s, so the count drops well
- * below that most; a glance or a small turn moves it far less.
- */
-export function eyesOpen(counts: readonly number[]): boolean {
-  if (counts.length < 6) return false;
-  const recent = counts.slice(-36);
-  const most = Math.max(...recent);
-  const now = counts[counts.length - 1] ?? 0;
-  const before = counts[counts.length - 2] ?? 0;
-  return most > 0 && now >= most * 0.8 && now >= before * 0.95;
-}
-
-/** The pixels of the face's ink on the bot's canvas. */
-function inkPixels(canvas: HTMLCanvasElement, ink: [number, number, number]): number {
-  const g = canvas.getContext("2d");
-  if (!g || !canvas.width || !canvas.height) return 0;
-  const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
-  let n = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    if ((d[i + 3] ?? 0) < 200) continue;
-    const r = (d[i] ?? 0) - ink[0];
-    const gr = (d[i + 1] ?? 0) - ink[1];
-    const b = (d[i + 2] ?? 0) - ink[2];
-    if (r * r + gr * gr + b * b < 4900) n++;
-  }
-  return n;
-}
-
-const hexRgb = (hex: string): [number, number, number] => {
-  const v = Number.parseInt(hex.replace("#", ""), 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
-};
-
-/**
- * True for a moment after `moving` stops: the bot keeps going until its eyes
- * are open, read from its canvas each frame, so it never holds still with
- * its eyes part closed. It gives up after `FINISH_MS`, and at once where
- * there is no canvas to read or under reduced motion.
- */
-function useFinish(ref: RefObject<HTMLElement | null>, moving: boolean, color?: string): boolean {
-  const reduced = useReducedMotion();
-  const [was, setWas] = useState(moving);
-  const [finishing, setFinishing] = useState(false);
-  if (was !== moving) {
-    setWas(moving);
-    setFinishing(!moving && !reduced && !!color);
-  }
-  useEffect(() => {
-    if (!finishing || !color) return;
-    const canvas = ref.current?.querySelector("canvas");
-    if (!canvas || typeof requestAnimationFrame === "undefined") {
-      setFinishing(false);
-      return;
-    }
-    const ink = hexRgb(autoInk(color));
-    const counts: number[] = [];
-    let frame = 0;
-    const look = () => {
-      try {
-        counts.push(inkPixels(canvas, ink));
-      } catch {
-        setFinishing(false);
-        return;
-      }
-      if (eyesOpen(counts)) setFinishing(false);
-      else frame = requestAnimationFrame(look);
-    };
-    frame = requestAnimationFrame(look);
-    const cap = setTimeout(() => setFinishing(false), FINISH_MS);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(cap);
-    };
-  }, [finishing, color, ref]);
-  return finishing;
-}
-
-/**
- * An agent's face: a small bot in the agent's color, its shape drawn from
- * its name, which no person's mark looks like. It hops while the agent
- * works, sits still while it waits on a person, and from 32px looks toward
- * the pointer. A smaller idle mark holds still but blinks or glances now and
- * then (`useIdleGlance`), and when the pointer leaves or the work stops it
- * finishes its move, on open eyes, before it holds still (`useSettle`).
- * From 24px it holds a prop at its top right that says what it is doing
- * (`AgentProp`); it never carries the orb. Where there is no canvas to draw
- * on it is the agent's initials in a thin ring, with the same prop.
+ * An agent's face. At the size of a line of text (under `FLAT_BELOW`) it is
+ * one flat shape in the agent's color with two eyes (`AgentFace`). From there
+ * up it is the agent's mascot: it moves while the agent works, looks toward
+ * the pointer and holds what it works with (`AgentProp`), and sits still
+ * while it waits on a person. Where there is no canvas to draw the mascot on
+ * it is the agent's initials in a thin ring, with the same prop.
  *
  * The entry agent (`configureEntryAgent`) is the product itself, so with no
  * character of its own its face is the product's mark (`EntryMark`). That
@@ -963,7 +803,9 @@ export function AgentInitials({
     return (
       <EntryMark state={state} size={size} className={className} logo={entry.logo} hop={hop} />
     );
-  return (
+  return size < FLAT_BELOW ? (
+    <AgentFace handle={handle} size={size} live={isLive(state)} className={className} />
+  ) : (
     <BotMark
       name={name}
       handle={handle}
@@ -1023,6 +865,10 @@ function EntryMark({
   );
 }
 
+/** Whether an agent in this state is at work: only then does its mark move. */
+const isLive = (state: OrbState) =>
+  !["idle", "done", "error", "stopped", "waiting"].includes(state);
+
 /** An agent's bot, or its initials where there is no canvas (`AgentInitials`). */
 function BotMark({
   name,
@@ -1040,22 +886,13 @@ function BotMark({
   className?: string;
   look?: BotLook;
 }) {
-  const live = !["idle", "done", "error", "stopped", "waiting"].includes(state);
+  const live = isLive(state);
   const { ref, ink } = useInk<HTMLSpanElement>();
-  // Under the pointer a mark comes alive: it moves and its eyes follow, whatever its size.
+  // Under the pointer a mark comes alive: it moves and its eyes follow.
   const [hovered, setHovered] = useState(false);
-  // A small idle mark holds still, but now and then makes a small move of
-  // its own. A mark waiting on a person never moves.
   const moving = live || hovered;
   // When the pointer leaves or the work stops, the move in progress finishes.
   const stirring = useSettle(moving);
-  const glancing = useIdleGlance(
-    ref,
-    !!ink && !stirring && state !== "waiting" && size < 32,
-    handle,
-  );
-  // And it stops on open eyes, never mid-blink.
-  const finishing = useFinish(ref, stirring || glancing, size < 32 ? ink : undefined);
   const { shown: prop, leaving } = useShownProp(agentPropOf(state, size));
   if (ink)
     return (
@@ -1065,8 +902,7 @@ function BotMark({
         className={`aui-bot ${className ?? ""}`}
         data-live={live || undefined}
         data-hovered={hovered || undefined}
-        data-glancing={glancing || undefined}
-        data-settling={(stirring && !moving) || finishing || undefined}
+        data-settling={(stirring && !moving) || undefined}
         onPointerEnter={(e) => {
           if (e.pointerType === "mouse") setHovered(true);
         }}

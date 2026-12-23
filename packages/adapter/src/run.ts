@@ -1033,10 +1033,11 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
       // Only the models the guard held back are named.
       return dataGuardLine(text, listed(providersIn(guard)));
     case "provider_error": {
-      const status = /\bstatus (\d{3})\b/i.exec(text)?.[1];
+      const said = /\bstatus (\d{3})\b(.*)/i.exec(text);
+      const status = said?.[1];
       const model = /\(model ([^,)\s]+)/i.exec(text)?.[1];
       if (status === "404" && model && /model/i.test(text)) return words.noModel(provider, model);
-      return words.providerError(provider, status);
+      return words.providerError(provider, status, providerReason(said?.[2]));
     }
     case "provider_timeout":
       return words.providerTimeout(provider);
@@ -1056,6 +1057,23 @@ export function failureLine(error: string | undefined, cause = failureCause(erro
     default:
       return defaultCopy.runFailure.because[cause];
   }
+}
+
+/**
+ * Why a provider refused a request, in its own words, from the message its
+ * answer carries on the same line as its status: "prompt is too long". Left
+ * out where it is long, or names a credential.
+ */
+function providerReason(answer = ""): string | undefined {
+  const quoted = /"message"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(answer)?.[1];
+  if (!quoted || CREDENTIAL_TEXT.test(answer)) return undefined;
+  let reason: string;
+  try {
+    reason = scrubbed(JSON.parse(quoted) as string).replace(/\s+/g, " ").trim();
+  } catch {
+    return undefined;
+  }
+  return reason && reason.length <= 200 ? reason.replace(/[.\s]+$/, "") : undefined;
 }
 
 /**

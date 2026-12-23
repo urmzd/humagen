@@ -74,6 +74,8 @@ export type RowState = {
   kind: "approval" | "question" | "waiting" | "failed" | "working" | "alert";
   tone: "warn" | "bad" | "neutral";
   text: string;
+  /** What the row's line says, where it is not its kind's own word. */
+  short?: string;
 };
 
 /** Session listings report a failure only while the latest turn failed. */

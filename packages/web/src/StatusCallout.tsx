@@ -1,10 +1,13 @@
-import { type Copy, failureLead } from "@humagen/components";
+import { type Copy, defaultCopy, failureLead } from "@humagen/components";
 import { ActionId, heldTry, isRetryable, type Try, type Turn } from "@humagen/core";
 import {
   ActionContext,
   ActionsExtraContext,
+  AlertOctagonIcon,
+  AlertTriangleIcon,
   buttonClass,
   CopyButton,
+  InfoIcon,
   RefreshIcon,
 } from "@humagen/renderweb";
 import { cn } from "@humagen/renderweb/lib/utils";
@@ -17,6 +20,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { Expand, ExpandButton } from "./ExpandButton.tsx";
+import { ChoiceMenu, SplitButton, type SplitChoice } from "./SplitButton.tsx";
 
 /**
  * What a callout in a conversation is about: a failure (red), work that went
@@ -24,100 +29,200 @@ import {
  */
 export type CalloutTone = "bad" | "warn" | "info";
 
-const toned: Record<CalloutTone, string> = {
-  bad: "border-l-aui-bad bg-aui-bad/[0.06]",
-  warn: "border-l-aui-warn bg-aui-warn/[0.08]",
-  info: "border-l-aui-info bg-aui-info/[0.07]",
+/** The shape that says what kind of line it is, before its words. */
+const MARK: Record<CalloutTone, { icon: typeof AlertOctagonIcon; tone: string }> = {
+  bad: { icon: AlertOctagonIcon, tone: "text-aui-bad" },
+  warn: { icon: AlertTriangleIcon, tone: "text-aui-warn" },
+  info: { icon: InfoIcon, tone: "text-aui-muted" },
 };
 
+/** A link or a toggle in a callout's line of facts: underlined, so it never reads as one more fact. */
+export const calloutLink =
+  "inline-flex min-h-6 w-fit items-center rounded-aui-sm text-aui-muted text-aui-xs underline decoration-aui-border underline-offset-4 hover:text-aui-fg hover:decoration-current focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11";
+
+/** Text as its first sentence and the rest: what happened, then what to do about it. */
+function firstSentence(text: string): [string, string] {
+  const said = /^(.+?[.!?])\s+(?=[A-Z])(.+)$/s.exec(text.trim());
+  return said?.[1] && said[2] ? [said[1], said[2]] : [text, ""];
+}
+
+/** What a callout does about it: its one button. */
+export interface CalloutAction {
+  label: string;
+  onClick: () => void;
+  icon?: ReactNode;
+  /** It was asked and is on its way. */
+  held?: boolean;
+}
+
 /**
- * One callout inside a message: a thin edge in its tone's color over a faint
- * tint, its first line saying what happened, then a line of facts, what
- * opens on request, and its actions. No icon and no title: the message's
- * header already says the turn's state.
+ * One line inside a message that says what happened: a small shape, the
+ * words, and at the end the one thing to do about it. The shape starts where
+ * the message's words start, so an answer, its steps and its failure share
+ * one left edge. No box, no tint and no colored stripe: the shape and its
+ * color say it once.
+ *
+ * Everything else is behind one chevron. With other things to do it is the
+ * arrow of a split button beside the action, and its menu says first what to
+ * do about it; with only more to read, it opens the rest under the line
+ * (DES-176).
  */
 export function StatusCallout({
   tone,
+  mark,
   lead,
   facts,
-  actions,
-  children,
+  action,
+  aside,
+  choices = [],
+  details,
+  problem,
   label,
   busy = false,
   blockId,
-  compact = false,
+  anchor,
+  copy = defaultCopy,
 }: {
   tone: CalloutTone;
-  /** What happened, in one plain line. */
+  /** In place of the tone's shape, where the line is about something with its own. */
+  mark?: ReactNode;
+  /** What happened, in one plain line. A second sentence waits with the facts. */
   lead: ReactNode;
-  /** Short facts, said one after another: how many tries, when, an alert's state. */
+  /** Short facts, one after another: how many tries, when. */
   facts?: ReactNode[];
-  actions?: ReactNode;
-  /** What opens on request, such as each try's error. */
-  children?: ReactNode;
+  /** The one thing to do about it. */
+  action?: CalloutAction;
+  /** A control of the host's own in place of `action`, or before it. */
+  aside?: ReactNode;
+  /** The other things to do, under the chevron. */
+  choices?: SplitChoice[];
+  /** Opens under the line from the chevron, such as each try's error. */
+  details?: ReactNode;
+  /** Why the last thing asked here did not go through: said at once, never behind the chevron. */
+  problem?: ReactNode;
   /** The callout as a screen reader names it. */
   label?: string;
-  /** Work is under way: the callout says so to a screen reader. */
+  /** Work is under way: the callout says so to a screen reader, and its shape is the turning ring. */
   busy?: boolean;
   /** Names its actions as a row of the turn, as `Actions` names one (`failure:<turn>`). */
   blockId?: string;
-  /** Keep the turn summary, facts and disclosure in one wrapping row. */
-  compact?: boolean;
+  /** Attributes a host finds the callout by; they go on the chevron, which takes focus. */
+  anchor?: Record<`data-${string}`, string>;
+  copy?: Copy;
 }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const words = copy.turnCallout;
+  const [said, next] = typeof lead === "string" ? firstSentence(lead) : [lead, ""];
   const shown = (facts ?? []).filter(
     (f) => f !== null && f !== undefined && f !== false && f !== "",
   );
+  const factLine = shown.length > 0 && (
+    <p data-callout-facts="" className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-0.5">
+      {shown.map((fact, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: facts keep their order
+        <span key={i} className="inline-flex min-w-0 items-center">
+          {fact}
+        </span>
+      ))}
+    </p>
+  );
+  const note = (next || factLine) && (
+    <>
+      {next && <p className="min-w-0 break-words">{next}</p>}
+      {factLine}
+    </>
+  );
+  // Other things to do make a menu; only more to read opens in place.
+  const menu = choices.length > 0;
+  const all: SplitChoice[] =
+    menu && details
+      ? [
+          { label: open ? words.hideDetails : words.details, onSelect: () => setOpen(!open) },
+          ...choices,
+        ]
+      : choices;
+  const { icon: Shape, tone: color } = MARK[tone];
   return (
     <section
       data-aui="status-callout"
       data-tone={tone}
       aria-label={label}
       aria-busy={busy || undefined}
-      className={cn(
-        "flex min-w-0 text-aui-sm",
-        compact ? "flex-wrap items-center gap-x-3 gap-y-1" : "flex-col gap-1.5",
-        compact && busy
-          ? "text-aui-muted"
-          : cn("rounded-r-aui border-l-2 px-3", compact ? "py-1.5" : "py-2.5", toned[tone]),
-      )}
+      className="min-w-0 text-aui-sm"
     >
-      <p data-callout-lead="" className="min-w-0 break-words text-aui-fg leading-relaxed">
-        {lead}
-      </p>
-      {shown.length > 0 && (
-        <p
-          data-callout-facts=""
-          className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-aui-muted text-aui-xs"
-        >
-          {shown.map((fact, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: facts keep their order
-            <span key={i} className="inline-flex min-w-0 items-center gap-1.5">
-              {i > 0 && <span aria-hidden>·</span>}
-              {fact}
-            </span>
-          ))}
-        </p>
-      )}
-      {children}
-      {actions && (
-        <div
-          data-callout-actions=""
-          data-aui-block-id={blockId}
-          // Compact, the actions join the callout's own row: a problem a host adds
-          // (basis-full) then takes a line of its own under them, not inside them.
-          className={compact ? "contents" : "flex min-w-0 flex-wrap items-center gap-2 pt-1"}
-        >
-          {actions}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex min-w-0 grow basis-48 items-start gap-2">
+          <span aria-hidden className={cn("flex h-7 shrink-0 items-center", color)}>
+            {busy ? <span className="aui-work-ring size-3.5" /> : (mark ?? <Shape size={16} />)}
+          </span>
+          <p
+            data-callout-lead=""
+            className={cn("min-w-0 break-words py-1", busy ? "text-aui-muted" : "text-aui-fg")}
+          >
+            {said}
+          </p>
         </div>
-      )}
+        {(action || aside || menu || note || details) && (
+          <div
+            data-callout-actions=""
+            data-aui-block-id={blockId}
+            className="ml-auto flex min-w-0 shrink-0 items-center gap-1"
+          >
+            {aside}
+            {action ? (
+              <SplitButton
+                size="compact"
+                label={action.label}
+                icon={action.icon}
+                held={action.held}
+                onClick={action.onClick}
+                choices={all}
+                note={menu ? note : undefined}
+                menuLabel={words.more}
+                anchor={anchor}
+              />
+            ) : (
+              menu && (
+                <ChoiceMenu
+                  size="compact"
+                  choices={all}
+                  note={note || undefined}
+                  label={words.more}
+                  anchor={anchor}
+                />
+              )
+            )}
+            {!menu && (note || details) && (
+              <ExpandButton
+                open={open}
+                controls={id}
+                label={open ? words.hideDetails : words.showDetails}
+                onClick={() => setOpen(!open)}
+                {...anchor}
+              />
+            )}
+          </div>
+        )}
+      </div>
+      <Expand
+        open={open}
+        id={id}
+        // Under the words, past the shape.
+        className="flex min-w-0 flex-col gap-2 pl-6 text-aui-muted text-aui-xs *:first:pt-1 *:last:mb-1"
+      >
+        {!menu && note}
+        {details}
+      </Expand>
+      {problem && <div className="min-w-0 pt-1 pl-6">{problem}</div>}
     </section>
   );
 }
 
-/** A callout's button: Retry, and any other action a host puts beside its ⋯. */
+/** A link drawn as a callout's button, the size of its split button. */
 export const calloutButton = cn(
   buttonClass("default"),
-  "h-7 gap-1.5 px-2.5 py-0 text-aui-xs pointer-coarse:h-11",
+  "h-7 min-h-0 gap-1 px-2 py-0 text-aui-xs pointer-coarse:h-8",
 );
 
 /** A try's time of day, for the list of tries. */
@@ -152,10 +257,6 @@ export function triesText(tries: Try[], copy: Copy): string {
     })
     .join("\n\n");
 }
-
-/** The look of a quiet text control in the tries: Show Details, Show More. */
-const quietToggle =
-  "min-h-6 w-fit rounded-aui-sm text-aui-muted text-aui-xs underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11";
 
 /**
  * What a replaced try said, quoted under its error. Its first lines show,
@@ -200,7 +301,7 @@ function TrySaid({ text, copy }: { text: string; copy: Copy }) {
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}
-          className={cn(quietToggle, "pl-2.5")}
+          className={cn(calloutLink, "pl-2.5")}
         >
           {open ? words.trySaidLess : words.trySaidMore}
         </button>
@@ -226,101 +327,96 @@ function tryStepsLine(tasks: NonNullable<Try["tasks"]>, copy: Copy): string {
 }
 
 /**
- * Each try, behind Show Details: its number, its time and its error as the
- * runtime said it, in monospace, with one Copy for all of them. A try a later
- * one replaced also shows what it said and the steps it took: the answer
- * shows only the try under way.
+ * Each try: its number, its time and its error as the runtime said it, in
+ * monospace, with one Copy for all of them. A try a later one replaced also
+ * shows what it said and the steps it took: the answer shows only the try
+ * under way.
  */
+function TriesList({ tries, copy }: { tries: Try[]; copy: Copy }) {
+  const words = copy.turnCallout;
+  return (
+    <div
+      data-testid="tries"
+      className="relative flex min-w-0 flex-col gap-2 rounded-aui-sm bg-aui-hover px-3 py-2.5"
+    >
+      <span className="absolute top-1 right-1">
+        <CopyButton text={triesText(tries, copy)} label={words.copy} />
+      </span>
+      <ol className="m-0 flex min-w-0 list-none flex-col gap-2 p-0 pr-9">
+        {tries.map((t, i) => (
+          <li key={t.attempt} className="flex min-w-0 flex-col gap-0.5">
+            <span className="flex gap-x-3 text-aui-2xs text-aui-muted">
+              <span>{words.tryLine(i + 1)}</span>
+              {t.at && <span>{clock(t.at)}</span>}
+            </span>
+            <code className="whitespace-pre-wrap font-aui-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]">
+              {t.error}
+            </code>
+            {t.text?.trim() && <TrySaid text={t.text} copy={copy} />}
+            {t.tasks && t.tasks.length > 0 && (
+              <span
+                data-try-steps=""
+                className="text-aui-2xs text-aui-muted [overflow-wrap:anywhere]"
+              >
+                {tryStepsLine(t.tasks, copy)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** A quiet line about tries that failed before one worked, each behind the chevron after it. */
 export function TriesDetails({
   tries,
   copy,
   quiet,
-  inline = false,
 }: {
   tries: Try[];
   copy: Copy;
-  /** Drawn in a quiet line rather than a callout: the line's words, before Details. */
-  quiet?: ReactNode;
-  inline?: boolean;
+  /** The line's words. */
+  quiet: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const words = copy.turnCallout;
-  if (tries.length === 0) return quiet ? <span>{quiet}</span> : null;
-  const toggle = (
-    <button
-      type="button"
-      aria-expanded={open}
-      aria-controls={id}
-      onClick={() => setOpen(!open)}
-      className={quietToggle}
-    >
-      {quiet ? words.details : open ? words.hideDetails : words.showDetails}
-    </button>
-  );
+  if (tries.length === 0) return <span>{quiet}</span>;
   return (
-    <div className={inline ? "contents" : "flex min-w-0 flex-col gap-1.5"}>
-      {quiet ? (
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-          <span>{quiet}</span>
-          <span aria-hidden>·</span>
-          {toggle}
-        </span>
-      ) : (
-        toggle
-      )}
-      {open && (
-        <div
-          id={id}
-          data-testid="tries"
-          className={cn(
-            "relative flex min-w-0 flex-col gap-2 rounded-aui-sm bg-aui-hover px-2.5 py-2",
-            // Last in the row, so opening the tries leaves Retry and ⋯ where they were.
-            inline && "order-last basis-full",
-          )}
-        >
-          <span className="absolute top-1 right-1">
-            <CopyButton text={triesText(tries, copy)} label={words.copy} />
-          </span>
-          <ol className="m-0 flex min-w-0 list-none flex-col gap-2 p-0 pr-9">
-            {tries.map((t, i) => (
-              <li key={t.attempt} className="flex min-w-0 flex-col gap-0.5">
-                <span className="text-aui-2xs text-aui-muted">
-                  {words.tryLine(i + 1)}
-                  {t.at && <> · {clock(t.at)}</>}
-                </span>
-                <code className="whitespace-pre-wrap font-aui-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]">
-                  {t.error}
-                </code>
-                {t.text?.trim() && <TrySaid text={t.text} copy={copy} />}
-                {t.tasks && t.tasks.length > 0 && (
-                  <span
-                    data-try-steps=""
-                    className="text-aui-2xs text-aui-muted [overflow-wrap:anywhere]"
-                  >
-                    {tryStepsLine(t.tasks, copy)}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
+    <div className="flex min-w-0 flex-col">
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 truncate">{quiet}</span>
+        <ExpandButton
+          open={open}
+          controls={id}
+          label={open ? words.hideDetails : words.showDetails}
+          onClick={() => setOpen(!open)}
+        />
+      </span>
+      <Expand open={open} id={id} className="*:mt-1.5">
+        <TriesList tries={tries} copy={copy} />
+      </Expand>
     </div>
   );
 }
 
 /**
- * What a host adds to a failed turn's callout: facts after the tries (when,
- * an alert's state), its own controls in place of the built-in Retry (Retry
- * and a ⋯ menu, or who may retry), and whether a Retry it started is under way.
+ * What a host adds to a failed turn's callout: its own Retry, a control that
+ * fixes the cause, the other things to do, and facts after the tries.
  */
 export interface FailureHost {
   facts?: ReactNode[];
-  /** In place of the built-in Retry: the host's Retry, or who may retry. */
-  controls?: ReactNode;
-  /** After Retry: the host's ⋯ menu. */
-  more?: ReactNode;
+  /** The host's Retry in place of the built-in one; null where this reader has none. */
+  retry?: { onClick: () => void; held?: boolean } | null;
+  /** What fixes the cause: the callout's button, with Retry then the first choice under the chevron. */
+  fix?: ReactNode;
+  /** The other things to do, under the chevron. */
+  choices?: SplitChoice[];
+  /** Why the last thing asked here did not go through. */
+  problem?: ReactNode;
+  /** What the host finds this callout by, such as the alert it opened. */
+  anchor?: Record<`data-${string}`, string>;
   retrying?: boolean;
 }
 
@@ -358,7 +454,16 @@ export function turnRetryLabel(turn: Turn, copy: Copy): string | undefined {
  * host's controls. While the runtime tries again it says which try it is on;
  * once a try works, it is one quiet line.
  */
-export function TurnCallout({ turn, copy }: { turn: Turn; copy: Copy }) {
+export function TurnCallout({
+  turn,
+  copy,
+  when,
+}: {
+  turn: Turn;
+  copy: Copy;
+  /** When it failed, where no header above the callout says so. */
+  when?: ReactNode;
+}) {
   const host = useContext(FailureHostContext)?.(turn) ?? null;
   const onAction = useContext(ActionContext);
   // A host without a failure host of its own adds controls the way it adds them to any row.
@@ -380,56 +485,69 @@ export function TurnCallout({ turn, copy }: { turn: Turn; copy: Copy }) {
     return (
       <StatusCallout
         tone="info"
-        compact
         busy
         label={retryLabel}
         lead={retryLabel}
         facts={[held ? words.heldTry(held.place) : null, ...(host?.facts ?? [])]}
-      >
-        <TriesDetails inline tries={tries} copy={copy} />
-      </StatusCallout>
+        details={tries.length > 0 && <TriesList tries={tries} copy={copy} />}
+        anchor={host?.anchor}
+        copy={copy}
+      />
     );
   }
   const failure = turn.failure!;
+  const record = tries.length > 0 ? tries : fallbackTries(turn);
   const retrying = !!host?.retrying;
   const lead = retrying ? words.retryingNow : failureLead(failure, copy);
-  const builtIn =
-    isRetryable(failure) && !failure.retryNotOffered ? (
-      <button
-        type="button"
-        className={calloutButton}
-        onClick={() =>
-          onAction({ id: ActionId.retry, payload: { turnId: turn.id, target: failure.kind } })
-        }
-      >
-        <RefreshIcon size={14} aria-hidden />
-        {words.retry}
-      </button>
-    ) : failure.retryNotOffered ? (
-      <span className="text-aui-muted text-aui-xs">{failure.retryNotOffered}</span>
-    ) : null;
-  const retry = host?.controls !== undefined ? host.controls : builtIn;
-  const controls =
-    retry || extra || host?.more ? (
-      <>
-        {retry}
-        {extra}
-        {host?.more}
-      </>
-    ) : null;
+  const retry =
+    host?.retry !== undefined
+      ? host.retry
+      : isRetryable(failure) && !failure.retryNotOffered
+        ? {
+            onClick: () =>
+              onAction({ id: ActionId.retry, payload: { turnId: turn.id, target: failure.kind } }),
+          }
+        : null;
+  // One button at the end of the line: what fixes the cause where that is known, else Retry.
+  const fix = host?.fix;
+  const choices: SplitChoice[] = [
+    ...(fix && retry
+      ? [{ label: words.retry, onSelect: retry.onClick, disabled: retry.held }]
+      : []),
+    ...(host?.choices ?? []),
+  ];
   return (
     <StatusCallout
       tone={retrying ? "info" : "bad"}
-      compact
       busy={retrying}
       label={copy.status.failed}
       lead={lead}
-      facts={[tries.length > 0 ? words.tries(tries.length) : null, ...(host?.facts ?? [])]}
-      actions={controls}
+      facts={[
+        host?.retry === undefined ? failure.retryNotOffered : null,
+        when,
+        tries.length > 0 ? words.tries(tries.length) : null,
+        ...(host?.facts ?? []),
+      ]}
+      action={
+        retry && !fix
+          ? { label: words.retry, icon: <RefreshIcon size={14} aria-hidden />, ...retry }
+          : undefined
+      }
+      aside={
+        fix || extra ? (
+          <>
+            {fix}
+            {extra}
+          </>
+        ) : undefined
+      }
+      choices={choices}
       blockId={`failure:${turn.id}`}
-    >
-      <TriesDetails inline tries={tries.length > 0 ? tries : fallbackTries(turn)} copy={copy} />
-    </StatusCallout>
+      details={record.length > 0 && <TriesList tries={record} copy={copy} />}
+      problem={host?.problem}
+      anchor={host?.anchor}
+      copy={copy}
+    />
   );
 }
 

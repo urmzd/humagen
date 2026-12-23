@@ -1,9 +1,9 @@
 import { defaultCopy } from "@humagen/components";
 import { AlertTriangleIcon } from "@humagen/renderweb";
+import { SplitButton } from "@humagen/web";
 import { useEffect, useState } from "react";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
 import { type ConnectionPreset, connectionApi, type LinkedAccount } from "./connectionApi.ts";
-import { SplitButton } from "./SplitButton.tsx";
 import { Problem } from "./ui.tsx";
 
 const words = defaultCopy.plugins.accounts;

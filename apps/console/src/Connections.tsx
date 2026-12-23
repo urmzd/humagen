@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { CheckIcon, SearchIcon } from "@humagen/renderweb";
 import { toast } from "@humagen/renderweb/ui/sonner";
-import { Drawer } from "@humagen/web";
+import { Drawer, SplitButton } from "@humagen/web";
 import { type FormEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { LibrarySkill } from "../../../packages/client/src/generated/types.ts";
 import {
@@ -36,7 +36,6 @@ import { rowFill } from "./DataTable.tsx";
 import { GitHubRules } from "./GitHubRules.tsx";
 import { InstalledClientSetup } from "./InstalledClientSetup.tsx";
 import { href, type Route } from "./route.ts";
-import { SplitButton } from "./SplitButton.tsx";
 import { AddToolServer, ToolList, YourToolServers } from "./ToolServers.tsx";
 import { credentialWords, hostOf, withoutToolServer } from "./toolServers.ts";
 import {

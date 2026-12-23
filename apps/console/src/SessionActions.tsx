@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import {
   ArchiveIcon,
   CopyIcon,
-  EllipsisIcon,
+  EllipsisVerticalIcon,
   FolderIcon,
   ForkIcon,
   PencilIcon,
@@ -153,7 +153,7 @@ export function SessionActions({
               {shownTitle}
             </span>
           ) : (
-            <EllipsisIcon size={18} />
+            <EllipsisVerticalIcon size={18} />
           )
         }
         popup={inTitle || phone ? "menu" : undefined}

@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { XIcon } from "@humagen/renderweb";
+import { SettingsIcon, XIcon } from "@humagen/renderweb";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import { InboxPage } from "./InboxPage.tsx";
 import { useNotifications } from "./notificationDelivery.ts";
@@ -61,9 +61,11 @@ export function NotificationsPage({
           <NotificationLink
             to={{ page: "you", section: "notifications" }}
             onGo={onGo}
-            className={`${textAction} inline-flex min-h-11 items-center`}
+            // On a phone the words would cover the tabs beside them, so its glyph stands for them.
+            className={`${textAction} inline-flex min-h-11 items-center justify-center max-md:mr-1.5 max-md:w-11 max-md:no-underline max-md:border-0`}
           >
-            {c.settings}
+            <SettingsIcon size={18} className="md:hidden" />
+            <span className="max-md:sr-only">{c.settings}</span>
           </NotificationLink>
         </>
       }

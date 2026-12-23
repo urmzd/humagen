@@ -242,7 +242,7 @@ export function wavePreview(path: string): Scene {
       const tip = page.getByRole("tooltip");
       await tip.waitFor();
       assert.ok(
-        (await tip.locator("[data-mark='person'], .aui-initials").count()) > 0,
+        (await tip.locator("[data-mark='person'], .aui-face, .aui-initials").count()) > 0,
         "the preview shows who said it",
       );
     },

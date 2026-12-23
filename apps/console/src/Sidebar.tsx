@@ -7,7 +7,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
-  EllipsisIcon,
+  EllipsisVerticalIcon,
   GitHubIcon,
   HourglassIcon,
   ListChecksIcon,
@@ -28,6 +28,13 @@ import {
   XCircleIcon,
 } from "@humagen/renderweb";
 import { Separator } from "@humagen/renderweb/ui/separator";
+import {
+  type MarkState,
+  StateMark,
+  UndoNote,
+  useFocusAfterSelection,
+  useSelection,
+} from "@humagen/web";
 import {
   lazy,
   type MouseEvent,
@@ -69,7 +76,6 @@ import { type Standing, useRecents, useRecentsRow } from "./recents.ts";
 import { href, type Route, type Page as RoutePage } from "./route.ts";
 import type { BulkSessionAction } from "./SessionBulkControls.tsx";
 import { type Alert, holdsAnAlertOnly, openAlert, orderAlerts } from "./sessionCenter.ts";
-import { useSessionSelection } from "./sessionSelection.ts";
 import { StopMark, useSessionStops } from "./sessionStops.tsx";
 import { Avatar } from "./settingsLinks.tsx";
 import { ariaKeys, keysOf, shortcut } from "./shortcuts.ts";
@@ -354,24 +360,28 @@ function SourceLabel({ source }: { source: RowSource }) {
   );
 }
 
-/**
- * A row's status as one small dot where the unread dot sits: amber when it
- * needs you, red when it failed, a soft pulse while it works, grey otherwise.
- * The reason is the dot's title and is said in words to assistive technology.
- */
-const STATE_DOT: Record<RowState["tone"], string> = {
-  warn: "bg-aui-warn",
-  bad: "bg-aui-bad",
-  neutral: "bg-aui-muted/70",
+/** The shape each of a row's states is drawn as. */
+const ROW_MARK: Record<RowState["kind"], MarkState> = {
+  approval: "needs-you",
+  question: "needs-you",
+  waiting: "waiting",
+  failed: "failed",
+  working: "working",
+  alert: "urgent",
 };
 
-function RowStatusBadge({ state }: { state: RowState }) {
+/**
+ * A row's status on its second line, as its shape and a word (DES-176): a dot
+ * alone asks the reader to learn a colour code. The reason is its title, and
+ * is said to assistive technology.
+ */
+function RowStatusWord({ state }: { state: RowState }) {
   return (
-    <span
-      aria-hidden
-      data-state={state.kind}
+    <StateMark
+      hidden
+      state={ROW_MARK[state.kind]}
+      word={state.short ?? defaultCopy.sidebar.stateShort[state.kind]}
       title={state.text}
-      className={`size-2 shrink-0 rounded-full ${STATE_DOT[state.tone]} ${state.kind === "working" ? "motion-safe:animate-pulse" : ""}`}
     />
   );
 }
@@ -477,7 +487,7 @@ function TaskRow({
   const trigger = () =>
     actions.current?.querySelector<HTMLButtonElement>("[data-row-menu] button") ?? null;
   const hasMenu = onPin || onRename || onArchive || onDelete || onStop;
-  // It waits on the reader: the row says so in words, as a Pill, in place of the dot.
+  // It waits on the reader: the row says so as a Pill, in place of the status word.
   const needsYou =
     state?.tone === "warn" &&
     (state.kind === "approval" || state.kind === "question" || state.kind === "waiting");
@@ -563,7 +573,7 @@ function TaskRow({
           aria-current={current ? "page" : undefined}
           // The first line keeps the width the menu button takes at its end, so a title
           // is cut at the same place at rest and under the pointer.
-          className={`${rowLink} ${bulk?.active ? "!pl-11" : ""} ${bulk?.checked ? "!bg-aui-hover ring-1 ring-inset ring-aui-accent/55" : ""}`}
+          className={`${rowLink} ${bulk?.active ? "!pl-11" : ""} ${bulk?.checked ? "!bg-aui-hover" : ""}`}
         >
           <span
             data-standing={unread ? "unread" : undefined}
@@ -583,27 +593,25 @@ function TaskRow({
                 </Pill>
               </span>
             )}
-            <SourceLabel source={source} />
+            {state && !needsYou && <RowStatusWord state={state} />}
+            {/* The console is where most start, so only another place is named. */}
+            {source !== "console" && <SourceLabel source={source} />}
           </span>
-          {((state && !needsYou) || unread) && (
-            // The status sits in the menu button's column, centered under it, on the second line.
+          {unread && (
+            // The unread dot sits in the menu button's column, centered under it, on the second line.
             <span
               data-row-status
-              // Centered under the ⋯ button, which is 28px on a mouse so the two never meet.
+              // Centered under the ⋮ button, which is 28px on a mouse so the two never meet.
               className="absolute right-0.5 bottom-1.5 flex h-4 w-8 items-center justify-center pointer-coarse:bottom-2 pointer-coarse:w-11 [@media(pointer:fine)]:w-7"
             >
-              {state && !needsYou ? (
-                <RowStatusBadge state={state} />
-              ) : (
-                <span
-                  aria-hidden
-                  data-dot="unread"
-                  className="size-1.5 shrink-0 rounded-full bg-[var(--humagen-unread)]"
-                />
-              )}
+              <span
+                aria-hidden
+                data-dot="unread"
+                className="size-1.5 shrink-0 rounded-full bg-[var(--humagen-unread)]"
+              />
             </span>
           )}
-          <span className="sr-only">, {words.sources[source]}</span>
+          {source !== "console" && <span className="sr-only">, {words.sources[source]}</span>}
         </a>
       )}
       {statusText && (
@@ -624,7 +632,7 @@ function TaskRow({
               label={`Manage ${title}`}
               popup="menu"
               className={`${rowAction} opacity-0 group-hover/task:opacity-100 group-focus-within/task:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg [@media(pointer:fine)]:size-7 [@media(pointer:coarse)]:size-11 ${current || peek.at ? "[@media(pointer:coarse)]:opacity-100" : "[@media(pointer:coarse)]:pointer-events-none [@media(pointer:coarse)]:group-focus-within/task:pointer-events-auto"}`}
-              button={<EllipsisIcon size={16} />}
+              button={<EllipsisVerticalIcon size={16} />}
             >
               {(close) => (
                 <RowMenu
@@ -667,6 +675,13 @@ function TaskRow({
                       onDelete();
                     })
                   }
+                  onPick={
+                    bulk &&
+                    (() => {
+                      close();
+                      bulk.pick(false);
+                    })
+                  }
                 />
               )}
             </Popover>
@@ -699,12 +714,15 @@ function RowMenu({
   onRename,
   onArchive,
   onDelete,
+  onPick,
 }: {
   pinned: boolean;
   archived: boolean;
   stopping?: boolean;
   onStop?: () => void;
   onPin?: () => void;
+  /** Starts choosing several, with this one chosen. */
+  onPick?: () => void;
   onRename?: () => void;
   onArchive?: () => void;
   onDelete?: () => void;
@@ -725,6 +743,12 @@ function RowMenu({
     },
     onPin && { key: "p", label: pinned ? "Unpin" : "Pin", icon: <PinIcon size={15} />, run: onPin },
     onRename && { key: "r", label: "Rename", icon: <PencilIcon size={15} />, run: onRename },
+    onPick && {
+      key: "x",
+      label: defaultCopy.selection.start,
+      icon: <ListChecksIcon size={15} />,
+      run: onPick,
+    },
     onArchive && {
       key: "a",
       label: archived ? "Unarchive" : "Archive",
@@ -1331,7 +1355,11 @@ export function Sidebar({
       : grouped
         ? groups.flatMap((g) => g.items)
         : recentRows;
-  const bulk = useSessionSelection(bulkAllowed ? bulkRows.map((t) => t.id) : [], bulkScope);
+  const bulk = useSelection(bulkAllowed ? bulkRows.map((t) => t.id) : [], bulkScope);
+  const choosing = bulk.active && recentRows.length > 0;
+  const headed = choosing && recentsFold.open && !drawer;
+  const heading = useRef<HTMLElement>(null);
+  useFocusAfterSelection(headed, () => heading.current?.querySelector<HTMLElement>("[data-fold]"));
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkOpened, setBulkOpened] = useState(false);
   const actInRecents: BulkSessionAction = async (action, id, destination) => {
@@ -1399,7 +1427,12 @@ export function Sidebar({
       archived={archivedSet.has(t.id)}
       state={
         stops.stopping(t.id)
-          ? { kind: "working", tone: "neutral", text: defaultCopy.supervision.stopping }
+          ? {
+              kind: "working",
+              tone: "neutral",
+              text: defaultCopy.supervision.stopping,
+              short: defaultCopy.supervision.stopping,
+            }
           : rowState(t, defaultCopy.sidebar.state, {
               session: sessionMode,
               alert: alertBySession.get(t.id),
@@ -1631,126 +1664,133 @@ export function Sidebar({
 
           {open && can("runs:read") && (
             <section
+              ref={heading}
               aria-label="Sessions"
               data-view={view}
               className="humagen-sidebar-reveal flex shrink-0 flex-col pt-4 first:pt-1 max-md:pt-2"
             >
-              {/* The label stays in reach while the list scrolls under it. */}
-              <Label
-                fold={recentsFold}
-                // The whole list, as a table with its own filters.
-                all={
-                  <a
-                    href={href({ page: "sessions" })}
-                    aria-label={nav.allSessions}
-                    title={nav.allSessions}
-                    aria-current={route.page === "sessions" ? "page" : undefined}
-                    onClick={(event) => follow(event, () => go({ page: "sessions" }))}
-                    className="inline-flex size-7 shrink-0 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current=page]:bg-aui-hover aria-[current=page]:text-aui-fg pointer-coarse:size-11"
-                  >
-                    <PLACE_ICONS.sessions size={14} />
-                  </a>
-                }
-                action={
-                  <Popover
-                    narrow
-                    align="right"
-                    label={defaultCopy.chat.filter(filters)}
-                    className="relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg"
-                    button={
-                      <>
-                        <SlidersIcon size={16} />
-                        {(filters > 0 || view !== "flat") && (
-                          <span
-                            aria-hidden
-                            className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-aui-fg"
-                          />
-                        )}
-                      </>
-                    }
-                  >
-                    {(close) => (
-                      <div className="aui-scroll flex max-h-[60vh] flex-col overflow-y-auto">
-                        {bulkAllowed && recentRows.length > 0 && !bulk.active && (
-                          <button
-                            type="button"
-                            className={menuRow()}
-                            onClick={() => {
-                              close();
-                              bulk.start();
-                            }}
-                          >
-                            <ListChecksIcon size={16} /> {defaultCopy.sessionSelection.start}
-                          </button>
-                        )}
-                        <Choices<ListView>
-                          title="View"
-                          value={view}
-                          options={[
-                            { value: "flat", label: defaultCopy.sidebar.views.flat },
-                            { value: "projects", label: defaultCopy.sidebar.views.projects },
-                            { value: "recents", label: defaultCopy.sidebar.views.recents },
-                            {
-                              value: "archived",
-                              label: `${defaultCopy.sidebar.archived}${marks.archived.length ? ` (${marks.archived.length})` : ""}`,
-                            },
-                          ]}
-                          onChange={setView}
-                        />
-                        <Choices
-                          title="Status"
-                          value={standing}
-                          options={[
-                            { value: "", label: "All" },
-                            { value: "running", label: "Running" },
-                            { value: "failed", label: "Failed" },
-                          ]}
-                          onChange={setStanding}
-                        />
-                        {answering.length > 1 && (
-                          <Choices
-                            title="Agent"
-                            value={agent}
+              {/* Choosing several, the bar stands where the heading was, so no row moves. On
+                  a phone it is along the bottom edge, and the heading stays. */}
+              {!headed && (
+                <Label
+                  fold={recentsFold}
+                  // The whole list, as a table with its own filters.
+                  all={
+                    <a
+                      href={href({ page: "sessions" })}
+                      aria-label={nav.allSessions}
+                      title={nav.allSessions}
+                      aria-current={route.page === "sessions" ? "page" : undefined}
+                      onClick={(event) => follow(event, () => go({ page: "sessions" }))}
+                      className="inline-flex size-7 shrink-0 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current=page]:bg-aui-hover aria-[current=page]:text-aui-fg pointer-coarse:size-11"
+                    >
+                      <PLACE_ICONS.sessions size={14} />
+                    </a>
+                  }
+                  action={
+                    <Popover
+                      narrow
+                      align="right"
+                      label={defaultCopy.chat.filter(filters)}
+                      className="relative inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-expanded:bg-aui-hover aria-expanded:text-aui-fg"
+                      button={
+                        <>
+                          <SlidersIcon size={16} />
+                          {(filters > 0 || view !== "flat") && (
+                            <span
+                              aria-hidden
+                              className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-aui-fg"
+                            />
+                          )}
+                        </>
+                      }
+                    >
+                      {(close) => (
+                        <div className="aui-scroll flex max-h-[60vh] flex-col overflow-y-auto">
+                          {bulkAllowed && recentRows.length > 0 && !bulk.active && (
+                            <button
+                              type="button"
+                              className={menuRow()}
+                              onClick={() => {
+                                close();
+                                bulk.start();
+                              }}
+                            >
+                              <ListChecksIcon size={16} /> {defaultCopy.sessionSelection.start}
+                            </button>
+                          )}
+                          <Choices<ListView>
+                            title="View"
+                            value={view}
                             options={[
-                              { value: "", label: "Any" },
-                              ...answering.map((a) => ({
-                                value: a,
-                                label: agentShown(a),
-                                mark: <AgentMark name={a} size={12} />,
-                              })),
+                              { value: "flat", label: defaultCopy.sidebar.views.flat },
+                              { value: "projects", label: defaultCopy.sidebar.views.projects },
+                              { value: "recents", label: defaultCopy.sidebar.views.recents },
+                              {
+                                value: "archived",
+                                label: `${defaultCopy.sidebar.archived}${marks.archived.length ? ` (${marks.archived.length})` : ""}`,
+                              },
                             ]}
-                            onChange={setAgent}
+                            onChange={setView}
                           />
-                        )}
-                        {(filters > 0 || view !== "flat") && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clear();
-                              setView("flat");
-                            }}
-                            className="mt-1 rounded-aui border-[var(--humagen-rule)] border-t px-2.5 py-2 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
-                          >
-                            Reset to defaults
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </Popover>
-                }
-              >
-                {view === "archived"
-                  ? defaultCopy.sidebar.archived
-                  : grouped
-                    ? "Sessions"
-                    : defaultCopy.sidebar.recent}
-              </Label>
+                          <Choices
+                            title="Status"
+                            value={standing}
+                            options={[
+                              { value: "", label: "All" },
+                              { value: "running", label: "Running" },
+                              { value: "failed", label: "Failed" },
+                            ]}
+                            onChange={setStanding}
+                          />
+                          {answering.length > 1 && (
+                            <Choices
+                              title="Agent"
+                              value={agent}
+                              options={[
+                                { value: "", label: "Any" },
+                                ...answering.map((a) => ({
+                                  value: a,
+                                  label: agentShown(a),
+                                  mark: <AgentMark name={a} size={12} />,
+                                })),
+                              ]}
+                              onChange={setAgent}
+                            />
+                          )}
+                          {(filters > 0 || view !== "flat") && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                clear();
+                                setView("flat");
+                              }}
+                              className="mt-1 rounded-aui border-[var(--humagen-rule)] border-t px-2.5 py-2 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
+                            >
+                              Reset to defaults
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </Popover>
+                  }
+                >
+                  {view === "archived"
+                    ? defaultCopy.sidebar.archived
+                    : grouped
+                      ? "Sessions"
+                      : defaultCopy.sidebar.recent}
+                </Label>
+              )}
               {bulkAllowed && (bulk.active || bulkOpened) && (
-                <div hidden={!recentsFold.open} className="sticky top-0 z-[12] mx-2 bg-aui-bg">
-                  <Suspense fallback={null}>
+                <div
+                  hidden={!recentsFold.open}
+                  className={`px-2 ${headed ? "sticky top-0 z-[12] bg-[var(--humagen-plane)]" : ""}`}
+                >
+                  <Suspense fallback={headed ? <div className="h-8 pointer-coarse:h-11" /> : null}>
                     <SessionBulkControls
-                      key={bulkScope}
-                      visible={bulk.active && recentRows.length > 0}
+                      scope={bulkScope}
+                      visible={choosing}
                       picked={bulk.picked}
                       all={bulk.all}
                       projects={projects}
@@ -1770,31 +1810,15 @@ export function Sidebar({
                 </div>
               )}
               {note && (
-                <p
-                  role="status"
-                  className="mx-3 mb-1 flex items-center gap-2 rounded-aui bg-aui-hover px-2.5 py-1.5 text-aui-xs text-aui-muted"
+                <UndoNote
+                  className="mx-2 mb-1"
+                  onUndo={undoArchive}
+                  onDismiss={() => setNote(null)}
                 >
-                  <span className="min-w-0 flex-1">
-                    {note.archived
-                      ? defaultCopy.sidebar.archivedNote
-                      : defaultCopy.sidebar.unarchivedNote}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={undoArchive}
-                    className="shrink-0 rounded-aui px-1.5 font-medium text-aui-fg hover:bg-aui-bg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
-                  >
-                    {defaultCopy.sidebar.undo}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setNote(null)}
-                    aria-label="Dismiss"
-                    className="shrink-0 rounded-aui px-1 text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
-                  >
-                    ×
-                  </button>
-                </p>
+                  {note.archived
+                    ? defaultCopy.sidebar.archivedNote
+                    : defaultCopy.sidebar.unarchivedNote}
+                </UndoNote>
               )}
               <ul
                 className="px-2 pb-3"
@@ -1836,7 +1860,7 @@ export function Sidebar({
                 {view === "flat" &&
                   (grouped
                     ? groups.map((group, index) => (
-                        <li key={group.id} className={index ? "pt-3" : ""}>
+                        <li key={group.id} className={index ? "pt-5" : "pt-1.5"}>
                           <p className="px-2.5 pb-1 text-aui-xs text-aui-muted">
                             {labels[group.id]}
                           </p>
@@ -1848,7 +1872,7 @@ export function Sidebar({
                   recentGroups(recentRows, new Date(now)).map((g, i) => (
                     <li
                       key={g.day}
-                      className={i === 0 ? "" : "pt-3"}
+                      className={i === 0 ? "pt-1.5" : "pt-5"}
                       data-testid="recents-group"
                       data-day={g.day}
                     >
@@ -1974,6 +1998,7 @@ export function Sidebar({
         )}
         {tip}
         <div
+          data-sidebar-foot
           className={`flex shrink-0 items-center gap-1 border-aui-border border-t py-1.5 ${open ? "pr-1.5 pl-3.5" : "flex-col px-1.5"}`}
         >
           <div className={open ? "min-w-0 flex-1" : ""}>

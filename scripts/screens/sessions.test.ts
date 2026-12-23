@@ -20,7 +20,6 @@ const ids = {
   draft: "th-0123456789abcdef",
   whoAgent: { id: "s_who_agent" },
   whoNamed: { id: "s_who_named" },
-  handedOff: { id: "s_handed_off" },
 } as SessionFixtures;
 
 /** Runs selector actions without starting Playwright or claiming browser validation. */
@@ -63,11 +62,11 @@ function recorder({ pickerVisible = true, fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 53 unique states at all five widths", () => {
+test("the canonical session suite keeps 55 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 53);
+  assert.equal(screens.length, 55);
   assert.equal(new Set(screens.map((screen) => screen.name)).size, screens.length);
-  assert.equal(screens.length * viewports().length, 265);
+  assert.equal(screens.length * viewports().length, 275);
   for (const [name, path] of Object.entries({
     new: "/",
     "home-next-actions": "/",
@@ -75,6 +74,8 @@ test("the canonical session suite keeps 53 unique states at all five widths", ()
     "session-reply-approval": "/messages/s_work",
     sessions: "/sessions",
     alerts: "/alerts",
+    "alerts-selection": "/alerts",
+    "notifications-selection": "/notifications",
     "notifications-muted": "/settings/notifications",
     "project-action-items": "/projects/Launch",
     agents: "/agents",
@@ -87,8 +88,6 @@ test("the canonical session suite keeps 53 unique states at all five widths", ()
     audit: "/settings/audit",
     "workbench-coordinator": "/messages/s_who_agent",
     "session-legacy-routing": "/messages/s_who_named",
-    "session-handoff": "/messages/s_handed_off",
-    "session-handoff-failed": "/messages/s_handed_off",
     "session-pane-tabs": "/messages/s_work?panel=details",
   })) {
     assert.equal(screens.find((screen) => screen.name === name)?.path, path);

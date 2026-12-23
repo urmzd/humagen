@@ -947,13 +947,10 @@ export const defaultCopy = {
     delete: "Delete",
     markAllRead: "Mark All Read",
     selectAll: "Select All",
-    clear: "Clear",
     select: (subject: string) => `Select ${subject}`,
-    selected: (n: number) => `${n} selected`,
     actions: (subject: string) => `Actions for ${subject}`,
     bulk: "Selected notifications",
-    undo: "Undo",
-    dismissNote: "Dismiss",
+    prompt: "Select notifications",
     hiddenDone: (n: number) => (n === 1 ? "Moved to Hidden." : `${n} moved to Hidden.`),
     deletedDone: (n: number) => (n === 1 ? "Notification deleted." : `${n} notifications deleted.`),
     readAllDone: (n: number) => (n === 1 ? "1 marked read." : `${n} marked read.`),
@@ -4291,7 +4288,9 @@ export const defaultCopy = {
     table: {
       label: "Alerts",
       selectAll: "Select all alerts",
-      selected: (n: number) => `${n} selected`,
+      /** The bar over the table once rows are ticked, for assistive technology. */
+      bar: "Alert selection",
+      prompt: "Select alerts",
       alert: "Alert",
       source: "Source",
       priority: "Priority",
@@ -4299,8 +4298,6 @@ export const defaultCopy = {
     },
     markSelectedDone: "Mark Selected Done",
     /** In a row's menu: starts choosing several, with this one chosen. */
-    select: "Select",
-    cancelSelection: "Cancel",
     /** The phone's button for the priority, audience and source filters. */
     filters: (on: number) => (on ? `Filters, ${on} on` : "Filters"),
     snooze: "Snooze 1h",
@@ -4618,6 +4615,15 @@ export const defaultCopy = {
       alert: (title: string) => `Alert: ${title}`,
       unread: "Unread",
     },
+    /** The same states in one word, on the row's second line. */
+    stateShort: {
+      approval: "Needs you",
+      question: "Needs you",
+      waiting: "Waiting",
+      failed: "Failed",
+      working: "Working",
+      alert: "Alert",
+    },
     /** The sections of the sidebar's list, each with its count. */
     participated: "Participated",
     recent: "Recent",
@@ -4654,6 +4660,8 @@ export const defaultCopy = {
     /** The question over the menu's rows. */
     question: "For this session",
     title: "Approvals",
+    /** Opens a request's line on the page of approvals. */
+    show: (request: string) => `Show the request: ${request}`,
     /** The two modes, each with the one line its menu row says. The API calls Manual "ask". */
     ask: "Manual",
     askHint: "The agent or tool sends approval requests to you or its designated reviewers.",
@@ -4707,50 +4715,7 @@ export const defaultCopy = {
     cancelPostOnly: "Cancel Post Only",
     postOnlyHint: "No agent answers it, unless it tags one.",
     postOnlyOn: "Next message: posted only",
-    /**
-     * The handoff under Who coordinates: Hand Off opens a menu of the agents
-     * it may go to, picking one asks the question, and its Hand Off sends.
-     */
-    handOff: "Hand Off",
-    /** The Hand Off control's and its menu's name for assistive technology. */
-    handOffLabel: "Hand off this session",
-    handOffFilter: "Filter by name or @handle",
-    /** The menu's groups: the session's own agents first, then everyone else. */
-    inSession: "In this session",
-    otherAgents: "Other agents",
-    /** Why an agent in this session is offered first, under its name. */
-    previousCoordinator: "Previous coordinator",
-    specialist: "Specialist",
-    /** The question a pick asks, and what it changes. */
-    handOffAsk: (agent: string) => `Hand to ${agent}?`,
-    handOffWhat: "It answers untagged messages from now on. Earlier replies keep their agent.",
-    /** The question's Hand Off, by its full name, and the same while it is sent. */
-    handOffTo: (agent: string) => `Hand off to ${agent}`,
-    handingOff: "Handing Off…",
-    handingOffTo: (agent: string) => `Handing off to ${agent}`,
-    /** Said once the server has the session with the agent it went to. */
-    handedTo: (agent: string) => `Handed to ${agent}.`,
-    /** Right after a handoff: one press hands the session back. */
-    handBack: "Hand Back",
-    handBackTo: (agent: string) => `Hand back to ${agent}`,
-    handingBack: "Handing Back…",
-    handingBackTo: (agent: string) => `Handing back to ${agent}`,
-    handOffNone: "No other agent can coordinate this session.",
-    handOffUnread: "Could not load the agents this session can go to.",
     failed: "Could not change who answers. Try again.",
-    /**
-     * A failed handoff, once the session read again says who still
-     * coordinates: {agent}, the one placeholder it takes. A string, so a
-     * workspace's branding.copy can still reword it.
-     */
-    handOffFailed: "The handoff did not go through, so {agent} still coordinates. Try again.",
-    /** A failed handoff, once the session read again says another agent took it meanwhile. */
-    handOffFailedMoved: (agent: string) =>
-      `The handoff did not go through, and ${agent} coordinates now. Try again.`,
-    /** A failed handoff the session could not be read again after. */
-    handOffUnconfirmed: "The console could not confirm the handoff. Try again.",
-    /** A handoff the server answered with another agent coordinating, handed on meanwhile. */
-    coordinatesNow: (agent: string) => `${agent} coordinates this session now.`,
     /** The transcript's line for a handoff. */
     handedOff: (who: string, from: string, to: string) =>
       `${who} handed this session from @${from} to @${to}`,
@@ -4958,30 +4923,23 @@ export const defaultCopy = {
     couldNotFinish: (agent: string) => `${agent} could not finish`,
     couldNotReply: (agent: string) => `${agent} could not send its answer`,
     because: {
-      no_model_provider:
-        "Its model provider is not enabled. An admin can turn it on in Settings > Model providers.",
-      credential: "A sign-in or key it uses was refused. An admin can check its connections.",
+      no_model_provider: "Its model provider is off. An admin can turn it on in Settings.",
+      credential: "A key or sign-in was refused. An admin can check its connections.",
       provider_credential:
-        "Its model provider's key could not be read. An admin can check it in Settings > Model providers.",
-      budget:
-        "It reached its spending limit. An admin can raise the limit, then you can try again.",
-      rate_limited: "A service it uses got too many requests. Wait a moment, then try again.",
-      provider_rate_limited:
-        "Its model provider got too many requests. Wait a moment, then try again.",
-      permission_denied:
-        "It does not have permission to do this. An admin can give it the access it needs.",
-      timeout: "It ran out of time. Try again, or ask for less at once.",
+        "Its model provider's key could not be read. An admin can check it in Settings.",
+      budget: "It reached its spending limit. An admin can raise it.",
+      rate_limited: "A service it uses is busy. Try again in a moment.",
+      provider_rate_limited: "Its model provider is busy. Try again in a moment.",
+      permission_denied: "It lacks permission for this. An admin can grant it.",
+      timeout: "It ran out of time. Try again, or ask for less.",
       unavailable: "A service it needs did not answer. Try again shortly.",
-      failed_steps:
-        "Several steps in a row failed, so it stopped. Open the steps above to see why.",
-      max_iterations:
-        "It used every step it may take and could not answer from what it had. Ask for less at once, or ask an admin to raise its step limit.",
-      output_limit:
-        "Its answer was longer than its model can write in one go. Ask for less at once, or for it in parts.",
+      failed_steps: "Several steps failed in a row. Open them above to see why.",
+      max_iterations: "It ran out of steps. Ask for less, or have an admin raise the limit.",
+      output_limit: "Its answer was too long to finish. Ask for it in parts.",
       undeliverable:
-        "The app this conversation is in refused the answer. Check that the app is still connected, then try again.",
+        "The app here refused its answer. Check it is still connected, then try again.",
       max_attempts: "It failed on every try.",
-      unknown: "It stopped on an error. Try again, or report it if it happens again.",
+      unknown: "It stopped on an error. Try again, or report it.",
       data_guard: "The data guard withheld the request to its model provider.",
       provider_error: "Its model provider answered with an error.",
       provider_timeout: "Its model provider did not answer in time.",
@@ -4996,29 +4954,27 @@ export const defaultCopy = {
      */
     line: {
       dataGuardSize:
-        "The request is larger than the 64 KiB the data guard reads at once. Start a new conversation, or ask for less at once.",
+        "The request is too large for the data guard (64 KiB). Start a new conversation, or ask for less.",
       dataGuardFields:
-        "The request has more separate parts than the 1,024 the data guard reads at once. Start a new conversation, or ask for less at once.",
+        "The request has too many parts for the data guard (1,024). Start a new conversation, or ask for less.",
       dataGuardTools:
-        "The agent's instructions and tools leave the conversation too little room under the data guard's limit in this project. An admin can give the agent fewer tools.",
+        "Its tools and instructions leave no room under the data guard's limit. An admin can remove some tools.",
       dataGuardPolicy: (providers: string) =>
-        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds something the policy keeps from it, such as a secret. An admin can check the data guard in Model providers settings.`,
+        `The data guard's policy kept the request from ${providers || "its model provider"}. The project may not allow that model, or the conversation holds a secret. An admin can check the policy.`,
       dataGuardUnreadable: (providers: string) =>
-        `The data guard could not read the request to ${providers || "its model provider"}, so it held it back. It cannot inspect encoded data, such as long base64 text, or more than 1024 separate text fields. Start a new conversation without that content.`,
-      dataGuardScope:
-        "The data guard checks a request only within a project, and this conversation has none. Start it in a project.",
-      dataGuardProjectChanged:
-        "The conversation's project changed while the data guard was checking the request. Try again.",
+        `The data guard could not read the request to ${providers || "its model provider"}. Start a new conversation without encoded data, such as base64.`,
+      dataGuardScope: "The data guard works only in a project. Start this conversation in one.",
+      dataGuardProjectChanged: "The project changed during the data guard's check. Try again.",
       dataGuardTimeout: (providers: string) =>
-        `The data guard did not finish checking the request to ${providers || "its model provider"} in time. Try again, or ask for less at once.`,
+        `The data guard took too long to check the request to ${providers || "its model provider"}. Try again, or ask for less.`,
       dataGuard: (providers: string) =>
         `The data guard withheld the request to ${providers || "its model provider"}.`,
       dataGuardUnchecked: (providers: string) =>
-        `The data guard could not check the request to ${providers || "its model provider"}, so it held it back. Try again shortly.`,
+        `The data guard could not check the request to ${providers || "its model provider"}. Try again shortly.`,
       noModel: (provider: string, model: string) =>
         `${provider || "Its model provider"} has no model named ${model}.`,
-      providerError: (provider: string, status?: string) =>
-        `${provider || "Its model provider"} answered with an error${status ? ` (${status})` : ""}.`,
+      providerError: (provider: string, status?: string, reason?: string) =>
+        `${provider || "Its model provider"} answered with an error${status ? ` (${status})` : ""}${reason ? `: ${reason}` : ""}.`,
       providerTimeout: (provider: string) =>
         `${provider || "Its model provider"} did not answer in time.`,
       refusedTool: (tool: string) =>
@@ -5036,10 +4992,11 @@ export const defaultCopy = {
    * of facts, Retry, and the rest in its ⋯ menu.
    */
   turnCallout: {
-    tries: (n: number) => (n === 1 ? "1 try" : `${n} tries`),
+    /** One try is what every turn has, so only more are said. */
+    tries: (n: number) => (n > 1 ? `${n} tries` : ""),
     /** While the runtime tries again. `of` is the turn's budget, when known. */
     retrying: (attempt: number, of?: number) =>
-      of ? `Retrying · ${attempt} of ${of}` : `Retrying · attempt ${attempt}`,
+      of ? `Retrying, ${attempt} of ${of}` : `Retrying, attempt ${attempt}`,
     /** Every try in the budget failed, and the record has not said the turn failed yet. */
     allTriesFailed: (n: number) => `All ${n} tries failed`,
     /** A person's Retry, before its first try has an answer. */
@@ -5054,7 +5011,7 @@ export const defaultCopy = {
     /** A turn that worked after some of its tries failed. */
     retried: (failed: number) =>
       failed === 1 ? "Failed once, then retried" : `Failed ${failed} times, then retried`,
-    alert: { open: "Alert open", done: "Alert done", snoozed: "Alert snoozed" },
+    alert: { done: "Alert done", snoozed: "Alert snoozed" },
     details: "Details",
     showDetails: "Show Details",
     hideDetails: "Hide Details",
@@ -5081,6 +5038,7 @@ export const defaultCopy = {
       reported: "Reported",
       copyDetails: "Copy Details",
       openRun: "Open Run",
+      openAlert: "Open Alert",
       markDone: "Mark Alert Done",
       reopen: "Reopen Alert",
     },
@@ -6845,13 +6803,23 @@ export const defaultCopy = {
    * (SessionViews.tsx, SessionContext.tsx): where the session runs, how full
    * its context is, the connectors it may reach, what it made and changed.
    */
+  /** Choosing several, said the same way on every list (SelectionBar, UndoNote). */
+  selection: {
+    /** Starts choosing several, above a stacked list and in a row's menu. */
+    start: "Select",
+    all: "Select All",
+    clear: "Clear Selection",
+    selected: (n: number) => `${n} selected`,
+    undo: "Undo",
+    dismiss: "Dismiss",
+  },
   sessionSelection: {
     start: "Select Sessions",
+    /** The bar with nothing picked yet. */
+    prompt: "Select sessions",
     actions: "Session selection",
     more: "More selection actions",
     selectLoaded: "Select All Loaded",
-    deselect: "Deselect All",
-    selected: (n: number) => `${n} selected`,
     select: (title: string) => `Select ${title}`,
     archive: "Archive",
     pin: (n: number) => `Pin ${n}`,
@@ -6863,8 +6831,6 @@ export const defaultCopy = {
     deletionApproval:
       "An administrator must approve these deletion requests. The selected sessions will be archived while they wait.",
     cancel: "Cancel",
-    done: "Done",
-    undo: "Undo",
     updating: "Updating sessions…",
     failed: (n: number, reason: string) =>
       `${n} could not be updated.${reason ? ` ${reason}` : ""}`,

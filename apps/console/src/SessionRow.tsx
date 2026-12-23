@@ -1,5 +1,6 @@
+import { StateMark } from "@humagen/web";
 import { agentShown } from "./branding.ts";
-import { AgentTag, ItemCard, PriorityPill, StatusPill, Tag } from "./cards.tsx";
+import { AgentTag, ItemCard, SessionState, Tag } from "./cards.tsx";
 import { type ProjectRef, readableProject } from "./projects.ts";
 import { href, type Route } from "./route.ts";
 import {
@@ -11,8 +12,10 @@ import {
   sessionSource,
 } from "./sessionCenter.ts";
 import { ago } from "./ui.tsx";
+/** An alert's priority, said only when it is not the normal one. */
 export function AlertMark({ alert }: { alert: Alert }) {
-  return <PriorityPill priority={alertPriority(alert)} />;
+  const priority = alertPriority(alert);
+  return priority === "normal" ? null : <StateMark state={priority} />;
 }
 /**
  * One session a person started, as a card. What its agents did is inside it,
@@ -41,7 +44,7 @@ export function SessionRow({
         onOpen={() => go({ page: "conversation", id: session.id })}
         facts={
           <>
-            <StatusPill status={session.status} />
+            <SessionState status={session.status} />
             {attention && <AlertMark alert={attention} />}
             <AgentTag name={session.agent} />
             <Tag>{readableProject(session.project, projects, workspaceName)}</Tag>

@@ -38,8 +38,8 @@ async function openGroup(page: Page, text: RegExp) {
 
 async function assertRetryDock(page: Page) {
   const list = page.getByRole("list", { name: "Active runs" });
-  const row = list.getByRole("button", { name: /Retrying · attempt 13/ });
-  const label = row.getByText("Retrying · attempt 13", { exact: true });
+  const row = list.getByRole("button", { name: /Retrying, attempt 13/ });
+  const label = row.getByText("Retrying, attempt 13", { exact: true });
   await label.waitFor();
   const stop = list.getByRole("button", { name: "Stop GitHub Reviewer" });
   const [rowBox, labelBox, stopBox, listBox] = await Promise.all([

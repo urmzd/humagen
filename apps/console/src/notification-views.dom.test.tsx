@@ -188,7 +188,7 @@ test("hiding from a row moves it to Hidden and offers Undo, which brings it back
   assert.deepEqual(box.calls.at(-1), { ids: ["m1"], mark: "hide" });
   const toast = await screen.findByTestId("undo-toast");
   assert.ok(within(toast).getByText(vc.hiddenDone(1)));
-  fireEvent.click(within(toast).getByRole("button", { name: vc.undo }));
+  fireEvent.click(within(toast).getByRole("button", { name: defaultCopy.selection.undo }));
   assert.deepEqual(box.calls.at(-1), { ids: ["m1"], mark: "unhide" });
   await waitFor(() => assert.ok(row("m1")));
   assert.equal(screen.queryByTestId("undo-toast"), null);
@@ -210,7 +210,7 @@ test("delete asks for no confirmation: it goes, and Undo restores it", async () 
   assert.equal(screen.queryByRole("alertdialog"), null, "no confirm dialog");
   const toast = await screen.findByTestId("undo-toast");
   assert.ok(within(toast).getByText(vc.deletedDone(1)));
-  fireEvent.click(within(toast).getByRole("button", { name: vc.undo }));
+  fireEvent.click(within(toast).getByRole("button", { name: defaultCopy.selection.undo }));
   assert.deepEqual(box.calls.at(-1), { ids: ["m1"], mark: "restore" });
   await waitFor(() => assert.ok(row("m1")));
 });
@@ -230,7 +230,7 @@ test("rows are selected to mark many at once, by click or with x, and Mark All R
   // x on a focused row picks it too.
   fireEvent.click(row("m2") as HTMLElement);
   fireEvent.keyDown(row("m2") as HTMLElement, { key: "x" });
-  await waitFor(() => assert.ok(within(bulk).getByText(vc.selected(2))));
+  await waitFor(() => assert.ok(within(bulk).getByText(defaultCopy.selection.selected(2))));
   fireEvent.click(within(bulk).getByRole("button", { name: vc.hide }));
   assert.deepEqual(box.calls.at(-1), { ids: ["m1", "m2"].sort(), mark: "hide" });
   await waitFor(() => assert.equal(row("m1"), null));
@@ -262,7 +262,7 @@ test("a new view starts with nothing picked", () => {
   const { rerender } = render(at("inbox"));
   const bulk = () => screen.getByRole("toolbar", { name: vc.bulk });
   fireEvent.click(screen.getByRole("checkbox", { name: vc.select("Signups published") }));
-  assert.ok(within(bulk()).getByText(vc.selected(1)));
+  assert.ok(within(bulk()).getByText(defaultCopy.selection.selected(1)));
   // The same mailbox, kept mounted, shown another view.
   rerender(at("unread"));
   assert.equal(screen.queryByRole("toolbar", { name: vc.bulk }), null);
@@ -416,7 +416,9 @@ test("j/k navigate, u marks unread, e hides with Undo, and typing never triggers
   await waitFor(() => assert.equal(row("m1"), null));
   assert.deepEqual(box.calls.at(-1), { ids: ["m1"], mark: "hide" });
   fireEvent.click(
-    within(await screen.findByTestId("undo-toast")).getByRole("button", { name: vc.undo }),
+    within(await screen.findByTestId("undo-toast")).getByRole("button", {
+      name: defaultCopy.selection.undo,
+    }),
   );
   await waitFor(() => assert.ok(row("m1")));
 });

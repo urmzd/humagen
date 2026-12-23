@@ -242,7 +242,6 @@ export function DetailsTab({
   runs,
   thread,
   chosen,
-  handoff,
   limits,
   specialists,
   coordinator,
@@ -252,7 +251,7 @@ export function DetailsTab({
   // Who answers the session, as the session's view says (RFC 0019): nobody
   // is shown in its place when the view names nobody.
   const from = coordinator && coordinatorFrom(coordinator.from);
-  const coordinated = !!coordinator || !!specialists?.length || !!handoff;
+  const coordinated = !!coordinator || !!specialists?.length;
   return (
     <>
       {view.kind === "summary" && (coordinated || !!limits) && (
@@ -277,8 +276,6 @@ export function DetailsTab({
                   value={from}
                 />
               )}
-              {/* The way to hand the session off sits with what it changes, the coordinator. */}
-              {handoff && <li className="pr-2.5 pl-9.5">{handoff}</li>}
               {!!specialists?.length && (
                 <li>
                   <ul className="flex flex-col" aria-label={coordination.specialists}>

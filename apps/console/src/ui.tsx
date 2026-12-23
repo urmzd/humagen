@@ -1,14 +1,13 @@
 import { defaultCopy } from "@humagen/components";
 import {
   CheckIcon,
-  EllipsisIcon,
   EllipsisVerticalIcon,
   PlusIcon,
   SearchIcon,
   Tooltip,
   XIcon,
 } from "@humagen/renderweb";
-import { AgentInitials, AgentOrb, type OrbState, usePresence } from "@humagen/web";
+import { AgentInitials, type OrbState, usePresence } from "@humagen/web";
 import { createPortal } from "react-dom";
 import { agentHue, requestAgentHue, subscribeHues } from "./agentHues.ts";
 import { agentShown, brandShown } from "./branding.ts";
@@ -844,10 +843,10 @@ export function AgentTint({
 }
 
 /**
- * An agent's mark is its bot in its own color. The same mark sits beside its
- * answers, where it moves while the agent works, so the mark in a list and
- * the presence in a conversation are one thing. Below 16px there is no room
- * for a bot, and the mark is the orb alone, in the agent's color. The entry
+ * An agent's mark is its face in its own color: one flat shape at the size of
+ * a line of text, its mascot where there is room (AgentInitials). The same
+ * mark sits beside its answers, where it moves while the agent works, so the
+ * mark in a list and the presence in a conversation are one thing. The entry
  * agent is the product itself: its mark is Humagen's at every size, in the
  * theme's own black or white, or the workspace's logo when it has one.
  * Humagen's mark moves only by the `state` it is given: with none it is
@@ -875,11 +874,7 @@ export function AgentMark({
       className="inline-flex shrink-0 items-center align-middle"
       style={{ "--aui-accent-h": hueOf(name) } as CSSProperties}
     >
-      {size >= 16 ? (
-        <AgentInitials name={brandShown(name)} lookOf={name} state={state} size={size} hop={hop} />
-      ) : (
-        <AgentOrb state={state} size={size} label="" hop={hop} agent={name} />
-      )}
+      <AgentInitials name={brandShown(name)} lookOf={name} state={state} size={size} hop={hop} />
     </span>
   );
 }
@@ -1427,7 +1422,7 @@ export function PageActions({
   );
 }
 
-/** The More control: a square icon button with three vertical dots, after a page's other actions. */
+/** The More control: a square icon button with three vertical dots, the last control in its row (DES-176). */
 const moreControl =
   "inline-flex size-9 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent aria-expanded:bg-aui-hover aria-expanded:text-aui-fg";
 
@@ -1465,6 +1460,14 @@ export function MoreMenu({
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   const shift = useInsideGutter(list, root, open);
+  // At the foot of the screen, as in a phone's selection bar, it opens upwards.
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!open) return setUp(false);
+    const at = root.current?.getBoundingClientRect();
+    const tall = (list.current?.offsetHeight ?? 0) + 16;
+    if (at) setUp(at.bottom + tall > window.innerHeight && at.top > tall);
+  }, [open]);
   const everyday = items.filter((i) => !i.destructive);
   const destructive = items.filter((i) => i.destructive);
 
@@ -1531,7 +1534,7 @@ export function MoreMenu({
           }
         }}
       >
-        <EllipsisIcon size={18} />
+        <EllipsisVerticalIcon size={18} />
       </button>
       {open && (
         <div
@@ -1561,7 +1564,7 @@ export function MoreMenu({
               close();
             }
           }}
-          className="humagen-glass-pop absolute top-full right-0 z-40 mt-2 flex w-56 max-w-[calc(100vw-2rem)] flex-col rounded-aui-lg p-1.5"
+          className={`humagen-glass-pop absolute right-0 z-40 flex w-56 max-w-[calc(100vw-2rem)] flex-col rounded-aui-lg p-1.5 ${up ? "bottom-full mb-2" : "top-full mt-2"}`}
         >
           {everyday.map(entry)}
           {everyday.length > 0 && destructive.length > 0 && <MenuSeparator />}

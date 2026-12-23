@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { ActionId, type UiAction } from "@humagen/core";
-import { ActionsExtraContext, WebSurface } from "@humagen/renderweb";
+import { WebSurface } from "@humagen/renderweb";
 import {
   AgentMessage,
   AgentNameContext,
@@ -122,6 +122,7 @@ function TurnView({
     canRun: false,
     alerts: [],
     canWriteAlerts: false,
+    fix,
     ownRetry: false,
     onChanged: () => {},
   });
@@ -144,31 +145,27 @@ function TurnView({
         <RunFeedbackHost turn={shown}>
           {(rated) => (
             <CallThreads run={run} calls={rated.tasks.some((t) => t.subagent)}>
-              <ActionsExtraContext.Provider
-                value={fix ? (block) => (block === `failure:${rated.id}` ? fix : null) : null}
-              >
-                <FailureHostContext.Provider value={card.host}>
-                  <AgentMessage
-                    coordinator={run.agent === workspaceCoordinator()}
-                    DelegateMark={AgentMark}
-                    actions={actions}
-                    stop={stop}
-                    itemStops={itemStops}
-                    disclaimer={false}
-                    activity={false}
-                    timestamp={<MessageTime at={answeredAt(run)} />}
-                    turn={rated}
-                    copy={copyFor(ask)}
-                    decisionAllowed={(i) =>
-                      !ask?.some((question) => question.question === i.id && !question.yours)
-                    }
-                    itemActions={itemActions(run)}
-                    capabilities={{ regenerate: !refused }}
-                    onAskAgent={onAsk}
-                    onRedirect={onRedirect}
-                  />
-                </FailureHostContext.Provider>
-              </ActionsExtraContext.Provider>
+              <FailureHostContext.Provider value={card.host}>
+                <AgentMessage
+                  coordinator={run.agent === workspaceCoordinator()}
+                  DelegateMark={AgentMark}
+                  actions={actions}
+                  stop={stop}
+                  itemStops={itemStops}
+                  disclaimer={false}
+                  activity={false}
+                  timestamp={<MessageTime at={answeredAt(run)} />}
+                  turn={rated}
+                  copy={copyFor(ask)}
+                  decisionAllowed={(i) =>
+                    !ask?.some((question) => question.question === i.id && !question.yours)
+                  }
+                  itemActions={itemActions(run)}
+                  capabilities={{ regenerate: !refused }}
+                  onAskAgent={onAsk}
+                  onRedirect={onRedirect}
+                />
+              </FailureHostContext.Provider>
             </CallThreads>
           )}
         </RunFeedbackHost>

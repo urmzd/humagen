@@ -27,7 +27,7 @@ export function MessageActionRow({
     <div
       role="toolbar"
       aria-label={copy.conversation.messageActions}
-      className="aui-message-actions mt-1 md:-ml-2 flex min-w-0 flex-wrap items-center gap-0.5"
+      className="aui-message-actions mt-1 md:-ml-2 flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden"
     >
       {text && (copyControl ?? <CopyButton text={text} label={copyLabel} note="above" />)}
       {children}

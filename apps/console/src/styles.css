@@ -1128,7 +1128,10 @@ html[data-gallery], html[data-gallery] body, html[data-gallery] #root {
     padding-bottom: env(safe-area-inset-bottom);
   }
   /* The tab bar reaches the screen's edge itself, and keeps its marks clear of the home indicator. */
-  .humagen-content:has(> .humagen-phone-tabs) { padding-bottom: 0; }
+  .humagen-content:has(> :is(.humagen-phone-tabs, [data-selection-dock])) { padding-bottom: 0; }
+  /* Choosing several, the bar that acts on them stands where the places were (DES-176). */
+  .humagen-content:has(> [data-selection-dock]) > :is(.humagen-phone-tabs, [data-setup-tip="line"]),
+  .humagen-sidebar:has(> [data-selection-dock]) > :is([data-sidebar-foot], [data-setup-tip]) { display: none; }
   :root[data-keyboard] .humagen-content { padding-bottom: 0; }
 
   /*

@@ -409,7 +409,7 @@ test("a failed answer's own alert is a fact in its callout, marked done from its
     failed,
   );
   // No line of its own: the alert is a fact in the failure's callout, and its menu marks it done.
-  const status = await screen.findByRole("link", { name: "Alert open" });
+  const status = await screen.findByRole("link", { name: "Alert" });
   assert.equal(document.querySelector("section[data-alert-line]"), null);
   const callout = status.closest<HTMLElement>('[data-aui="status-callout"]');
   assert.ok(callout?.closest('[data-turn-id="r-1"]'));
@@ -438,7 +438,7 @@ test("a failed answer's own alert is a fact in its callout, marked done from its
   fireEvent.click(more());
   fireEvent.click(within(callout as HTMLElement).getByRole("menuitem", { name: "Reopen Alert" }));
   await waitFor(() => assert.deepEqual(writes, [{ state: "resolved" }, { state: "open" }]));
-  await screen.findByRole("link", { name: "Alert open" });
+  await screen.findByRole("link", { name: "Alert" });
 });
 
 test("an alert about a turn not loaded yet is listed as earlier, not placed among other turns", async () => {
@@ -632,7 +632,7 @@ test("Active runs uses the transcript's cumulative count when a failed run is as
   const label = defaultCopy.turnCallout.retrying(2);
   const transcript = within(document.querySelector<HTMLElement>('[data-turn-id="r-2"]')!);
   await transcript.findByText(label);
-  assert.equal(transcript.queryByText(/Retrying · \d+ of \d+/), null);
+  assert.equal(transcript.queryByText(/Retrying, \d+ of \d+/), null);
   const list = within(screen.getByRole("list", { name: "Active runs" }));
   assert.ok(list.getByRole("button", { name: new RegExp(`Review it ${label}`) }));
   // The failed run and its retry are one row.

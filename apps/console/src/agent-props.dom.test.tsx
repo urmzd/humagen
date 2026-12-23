@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import {
   AgentInitials,
-  eyesOpen,
-  GLANCE,
-  type GlanceTimers,
-  glanceOffset,
+  FLAT_BELOW,
+  faceShapeOf,
+  faceShapes,
   type OrbState,
   PROP_FADE_MS,
   SETTLE_MS,
-  useIdleGlance,
+  type SettleTimers,
   useSettle,
 } from "@humagen/web";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
@@ -29,7 +28,7 @@ test("a mark holds the prop that says what its agent is doing", () => {
     ["waiting", "hourglass"],
   ];
   for (const [state, prop] of cases) {
-    const { container, unmount } = render(<AgentInitials name="lead" state={state} size={28} />);
+    const { container, unmount } = render(<AgentInitials name="lead" state={state} size={32} />);
     assert.equal(propOf(container)?.getAttribute("data-prop"), prop, state);
     assert.ok(!container.querySelector(".aui-orb"), `${state}: a mascot never carries the orb`);
     unmount();
@@ -38,7 +37,7 @@ test("a mark holds the prop that says what its agent is doing", () => {
 
 test("an idle or settled mark holds nothing, and a mascot never carries the orb", () => {
   for (const state of ["idle", "done", "error", "stopped"] as const) {
-    const { container, unmount } = render(<AgentInitials name="lead" state={state} size={28} />);
+    const { container, unmount } = render(<AgentInitials name="lead" state={state} size={32} />);
     assert.ok(!propOf(container), state);
     unmount();
   }
@@ -51,37 +50,56 @@ test("an idle or settled mark holds nothing, and a mascot never carries the orb"
   }
 });
 
-test("a mark under 24px keeps just the bot", () => {
-  for (const state of ["searching", "thinking", "calling", "composing", "waiting"] as const) {
-    const { container, unmount } = render(<AgentInitials name="lead" state={state} size={20} />);
-    assert.ok(!propOf(container), state);
+test("at the size of a line of text an agent is one flat shape: no prop, no canvas, and it moves only at work", () => {
+  for (const size of [12, 16, 20, 24, 28]) {
+    for (const state of ["idle", "waiting", "done", "error", "stopped"] as const) {
+      const { container, unmount } = render(
+        <AgentInitials name="lead" state={state} size={size} />,
+      );
+      const face = container.querySelector(".aui-face");
+      assert.ok(face, `${state} at ${size}px`);
+      assert.equal(face.getAttribute("data-live"), null, `${state} holds still`);
+      assert.ok(!propOf(container) && !container.querySelector("canvas, .hm-mascot"));
+      unmount();
+    }
+    const { container, unmount } = render(
+      <AgentInitials name="lead" state="calling" size={size} />,
+    );
+    assert.equal(container.querySelector(".aui-face")?.getAttribute("data-live"), "true");
+    assert.ok(!propOf(container), "nothing hangs off its side, over the name beside it");
     unmount();
   }
-  const { container } = render(<AgentInitials name="lead" state="searching" size={24} />);
+  const { container } = render(<AgentInitials name="lead" state="searching" size={FLAT_BELOW} />);
   assert.equal(propOf(container)?.getAttribute("data-prop"), "microscope");
 });
 
+test("an agent's silhouette is its handle's, and every silhouette is drawn", () => {
+  assert.equal(faceShapeOf("humagen-writer"), faceShapeOf("humagen-writer"));
+  const drawn = new Set(Array.from({ length: 60 }, (_, i) => faceShapeOf(`agent-${i}`)));
+  assert.deepEqual([...drawn].sort(), [...faceShapes].sort());
+});
+
 test("the hourglass holds still, and the other props loop", () => {
-  const waiting = render(<AgentInitials name="lead" state="waiting" size={28} />);
+  const waiting = render(<AgentInitials name="lead" state="waiting" size={32} />);
   assert.equal(propOf(waiting.container)?.getAttribute("data-motion"), "still");
   waiting.unmount();
-  const searching = render(<AgentInitials name="lead" state="searching" size={28} />);
+  const searching = render(<AgentInitials name="lead" state="searching" size={32} />);
   assert.equal(propOf(searching.container)?.getAttribute("data-motion"), "loop");
 });
 
 test("a prop fades out when the work stops, then goes", async () => {
-  const { container, rerender } = render(<AgentInitials name="lead" state="searching" size={28} />);
+  const { container, rerender } = render(<AgentInitials name="lead" state="searching" size={32} />);
   assert.ok(!propOf(container)?.hasAttribute("data-leaving"));
-  rerender(<AgentInitials name="lead" state="idle" size={28} />);
+  rerender(<AgentInitials name="lead" state="idle" size={32} />);
   assert.ok(propOf(container)?.hasAttribute("data-leaving"), "held for its fade");
   await waitFor(() => assert.ok(!propOf(container)), { timeout: PROP_FADE_MS * 10 });
 });
 
 /** Timers a test runs by hand: each pending one is fired in turn. */
-function handTimers(random = () => 0.5) {
+function handTimers() {
   let next = 1;
   const pending = new Map<number, { fn: () => void; ms: number }>();
-  const timers: GlanceTimers = {
+  const timers: SettleTimers = {
     set(fn, ms) {
       const id = next++;
       pending.set(id, { fn, ms });
@@ -90,7 +108,6 @@ function handTimers(random = () => 0.5) {
     clear(id) {
       pending.delete(id as number);
     },
-    random,
   };
   const fire = () => {
     const first = [...pending][0];
@@ -103,66 +120,7 @@ function handTimers(random = () => 0.5) {
   return { timers, pending, fire };
 }
 
-function Probe({ on, name, timers }: { on: boolean; name: string; timers: GlanceTimers }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const glancing = useIdleGlance(ref, on, name, timers);
-  return <span ref={ref} data-testid="probe" data-glancing={glancing ? "yes" : "no"} />;
-}
-
-test("an idle mark moves now and then for a moment, then holds still again", () => {
-  const { timers, pending, fire } = handTimers();
-  const { getByTestId, unmount } = render(<Probe on name="lead" timers={timers} />);
-  const glancing = () => getByTestId("probe").getAttribute("data-glancing");
-  assert.equal(glancing(), "no");
-  assert.equal(pending.size, 1);
-
-  const firstWait = fire();
-  assert.equal(firstWait, GLANCE.minGap + glanceOffset("lead") * (GLANCE.maxGap - GLANCE.minGap));
-  assert.equal(glancing(), "yes");
-
-  const moveFor = fire();
-  assert.ok(moveFor >= GLANCE.minFor && moveFor <= GLANCE.maxFor, `moved for ${moveFor}ms`);
-  assert.equal(glancing(), "no");
-
-  const nextWait = fire();
-  assert.ok(nextWait >= GLANCE.minGap && nextWait <= GLANCE.maxGap, `waited ${nextWait}ms`);
-  assert.equal(glancing(), "yes");
-
-  unmount();
-  assert.equal(pending.size, 0, "every timer is cleared when the mark goes");
-});
-
-test("agents in a list first move at different times", () => {
-  const names = ["lead", "helper", "researcher", "writer"];
-  const offsets = new Set(names.map((n) => glanceOffset(n).toFixed(3)));
-  assert.equal(offsets.size, names.length);
-  for (const n of names) assert.ok(glanceOffset(n) >= 0 && glanceOffset(n) < 1);
-});
-
-test("nothing is scheduled for a mark that should not move, or under reduced motion", () => {
-  const off = handTimers();
-  render(<Probe on={false} name="lead" timers={off.timers} />);
-  assert.equal(off.pending.size, 0, "a mark that works, waits or is hovered schedules nothing");
-  cleanup();
-
-  const match = window.matchMedia;
-  window.matchMedia = ((query: string) => ({
-    matches: query.includes("reduce"),
-    media: query,
-    addEventListener() {},
-    removeEventListener() {},
-  })) as unknown as typeof window.matchMedia;
-  try {
-    const reduced = handTimers();
-    const { getByTestId } = render(<Probe on name="lead" timers={reduced.timers} />);
-    assert.equal(reduced.pending.size, 0, "reduced motion schedules nothing");
-    assert.equal(getByTestId("probe").getAttribute("data-glancing"), "no");
-  } finally {
-    window.matchMedia = match;
-  }
-});
-
-function Settle({ moving, timers }: { moving: boolean; timers: GlanceTimers }) {
+function Settle({ moving, timers }: { moving: boolean; timers: SettleTimers }) {
   const stirring = useSettle(moving, timers);
   return <span data-testid="settle" data-stirring={stirring ? "yes" : "no"} />;
 }
@@ -211,14 +169,4 @@ test("under reduced motion a mark stops when the pointer leaves", () => {
   } finally {
     window.matchMedia = match;
   }
-});
-
-test("a mark stops on open eyes, never mid-blink", () => {
-  const open = [80, 82, 81, 83, 82, 81, 82];
-  assert.ok(eyesOpen(open), "eyes as wide as they have been");
-  assert.ok(!eyesOpen([...open, 60, 30]), "closing in a blink");
-  assert.ok(!eyesOpen([...open, 60, 30, 8, 30]), "opening, still part closed");
-  assert.ok(eyesOpen([...open, 60, 30, 8, 30, 70, 79]), "open again");
-  assert.ok(!eyesOpen([80, 82]), "too few frames to tell");
-  assert.ok(!eyesOpen([0, 0, 0, 0, 0, 0, 0]), "no face to read");
 });

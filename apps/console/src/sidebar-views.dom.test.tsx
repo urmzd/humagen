@@ -150,7 +150,7 @@ test("Recent lists sessions newest first with their source, time, and compact st
     description: "Waiting for you",
   });
   assert.doesNotMatch(waiting.textContent ?? "", /Spring launch/);
-  // What waits on the reader says so in words: a Needs you Pill, in place of the dot.
+  // What waits on the reader says so in words: a Needs you Pill, in place of the word.
   assert.equal(waiting.querySelector("[data-needs-you]")?.textContent, "Needs you");
   assert.equal(waiting.querySelector("[data-state]"), null);
   assert.equal(waiting.querySelector("[data-dot]"), null);
@@ -166,7 +166,11 @@ test("Recent lists sessions newest first with their source, time, and compact st
   assert.match(answered.querySelector("[data-standing]")?.className ?? "", /font-semibold/);
   assert.equal(answered.querySelector("[data-state]"), null);
   const quiet = list.getByRole("link", { name: /^Quiet/ });
-  assert.match(quiet.querySelector("[data-row-age]")?.textContent ?? "", /ago\s*Console$/);
+  assert.match(
+    quiet.querySelector("[data-row-age]")?.textContent ?? "",
+    /ago$/,
+    "the default place is not named",
+  );
   assert.equal(quiet.querySelector("[data-state]"), null);
   assert.equal(quiet.querySelector("[data-dot]"), null);
   // Recent needs no count beside its name.
@@ -205,7 +209,6 @@ test("a row's second line says how long ago it moved and where it started, in wo
     [/^Review PR 482/, "github", "GitHub", "From GitHub"],
     [/^Weekly digest/, "scheduled", "Schedule", "From a schedule"],
     [/^Standing goal/, "assignment", "Assignment", "From an assignment"],
-    [/^Launch plan/, "console", "Console", "Started in the console"],
   ];
   for (const [name, source, short, words] of expected) {
     const row = await list.findByRole("link", { name });
@@ -218,6 +221,10 @@ test("a row's second line says how long ago it moved and where it started, in wo
     assert.equal(meta?.textContent, `3h ago${short}`, "after how long ago it moved");
     assert.match(row.textContent ?? "", new RegExp(`, ${words}$`));
   }
+  // The console is where most start, so a row from it names no place.
+  const plain = await list.findByRole("link", { name: /^Launch plan/ });
+  assert.equal(plain.querySelector("[data-source]"), null);
+  assert.equal(plain.querySelector("[data-row-age]")?.textContent, "3h ago");
   for (const glyph of ["!", "•", "|"])
     assert.ok(
       ![...document.querySelectorAll("[data-thread-row]")].some((r) =>
@@ -227,7 +234,7 @@ test("a row's second line says how long ago it moved and where it started, in wo
     );
 });
 
-test("status badges distinguish approvals, questions, failures, and running work with accessible details", async () => {
+test("a row says its status in a word, red only for a failure, with accessible details", async () => {
   const since = new Date(Date.now() - 24 * hour).toISOString();
   const fresh = new Date().toISOString();
   const rows = [
@@ -278,7 +285,7 @@ test("status badges distinguish approvals, questions, failures, and running work
   });
   render(<Bar sessionMode />);
   const list = within(await screen.findByRole("list", { name: "Recents" }));
-  // What waits on the reader is a Needs you Pill in place of the dot; its details stay its description.
+  // What waits on the reader is a Needs you Pill in place of the word; its details stay its description.
   for (const [name, reason] of [
     [/^Approve contract/, "Waiting for you: approve file_write"],
     [/^Pick a scope/, "Waiting for you: Which repositories should I check?"],
@@ -289,11 +296,11 @@ test("status badges distinguish approvals, questions, failures, and running work
     assert.ok(!row.textContent?.includes(reason), "the details stay out of the visible text");
   }
   const statuses = [
-    [/^Someone else's call/, "approval", "Waiting for approval: deploy", "bg-aui-muted/70"],
-    [/^Broke/, "failed", "Failed: provider: rate limited (429)", "bg-aui-bad", true],
-    [/^Deploying/, "working", "Working", "bg-aui-muted/70"],
+    [/^Someone else's call/, "approval", "Waiting for approval: deploy", "Waiting"],
+    [/^Broke/, "failed", "Failed: provider: rate limited (429)", "Failed", true],
+    [/^Deploying/, "working", "Working", "Working"],
   ] as const;
-  for (const [name, state, reason, tone, unread] of statuses) {
+  for (const [name, state, reason, word, unread] of statuses) {
     const row = await list.findByRole("link", {
       name,
       description: unread ? `${reason}, Unread` : reason,
@@ -301,16 +308,21 @@ test("status badges distinguish approvals, questions, failures, and running work
     const badge = row.querySelector(`[data-state="${state}"]`);
     assert.ok(badge);
     assert.equal(badge.getAttribute("title"), reason);
-    // One small dot in its tone, no glyph and no box.
+    // One word on the row's second line, red only for a failure, no glyph and no dot.
+    assert.equal(badge.textContent, word);
+    assert.ok(row.querySelector("[data-row-age]")?.contains(badge), "beside the time");
     assert.equal(badge.querySelector("svg"), null);
-    assert.equal(badge.textContent, "");
-    assert.ok(badge.classList.contains("rounded-full"));
-    assert.ok(badge.classList.contains(tone), `${state} uses ${tone}`);
-    assert.equal(row.querySelector("[data-dot]"), null, "the badge carries the alert by itself");
-    assert.ok(
-      !row.textContent?.includes(reason),
-      "the details stay out of the link's visible text",
+    assert.equal(badge.classList.contains("text-aui-bad"), state === "failed");
+    assert.equal(
+      !!row.querySelector("[data-dot]"),
+      !!unread,
+      "a dot means unread and nothing else",
     );
+    if (reason !== word)
+      assert.ok(
+        !row.textContent?.includes(reason),
+        "the details stay out of the link's visible text",
+      );
   }
   const recovered = await list.findByRole("link", { name: /^Recovered/ });
   assert.equal(
@@ -355,8 +367,7 @@ test("a parked session the reader's inbox holds nothing of waits on someone, nev
   );
   const badge = row.querySelector('[data-state="waiting"]');
   assert.equal(badge?.getAttribute("title"), "Waiting for someone");
-  assert.ok(badge?.classList.contains("bg-aui-muted/70"));
-  assert.ok(!badge?.classList.contains("bg-aui-warn"));
+  assert.equal(badge?.textContent, "Waiting");
   assert.equal(row.querySelector("[data-dot]"), null);
   assert.doesNotMatch(row.parentElement?.innerHTML ?? "", /Waiting for you/);
 });
@@ -404,8 +415,8 @@ test("a screen reader hears each row's source once, and Unread beside its status
     name: /^Broke unread/,
     description: "Failed: timeout, Unread",
   });
-  assert.ok(broke.querySelector('[data-state="failed"]'), "the red badge marks the unread failure");
-  assert.equal(broke.querySelector("[data-dot]"), null, "one mark, not a dot beside the badge");
+  assert.ok(broke.querySelector('[data-state="failed"]'), "the word marks the failure");
+  assert.ok(broke.querySelector('[data-dot="unread"]'), "and the dot says it is unread");
   assert.match(broke.querySelector("[data-standing]")?.className ?? "", /font-semibold/);
   assert.match(heard(broke), /, From a Slack thread$/);
   assert.doesNotMatch(heard(broke), /Failed|Unread/, "the name does not say the status twice");
@@ -619,21 +630,18 @@ test("a session waiting on someone else never reads as waiting for you, as the l
   };
   const bob = await badge(/^Deploy the API/, "Waiting for approval: deploy");
   assert.equal(bob.kind, "approval");
-  assert.ok(bob.pill?.classList.contains("bg-aui-muted/70"));
-  assert.ok(!bob.pill?.classList.contains("bg-aui-warn"));
+  assert.equal(bob.pill?.textContent, "Waiting");
   assert.equal(bob.row.querySelector("[data-dot]"), null);
   // A listing that names nothing waited on and no one: it waits on someone.
   const old = await badge(/^An older listing/, "Waiting for someone");
   assert.equal(old.kind, "waiting");
-  assert.ok(old.pill?.classList.contains("bg-aui-muted/70"));
-  assert.ok(!old.pill?.classList.contains("bg-aui-warn"));
+  assert.equal(old.pill?.textContent, "Waiting");
   assert.equal(old.row.querySelector("[data-dot]"), null);
   // The listing could not tell whom: it waits, on no one named, in the neutral tone.
   const far = await badge(/^Past the inbox's reach/, "Waiting: approve file_write");
-  assert.ok(far.pill?.classList.contains("bg-aui-muted/70"));
-  assert.ok(!far.pill?.classList.contains("bg-aui-warn"));
+  assert.equal(far.pill?.textContent, "Waiting");
   assert.equal(far.row.querySelector("[data-dot]"), null);
-  // Only the reader's own says Needs you, as a Pill in place of the dot.
+  // Only the reader's own says Needs you, as a Pill in place of the word.
   const ada = await list.findByRole("link", {
     name: /^Ship the docs/,
     description: "Waiting for you: approve publish",

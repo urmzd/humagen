@@ -14,4 +14,5 @@ await loadTests([
   "/src/evalHealth.test.tsx",
   "/src/health.test.tsx",
   "/src/api-opening.test.tsx",
+  "/src/alertWords.test.tsx",
 ]);

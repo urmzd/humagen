@@ -6,7 +6,8 @@ import {
   TableHeader,
   TableRow,
 } from "@humagen/renderweb/ui/table";
-import type { ReactNode } from "react";
+import { SelectionRow, useFocusAfterSelection } from "@humagen/web";
+import { type ReactNode, useRef } from "react";
 import { follow } from "./cards.tsx";
 
 /** One column: its name, what each row shows in it, and below which width it hides. */
@@ -49,7 +50,7 @@ export const rowFill = "bg-[color-mix(in_oklab,var(--aui-hover)_55%,transparent)
  * Things to compare, as one table built from shadcn's Table: a quiet header,
  * then each thing as a soft rounded row with space between rows. The first
  * column holds the row's link and the whole row opens it; a trailing control,
- * such as the ⋯ menu, stays clickable above that link. Every list of things
+ * such as the ⋮ menu, stays clickable above that link. Every list of things
  * a person compares and opens uses this: Sessions, Projects, Alerts.
  */
 export function DataTable<T>({
@@ -79,10 +80,23 @@ export function DataTable<T>({
     row: (row: T) => ReactNode;
     selected: (row: T) => boolean;
     /** Choosing several now. A narrow table shows its boxes only then. */
-    active?: boolean;
+    active: boolean;
+    /** The bar for what is picked, a `SelectionBar`; it stands where the headings were. */
+    bar: ReactNode;
+    /** Starts choosing on a narrow table, which has no boxes to tick at rest. */
+    onStart: () => void;
+    /** While choosing, pressing a row picks it. */
+    pick: (row: T, range: boolean) => void;
   };
 }) {
   const [first, ...rest] = columns;
+  const table = useRef<HTMLDivElement>(null);
+  useFocusAfterSelection(!!selection?.active, () => {
+    const all = table.current?.querySelector<HTMLElement>("[data-selection-head] input");
+    return all?.offsetParent
+      ? all
+      : table.current?.querySelector<HTMLElement>("[data-selection-row] button");
+  });
   if (!first) return null;
   // A control that hides ends the row only while it shows.
   const solid = !!control && !controlHide;
@@ -92,19 +106,40 @@ export function DataTable<T>({
   const pad = "px-2 @min-[36rem]:px-4";
   const cell = `${rowFill} ${pad} py-3 transition-colors group-hover:bg-aui-hover group-data-[current=true]:bg-aui-hover group-data-[selected=true]:bg-aui-hover first:rounded-l-aui-lg last:rounded-r-aui-lg @max-[36rem]:!rounded-none @max-[36rem]:border-b @max-[36rem]:border-aui-border @max-[36rem]:bg-transparent @max-[36rem]:last:pr-0`;
   // A narrow table is a list flush with the page: a rule between rows, no
-  // headings, and boxes only while choosing several (DES-172).
+  // headings, and boxes only while choosing several (DES-172). A wide one's
+  // headings keep their room under the bar, so no row moves (DES-176).
   const box = selection && !selection.active ? "@max-[36rem]:hidden" : "";
-  const heading = selection?.active ? "" : "@max-[36rem]:hidden";
+  const heading = `@max-[36rem]:hidden ${selection?.active ? "invisible" : ""}`;
   return (
     // The container the columns hide by: the table's own width.
-    <div data-table-width className="@container w-full min-w-0">
+    <div ref={table} data-table-width className="@container w-full min-w-0">
+      {selection && (
+        <SelectionRow
+          active={selection.active}
+          bar={selection.bar}
+          onStart={selection.onStart}
+          // Its words start where the names do.
+          className="@max-[36rem]:-mt-4 @min-[36rem]:[&_output]:pl-3.5"
+          rest="@min-[36rem]:hidden"
+          // As tall as the headings and the space over them.
+          over="@min-[36rem]:-mb-[3.125rem] @min-[36rem]:h-[3.125rem] @min-[36rem]:pt-1.5"
+        />
+      )}
       <Table
         aria-label={label}
         className="border-separate border-spacing-y-1.5 text-aui-sm @max-[36rem]:border-spacing-y-0"
       >
-        <TableHeader className={`[&_tr]:border-0 ${heading}`}>
+        <TableHeader
+          data-selection-head={selection ? "" : undefined}
+          className={`[&_tr]:border-0 ${heading}`}
+        >
           <TableRow className="border-0 hover:bg-transparent">
-            {selection && <TableHead className={`w-11 px-0 ${box}`}>{selection.header}</TableHead>}
+            {selection && (
+              <TableHead className={`h-11 w-11 px-0 ${box}`}>
+                {/* The bar brings its own while it covers this. */}
+                {!selection.active && selection.header}
+              </TableHead>
+            )}
             {columns.map((c) => (
               <TableHead
                 key={c.name}
@@ -144,7 +179,12 @@ export function DataTable<T>({
                 >
                   <a
                     href={to.href}
-                    onClick={(event) => follow(event, to.onOpen)}
+                    onClick={(event) => {
+                      if (selection?.active && !event.metaKey && !event.ctrlKey) {
+                        event.preventDefault();
+                        selection.pick(row, event.shiftKey);
+                      } else follow(event, to.onOpen);
+                    }}
                     aria-current={to.current ? "true" : undefined}
                     className="block truncate font-medium text-aui-fg outline-none -my-3 py-3 after:absolute after:inset-0 after:rounded-aui-lg focus-visible:after:outline-2 focus-visible:after:outline-aui-accent"
                   >

@@ -9,7 +9,6 @@ import {
   isResolvable,
   type MessageFilter,
   type MessagePart,
-  messagePreview,
   messageState,
   messageTemplate,
   openMessageCount,
@@ -49,6 +48,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { SelectionBar, useFocusAfterSelection } from "./SelectionBar";
+import { useSelection } from "./useSelection";
 
 /** Draws one part of a message. Runs inside the reading pane, so primitives and actions work. */
 export type PartRenderer = (props: {
@@ -282,9 +283,6 @@ const OWN_BOX = new Set<MessagePart["type"]>(["failure"]);
 /** A small text button for the reading pane's header. Words, not a box of icons. */
 const headerButton = `${buttonClass("ghost")} min-h-9 px-2.5 text-aui-sm font-normal text-aui-muted hover:text-aui-fg`;
 
-/** A compact text button for the selection toolbar, so its marks fit the list's width. */
-const bulkButton = `${buttonClass("ghost")} min-h-9 pointer-coarse:min-h-11 gap-1.5 px-2 text-aui-xs`;
-
 /**
  * The inbox as a mailbox: a list of messages and a reading pane that shows the
  * selected message's parts in order, each with the controls that resolve it.
@@ -332,17 +330,6 @@ export function Mailbox({
 }: MailboxProps) {
   const copy = defaultCopy;
   const vc = copy.inboxViews;
-  // The rows picked to mark at once. A new view starts with none.
-  const [picked, setPicked] = useState<Set<string>>(() => new Set());
-  // A new view clears the selection. It is reset while rendering, not in an
-  // effect: an effect also runs after the first render, and when that run is
-  // still pending as a person picks their first row, it wipes the pick.
-  const selectionScope = `${view ?? ""}:${filter?.query ?? ""}`;
-  const [pickedIn, setPickedIn] = useState(selectionScope);
-  if (pickedIn !== selectionScope) {
-    setPickedIn(selectionScope);
-    setPicked(new Set());
-  }
   const [ownShow, setOwnShow] = useState<MailboxShow>(defaultShow);
   const show = controlledShow === undefined ? ownShow : controlledShow;
   const setShow = (next: MailboxShow) => {
@@ -368,19 +355,16 @@ export function Mailbox({
     if (group) group.push(message);
     else groups.set(key, [message]);
   }
-  const repeats = new Map<string, { key: string; count: number; open: boolean; locked: boolean }>();
+  const repeats = new Map<
+    string,
+    { key: string; items: InboxMessage[]; count: number; open: boolean }
+  >();
   const folded = new Set<string>();
   for (const items of groups.values()) {
     const first = items[0];
     if (!first || items.length < 2) continue;
-    const open =
-      expanded.has(first.id) || items.slice(1).some((m) => m.id === current || picked.has(m.id));
-    repeats.set(first.id, {
-      key: first.id,
-      count: items.length,
-      open,
-      locked: items.slice(1).some((m) => picked.has(m.id)),
-    });
+    const open = expanded.has(first.id) || items.slice(1).some((m) => m.id === current);
+    repeats.set(first.id, { key: first.id, items, count: items.length, open });
     if (!open) for (const item of items.slice(1)) folded.add(item.id);
   }
   const shown = filtered.filter((m) => !folded.has(m.id));
@@ -389,21 +373,29 @@ export function Mailbox({
   const rest = shown.filter((m) => !asking.includes(m));
   const grouped = groupByAction && show !== "resolved" && asking.length > 0 && rest.length > 0;
   const ordered = [...asking, ...rest];
-  const chosen = ordered.filter((m) => picked.has(m.id));
-  const choosing = Boolean(onMark) && chosen.length > 0;
-  const pick = (id: string, on: boolean) =>
-    setPicked((was) => {
-      const next = new Set(was);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  // The rows picked to mark at once. A new view starts with none.
+  const selection = useSelection(
+    onMark ? ordered.map((m) => m.id) : [],
+    `${view ?? ""}:${filter?.query ?? ""}`,
+  );
+  const chosen = ordered.filter((m) => selection.has(m.id));
+  const choosing = selection.active;
+  // A group that is open only for the message being read stays open once one
+  // of its rows is picked.
+  const holdOpen = () => {
+    const open = [...repeats.values()].filter((r) => r.open).map((r) => r.key);
+    if (open.length) setExpanded((was) => new Set([...was, ...open]));
+  };
+  const pick = (id: string, range = false, on?: boolean) => {
+    holdOpen();
+    selection.select(id, range, on);
+  };
   const markChosen = (mark: MailboxMark) => {
     onMark?.(
       chosen.map((m) => m.id),
       mark,
     );
-    setPicked(new Set());
+    selection.clear();
   };
 
   // Keep showing a message that just left this tab, so its record is read where it was resolved.
@@ -456,7 +448,7 @@ export function Mailbox({
     else if (e.key === "x" && onMark && current) {
       // x picks the row in focus, as a mail client's does.
       e.preventDefault();
-      pick(current, !picked.has(current));
+      pick(current);
     } else if (e.key === "Enter" && selected) {
       e.preventDefault();
       // Land on the first thing that resolves it, or on the pane itself to read.
@@ -479,7 +471,7 @@ export function Mailbox({
   const row = (m: InboxMessage) => {
     const state = messageState(m, now);
     const open = state === "open";
-    const on = picked.has(m.id);
+    const on = selection.has(m.id);
     const repeat = repeats.get(m.id);
     return (
       <li key={m.id} className={`group relative ${onMark ? "flex flex-wrap items-start" : ""}`}>
@@ -487,12 +479,18 @@ export function Mailbox({
           // Picking is its own control beside the row, never inside its button.
           <label
             // It takes the sender mark's own slot (px-2, size-8), so nothing shifts or overlaps.
-            className={`absolute top-2.5 left-2 z-10 flex size-8 cursor-pointer items-center justify-center pointer-coarse:top-1 pointer-coarse:left-0.5 pointer-coarse:size-11 pointer-coarse:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 has-[:focus-visible]:opacity-100 ${choosing || on ? "opacity-100" : "opacity-0"}`}
+            className={`absolute top-2 left-2 z-10 flex size-8 cursor-pointer items-center justify-center pointer-coarse:top-1 pointer-coarse:left-0.5 pointer-coarse:size-11 pointer-coarse:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 has-[:focus-visible]:opacity-100 ${choosing || on ? "opacity-100" : "opacity-0"}`}
           >
             <input
               type="checkbox"
               checked={on}
-              onChange={(e) => pick(m.id, e.target.checked)}
+              onChange={(e) =>
+                pick(
+                  m.id,
+                  "shiftKey" in e.nativeEvent && e.nativeEvent.shiftKey === true,
+                  e.target.checked,
+                )
+              }
               aria-label={vc.select(m.subject)}
               className="size-4 accent-[var(--aui-accent)]"
             />
@@ -503,46 +501,43 @@ export function Mailbox({
           data-message={m.id}
           data-template={messageTemplate(m)}
           aria-current={m.id === shownInPane?.id ? "true" : undefined}
-          onClick={() => select(m.id)}
-          className={`flex w-full min-w-0 items-start gap-3 rounded-aui py-2.5 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent focus-visible:-outline-offset-2 aria-[current]:bg-aui-accent-soft motion-reduce:transition-none px-2 ${on ? "bg-aui-subtle" : ""}`}
+          onClick={(e) => {
+            // While choosing, pressing a row picks it, as in every list.
+            if (choosing) pick(m.id, e.shiftKey);
+            else select(m.id);
+          }}
+          className={`flex w-full min-w-0 items-center gap-3 rounded-aui py-2 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent focus-visible:-outline-offset-2 aria-[current]:bg-aui-accent-soft motion-reduce:transition-none px-2 ${on ? "bg-aui-subtle" : ""}`}
         >
           <span
             className={`inline-flex size-8 shrink-0 items-center justify-center ${onMark ? `group-focus-within:invisible group-hover:invisible pointer-coarse:invisible ${choosing || on ? "invisible" : ""}` : ""}`}
           >
             {(m.from.kind === "agent" && renderSender?.(m.from)) || <TemplateMark message={m} />}
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                className={`min-w-0 flex-1 truncate text-aui-sm text-aui-fg ${m.unread ? "font-semibold" : ""} ${onMark ? "[@media(pointer:fine)]:group-hover:pr-20 [@media(pointer:fine)]:group-focus-within:pr-20" : ""}`}
-              >
-                {notificationTitle(m)}
+          {/* One line: what it is and when. What it says is one press away, in the pane. */}
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            {m.unread && (
+              <span className="size-1.5 shrink-0 rounded-full bg-aui-accent">
+                <span className="sr-only">{copy.mailbox.unread}</span>
               </span>
-              <time
-                dateTime={m.at}
-                title={fullWhen(m.at)}
-                className={`shrink-0 text-aui-2xs text-aui-muted tabular-nums ${onMark ? "[@media(pointer:fine)]:group-hover:hidden [@media(pointer:fine)]:group-focus-within:hidden" : ""}`}
-              >
-                {shortWhen(m.at)}
-              </time>
-              {m.unread && (
-                <span
-                  className={`size-1.5 shrink-0 rounded-full bg-aui-accent ${onMark ? "[@media(pointer:fine)]:group-hover:hidden [@media(pointer:fine)]:group-focus-within:hidden" : ""}`}
-                >
-                  <span className="sr-only">{copy.mailbox.unread}</span>
-                </span>
-              )}
+            )}
+            <span
+              title={m.subject}
+              className={`min-w-0 flex-1 truncate text-aui-sm text-aui-fg ${m.unread ? "font-semibold" : ""} ${onMark ? "[@media(pointer:fine)]:group-hover:pr-20 [@media(pointer:fine)]:group-focus-within:pr-20" : ""}`}
+            >
+              {notificationTitle(m)}
             </span>
-            <span className="flex min-w-0 items-baseline gap-2 text-aui-xs text-aui-muted">
-              <span className="min-w-0 flex-1 truncate">
-                {m.from.name} | {messagePreview(m)}
+            {!open && !views && (
+              <span className="shrink-0 text-aui-2xs text-aui-muted capitalize">
+                {m.hidden && state === "dismissed" ? copy.announcements.hidden : state}
               </span>
-              {!open && !views && (
-                <span className="shrink-0 text-aui-2xs capitalize">
-                  {m.hidden && state === "dismissed" ? copy.announcements.hidden : state}
-                </span>
-              )}
-            </span>
+            )}
+            <time
+              dateTime={m.at}
+              title={fullWhen(m.at)}
+              className={`shrink-0 text-aui-2xs text-aui-muted tabular-nums ${onMark ? "[@media(pointer:fine)]:group-hover:hidden [@media(pointer:fine)]:group-focus-within:hidden" : ""}`}
+            >
+              {shortWhen(m.at)}
+            </time>
           </span>
         </button>
         {repeat && (
@@ -550,7 +545,7 @@ export function Mailbox({
             type="button"
             className="w-full px-3 py-1.5 text-left text-aui-xs text-aui-muted hover:text-aui-fg"
             aria-expanded={repeat.open}
-            disabled={repeat.locked}
+            disabled={repeat.items.slice(1).some((v) => selection.has(v.id))}
             onClick={() => {
               if (
                 repeat.open &&
@@ -567,7 +562,7 @@ export function Mailbox({
               });
             }}
           >
-            {repeat.open ? "Show latest only" : "Show all"} · {repeat.count} attempts
+            {repeat.open ? "Show latest only" : `Show all ${repeat.count} attempts`}
           </button>
         )}
         {onMark && (
@@ -575,7 +570,7 @@ export function Mailbox({
           <fieldset
             aria-label={vc.actions(m.subject)}
             // On the title line, in the time's place, on the row's own background.
-            className="pointer-events-none absolute top-2 right-1.5 m-0 flex items-center border-0 p-0 gap-0.5 opacity-0 pointer-coarse:hidden group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100"
+            className="pointer-events-none absolute top-3 right-1.5 m-0 flex items-center border-0 p-0 gap-0.5 opacity-0 pointer-coarse:hidden group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100"
           >
             <RowAction
               label={m.unread ? vc.markRead : vc.markUnread}
@@ -607,7 +602,7 @@ export function Mailbox({
             onClick={() => dismiss(m)}
             title={hideLabel(m)}
             aria-label={`${hideLabel(m)}: ${m.subject}`}
-            className="absolute top-2 right-2 inline-flex size-6 items-center justify-center rounded-aui-sm text-aui-muted opacity-0 transition-opacity hover:bg-aui-hover hover:text-aui-fg focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-aui-accent group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
+            className="absolute top-3 right-2 inline-flex size-6 items-center justify-center rounded-aui-sm text-aui-muted opacity-0 transition-opacity hover:bg-aui-hover hover:text-aui-fg focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-aui-accent group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none"
           >
             <XIcon size={14} />
           </button>
@@ -669,61 +664,49 @@ export function Mailbox({
       ))}
     </fieldset>
   );
-  const bulk = onMark && (
-    <div
-      role="toolbar"
-      aria-label={vc.bulk}
-      className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-1 gap-y-1"
-    >
-      <label
-        className={`inline-flex min-h-11 cursor-pointer items-center gap-2 pr-2 pl-2.5 text-aui-xs text-aui-muted ${choosing ? "" : "opacity-0 focus-within:opacity-100 group-hover/mailbox:opacity-100"}`}
-      >
-        <input
-          type="checkbox"
-          aria-label={vc.selectAll}
-          checked={ordered.length > 0 && chosen.length === ordered.length}
-          ref={(el) => {
-            if (el) el.indeterminate = chosen.length > 0 && chosen.length < ordered.length;
-          }}
-          disabled={ordered.length === 0}
-          onChange={(e) =>
-            setPicked(e.target.checked ? new Set(ordered.map((m) => m.id)) : new Set())
-          }
-          className="size-4 accent-[var(--aui-accent)]"
-        />
-        {choosing ? vc.selected(chosen.length) : vc.selectAll}
-      </label>
-      {choosing ? (
-        <>
-          <button type="button" className={bulkButton} onClick={() => markChosen("read")}>
-            <CheckIcon size={14} />
-            {vc.markRead}
-          </button>
-          <button type="button" className={bulkButton} onClick={() => markChosen("unread")}>
-            <CircleIcon size={14} />
-            {vc.markUnread}
-          </button>
-          {chosen.every((m) => m.hidden) ? (
-            <button type="button" className={bulkButton} onClick={() => markChosen("unhide")}>
-              <EyeIcon size={14} />
-              {vc.unhide}
-            </button>
-          ) : (
-            <button type="button" className={bulkButton} onClick={() => markChosen("hide")}>
-              <EyeOffIcon size={14} />
-              {vc.hide}
-            </button>
-          )}
-          <button type="button" className={bulkButton} onClick={() => markChosen("delete")}>
-            <TrashIcon size={14} />
-            {vc.delete}
-          </button>
-          <button type="button" className={bulkButton} onClick={() => setPicked(new Set())}>
-            {vc.clear}
-          </button>
-        </>
-      ) : null}
-    </div>
+  const tools = Boolean(toolbar || (heading === false && (show || views)) || onReadAll);
+  useFocusAfterSelection(choosing, () =>
+    list.current?.querySelector<HTMLElement>("[data-message][aria-current], [data-message]"),
+  );
+  const hidden = chosen.length > 0 && chosen.every((m) => m.hidden);
+  const bulk = choosing && (
+    <SelectionBar
+      label={vc.bulk}
+      prompt={vc.prompt}
+      count={chosen.length}
+      all={selection.all}
+      allLabel={vc.selectAll}
+      onAll={() => {
+        holdOpen();
+        selection.selectAll();
+      }}
+      onClear={selection.clear}
+      // In the rows' own column: their padding, then a box as wide as the sender's mark.
+      boxClassName="w-12"
+      // Over the controls above the list, so no row moves.
+      className={
+        tools
+          ? "absolute inset-x-0 top-0 bottom-3 z-10 h-auto bg-aui-bg pointer-coarse:h-auto"
+          : "min-h-11"
+      }
+      actions={[
+        chosen.some((m) => m.unread)
+          ? {
+              label: vc.markRead,
+              icon: <CheckIcon size={16} />,
+              onSelect: () => markChosen("read"),
+            }
+          : {
+              label: vc.markUnread,
+              icon: <CircleIcon size={16} />,
+              onSelect: () => markChosen("unread"),
+            },
+        hidden
+          ? { label: vc.unhide, icon: <EyeIcon size={16} />, onSelect: () => markChosen("unhide") }
+          : { label: vc.hide, icon: <EyeOffIcon size={16} />, onSelect: () => markChosen("hide") },
+        { label: vc.delete, icon: <TrashIcon size={16} />, onSelect: () => markChosen("delete") },
+      ]}
+    />
   );
   const showControl = (
     <>
@@ -784,8 +767,11 @@ export function Mailbox({
           {showControl}
         </header>
       )}
-      {(toolbar || (heading === false && (show || views)) || onReadAll) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-2 pb-3">
+      {tools && (
+        <div
+          className={`relative flex min-w-0 flex-wrap items-center gap-2 pb-3 ${choosing ? "min-[48rem]:[&>:not([role=toolbar])]:invisible" : ""}`}
+        >
+          {bulk}
           {toolbar && (
             <div className="min-w-0 basis-full @2xl:basis-auto @2xl:flex-1">{toolbar}</div>
           )}
@@ -806,7 +792,7 @@ export function Mailbox({
         <div
           className={`min-h-0 w-full min-w-0 flex-col @2xl:flex @2xl:w-[23.75rem] @2xl:shrink-0 @2xl:border-aui-border @2xl:border-r @2xl:pr-2 ${selected ? "hidden" : "flex"}`}
         >
-          {bulk && choosing && <div className="border-aui-border border-b">{bulk}</div>}
+          {!tools && bulk}
           {ordered.length === 0 ? (
             <div className="flex flex-col items-center gap-1.5 px-4 py-14 text-center">
               <CheckCircleIcon size={22} className="text-aui-ok" />

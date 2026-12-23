@@ -1,9 +1,9 @@
 import { defaultCopy } from "@humagen/components";
 import { ActionId, type InboxMessage, messageState, openParts, type UiAction } from "@humagen/core";
-import { SlidersIcon, XIcon } from "@humagen/renderweb";
+import { SlidersIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { NativeSelect } from "@humagen/renderweb/ui/native-select";
-import { Mailbox, type MailboxMark, type MailboxShow } from "@humagen/web";
+import { Mailbox, type MailboxMark, type MailboxShow, UndoNote } from "@humagen/web";
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { leaves, unreadBadge, useHeld, useInbox } from "./inbox.ts";
 import { platformParts } from "./MailParts.tsx";
@@ -649,32 +649,19 @@ export function UndoToast({
     return () => clearTimeout(t);
   }, [held]);
   return (
-    <output
+    // biome-ignore lint/a11y/noStaticElementInteractions: pointing at it or focusing in it only holds it on screen
+    <div
       data-testid="undo-toast"
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
-      className="fixed inset-x-4 bottom-4 z-[60] mx-auto flex max-w-sm items-center gap-3 rounded-aui border border-aui-border bg-aui-surface py-1.5 pr-1.5 pl-3 text-aui-sm shadow-lg sm:inset-x-auto sm:right-4 sm:left-auto"
+      // Over a phone's places, which are 3rem tall and clear of the home indicator.
+      className="fixed inset-x-4 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-[60] mx-auto max-w-sm rounded-aui bg-aui-surface shadow-lg md:inset-x-auto md:right-4 md:bottom-4 md:left-auto"
     >
-      <span className="min-w-0 flex-1 text-aui-fg">{text}</span>
-      {onUndo && (
-        <button
-          type="button"
-          onClick={onUndo}
-          className={`${button} min-h-9 pointer-coarse:min-h-11`}
-        >
-          {defaultCopy.inboxViews.undo}
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={onClose}
-        className="inline-flex size-9 pointer-coarse:size-11 items-center justify-center rounded-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-        aria-label={defaultCopy.inboxViews.dismissNote}
-      >
-        <XIcon size={14} />
-      </button>
-    </output>
+      <UndoNote onUndo={onUndo} onDismiss={onClose}>
+        {text}
+      </UndoNote>
+    </div>
   );
 }

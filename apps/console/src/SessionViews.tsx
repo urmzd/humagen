@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import {
   CheckIcon,
   DiffIcon,
-  EllipsisIcon,
+  EllipsisVerticalIcon,
   FolderIcon,
   LayersIcon,
   ListChecksIcon,
@@ -23,22 +23,29 @@ import { menuRow, Popover } from "./ui.tsx";
 const words = defaultCopy.sessionPanel;
 
 /**
- * A header control that folds into ⋯ on a phone, where the header keeps its
+ * A header control that folds into ⋮ on a phone, where the header keeps its
  * title and two controls (docs/reference/ui-review.md, Page actions). The
  * header still draws it on a wider screen.
  */
 export interface FoldedControl {
   id: string;
   label: string;
-  /** Drawn at the header's size there, and at the menu's in ⋯. */
+  /** Drawn at the header's size there, and at the menu's in ⋮. */
   icon: ComponentType<{ size?: number }>;
   onSelect: () => void;
   /** Keep this row out of the menu on desktop, even beside a narrow pane. */
   phoneOnly?: boolean;
 }
 
-/** The header's controls that ⋯ also lists on a phone. */
+/** The header's controls that ⋮ also lists on a phone. */
 export const PhoneFolded = createContext<readonly FoldedControl[]>([]);
+
+/**
+ * What else the header holds, People and the open alerts, drawn after the
+ * views and before ⋮: the overflow menu is the last control in its row, on
+ * screen and for a keyboard alike (DES-176).
+ */
+export const BeforeOverflow = createContext<ReactNode>(null);
 
 /**
  * A view of the session a person can open from its header: the panel
@@ -84,7 +91,8 @@ const headerIcon = `inline-flex size-9 shrink-0 pointer-coarse:size-11 items-cen
 
 /**
  * The header's view controls, in a fixed order: Details, then Files,
- * Changes and Computers, then More Views with the rest. Each is pressed
+ * Changes and Computers, then People and the open alerts, then More Views
+ * with the rest. Each is pressed
  * while its view is open, and pressing it again closes the pane. In a narrow header
  * only Details and More Views show, and the menu holds every view; there Details
  * stands for the whole workbench, so it is pressed while any of its tabs is open
@@ -117,6 +125,7 @@ export function SessionViews({
 }) {
   const shows = (v: SessionView) => !hidden.includes(v);
   const folded = useContext(PhoneFolded);
+  const before = useContext(BeforeOverflow);
   const group = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(() => window.innerWidth < 768);
   useEffect(() => {
@@ -249,6 +258,7 @@ export function SessionViews({
             </button>
           );
         })}
+      {before}
       {phoneMenu ? (
         phoneMenu(viewRows)
       ) : (
@@ -259,7 +269,7 @@ export function SessionViews({
           align="right"
           narrow
           className={`${headerIcon} ${held ? "bg-aui-hover text-aui-fg" : ""}`}
-          button={<EllipsisIcon size={18} />}
+          button={<EllipsisVerticalIcon size={18} />}
         >
           {(close) => (
             <div role="menu" aria-label={words.more} className="flex min-w-52 flex-col">

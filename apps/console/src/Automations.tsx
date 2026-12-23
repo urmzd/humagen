@@ -9,6 +9,7 @@ import {
   SlackIcon,
   ZapIcon,
 } from "@humagen/renderweb";
+import { SplitButton } from "@humagen/web";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Revision, Schedule, ScheduleView } from "./api.ts";
 import { AgentTag, follow, ItemCard, itemGrid, Pill, Tag } from "./cards.tsx";
@@ -17,7 +18,6 @@ import { Housekeeping } from "./Housekeeping.tsx";
 import type { ProjectRef } from "./projects.ts";
 import { href, type Route } from "./route.ts";
 import { ScheduleForm, Schedules } from "./Schedules.tsx";
-import { SplitButton } from "./SplitButton.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
 import {
   ago,

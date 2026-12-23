@@ -168,13 +168,7 @@ import {
 } from "./ui.tsx";
 import { useLiveVoice } from "./useLiveVoice.ts";
 import { useVoiceNotes } from "./useVoiceNotes.ts";
-import {
-  HandoffEvent,
-  type HandoffState,
-  SessionHandoff,
-  unansweredLine,
-  WhoAnswersEvent,
-} from "./WhoAnswers.tsx";
+import { HandoffEvent, unansweredLine, WhoAnswersEvent } from "./WhoAnswers.tsx";
 import { SessionWorkbench } from "./Workbench.tsx";
 import { BrowserCard } from "./WorkbenchBrowserCard.tsx";
 import { Workspace } from "./Workspace.tsx";
@@ -916,7 +910,7 @@ function AnswerView({
         : [];
     const tries = [...earlierTries.tries, ...own].map((t, i) => ({ ...t, attempt: i + 1 }));
     // The person's Retry gave the turn a budget of its own: the tries already
-    // made, then this run's. "Retrying · 6 of 10" names the try of the turn.
+    // made, then this run's. "Retrying, 6 of 10" names the try of the turn.
     // Where a failed run's journal no longer held its tries, how many it made
     // is not known, and no budget is said rather than a wrong one.
     const triesAllowed =
@@ -1122,8 +1116,6 @@ export function ThreadRoom({
   onChanged: () => void;
 }) {
   const [page, setPage] = useState<ThreadPage>(initial);
-  // The session's handoff, kept here so leaving the Details tab loses none of it.
-  const handoffKept = useState<HandoffState>({});
   const { retryLabels, reportRetry } = useActiveRunRetries();
   const [phone, setPhone] = useState(() => window.innerWidth < 768);
   useEffect(() => {
@@ -1612,12 +1604,6 @@ export function ThreadRoom({
       : []),
   ];
   const hasSessionControls = !!page.whoAnswers && id.startsWith("s_");
-  // A child session keeps the agent it was opened for: the server refuses to hand it off.
-  const childSession = /^(s_|th-)/.test(th.session?.parent ?? "");
-  // Who coordinates, and the agent it was handed from, as the server records
-  // them: not from the turns read, which may not reach back to the handoff.
-  const coordinating = page.coordinator?.agent ?? page.answers.agent;
-  const handedFrom = page.coordinator?.previous;
   const hiddenViews: SessionView[] = [];
   if (!background.items.length) hiddenViews.push("background");
   if (!posts || !th.session) hiddenViews.push("computers");
@@ -1719,13 +1705,8 @@ export function ThreadRoom({
                     title={defaultCopy.attention.jump(waiting)}
                     onClick={() => jumpToOpenAlert()}
                   >
-                    <span className="relative inline-flex">
-                      <BellIcon size={18} aria-hidden />
-                      <span
-                        aria-hidden
-                        className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-aui-warn ring-2 ring-aui-bg"
-                      />
-                    </span>
+                    {/* The count says there are some, so no dot repeats it. */}
+                    <BellIcon size={18} aria-hidden />
                     <span className="text-aui-xs tabular-nums">{waiting}</span>
                   </button>
                 ) : undefined
@@ -2293,30 +2274,6 @@ export function ThreadRoom({
                           project={th.project}
                           agents={answering}
                           version={usageVersion}
-                        />
-                      ) : undefined
-                    }
-                    handoff={
-                      hasSessionControls && posts && (started || owner) && !childSession ? (
-                        <SessionHandoff
-                          thread={th.id}
-                          coordinator={coordinating}
-                          answering={page.answers.agent}
-                          agents={tags.agents}
-                          previous={handedFrom}
-                          specialists={page.specialists?.map((s) => s.agent)}
-                          defaultAgent={tags.defaultAgent}
-                          defaultFrom={tags.defaultFrom}
-                          failed={agentsFailed || tags.agentsFailed}
-                          onRetry={() => {
-                            if (agentsFailed) onRetryAgents?.();
-                            if (tags.agentsFailed) tags.retryAgents();
-                          }}
-                          onHandedOff={(next) => {
-                            setPage(next);
-                            setTurns((current) => mergeTurns(current, next.turns));
-                          }}
-                          kept={handoffKept}
                         />
                       ) : undefined
                     }

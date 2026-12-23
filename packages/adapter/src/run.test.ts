@@ -957,6 +957,18 @@ test("what failed is one plain line from the real error, and every try is said o
       "OpenAI answered with an error (400).",
     ],
     [
+      exhausted(
+        'provider anthropic (model claude, status 400): POST "https://api.anthropic.com/v1/messages": 400 Bad Request {"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}',
+      ),
+      "provider_error",
+      "Anthropic answered with an error (400): prompt is too long: 210000 tokens > 200000 maximum.",
+    ],
+    [
+      exhausted(`provider openai (model gpt, status 400): {"message":"${"too much ".repeat(40)}"}`),
+      "provider_error",
+      "OpenAI answered with an error (400).",
+    ],
+    [
       exhausted("provider google (model g): context deadline exceeded"),
       "provider_timeout",
       "Google did not answer in time.",

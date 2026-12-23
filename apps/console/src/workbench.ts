@@ -58,7 +58,6 @@ export interface WorkbenchTabProps extends WorkbenchSession {
   openWorkspace?: (tab: PaneTab) => void;
   /** What the session was set up with before its first message: its environment and repositories. */
   chosen?: { image?: string; repos?: string[] };
-  handoff?: ReactNode;
   /** The limits that hold the session, where nothing else on the page shows them: a phone. */
   limits?: ReactNode;
   specialists?: readonly { id: string; agent: string }[];

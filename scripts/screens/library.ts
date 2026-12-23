@@ -5,6 +5,7 @@ import { join } from "node:path";
 /** Reproducible library/personal states on the screens server, never a live workspace. */
 import type { Page } from "playwright-core";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
+import { assertSelectionBar } from "./selection.ts";
 
 type Call = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 type Screen = {
@@ -802,9 +803,11 @@ export function libraryScreens(call: Call): Screen[] {
         const picks = page.locator('main li input[type="checkbox"]');
         for (const i of [0, 1]) await picks.nth(i).check();
         const bulk = page.getByRole("toolbar", { name: views.bulk, exact: true });
-        await bulk.getByText(views.selected(2), { exact: true }).waitFor();
-        for (const name of [views.markRead, views.markUnread, views.hide, views.delete])
+        await bulk.getByText(defaultCopy.selection.selected(2), { exact: true }).waitFor();
+        await bulk.getByRole("button", { name: /^Mark (Read|Unread)$/ }).waitFor();
+        for (const name of [views.hide, views.delete])
           await bulk.getByRole("button", { name, exact: true }).waitFor();
+        await assertSelectionBar(page, bulk);
       },
     },
     {

@@ -499,7 +499,7 @@ test("an Alerts row names the agent as people see it, its source in plain words,
   );
   const list = within(await screen.findByRole("list", { name: "Alerts" }));
   const first = list
-    .getByText("Screens Reader needs review: step_limit")
+    .getByText("Screens Reader needs review: step limit")
     .closest("li") as HTMLElement;
   assert.ok(first, "the title names the agent by its shown name");
   assert.ok(within(first).getByText("Answer checks"), "the source is said in plain words");

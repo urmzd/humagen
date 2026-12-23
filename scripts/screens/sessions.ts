@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Page, Route } from "playwright-core";
+import type { Page } from "playwright-core";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
+import { assertSelectionBar, topOf } from "./selection.ts";
 import {
   ALERT_TITLE,
   FINDING_TITLE,
@@ -632,15 +633,52 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: "/sessions",
       act: async (page) => {
         const table = page.getByRole("table", { name: "Sessions" });
+        await table.waitFor();
+        const row = table.getByRole("link").first();
+        const before = await topOf(row);
         // A narrow list shows its boxes once the person asks to choose several.
         const choose = page.getByRole("button", { name: "Select", exact: true });
-        await table.waitFor();
         if (await choose.isVisible()) await choose.click();
-        await table.getByRole("checkbox", { name: "Select All Loaded", exact: true }).check();
-        await page
-          .getByRole("toolbar", { name: "Session selection" })
-          .getByText(/ selected$/)
-          .waitFor();
+        await page.getByRole("checkbox", { name: "Select All Loaded", exact: true }).click();
+        const bar = page.getByRole("toolbar", { name: "Session selection" });
+        await bar.getByText(/ selected$/).waitFor();
+        await assertSelectionBar(page, bar);
+        assert.equal(await topOf(row), before, "starting a selection moves no row");
+      },
+    },
+    {
+      name: "alerts-selection",
+      path: "/alerts",
+      act: async (page) => {
+        await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
+        const list = page.getByRole("list", { name: "Alerts", exact: true });
+        const last = list.getByRole("listitem").last();
+        const before = await topOf(last);
+        const choose = page.getByRole("button", { name: "Select", exact: true });
+        if (await choose.isVisible()) await choose.click();
+        const boxes = list.getByRole("checkbox");
+        await boxes.nth(0).check();
+        await boxes.nth(2).click({ modifiers: ["Shift"] });
+        const bar = page.getByRole("toolbar", { name: "Alert selection" });
+        await bar.getByText("3 selected").waitFor();
+        await assertSelectionBar(page, bar);
+        assert.equal(await topOf(last), before, "starting a selection moves no row");
+      },
+    },
+    {
+      name: "notifications-selection",
+      path: "/notifications",
+      act: async (page) => {
+        const rows = page.locator("main li:has([data-message])");
+        await rows.nth(1).waitFor();
+        const before = await topOf(rows.first());
+        const boxes = rows.locator('input[type="checkbox"]');
+        await boxes.nth(0).check();
+        await boxes.nth(1).check();
+        const bar = page.getByRole("toolbar", { name: defaultCopy.inboxViews.bulk, exact: true });
+        await bar.getByText("2 selected").waitFor();
+        await assertSelectionBar(page, bar);
+        assert.equal(await topOf(rows.first()), before, "starting a selection moves no row");
       },
     },
     {
@@ -1387,243 +1425,6 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
-      name: "session-handoff",
-      path: `/messages/${ids.handedOff.id}`,
-      // DES-093: Hand Off under the coordinator opens a menu with the previous
-      // coordinator first and no platform role; a pick asks before it sends,
-      // and Escape in the question or Keep It keeps things as they are, in a
-      // phone's sheet too. A held send waits with focus kept, a failure says so
-      // and retries, and the retry is handed back; the server's answers to
-      // those sends are the scene's own, so the fixture stays as it was. The
-      // capture is the question.
-      act: async (page) => {
-        await readySession(page);
-        await page.locator('[data-handoff="screens-reader"]').waitFor();
-        await page.getByRole("button", { name: /^Details(?:,|$)/ }).click();
-        const words = defaultCopy.whoAnswers;
-        let sent = 0;
-        page.on("request", (request) => {
-          if (request.method() === "POST" && request.url().endsWith("/handoff")) sent++;
-        });
-        const touch = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
-        const tall = async (control: ReturnType<Page["locator"]>, what: string) => {
-          if (touch) assert.ok(((await control.boundingBox())?.height ?? 0) >= 44, what);
-        };
-        const trigger = page.getByRole("button", { name: words.handOffLabel, exact: true });
-        await trigger.waitFor();
-        await tall(trigger, "Hand Off touch target");
-        await trigger.press("Enter");
-        const options = page.getByRole("listbox", { name: words.handOffLabel }).getByRole("option");
-        await options.first().waitFor();
-        const spoken = await options.evaluateAll((rows) =>
-          rows.map((row) => row.getAttribute("aria-label") ?? ""),
-        );
-        assert.match(spoken[0] ?? "", /^Screens Writer, @screens-writer, /, "previous first");
-        for (const handle of ["screens-reader", "approver", "housekeeper", "skill-runner"]) {
-          assert.ok(
-            !spoken.some((row) => row.includes(`@${handle},`) || row.endsWith(`@${handle}`)),
-            handle,
-          );
-        }
-        await tall(options.first(), "handoff option touch target");
-        await page.keyboard.press("Enter");
-        const ask = page.getByRole("group", { name: words.handOffAsk("Screens Writer") });
-        await ask.waitFor();
-        const sheets = () => page.locator("dialog[open]").count();
-        const open = await sheets();
-        await page.keyboard.press("Escape");
-        await ask.waitFor({ state: "detached" });
-        assert.equal(await sheets(), open, "Escape in the question leaves the pane open");
-        assert.ok(await trigger.evaluate((node) => node === document.activeElement));
-        await trigger.press("Enter");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        await ask.waitFor();
-        assert.equal(sent, 0, "a pick sends nothing");
-        const send = ask.getByRole("button", { name: words.handOffTo("Screens Writer") });
-        await tall(send, "Hand Off");
-        const keep = ask.getByRole("button", { name: defaultCopy.confirm.keep, exact: true });
-        await tall(keep, "Keep It");
-        await keep.click();
-        await ask.waitFor({ state: "detached" });
-        assert.ok(await trigger.evaluate((node) => node === document.activeElement), "Keep It");
-        assert.equal(sent, 0, "Keep It sends nothing");
-
-        // Every send from here is answered by the scene, in order.
-        const answers: ((route: Route) => Promise<void>)[] = [];
-        const handoff = `**/api/v1/sessions/${ids.handedOff.id}/handoff`;
-        await page.route(handoff, async (route) => {
-          const next = answers.shift();
-          await (next ? next(route) : route.abort());
-        });
-        let release = () => {};
-        const held = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        answers.push(async (route) => {
-          await held;
-          await route.fulfill({
-            status: 500,
-            contentType: "application/problem+json",
-            body: JSON.stringify({ detail: "The scene failed this send." }),
-          });
-        });
-        const region = page.getByRole("region", { name: defaultCopy.workbench.coordination.title });
-        const waiting = ask.locator("[data-hand-to]");
-        await trigger.press("Enter");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        await ask.waitFor();
-        await waiting.press("Enter");
-        await page.waitForFunction(
-          () => document.querySelector("[data-hand-to]")?.getAttribute("aria-disabled") === "true",
-        );
-        assert.ok(
-          await waiting.evaluate((node) => node === document.activeElement),
-          "focus stays on Hand Off while it sends",
-        );
-        assert.equal(
-          await waiting.getAttribute("aria-label"),
-          words.handingOffTo("Screens Writer"),
-        );
-        assert.equal(
-          await region.getByRole("status").textContent(),
-          words.handingOffTo("Screens Writer"),
-        );
-        release();
-        const alert = ask.getByRole("alert");
-        await alert.waitFor();
-        assert.equal(
-          await alert.textContent(),
-          words.handOffFailed.split("{agent}").join("Screens Reader"),
-        );
-        assert.ok(
-          await waiting.evaluate(
-            (node) => node === document.activeElement && !node.hasAttribute("aria-disabled"),
-          ),
-          "Hand Off is the retry, with focus",
-        );
-
-        // The retry goes through and Hand Back undoes it, answered as the server would.
-        const at = `${new URL(page.url()).origin}/api/v1/sessions/${ids.handedOff.id}`;
-        const real = (await (await page.request.get(at)).json()) as {
-          agent: string;
-          coordinator: { agent: string; from: string; previous?: string };
-          messages: { message?: { id: string; handoff?: { from: string; to: string } } }[];
-        };
-        const fixtureHandoff = real.messages.find(
-          (m) => m.message?.handoff?.to === "screens-reader",
-        );
-        assert.ok(fixtureHandoff?.message, "the fixture's own handoff");
-        assert.equal(
-          real.coordinator.previous,
-          "screens-writer",
-          "the server says who it came from",
-        );
-        const handed = {
-          ...real,
-          agent: "screens-writer",
-          // Hand Back's agent is the one the server records the session came from.
-          coordinator: { ...real.coordinator, agent: "screens-writer", previous: "screens-reader" },
-          messages: [
-            ...real.messages,
-            {
-              ...fixtureHandoff,
-              message: {
-                ...fixtureHandoff.message,
-                id: `${fixtureHandoff.message.id}-scene`,
-                handoff: { from: "screens-reader", to: "screens-writer" },
-              },
-            },
-          ],
-        };
-        const ok = (body: unknown) => (route: Route) =>
-          route.fulfill({
-            status: 200,
-            contentType: "application/json",
-            body: JSON.stringify(body),
-          });
-        answers.push(ok(handed), ok(real));
-        await waiting.press("Enter");
-        await region.getByText(words.handedTo("Screens Writer"), { exact: true }).waitFor();
-        assert.ok(
-          await trigger.evaluate((node) => node === document.activeElement),
-          "focus returns to Hand Off",
-        );
-        const back = region.getByRole("button", { name: words.handBackTo("Screens Reader") });
-        await tall(back, "Hand Back");
-        await back.press("Enter");
-        await region.getByText(words.handedTo("Screens Reader"), { exact: true }).waitFor();
-        assert.equal(
-          await region.locator("[data-hand-back]").count(),
-          0,
-          "a Hand Back is not offered to undo itself",
-        );
-        assert.equal(answers.length, 0, "the scene answered every send");
-        await page.unroute(handoff);
-
-        // The capture: the session as the server has it, asking about its previous coordinator.
-        await page.reload();
-        await readySession(page);
-        await trigger.waitFor();
-        await trigger.press("Enter");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        await ask.waitFor();
-      },
-    },
-    {
-      name: "session-handoff-failed",
-      path: `/messages/${ids.handedOff.id}`,
-      // DES-093: a handoff that failed keeps its question, says in an alert
-      // who still coordinates once the session is read again, and keeps Hand
-      // Off, focused, as the retry. The scene answers the send with a server
-      // failure, so the fixture stays as it was; the sending state before it
-      // is held and checked in session-handoff, not captured.
-      act: async (page) => {
-        await readySession(page);
-        await page.locator('[data-handoff="screens-reader"]').waitFor();
-        await page.getByRole("button", { name: /^Details(?:,|$)/ }).click();
-        const words = defaultCopy.whoAnswers;
-        // One page serves every screen at a width, so the failure answers this
-        // one send and is gone: a later screen's handoff reaches the server.
-        await page.route(
-          `**/api/v1/sessions/${ids.handedOff.id}/handoff`,
-          (route) =>
-            route.fulfill({
-              status: 500,
-              contentType: "application/problem+json",
-              body: JSON.stringify({ detail: "The scene failed this send." }),
-            }),
-          { times: 1 },
-        );
-        const trigger = page.getByRole("button", { name: words.handOffLabel, exact: true });
-        await trigger.waitFor();
-        await trigger.press("Enter");
-        const options = page.getByRole("listbox", { name: words.handOffLabel }).getByRole("option");
-        await options.first().waitFor();
-        await page.keyboard.press("Enter");
-        const ask = page.getByRole("group", { name: words.handOffAsk("Screens Writer") });
-        await ask.waitFor();
-        const send = ask.locator("[data-hand-to]");
-        await send.press("Enter");
-        const alert = ask.getByRole("alert");
-        await alert.waitFor();
-        assert.equal(
-          await alert.textContent(),
-          words.handOffFailed.split("{agent}").join("Screens Reader"),
-        );
-        assert.ok(
-          await send.evaluate(
-            (node) => node === document.activeElement && !node.hasAttribute("aria-disabled"),
-          ),
-          "Hand Off is the retry, with focus",
-        );
-        if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches))
-          assert.ok(((await send.boundingBox())?.height ?? 0) >= 44, "Hand Off touch target");
-      },
-    },
-    {
       name: "sidebar-sources",
       path: session,
       // DES-054: where each session came from, pinned, selected and hovered rows,
@@ -1661,12 +1462,15 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         const recents = page.getByRole("list", { name: defaultCopy.sidebar.recents, exact: true });
         const links = recents.locator("a[data-thread-row]");
         await links.nth(2).waitFor();
+        await links.first().scrollIntoViewIfNeeded();
+        const before = await topOf(links.first());
         await links.first().click({ modifiers: ["Shift"] });
+        const bar = page.getByRole("toolbar", { name: "Session selection" });
+        await bar.getByText("1 selected").waitFor();
+        assert.equal(await topOf(links.first()), before, "starting a selection moves no row");
         await links.nth(2).click({ modifiers: ["Shift"] });
-        await page
-          .getByRole("toolbar", { name: "Session selection" })
-          .getByText("3 selected")
-          .waitFor();
+        await bar.getByText("3 selected").waitFor();
+        await assertSelectionBar(page, bar);
       },
     },
     {

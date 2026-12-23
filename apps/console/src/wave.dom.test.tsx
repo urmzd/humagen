@@ -71,7 +71,7 @@ test("a short conversation has no wave", () => {
   assert.equal(screen.queryByRole("slider"), null);
 });
 
-test("a turn's preview carries its author's mark: an agent's initials, a person's initial", () => {
+test("a turn's preview carries its author's mark: an agent's face, a person's initial", () => {
   const mixed: TurnRailEntry[] = [
     {
       id: "p",
@@ -101,7 +101,7 @@ test("a turn's preview carries its author's mark: an agent's initials, a person'
   assert.match(person.textContent ?? "", /Can we ship Friday\?/);
   fireEvent.keyDown(wave, { key: "End" });
   const agent = screen.getByRole("tooltip");
-  assert.equal(agent.querySelector(".aui-initials")?.textContent, "LE");
+  assert.ok(agent.querySelector(".aui-face"));
 });
 
 test("an addressed message scrolls only its transcript once, including a later loaded page", () => {

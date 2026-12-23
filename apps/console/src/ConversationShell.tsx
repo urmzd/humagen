@@ -26,7 +26,7 @@ import { ProjectContextPreview } from "./ProjectContextPreview.tsx";
 import { PLACE_ICONS } from "./placeIcons.tsx";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { DetailsNavigation, SessionRelations } from "./SessionDetails.tsx";
-import { type FoldedControl, PhoneFolded } from "./SessionViews.tsx";
+import { BeforeOverflow, type FoldedControl, PhoneFolded } from "./SessionViews.tsx";
 import type { Reference } from "./trace.ts";
 import { AgentMark, Page, Problem, SkeletonRows, Tabs } from "./ui.tsx";
 
@@ -192,6 +192,24 @@ export function ConversationPage({
         phoneOnly: true,
       }
     : undefined;
+  // One control for who is in it: Share where it can be shared, else People &
+  // Access. Both open the same panel. On a phone it folds into ⋮, so the title
+  // keeps its room.
+  const after = (
+    <>
+      <button
+        ref={projectRef}
+        type="button"
+        className={`${headerIcon} ${views ? "@max-[32.5rem]/conversation:hidden max-md:hidden" : ""}`}
+        aria-label={people.label}
+        title={people.label}
+        onClick={(e) => openPeople(e.currentTarget)}
+      >
+        <people.icon size={18} />
+      </button>
+      {actions}
+    </>
+  );
   return (
     <ArtifactOpenContext.Provider
       value={onArtifact ? (file) => onArtifact(file.artifactId ?? file.id) : null}
@@ -207,40 +225,33 @@ export function ConversationPage({
               views ? [people, ...(openProject ? [openProject] : []), ...(phoneActions ?? [])] : []
             }
           >
-            {/* Icons only, in a fixed order: where it started, Details, People, then the ⋯ menu. */}
+            {/* Icons only, in a fixed order: where it started, the views, People, the open
+                alerts, and ⋮ last. */}
             {origin}
-            {views ?? (
-              <button
-                type="button"
-                data-session-details
-                data-working={progress?.working ? "" : undefined}
-                className={`${headerIcon} gap-0.5 ${progress?.working ? "text-aui-accent" : ""}`}
-                aria-label={defaultCopy.details.open(progress?.open ?? 0)}
-                title={defaultCopy.details.open(progress?.open ?? 0)}
-                aria-expanded={!!activePanel && activePanel !== "people"}
-                onClick={() =>
-                  activePanel && activePanel !== "people" ? onClosePanel?.() : onPanel("details")
-                }
-              >
-                <ListChecksIcon size={18} />
-                {!!progress?.open && (
-                  <span className="text-aui-xs tabular-nums">{progress.open}</span>
-                )}
-              </button>
+            {views ? (
+              <BeforeOverflow.Provider value={after}>{views}</BeforeOverflow.Provider>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  data-session-details
+                  data-working={progress?.working ? "" : undefined}
+                  className={`${headerIcon} gap-0.5 ${progress?.working ? "text-aui-accent" : ""}`}
+                  aria-label={defaultCopy.details.open(progress?.open ?? 0)}
+                  title={defaultCopy.details.open(progress?.open ?? 0)}
+                  aria-expanded={!!activePanel && activePanel !== "people"}
+                  onClick={() =>
+                    activePanel && activePanel !== "people" ? onClosePanel?.() : onPanel("details")
+                  }
+                >
+                  <ListChecksIcon size={18} />
+                  {!!progress?.open && (
+                    <span className="text-aui-xs tabular-nums">{progress.open}</span>
+                  )}
+                </button>
+                {after}
+              </>
             )}
-            {/* One control for who is in it: Share where it can be shared, else People & Access. Both open the same panel. */}
-            {/* On a phone it folds into ⋯, so the title keeps its room. */}
-            <button
-              ref={projectRef}
-              type="button"
-              className={`${headerIcon} ${views ? "@max-[32.5rem]/conversation:hidden max-md:hidden" : ""}`}
-              aria-label={people.label}
-              title={people.label}
-              onClick={(e) => openPeople(e.currentTarget)}
-            >
-              <people.icon size={18} />
-            </button>
-            {actions}
           </PhoneFolded.Provider>
         }
       >

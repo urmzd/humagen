@@ -1,17 +1,17 @@
 import { defaultCopy, failureLead } from "@humagen/components";
 import { ActionId, isRetryable, type Try, type Turn } from "@humagen/core";
-import { ActionContext, RefreshIcon } from "@humagen/renderweb";
-import { calloutButton, type FailureHost, Modal, triesText } from "@humagen/web";
+import { ActionContext } from "@humagen/renderweb";
+import { type FailureHost, Modal, type SplitChoice, triesText } from "@humagen/web";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import type { ProjectActionItem } from "../../../packages/client/src/generated/types.ts";
 import { actedFor, type Run, tryOf } from "./adapter.ts";
 import { ApiError, call } from "./api.ts";
-import { follow } from "./cards.tsx";
+import { follow, goTo } from "./cards.tsx";
 import { href } from "./route.ts";
 import { rebuildTurn, rebuiltTurn } from "./runTurns.ts";
 import type { SessionAttention } from "./SessionAlerts.tsx";
 import { type Alert, openAlert } from "./sessionCenter.ts";
-import { button, field, MoreMenu, type PageAction, Problem, primary } from "./ui.tsx";
+import { button, field, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.turnCallout;
 
@@ -143,9 +143,8 @@ export function failureDetails(run: Run, turn: Turn): string {
 
 /**
  * A failed answer's part of its callout, in a conversation: Retry for
- * someone who may retry, or who may, and ⋯ with Report Issue, Copy Details,
- * Open Run and Mark Alert Done; the failure's time and its alert's state as
- * facts; and the Report Issue form.
+ * someone who may retry, or who may; under its chevron Open Run, Copy
+ * Details, Report Issue and the alert it opened; and the Report Issue form.
  */
 export function useFailureCard({
   run,
@@ -195,95 +194,66 @@ export function useFailureCard({
   };
   const open = alerts.filter(openAlert);
   const lead = (open[0] ?? alerts[0]) as Alert | undefined;
-  const alertFact = lead ? (
-    <a
-      key="alert"
-      href={href({ page: "alerts", alert: lead.id })}
-      onClick={(event) => follow(event)}
-      // The header's way to the open alert lands here (jumpToOpenAlert).
-      data-alert-line=""
-      data-alert-state={open.length ? "open" : (lead.state ?? "resolved")}
-      className="inline-flex min-h-6 items-center gap-1 rounded-aui-sm underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
-    >
-      <span
-        aria-hidden
-        className={`size-1.5 rounded-full ${open.length ? "bg-aui-bad" : "bg-aui-muted/60"}`}
-      />
-      {open.length
-        ? words.alert.open
-        : lead.state === "snoozed"
-          ? words.alert.snoozed
-          : words.alert.done}
-    </a>
-  ) : null;
+  const alertState = !lead || open.length ? null : lead.state === "snoozed" ? "snoozed" : "done";
   const host = (turn: Turn): FailureHost | null => {
     if (turn.id !== run.id) return null;
     const failed = turn.status === "failed";
     // A failure Retry cannot help (an admin must act first) offers no Retry, and says no one may.
     const retryable = !!turn.failure && isRetryable(turn.failure);
     const isReported = !!run.report || !!reported;
-    const menu: PageAction[] = [
+    const choices: SplitChoice[] = [
       {
-        label: isReported ? words.menu.reported : words.menu.report,
-        onSelect: () => setReporting(turn),
+        label: words.menu.openRun,
+        onSelect: () =>
+          onAction({ id: ActionId.openRun, payload: { turnId: run.id, target: run.id } }),
       },
       {
         label: words.menu.copyDetails,
         onSelect: () => void navigator.clipboard?.writeText(failureDetails(run, turn)),
       },
       {
-        label: words.menu.openRun,
-        onSelect: () =>
-          onAction({ id: ActionId.openRun, payload: { turnId: run.id, target: run.id } }),
+        label: isReported ? words.menu.reported : words.menu.report,
+        onSelect: () => setReporting(turn),
       },
     ];
+    if (lead)
+      choices.push({
+        label: words.menu.openAlert,
+        onSelect: () => goTo(href({ page: "alerts", alert: lead.id })),
+      });
     if (open.length && canWriteAlerts && attention)
-      menu.push({
+      choices.push({
         label: words.menu.markDone,
         disabled: attention.busy,
         onSelect: () => void attention.change(open, "resolved"),
       });
     else if (lead && canWriteAlerts && attention)
-      menu.push({
+      choices.push({
         label: words.menu.reopen,
         disabled: attention.busy,
         onSelect: () => void attention.change(alerts, "open"),
       });
-    const controls =
-      failed && ownRetry ? (
-        <>
-          {right.allowed && retryable ? (
-            // Busy, not disabled: a disabled button drops the keyboard's focus to the page.
-            <button
-              type="button"
-              className={`${calloutButton} aria-disabled:cursor-default aria-disabled:opacity-50`}
-              aria-disabled={retrying || undefined}
-              onClick={retry}
-            >
-              <RefreshIcon size={14} aria-hidden />
-              {words.retry}
-            </button>
-          ) : right.line && retryable ? (
-            <span className="text-aui-muted text-aui-xs">{right.line}</span>
-          ) : null}
-          {fix}
-        </>
-      ) : undefined;
-    const more = failed ? (
-      <>
-        <MoreMenu label={words.more} items={menu} />
-        {problem && (
-          <span className="basis-full">
-            <Problem message={problem} />
-          </span>
-        )}
-      </>
-    ) : undefined;
     return {
       // The message header already carries the keyboard-accessible timestamp.
-      facts: [alertFact],
-      controls,
-      more,
+      facts: [
+        failed && ownRetry && retryable && !right.allowed ? right.line : null,
+        alertState && words.alert[alertState],
+      ],
+      // The header's way to the open alert lands on the callout's chevron (jumpToOpenAlert).
+      anchor: lead && {
+        "data-alert-line": "",
+        "data-alert-state": open.length ? "open" : (lead.state ?? "resolved"),
+      },
+      // Held, not disabled: a disabled button drops the keyboard's focus to the page.
+      retry:
+        failed && ownRetry
+          ? right.allowed && retryable
+            ? { onClick: retry, held: retrying }
+            : null
+          : undefined,
+      fix: failed ? fix : undefined,
+      choices: failed ? choices : undefined,
+      problem: failed && problem ? <Problem message={problem} /> : undefined,
       retrying: retrying && failed,
     };
   };

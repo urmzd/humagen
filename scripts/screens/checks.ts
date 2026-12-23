@@ -308,16 +308,23 @@ export function collect(): Snapshot {
       bottom: drawn.bottom,
     };
     if (after.content !== "none" && after.position === "absolute") {
+      // Laid from the nearest positioned box: the control itself, or the row a
+      // control that is not positioned stretches over, as a list being chosen from.
+      const over =
+        getComputedStyle(target).position === "static"
+          ? (target as HTMLElement).offsetParent
+          : undefined;
+      const from = over ? over.getBoundingClientRect() : drawn;
       const grow = (v: string) => Math.max(0, -Number.parseFloat(v) || 0);
       const top = grow(after.top);
       const left = grow(after.left);
       const right = grow(after.right);
       const bottom = grow(after.bottom);
       hitbox = {
-        left: drawn.left - left,
-        right: drawn.right + right,
-        top: drawn.top - top,
-        bottom: drawn.bottom + bottom,
+        left: from.left - left,
+        right: from.right + right,
+        top: from.top - top,
+        bottom: from.bottom + bottom,
       };
       const pad = cut(target, hitbox);
       if (pad)

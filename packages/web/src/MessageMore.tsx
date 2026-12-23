@@ -1,4 +1,4 @@
-import { EllipsisIcon } from "@humagen/renderweb";
+import { EllipsisVerticalIcon } from "@humagen/renderweb";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { messageActionButton } from "./MessageActionRow";
@@ -52,7 +52,7 @@ export function MessageMore({ children }: { children: ReactNode }) {
         className={messageActionButton}
         onClick={() => setOpen(true)}
       >
-        <EllipsisIcon size={16} />
+        <EllipsisVerticalIcon size={16} />
       </button>
       {open &&
         createPortal(

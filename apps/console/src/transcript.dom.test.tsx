@@ -185,7 +185,7 @@ test("the try under way is counted from the failed ones, and never past the budg
   show(<AgentMessage turn={working([2, 3, 4, 5, 6], 5)} disclaimer={false} />);
   const callout = document.querySelector<HTMLElement>('[data-aui="status-callout"]') as HTMLElement;
   assert.equal(callout.querySelector("[data-callout-lead]")?.textContent, words.allTriesFailed(5));
-  assert.doesNotMatch(document.body.textContent ?? "", /6 of 5|Retrying · 6/);
+  assert.doesNotMatch(document.body.textContent ?? "", /6 of 5|Retrying, 6/);
   fireEvent.click(within(callout).getByRole("button", { name: words.showDetails }));
   // Each try is named by its place, as "5 tries" counts them.
   const lines = [...screen.getByTestId("tries").querySelectorAll("li > span:first-child")].map(

@@ -26,6 +26,7 @@ import {
 import {
   ActionContext,
   ActionsExtraContext,
+  AtSignIcon,
   ChevronRightIcon,
   FeedbackPromptContext,
   GaugeIcon,
@@ -592,16 +593,10 @@ function ConnectCards({ needs, copy }: { needs: ConnectionNeed[]; copy: Copy }) 
         <li key={n.provider} data-testid="connect-card" data-provider={n.provider}>
           <StatusCallout
             tone="warn"
-            lead={
-              <span className="inline-flex items-center gap-2">
-                <span aria-hidden className="text-aui-fg">
-                  {n.provider === "github" ? <GitHubIcon size={14} /> : <PlugIcon />}
-                </span>
-                {w.title(n.name)}
-              </span>
-            }
+            mark={n.provider === "github" ? <GitHubIcon size={16} /> : <PlugIcon />}
+            lead={w.title(n.name)}
             facts={[w.body(n.name)]}
-            actions={
+            aside={
               <a href={link(n.provider)} className={calloutButton}>
                 {w.action(n.name)}
               </a>
@@ -1116,7 +1111,11 @@ export function AgentMessage({
                         />
                       </HeldTry>
                       {(calloutState === "failed" || calloutState === "retrying") && (
-                        <TurnCallout turn={turn} copy={copy} />
+                        <TurnCallout
+                          turn={turn}
+                          copy={copy}
+                          when={coordinator ? timestamp : undefined}
+                        />
                       )}
                       {stepLimit && (
                         <StatusCallout
@@ -1201,7 +1200,8 @@ export function AgentMessage({
                   coordinator ? (
                     <>
                       {actions}
-                      {onAskAgent && (
+                      {/* A failed turn's callout holds its time and what to do next. */}
+                      {onAskAgent && calloutState !== "failed" && (
                         <button
                           type="button"
                           className={actionBtn}
@@ -1209,10 +1209,12 @@ export function AgentMessage({
                           aria-label={copy.conversation.askAgent(who)}
                           title={copy.conversation.askAgent(who)}
                         >
-                          @
+                          <AtSignIcon size={16} />
                         </button>
                       )}
-                      {timestamp && <span className="text-aui-xs text-aui-muted">{timestamp}</span>}
+                      {timestamp && calloutState !== "failed" && (
+                        <span className="text-aui-xs text-aui-muted">{timestamp}</span>
+                      )}
                     </>
                   ) : (
                     actions
