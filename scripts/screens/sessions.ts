@@ -92,6 +92,41 @@ async function assertAnswerColumns(page: Page): Promise<void> {
 }
 
 /**
+ * An answer's work is one line between its first words and what it came to
+ * (DES-183). It opens to every step and remark in the order they came, and
+ * folds again. No list of the same steps sits under the answer.
+ */
+async function assertOneLineOfWork(page: Page): Promise<void> {
+  const answer = page.getByRole("article", { name: "Screens Writer message", exact: true });
+  const work = answer.getByTestId("step-group");
+  assert.equal(await work.count(), 1, "one line of work");
+  const inOrder = async (parts: string[]) => {
+    const text = (await answer.innerText()).replace(/\s+/g, " ");
+    let from = 0;
+    for (const part of parts) {
+      const at = text.indexOf(part, from);
+      assert.ok(at >= 0, `"${part}" comes next in "${text}"`);
+      from = at + part.length;
+    }
+  };
+  await inOrder(["I'll draft the plan", "Updated plan.md, read 2 files", "The plan now keeps"]);
+  assert.equal(await answer.getByText("The draft is there.").count(), 0, "remarks have folded");
+  assert.ok(((await work.boundingBox())?.height ?? 0) <= 48, "folded work is one line high");
+  await work.getByRole("button", { expanded: false }).first().click();
+  await answer.getByText("The draft is there.").waitFor();
+  await inOrder([
+    "Wrote plan.md",
+    "The draft is there.",
+    "Read",
+    "The owner is missing",
+    "Updated plan.md",
+    "The plan now keeps",
+  ]);
+  await work.getByRole("button", { expanded: true }).first().click();
+  await answer.getByText("The draft is there.").waitFor({ state: "detached" });
+}
+
+/**
  * Folding the sidebar's sessions passes through heights between open and shut
  * (DES-181). Only a browser can say so: a DOM test sees the ends alone, and a
  * time misread from the stylesheet or a list that may not shrink still jumps.
@@ -1407,6 +1442,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await readySession(page);
         await assertAnswerColumns(page);
+        await assertOneLineOfWork(page);
         const controls = page.locator(".humagen-composer-row > button:visible");
         await assertComposerFooterAlignment(page);
         const measure = (buttons: Element[]) => ({
