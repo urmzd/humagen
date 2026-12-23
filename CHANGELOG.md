@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.330.0 -->
+## 0.330.0 (2026-12-23)
+
+### Features
+
+- **console**: one line, one place and one word for each thing in a session (#1006) ([e59ddc1](https://github.com/urmzd/humagen/commit/e59ddc1e0a89cb48e74a3193c8ca529cac4066d4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.329.0...v0.330.0)
+
+
 <!-- sr:release 0.329.0 -->
 ## 0.329.0 (2026-12-23)
 
