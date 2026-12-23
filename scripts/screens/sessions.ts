@@ -65,6 +65,8 @@ async function foldEases(page: Page): Promise<void> {
     await follow();
     return seen;
   });
+  // Every other screen is drawn with motion reduced, on this same page.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const between = heights.filter((h) => h > 0 && h < Math.max(...heights));
   assert.ok(between.length > 4, `The Sessions list folds in steps, not at once: ${heights}`);
 }
