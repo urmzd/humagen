@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.325.3 -->
+## 0.325.3 (2026-12-23)
+
+### Bug Fixes
+
+- **sandbox**: account for adopted instances and preserve command output across restarts (#1002) ([abcc573](https://github.com/urmzd/humagen/commit/abcc5737b4b380e35561ee6109645ee48224a345))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.2...v0.325.3)
+
+
 <!-- sr:release 0.325.2 -->
 ## 0.325.2 (2026-12-23)
 
