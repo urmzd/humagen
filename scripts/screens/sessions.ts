@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
 import { assertSelectionBar, topOf } from "./selection.ts";
 import {
@@ -314,7 +314,9 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: `/messages/${ids.stepLimitFailed.id}`,
       act: async (page) => {
         await readySession(page);
-        await page.getByText(defaultCopy.runFailure.because.max_iterations).first().waitFor();
+        // One line says what happened, and its chevron what to do about it.
+        const [short = ""] = defaultCopy.runFailure.because.max_iterations.split(/(?<=\.) /);
+        await page.getByText(short, { exact: true }).first().waitFor();
       },
     },
     {
@@ -1649,6 +1651,19 @@ function computerScreens(session: string): SessionScreen[] {
   ];
 }
 
+/** Rests a finger on the middle of an element until it is a hold, then lifts it. */
+async function holdFinger(page: Page, target: Locator): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  assert.ok(box, "What a finger holds is on screen");
+  const touch = await page.context().newCDPSession(page);
+  const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints });
+  await page.waitForTimeout(700);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await touch.detach();
+}
+
 /** A side thread: opened on an answer, in its tab beside the session, and as a page of its own. */
 function sideThreadScreens(
   shared: string,
@@ -1693,22 +1708,24 @@ function sideThreadScreens(
         const message = page
           .getByRole("article", { name: "Message from Developer", exact: true })
           .last();
-        const reaction = message.getByRole("button", { name: "Add reaction", exact: true });
-        // On a phone an earlier message's actions take room once focus is in it: let them, then
-        // bring them into view, since a tooltip closes when the page under it scrolls.
-        await message.getByRole("button").first().focus();
-        await reaction.scrollIntoViewIfNeeded();
-        await page.waitForTimeout(300);
-        await reaction.focus();
-        const tooltip = message.getByRole("tooltip").filter({ hasText: "Add reaction" });
-        await tooltip.waitFor();
-        const bounds = await tooltip.boundingBox();
+        // Reactions are the first row of the message's one menu, whole on every
+        // width. A finger holds the message; a mouse has the button.
+        if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches))
+          await holdFinger(page, message.locator("[data-message-text]"));
+        else
+          await message
+            .getByRole("button", { name: defaultCopy.conversation.moreActions, exact: true })
+            .click();
+        const menu = page.getByRole("menu");
+        await menu
+          .getByRole("group", { name: defaultCopy.conversation.react, exact: true })
+          .waitFor();
+        const bounds = await menu.boundingBox();
         const viewport = page.viewportSize();
         assert.ok(
           bounds && viewport && bounds.x >= 0 && bounds.x + bounds.width <= viewport.width,
-          "The reaction tooltip stays inside the viewport",
+          "The message menu stays inside the viewport",
         );
-        await reaction.evaluate((button) => button.blur());
       },
     },
   ];

@@ -2021,10 +2021,12 @@ export const defaultCopy = {
   product: "Humagen",
   /** A private side thread: one person's own conversation with one agent, opened from a shared one. */
   sideThread: {
-    /** On a message, an answer and an agent's work: branches the conversation there. */
-    open: "Side Thread",
+    /** In a message's menu and under an agent's name: branches the conversation there. */
+    open: "Start Side Thread",
     /** The same place, once the reader has a side thread from it. */
-    reopen: "Open Your Side Thread",
+    reopen: "Open Side Thread",
+    /** On the message itself, once there is one. */
+    yours: "Side Thread",
     draft: "New Side Thread",
     /** What it branched from, heading it. */
     fromAnswer: (agent: string) => `From ${agent}’s answer`,
@@ -2058,40 +2060,20 @@ export const defaultCopy = {
       "Write a summary for everyone in the session. Omit private details and credentials. Only this text will be posted.",
   },
   forking: {
-    fromHere: "Fork",
     /** Replay with another agent (DES-058): the same prompt, in a fork at that turn. */
     replay: "Replay With",
     replayWith: (agent: string) => `Replay with @${agent}`,
     replayHint: "Sends the same prompt to the agent you pick, in a new branch from this turn.",
     replayFailed: "Could not replay. Try again.",
     archive: "Read-only conversation archive",
-    title: "Fork Conversation",
-    create: "Create Fork",
-    name: "Fork title",
-    agents: "Agents for future messages",
-    sources: "Sources for future turns",
-    inherit: "Inherit available sources",
-    none: "No Sources",
-    selected: "Choose Sources",
-    sourceHint:
-      "Only selected sources are available in future turns, including sources configured on agents.",
-    hint: "History through this turn becomes read-only context. The new conversation is private in the same project. Source access remains required.",
-    failed: "The fork could not be created.",
     loading: "Loading choices…",
     context: "Read-only fork context",
     parent: "Open Source Conversation",
-    through: "Forked through",
-    empty: "No agents selected. Choose agents or tag one in your next message.",
     bringBack: "Bring Back Result",
     result: "Result to post",
     bringHint:
       "Post this result as your own message in the source conversation. This does not execute tags, tools or pending actions.",
-    brought: "Result posted to the source conversation.",
     bringFailed: "The result could not be posted.",
-    cancel: "Cancel",
-    join: "Each Decides",
-    all: "All Selected Agents",
-    mode: "Who answers",
   },
   /**
    * Continuing a conversation imported from another tool: the action on a
@@ -2347,6 +2329,18 @@ export const defaultCopy = {
     instructionsTab: "Instructions",
     settings: "Conversation Settings",
     messageActions: "Message actions",
+    /** The one menu at the end of a message's row, which holding the message opens too. */
+    moreActions: "More actions",
+    react: "React",
+    copyShort: "Copy",
+    selectText: "Select Text",
+    /** In that menu, last: when the message was sent, and what an answer used. */
+    facts: { sent: "Sent", model: "Model", cost: "Cost", took: "Took", tokens: "Tokens" },
+    tokens: (input: string | undefined, output: string | undefined, cached?: string) =>
+      [input && `${input} in${cached ? ` (${cached} cached)` : ""}`, output && `${output} out`]
+        .filter(Boolean)
+        .join(", "),
+    regenerate: "Regenerate",
     copyMessage: "Copy message",
     copyAnswer: "Copy answer",
     outcomeKind: { recommendation: "Recommendation", decision: "Decision", update: "Result" },
@@ -2595,6 +2589,8 @@ export const defaultCopy = {
       more: (n: number) => `and ${n} more`,
     },
     askAgent: (agent: string) => `Ask ${agent}`,
+    /** The menu under an agent's name: what can be done with the agent. */
+    agentMenu: (agent: string) => `What to do with ${agent}`,
     question: "Clarification",
     answerChoice: "Send Answer",
     replyPlaceholder: "Type a reply or @mention an agent",
@@ -5542,7 +5538,7 @@ export const defaultCopy = {
     love: "Love",
     confirmed: "Confirmed",
     flag: "Flag",
-    add: "Add reaction",
+    you: "You",
     failed: "Could not update your reaction. Try again.",
   },
   /** A connection's access check, under its saved credentials. */

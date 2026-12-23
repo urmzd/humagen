@@ -29,10 +29,10 @@ import { useFailureCard } from "./FailureCard.tsx";
 import { useFailureFix } from "./FailureFix.tsx";
 import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { itemActions } from "./itemActions.tsx";
-import { MessageReactions, useMessageReactions } from "./MessageReactions.tsx";
+import { useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads, OriginRef } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
-import { OutcomeActions } from "./OutcomeActions.tsx";
+import { type MessageHost, useMessageOffers } from "./messageOffers.tsx";
 import { openPane } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
@@ -65,7 +65,7 @@ function TurnView({
   onSwitch,
   onAsk,
   onRedirect,
-  actions,
+  host,
   canStop = false,
   origin,
 }: {
@@ -84,9 +84,11 @@ function TurnView({
   onSwitch: (id: string) => void;
   onAsk?: () => void;
   onRedirect?: () => void;
-  actions?: ReactNode;
+  /** What the reader may do with the answer, for its menu. Absent until it is complete. */
+  host?: MessageHost;
 }) {
   const { run, stop } = useRunStop(originalRun, canStop);
+  const { offers, marks, withAgent, form } = useMessageOffers(run.id, host, run);
   const itemStops = useItemStops({
     run,
     allowed: canStop,
@@ -149,7 +151,10 @@ function TurnView({
                 <AgentMessage
                   coordinator={run.agent === workspaceCoordinator()}
                   DelegateMark={AgentMark}
-                  actions={actions}
+                  offers={host && offers}
+                  marks={marks}
+                  agentChoices={withAgent}
+                  sentAt={answeredAt(run)}
                   stop={stop}
                   itemStops={itemStops}
                   disclaimer={false}
@@ -172,6 +177,7 @@ function TurnView({
         <RunSteps turn={shown} />
       </AgentTint>
       {card.dialog}
+      {form}
       <AnswerRefs run={run} />
       {answered.note && (
         <p role="status" className="text-aui-xs text-aui-muted">
@@ -355,26 +361,15 @@ export function RunsConversation({
                       i === 0 ? <OriginRef origin={referenceOfPlace(chatPlace)} /> : undefined
                     }
                     canStop={canRun && !room?.thread.read_only}
-                    actions={
-                      run.status === "completed" ? (
-                        <>
-                          {!room?.thread.read_only && (
-                            <OutcomeActions run={run} canWrite={canLearn} />
-                          )}
-                          <MessageReactions
-                            id={run.id}
-                            items={reactions.items[run.id]}
-                            canReact={canRun && !room?.thread.read_only}
-                            onChange={reactions.change}
-                            forkLabel={defaultCopy.forking.fromHere}
-                            onFork={
-                              canRun && !room?.thread.read_only && forkActions?.onFork
-                                ? () => forkActions.onFork?.(run.id)
-                                : undefined
-                            }
-                          />
-                        </>
-                      ) : undefined
+                    host={
+                      run.status === "completed"
+                        ? {
+                            items: reactions.items[run.id],
+                            canReact: canRun && !room?.thread.read_only,
+                            onReact: reactions.change,
+                            canLearn: canLearn && !room?.thread.read_only,
+                          }
+                        : undefined
                     }
                     me={me}
                     ask={asks[run.id]}

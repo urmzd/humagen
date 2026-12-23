@@ -27,7 +27,7 @@ import {
   FileLinkContext,
   type FileLinks,
   MessageActionRow,
-  messageActionButton,
+  MessageFacts,
   type RetryCall,
   RetryCallContext,
   type RetryCalls,
@@ -95,13 +95,13 @@ import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { HumanActivityList, HumanActivityNote } from "./humanActivity.tsx";
 import { itemActions } from "./itemActions.tsx";
 import { keepQueue, keptQueue } from "./keptQueue.ts";
-import { MessageReactions, useMessageReactions } from "./MessageReactions.tsx";
+import { useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads } from "./MessageRefs.tsx";
 import { MessageTime } from "./MessageTime.tsx";
 import { useSeenBefore } from "./marks.ts";
+import { type MessageHost, useMessageOffers } from "./messageOffers.tsx";
 import { type MyWork, MyWorkContext, useMyComputer, useSideThreads } from "./myWork.tsx";
 import { NewSinceRule, useNewSince } from "./newSince.tsx";
-import { OutcomeActions } from "./OutcomeActions.tsx";
 import { PaneRadioRow } from "./PaneMenu.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { mentionPicks, PlusMenu } from "./Plus.tsx";
@@ -140,7 +140,6 @@ import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./Sessio
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
 import { type SessionView, SessionViews } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
-import { SideThreadButton } from "./SideThreadButton.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
 import { availableConnections, type SessionHints, sessionHints } from "./sessionHints.ts";
@@ -584,7 +583,7 @@ function MessageView({
   continued = false,
   origin,
   refs,
-  actions,
+  host,
 }: {
   m: ThreadMessage;
   focused: boolean;
@@ -595,8 +594,10 @@ function MessageView({
   mine?: boolean;
   /** Follows a message from the same person. */
   continued?: boolean;
-  actions?: ReactNode;
+  /** What the reader may do with it, for its menu. */
+  host?: MessageHost;
 }) {
+  const { offers, marks } = useMessageOffers(m.id, host);
   const command = m.command;
   if (command) return <CommandMessage m={{ ...m, command }} mine={mine} focused={focused} />;
   if (m.handoff)
@@ -670,9 +671,13 @@ function MessageView({
     </>
   );
   const row = (
-    <MessageActionRow text={m.text} copyLabel={defaultCopy.conversation.copyMessage}>
-      {actions}
-    </MessageActionRow>
+    <MessageActionRow
+      text={m.text}
+      copyLabel={defaultCopy.conversation.copyMessage}
+      offers={{ ...offers, foot: <MessageFacts at={m.at} /> }}
+      marks={marks}
+      end={mine}
+    />
   );
   if (mine)
     return (
@@ -684,15 +689,19 @@ function MessageView({
         tabIndex={-1}
         className={`group/message flex flex-col items-end gap-0.5 rounded-aui ${continued ? "-mt-2" : ""} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
       >
-        <p className="humagen-said max-w-[85%] whitespace-pre-wrap break-words rounded-aui-lg px-3.5 py-2 text-base text-aui-fg sm:max-w-[70%]">
+        <p
+          data-message-text=""
+          className="humagen-said max-w-[85%] whitespace-pre-wrap break-words rounded-aui-lg px-3.5 py-2 text-base text-aui-fg sm:max-w-[70%]"
+        >
           <Mentioned text={said} />
         </p>
         {byHand}
         {uploads}
         {/* Its actions are always there, against the right edge where the message is.
             Only its time shows on hover, at the row's far (left) end, so nothing
-            between two actions comes or goes. */}
-        <div className="flex max-w-full flex-wrap items-center justify-end gap-x-2">
+            between two actions comes or goes. The row keeps its own distance from
+            the time, so on a phone the time alone ends at the message's edge. */}
+        <div className="flex max-w-full flex-wrap items-center justify-end">
           <p className="flex flex-wrap items-baseline justify-end gap-x-2 text-aui-2xs text-aui-muted">
             <span className="opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none pointer-coarse:opacity-100">
               <MessageTime at={m.at} />
@@ -729,7 +738,7 @@ function MessageView({
             </p>
           )
         )}
-        <p className="whitespace-pre-wrap text-base text-aui-fg">
+        <p data-message-text="" className="whitespace-pre-wrap text-base text-aui-fg">
           <Mentioned
             text={said}
             skills={m.mentions.filter((t) => t.kind === "skill" && !t.refused).map((t) => t.name)}
@@ -828,7 +837,7 @@ function AnswerView({
   refused,
   onAsk,
   onRedirect,
-  actions,
+  host,
   canStop = false,
   focused = false,
   background = [],
@@ -865,11 +874,13 @@ function AnswerView({
   refused?: Refusal;
   onAsk?: () => void;
   onRedirect?: () => void;
-  actions?: ReactNode;
+  /** What the reader may do with it, for its menu. Absent until it is complete. */
+  host?: MessageHost;
   /** The message it answers, when that is not the one right above it. */
   replyTo?: ThreadMessage;
 }) {
   const { run, stop } = useRunStop(originalRun, canStop);
+  const { offers, marks, withAgent, form } = useMessageOffers(run.id, host, run);
   // What a run of someone else's needed, and asking its calls again, are theirs:
   // another reader sees neither the Connect card nor Retry on it.
   const ownsRun = !!me && actedFor(originalRun) === me;
@@ -961,7 +972,10 @@ function AnswerView({
                   <AgentMessage
                     coordinator={run.agent === workspaceCoordinator()}
                     DelegateMark={AgentMark}
-                    actions={actions}
+                    offers={host && offers}
+                    marks={marks}
+                    agentChoices={withAgent}
+                    sentAt={answeredAt(run)}
                     stop={stop}
                     itemStops={itemStops}
                     disclaimer={false}
@@ -993,6 +1007,7 @@ function AnswerView({
         <RunSteps turn={shown} />
       </AgentTint>
       {card.dialog}
+      {form}
       <AnswerRefs run={run} />
       <BrowserCard tasks={shown.tasks} tries={shown.tries} />
       {answered.note && (
@@ -1665,6 +1680,14 @@ export function ThreadRoom({
           }
         : undefined,
   };
+  // What the reader may do with one message of the session.
+  const hostOf = (turn: string): MessageHost => ({
+    items: reactions.items[turn],
+    canReact: posts,
+    onReact: reactions.change,
+    canLearn: canLearn && !th.read_only,
+    onShare: posts && th.session?.side ? forkActions?.onBringBack : undefined,
+  });
   // What the reader has of their own here, for the messages and the pane beside them.
   const mine: MyWork = {
     side: !!th.session?.side,
@@ -1907,23 +1930,7 @@ export function ThreadRoom({
                       ? place.kind
                       : undefined
                   }
-                  actions={
-                    <>
-                      <SideThreadButton turn={t.message.id} bare />
-                      <MessageReactions
-                        id={t.message.id}
-                        items={reactions.items[t.message.id]}
-                        canReact={posts}
-                        onChange={reactions.change}
-                        forkLabel={defaultCopy.forking.fromHere}
-                        onFork={
-                          posts && forkActions?.onFork && !th.session
-                            ? () => forkActions.onFork?.(t.message!.id)
-                            : undefined
-                        }
-                      />
-                    </>
-                  }
+                  host={hostOf(t.message.id)}
                 />
               ) : t.run ? (
                 chains.hidden.has(t.run.id) ? null : (
@@ -1948,37 +1955,7 @@ export function ThreadRoom({
                     canStop={posts}
                     background={background.items}
                     onBackgroundChanged={background.refresh}
-                    actions={
-                      t.run.status === "completed" ? (
-                        <>
-                          {!th.read_only && <OutcomeActions run={t.run} canWrite={canLearn} />}
-                          {posts && th.session?.side && forkActions?.onBringBack && (
-                            <button
-                              type="button"
-                              className={messageActionButton}
-                              aria-label={defaultCopy.sideThread.postBack}
-                              title={defaultCopy.sideThread.postBack}
-                              onClick={() => forkActions.onBringBack?.(t.run!.id)}
-                            >
-                              <BringBackIcon size={16} />
-                            </button>
-                          )}
-                          <SideThreadButton turn={t.run.id} />
-                          <MessageReactions
-                            id={t.run.id}
-                            items={reactions.items[t.run.id]}
-                            canReact={posts}
-                            onChange={reactions.change}
-                            forkLabel={defaultCopy.forking.fromHere}
-                            onFork={
-                              posts && !th.session && forkActions?.onFork
-                                ? () => forkActions.onFork?.(t.run!.id)
-                                : undefined
-                            }
-                          />
-                        </>
-                      ) : undefined
-                    }
+                    host={t.run.status === "completed" ? hostOf(t.run.id) : undefined}
                     onAsk={
                       posts
                         ? () => setSeed({ text: `@${t.run?.agent} `, mode: "prepend" })

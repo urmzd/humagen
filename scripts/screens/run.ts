@@ -256,12 +256,12 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
             0,
           );
           assert.equal(await message.getByRole("toolbar", { name: "Message actions" }).count(), 1);
-          const fork = actions.getByRole("button", {
-            name: defaultCopy.forking.fromHere,
+          const more = actions.getByRole("button", {
+            name: defaultCopy.conversation.moreActions,
             exact: true,
           });
-          await fork.waitFor();
-          const sizing = await fork.evaluate((button) => {
+          await more.waitFor();
+          const sizing = await more.evaluate((button) => {
             const icon = button.querySelector("svg")?.getBoundingClientRect();
             const box = button.getBoundingClientRect();
             return {
@@ -276,7 +276,7 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
           assert.equal(sizing.text, "", "Message actions are icon-only");
           assert.equal(
             sizing.title,
-            defaultCopy.forking.fromHere,
+            defaultCopy.conversation.moreActions,
             "An icon-only action names itself on hover",
           );
           assert.ok(
@@ -285,7 +285,10 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
           );
           assert.equal(sizing.icon, 14, "Message action glyphs share one size");
         }
-        await agent.getByRole("button", { name: /^Copy answer/ }).focus();
+        await agent
+          .getByRole("button", { name: defaultCopy.conversation.moreActions, exact: true })
+          .click();
+        await page.getByRole("menu").waitFor();
       },
     },
     {

@@ -1,11 +1,10 @@
 import { defaultCopy } from "@humagen/components";
-import { ForkIcon, SmilePlusIcon } from "@humagen/renderweb";
-import { messageActionButton } from "@humagen/web";
-import { useCallback, useEffect, useRef, useState } from "react";
+import type { MoreEmoji } from "@humagen/web";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { MessageReaction } from "../../../packages/client/src/generated/types.ts";
 import { call } from "./api.ts";
 import { agentShown } from "./branding.ts";
-import { Popover, Problem } from "./ui.tsx";
+import { Problem } from "./ui.tsx";
 
 const words = defaultCopy.reactions;
 const emojis = [
@@ -77,126 +76,93 @@ export function useMessageReactions(thread: string, targets: string[]) {
   return { items: state?.thread === thread ? state.items : {}, change };
 }
 
-export function MessageReactions({
+/**
+ * A message's reactions: the ones given, drawn as small counts at the end of
+ * its row, and the ones to give, for its menu. A count the reader is part of
+ * takes theirs back.
+ */
+export function useReactions({
   id,
   items = [],
   canReact,
   onChange,
-  onFork,
-  forkLabel = defaultCopy.forking.fromHere,
 }: {
   id: string;
   items?: MessageReaction[];
   canReact: boolean;
-  onChange: (id: string, emoji: string, present: boolean) => Promise<void>;
-  onFork?: () => void;
-  forkLabel?: string;
-}) {
+  onChange?: (id: string, emoji: string, present: boolean) => Promise<void>;
+}): { give: MoreEmoji[]; given: ReactNode } {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const set = async (emoji: string, close?: () => void) => {
-    if (pending || !canReact) return;
+  const set = async (emoji: string) => {
+    if (pending || !canReact || !onChange) return;
     setPending(true);
     setError("");
     try {
       const present = !items.some((reaction) => reaction.emoji === emoji && reaction.mine);
       await onChange(id, emoji, present);
-      close?.();
     } catch {
       setError(words.failed);
     } finally {
       setPending(false);
     }
   };
-  return (
-    <>
-      {emojis.map(([emoji, name]) => {
-        const group = items.filter((reaction) => reaction.emoji === emoji);
-        if (!group.length) return null;
-        const mine = group.some((reaction) => reaction.mine);
-        const by = group
-          .map((reaction) =>
-            reaction.mine
-              ? "You"
-              : reaction.kind === "agent"
-                ? agentShown(reaction.by)
-                : reaction.by,
-          )
-          .join(", ");
-        const label = `${name}, ${group.length}, ${by}`;
-        const content = (
-          <>
-            <span aria-hidden>{emoji}</span>
-            <span aria-hidden>{group.length}</span>
-          </>
-        );
-        const className =
-          "inline-flex min-h-7 items-center gap-1 rounded-full border border-aui-border px-2 text-aui-xs text-aui-muted pointer-coarse:min-h-9";
-        return canReact ? (
-          <button
-            key={emoji}
-            type="button"
-            aria-label={label}
-            data-reaction=""
-            aria-pressed={mine}
-            title={by}
-            disabled={pending}
-            onClick={() => void set(emoji)}
-            className={`${className} hover:bg-aui-hover aria-pressed:bg-aui-hover`}
-          >
-            {content}
-          </button>
-        ) : (
-          <span key={emoji} role="img" aria-label={label} title={by} className={className}>
-            {content}
-          </span>
-        );
-      })}
-      {canReact && (
-        <Popover
-          label={words.add}
-          tooltip={words.add}
-          tooltipSide="top"
-          button={<SmilePlusIcon size={16} />}
-          className={messageActionButton}
-          onOpen={() => setError("")}
-          narrow
-          up
-        >
-          {(close) => (
-            <div className="flex flex-wrap items-center justify-center gap-0.5">
-              {emojis.map(([emoji, name], index) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  aria-label={name}
-                  aria-pressed={items.some((reaction) => reaction.emoji === emoji && reaction.mine)}
-                  title={name}
-                  // biome-ignore lint/a11y/noAutofocus: an explicit action opened this keyboard-accessible picker
-                  autoFocus={index === 0}
-                  disabled={pending}
-                  onClick={() => void set(emoji, close)}
-                  className={`${messageActionButton} text-base aria-pressed:bg-aui-hover`}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          )}
-        </Popover>
-      )}
-      {onFork && (
-        <button
-          type="button"
-          className={messageActionButton}
-          aria-label={forkLabel}
-          title={forkLabel}
-          onClick={onFork}
-        >
-          <ForkIcon size={16} aria-hidden />
-        </button>
-      )}
-      {error && <Problem message={error} />}
-    </>
-  );
+  const shown = emojis.filter(([emoji]) => items.some((reaction) => reaction.emoji === emoji));
+  return {
+    give:
+      canReact && onChange
+        ? emojis.map(([emoji, label]) => ({
+            emoji,
+            label,
+            mine: items.some((reaction) => reaction.emoji === emoji && reaction.mine),
+            onSelect: () => void set(emoji),
+          }))
+        : [],
+    given: (shown.length > 0 || error) && (
+      <>
+        {shown.map(([emoji, name]) => {
+          const group = items.filter((reaction) => reaction.emoji === emoji);
+          const mine = group.some((reaction) => reaction.mine);
+          const by = group
+            .map((reaction) =>
+              reaction.mine
+                ? words.you
+                : reaction.kind === "agent"
+                  ? agentShown(reaction.by)
+                  : reaction.by,
+            )
+            .join(", ");
+          const label = `${name}, ${group.length}, ${by}`;
+          const content = (
+            <>
+              <span aria-hidden>{emoji}</span>
+              {group.length > 1 && <span aria-hidden>{group.length}</span>}
+            </>
+          );
+          const className =
+            "aui-pop-in mx-0.5 inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-full bg-aui-hover px-1.5 text-aui-xs text-aui-muted tabular-nums pointer-coarse:h-8 pointer-coarse:min-w-8";
+          return canReact ? (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={label}
+              data-reaction=""
+              aria-pressed={mine}
+              title={by}
+              disabled={pending}
+              onClick={() => void set(emoji)}
+              className={`${className} aria-pressed:text-aui-fg aria-pressed:ring-1 aria-pressed:ring-aui-accent`}
+            >
+              {content}
+            </button>
+          ) : (
+            <span key={emoji} role="img" aria-label={label} title={by} className={className}>
+              {content}
+            </span>
+          );
+        })}
+        {error && <Problem message={error} />}
+      </>
+    ),
+  };
 }

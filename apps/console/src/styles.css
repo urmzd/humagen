@@ -1640,13 +1640,14 @@ body {
 
 /*
  * On a phone a conversation is its words. A message's actions show on the
- * last one, on one that carries a reaction or a rating, and on the message a
- * finger or the keyboard is in; elsewhere they take no room. They stay in
- * the page for a screen reader and the tab order, which brings them back.
+ * last one, on one that carries a reaction, a rating or a side thread, and on
+ * the message a finger or the keyboard is in; elsewhere they take no room,
+ * and holding the message opens them. They stay in the page for a screen
+ * reader and the tab order, which brings them back.
  */
 @media (max-width: 47.99rem) and (pointer: coarse) {
   .aui-thread-turns > :not(:nth-last-child(1 of .group\/message, :has(.group\/message))):not(:focus-within)
-    .aui-message-actions:not(:has([aria-pressed="true"], [data-reaction])) {
+    .aui-message-actions:not(:has([aria-pressed="true"], [aria-expanded="true"], [data-reaction], [data-side-thread])) {
     width: 0;
     height: 0;
     margin: 0;

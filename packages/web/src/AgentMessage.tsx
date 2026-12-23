@@ -29,7 +29,6 @@ import {
   AtSignIcon,
   ChevronRightIcon,
   FeedbackPromptContext,
-  GaugeIcon,
   GitHubIcon,
   GitHubRefKindsContext,
   GitHubRefWordsContext,
@@ -51,7 +50,12 @@ import {
   useVerbSequence,
 } from "@humagen/renderweb";
 import {
-  Children,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@humagen/renderweb/ui/dropdown-menu";
+import {
   type ComponentType,
   type CSSProperties,
   createContext,
@@ -65,8 +69,8 @@ import {
 import { AgentChangeCards } from "./AgentChangeCard.tsx";
 import { AgentInitials, AgentOrb, type OrbState, turnOrbState } from "./AgentOrb";
 import { StopBanner } from "./Alerts";
-import { MessageActionRow, messageActionButton } from "./MessageActionRow";
-import { MessageMore } from "./MessageMore";
+import { MessageActionRow } from "./MessageActionRow";
+import type { MoreChoice, MoreOffers } from "./MoreMenu";
 import { Reasoning } from "./Reasoning";
 import { calloutButton, StatusCallout, TurnCallout, turnCalloutState } from "./StatusCallout";
 import { ToolSteps } from "./ToolViews";
@@ -203,54 +207,50 @@ export function useTurnActivity(turn: Turn): string | null {
   return verb;
 }
 
-function UsageChip({ usage }: { usage: Usage }) {
-  const [open, setOpen] = useState(false);
-  const rows: [string, string][] = [];
-  if (usage.model) rows.push(["Model", usage.model]);
-  if (usage.inputTokens !== undefined)
-    rows.push(["Input", `${formatTokens(usage.inputTokens)} tokens`]);
-  if (usage.outputTokens !== undefined)
-    rows.push(["Output", `${formatTokens(usage.outputTokens)} tokens`]);
-  if (usage.cacheReadTokens)
-    rows.push(["Cache read", `${formatTokens(usage.cacheReadTokens)} tokens`]);
-  if (usage.cacheWriteTokens)
-    rows.push(["Cache write", `${formatTokens(usage.cacheWriteTokens)} tokens`]);
-  // Unpriced models omit cost rather than show $0.00.
-  if (usage.costUsd !== undefined) rows.push(["Cost", formatUsd(usage.costUsd)]);
-  if (usage.latencyMs !== undefined) rows.push(["Latency", seconds(usage.latencyMs) ?? ""]);
-  if (rows.length === 0) return null;
+/** When a message was sent and what an answer used, last in its menu. Nothing for what is not known. */
+export function MessageFacts({
+  at,
+  usage,
+  copy = defaultCopy,
+}: {
+  at?: string;
+  usage?: Usage;
+  copy?: Copy;
+}) {
+  const w = copy.conversation.facts;
+  const count = (n?: number) => (n === undefined ? undefined : formatTokens(n));
+  const sent = at ? new Date(at) : undefined;
+  const rows: [string, string | undefined][] = [
+    [w.sent, sent && Number.isFinite(sent.getTime()) ? sentTime.format(sent) : undefined],
+    [w.model, usage?.model],
+    // Unpriced models omit cost rather than show $0.00.
+    [w.cost, usage?.costUsd === undefined ? undefined : formatUsd(usage.costUsd)],
+    [w.took, seconds(usage?.latencyMs) ?? undefined],
+    [
+      w.tokens,
+      usage &&
+        copy.conversation.tokens(
+          count(usage.inputTokens),
+          count(usage.outputTokens),
+          usage.cacheReadTokens ? count(usage.cacheReadTokens) : undefined,
+        ),
+    ],
+  ];
   return (
-    <span className="relative">
-      <button
-        type="button"
-        aria-label="Usage details"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
-        onBlur={() => setOpen(false)}
-        className={actionBtn}
-      >
-        <GaugeIcon size={16} />
-      </button>
-      {open && (
-        <span
-          role="tooltip"
-          className="aui-pop-in aui-glass absolute bottom-full left-0 z-40 mb-1 grid w-52 grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-aui p-2 text-aui-2xs"
-        >
-          {rows.map(([k, v]) => (
-            <span key={k} className="contents">
-              <span className="text-aui-muted">{k}</span>
-              <span className="text-right text-aui-fg tabular-nums">{v}</span>
-            </span>
-          ))}
-        </span>
+    <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+      {rows.map(([k, v]) =>
+        v ? (
+          <div key={k} className="contents">
+            <dt>{k}</dt>
+            <dd className="m-0 min-w-0 truncate text-right text-aui-fg tabular-nums">{v}</dd>
+          </div>
+        ) : null,
       )}
-    </span>
+    </dl>
   );
 }
 
-const actionBtn = messageActionButton;
+const sentTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * What an agent asked another, as its own words in the conversation: the
@@ -630,16 +630,22 @@ function PlugIcon() {
 /** The adapter's notice under an answer given at the agent's step limit. */
 const STEP_LIMIT = "step-limit";
 
-/** Copy, regenerate, rate (then an optional comment), and usage. */
+/** Copy and the rating. Everything else is in the row's one menu. */
 function MessageActions({
   turn,
   copy,
   rate,
   regenerate,
-  actions,
+  offers,
+  marks,
+  sentAt,
+  onAsk,
   onRedirect,
 }: {
-  actions?: ReactNode;
+  offers?: MoreOffers;
+  marks?: ReactNode;
+  sentAt?: string;
+  onAsk?: () => void;
   onRedirect?: () => void;
   turn: Turn;
   copy: Copy;
@@ -655,12 +661,44 @@ function MessageActions({
       ? reviewMarkdown(review.report, copy)
       : turn.text.replace(/\[\[[^\]]+\]\]/g, "").trim();
   const hostCopy = text ? (itemActions?.({ kind: "answer", turn }) ?? null) : null;
+  const w = copy.conversation;
+  const choices: MoreChoice[] = [
+    ...(offers?.choices ?? []),
+    ...(onAsk
+      ? [{ label: w.askAgent(turn.agent.name), icon: <AtSignIcon size={16} />, onSelect: onAsk }]
+      : []),
+    ...(turn.outcome && onRedirect
+      ? [{ label: w.redirect, icon: <RedirectIcon size={16} />, onSelect: onRedirect }]
+      : []),
+    ...(regenerate
+      ? [
+          {
+            label: w.regenerate,
+            icon: <RefreshIcon size={16} />,
+            onSelect: () =>
+              onAction({ id: ActionId.retry, payload: { turnId: turn.id, target: "regenerate" } }),
+          },
+        ]
+      : []),
+  ];
   return (
     <MessageActionRow
       text={text}
       copy={copy}
-      copyLabel={copy.conversation.copyAnswer}
+      copyLabel={w.copyAnswer}
       copyControl={hostCopy}
+      marks={marks}
+      offers={{
+        // The row's own thumbs say Helpful, so its menu does not offer a second one.
+        emojis: rate ? offers?.emojis?.filter((e) => e.emoji !== "👍") : offers?.emojis,
+        choices,
+        // A failure's own menu has its facts.
+        foot:
+          offers?.foot ??
+          (!turn.failure && (sentAt || turn.usage) ? (
+            <MessageFacts at={sentAt} usage={turn.usage} copy={copy} />
+          ) : undefined),
+      }}
     >
       {rate && (
         <Rating
@@ -671,45 +709,45 @@ function MessageActions({
           prompt={copy.feedbackPrompt}
         />
       )}
-      {/* The host's actions (Fork, and Make a skill or Remember after an outcome) sit in the row. */}
-      {actions}
-      <Less>
-        {turn.outcome && onRedirect && (
-          <button
-            type="button"
-            className={actionBtn}
-            aria-label={copy.conversation.redirect}
-            title={copy.conversation.redirect}
-            onClick={onRedirect}
-          >
-            <RedirectIcon size={16} />
-          </button>
-        )}
-        {regenerate && (
-          <button
-            type="button"
-            aria-label="Regenerate"
-            title="Regenerate"
-            className={actionBtn}
-            onClick={() =>
-              onAction({ id: ActionId.retry, payload: { turnId: turn.id, target: "regenerate" } })
-            }
-          >
-            <RefreshIcon size={16} />
-          </button>
-        )}
-        {turn.usage && <UsageChip usage={turn.usage} />}
-      </Less>
     </MessageActionRow>
   );
 }
 
-/** Less frequent actions: in the row when there is one, behind More actions when there are several. */
-function Less({ children }: { children: ReactNode }) {
-  const shown = Children.toArray(children);
-  if (shown.length === 0) return null;
-  if (shown.length === 1) return <>{shown}</>;
-  return <MessageMore>{shown}</MessageMore>;
+/**
+ * An agent's name. Pressing it opens what can be done with that agent: ask it
+ * again here, or talk to it on its own. With nothing to do it is plain text.
+ */
+function AgentName({ who, choices, copy }: { who: string; choices: MoreChoice[]; copy: Copy }) {
+  if (!choices.length)
+    return <span className="max-w-full break-words font-semibold text-aui-fg">{who}</span>;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {/* At least 44px wide on a touch screen, so its invisible margin
+            does not reach over the mark's Stop beside it (DES-040). */}
+        <button
+          type="button"
+          data-agent-menu=""
+          className="min-h-6 max-w-full break-words rounded-aui text-left font-semibold text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-w-11"
+          title={copy.conversation.agentMenu(who)}
+        >
+          {who}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" collisionPadding={12}>
+        {choices.map((c) => (
+          <DropdownMenuItem key={c.label} disabled={c.disabled} onSelect={c.onSelect}>
+            {c.icon && (
+              <span aria-hidden className="flex w-4 justify-center text-aui-muted">
+                {c.icon}
+              </span>
+            )}
+            {c.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 /**
@@ -728,7 +766,10 @@ export function AgentMessage({
   capabilities,
   onAskAgent,
   timestamp,
-  actions,
+  sentAt,
+  offers,
+  marks,
+  agentChoices,
   onRedirect,
   stop,
   itemStops,
@@ -780,8 +821,16 @@ export function AgentMessage({
    * `regenerate: false` Regenerate.
    */
   capabilities?: TurnCapabilities;
+  /** When it was sent, beside the agent's name. A coordinator has no name there: its menu says it. */
   timestamp?: ReactNode;
-  actions?: ReactNode;
+  /** The same moment as an instant, for the message's menu. */
+  sentAt?: string;
+  /** What the message's one menu holds besides what every answer has. */
+  offers?: MoreOffers;
+  /** What is true of the message already: reactions given, the reader's side thread from it. */
+  marks?: ReactNode;
+  /** What else can be done with the agent, under its name, such as a side thread with it. */
+  agentChoices?: MoreChoice[];
   onRedirect?: () => void;
   onAskAgent?: () => void;
   /**
@@ -841,6 +890,18 @@ export function AgentMessage({
   const stops = itemStops ?? inheritedStops;
   const nameOf = useContext(AgentNameContext);
   const who = nameOf(turn.agent.name);
+  const agentMenu: MoreChoice[] = [
+    ...(agentChoices ?? []),
+    ...(onAskAgent
+      ? [
+          {
+            label: copy.conversation.askAgent(who),
+            icon: <AtSignIcon size={16} />,
+            onSelect: onAskAgent,
+          },
+        ]
+      : []),
+  ];
   const statusLine = `**${turn.agent.name}**: ${copy.status[turn.status]}`;
   const suppressed = useMemo(() => {
     const set = new Set([statusLine]);
@@ -1027,25 +1088,14 @@ export function AgentMessage({
             <StoppableMark agent={turn.agent.name} state={orb} stop={stop} copy={copy}>
               <AgentAvatar agent={turn.agent} state={orb} />
             </StoppableMark>
-            {onAskAgent ? (
-              // At least 44px wide on a touch screen, so its invisible margin
-              // does not reach over the mark's Stop beside it (DES-040).
-              <button
-                type="button"
-                className="min-h-6 pointer-coarse:min-h-11 pointer-coarse:min-w-11 max-w-full break-words rounded-aui text-left font-semibold text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
-                aria-label={copy.conversation.askAgent(who)}
-                onClick={onAskAgent}
-              >
-                {who}
-              </button>
-            ) : (
-              <span className="max-w-full break-words font-semibold text-aui-fg">{who}</span>
-            )}
+            <AgentName who={who} choices={agentMenu} copy={copy} />
             {task && <span className="min-w-0 truncate text-aui-muted text-aui-xs">{task}</span>}
             <span className="flex min-w-0 items-center gap-1.5 text-aui-2xs text-aui-muted">
               {activity ? (
                 <ShimmerVerb className="truncate">{activity}</ShimmerVerb>
               ) : turn.status !== "done" &&
+                // The failure's own line says it, with what to do about it.
+                calloutState !== "failed" &&
                 !(hasDecision && turn.status === "waiting") &&
                 (sayActivity || !busy) ? (
                 <>
@@ -1189,37 +1239,18 @@ export function AgentMessage({
               </GitHubRefKindsContext.Provider>
             </GitHubRefWordsContext.Provider>
           </ItemStopsContext.Provider>
-          {!embedded && (settledTurn || actions) && (
+          {!embedded && (settledTurn || offers) && (
             <FeedbackPromptContext.Provider value={feedbackPrompt}>
               <MessageActions
                 turn={turn}
                 copy={copy}
                 rate={final && capabilities?.feedback !== false}
                 regenerate={final && capabilities?.regenerate !== false}
-                actions={
-                  coordinator ? (
-                    <>
-                      {actions}
-                      {/* A failed turn's callout holds its time and what to do next. */}
-                      {onAskAgent && calloutState !== "failed" && (
-                        <button
-                          type="button"
-                          className={actionBtn}
-                          onClick={onAskAgent}
-                          aria-label={copy.conversation.askAgent(who)}
-                          title={copy.conversation.askAgent(who)}
-                        >
-                          <AtSignIcon size={16} />
-                        </button>
-                      )}
-                      {timestamp && calloutState !== "failed" && (
-                        <span className="text-aui-xs text-aui-muted">{timestamp}</span>
-                      )}
-                    </>
-                  ) : (
-                    actions
-                  )
-                }
+                offers={offers}
+                marks={marks}
+                sentAt={sentAt}
+                // An agent with a name over its message is asked from that name.
+                onAsk={coordinator ? onAskAgent : undefined}
                 onRedirect={final ? onRedirect : undefined}
               />
             </FeedbackPromptContext.Provider>

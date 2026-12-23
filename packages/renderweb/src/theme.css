@@ -2859,6 +2859,36 @@
 }
 
 /*
+ * A message or an agent a finger can hold (useHold.ts). Its text is not
+ * selected by the hold; Select Text in the menu lets it be. While its menu
+ * is open the held one is tinted, so it is plain what the menu is about.
+ */
+@media (pointer: coarse) {
+  [data-holds]:not([data-selecting]) {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  [data-holds] a {
+    -webkit-touch-callout: default;
+  }
+}
+[data-holds],
+[data-holds] [data-message-text] {
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--aui-dur-row);
+}
+[data-holds][data-held]:not([data-side="mine"]) {
+  border-radius: var(--radius-aui-sm);
+  background-color: var(--aui-hover);
+  box-shadow: 0 0 0 0.5rem var(--aui-hover);
+}
+/* A person's own message is a bubble, so the bubble is what is held. */
+[data-holds][data-held][data-side="mine"] [data-message-text] {
+  box-shadow: 0 0 0 0.25rem var(--aui-hover);
+}
+
+/*
  * A message's actions are always there, on every message, and small so that
  * they stay quiet: 28px with a 14px mark for a mouse, a full 44px target for
  * a finger. Nothing about them changes on hover. Only a message's time shows
@@ -2873,6 +2903,22 @@
   .aui-message-actions :is(button, a) > svg:only-child {
     width: 0.875rem;
     height: 0.875rem;
+  }
+}
+/*
+ * A finger's 44px button would set its mark 14px in from the words above it.
+ * The first one, or the last in a row that ends at the right, is drawn
+ * without that margin, and its touch area still reaches past it.
+ */
+@media (pointer: coarse) {
+  .aui-message-actions:not([data-end]) > button:first-child,
+  .aui-message-actions:not([data-end]) > :first-child > button {
+    width: 1.875rem;
+    justify-content: flex-start;
+  }
+  .aui-message-actions[data-end] > button:last-child {
+    width: 1.875rem;
+    justify-content: flex-end;
   }
 }
 .group\/message:focus {

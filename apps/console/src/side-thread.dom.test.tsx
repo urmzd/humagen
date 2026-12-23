@@ -9,7 +9,7 @@ import { BringBackResult, ForkContext } from "./ForkConversation.tsx";
 import { type MyWork, MyWorkContext } from "./myWork.tsx";
 import { ThreadRoom } from "./Room.tsx";
 import { SideThreadDraft, SideThreadView } from "./SideThread.tsx";
-import { SideThreadButton } from "./SideThreadButton.tsx";
+import { useSideThread } from "./sideThreadOffer.tsx";
 
 const words = defaultCopy.sideThread;
 const at = "2026-12-01T12:00:00Z";
@@ -114,22 +114,56 @@ const opened = {
 const inWork = (value: Partial<MyWork>, children: ReactNode) =>
   render(<MyWorkContext.Provider value={{ ...work, ...value }}>{children}</MyWorkContext.Provider>);
 
+/** What a turn offers: in its message's menu, under its agent's name, and on the message itself. */
+function Offered({ turn, agent }: { turn: string; agent?: { name: string; own: boolean } }) {
+  const { choices, withAgent, mark } = useSideThread(turn, agent);
+  return (
+    <section aria-label={turn}>
+      {choices.map((c) => (
+        <button key={c.label} type="button" onClick={c.onSelect}>
+          {c.label}
+        </button>
+      ))}
+      <output>{withAgent.map((c) => c.label).join()}</output>
+      {mark}
+    </section>
+  );
+}
+
 test("a side thread is opened from the turn it goes on from, where one may be", () => {
   const turns: string[] = [];
-  inWork({ open: undefined }, <SideThreadButton turn="r-1" />);
+  inWork({ open: undefined }, <Offered turn="r-1" />);
   assert.equal(screen.queryByRole("button"), null);
   cleanup();
   inWork(
     { open: (turn) => turns.push(turn) },
     <>
-      <SideThreadButton turn="m-1" bare />
-      <SideThreadButton turn="r-1" />
+      <Offered turn="m-1" />
+      <Offered turn="r-1" />
     </>,
   );
-  fireEvent.click(screen.getByRole("button", { name: words.open }));
-  // One the reader already has from there is opened again.
-  fireEvent.click(screen.getByRole("button", { name: words.reopen }));
-  assert.deepEqual(turns, ["m-1", "r-1"]);
+  const at = (turn: string) => within(screen.getByRole("region", { name: turn }));
+  assert.equal(at("m-1").getAllByRole("button").length, 1);
+  fireEvent.click(at("m-1").getByRole("button", { name: words.open }));
+  // One the reader already has from there is opened again, and the message says there is one.
+  assert.equal(at("r-1").queryByRole("button", { name: words.open }), null);
+  for (const button of at("r-1").getAllByRole("button", { name: words.reopen }))
+    fireEvent.click(button);
+  assert.deepEqual(turns, ["m-1", "r-1", "r-1"]);
+});
+
+test("an agent's name offers a side thread only where the side thread is with that agent", () => {
+  const offered = (agent: { name: string; own: boolean }) => {
+    inWork({ open: () => {}, agent: "lead" }, <Offered turn="r-9" agent={agent} />);
+    const said = screen.getByRole("status").textContent;
+    cleanup();
+    return said;
+  };
+  // The session's own agent, and an agent in a session of its own that another called.
+  assert.equal(offered({ name: "lead", own: false }), words.open);
+  assert.equal(offered({ name: "helper", own: true }), words.open);
+  // Another agent that answered in the session is not who a side thread there is with.
+  assert.equal(offered({ name: "helper", own: false }), "");
 });
 
 test("a side thread starts with its first message, at the turn it was opened on", async () => {

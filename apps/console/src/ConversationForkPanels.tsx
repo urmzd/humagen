@@ -3,13 +3,13 @@ import { Inspector, Presence } from "@humagen/web";
 import { useEffect, useState } from "react";
 import type { Run } from "./adapter.ts";
 import { api, type Thread } from "./api.ts";
-import { BringBackResult, ForkConversation } from "./ForkConversation.tsx";
+import { BringBackResult } from "./ForkConversation.tsx";
 import { Problem } from "./ui.tsx";
 
 export interface ConversationForkActions {
+  /** The turn a link goes on from, which opens a side thread there. */
   point?: string;
   bringBack?: string;
-  onFork?: (point: string) => void;
   onBringBack?: (run: string) => void;
   onClose?: () => void;
   onOpenThread?: (id: string) => void;
@@ -52,25 +52,6 @@ export function ConversationForkPanels({
   if (!actions || thread.read_only) return null;
   return (
     <>
-      {/* A session branches in a side thread beside it (Room.tsx). */}
-      <Presence when={!!actions.point && !thread.session}>
-        {(leaving) => (
-          <ForkConversation
-            open={!leaving}
-            thread={thread}
-            through={actions.point ?? ""}
-            onClose={() => actions.onClose?.()}
-            onForked={(next) => actions.onOpenThread?.(next.id)}
-            onBringBack={
-              thread.fork &&
-              actions.onBringBack &&
-              runs.some((run) => run.id === actions.point && run.status === "completed")
-                ? () => actions.onBringBack?.(actions.point!)
-                : undefined
-            }
-          />
-        )}
-      </Presence>
       <Presence when={!!runID && !!thread.fork}>
         {(leaving) =>
           selected ? (

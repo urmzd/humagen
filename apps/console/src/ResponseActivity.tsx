@@ -30,7 +30,14 @@ import {
   MaximizeIcon,
   Shimmer,
 } from "@humagen/renderweb";
-import { AgentMessage, Drawer, InlineCallContext, Inspector, ResultGraph } from "@humagen/web";
+import {
+  AgentMessage,
+  Drawer,
+  InlineCallContext,
+  Inspector,
+  MoreMenu,
+  ResultGraph,
+} from "@humagen/web";
 import {
   createContext,
   type FormEvent,
@@ -62,7 +69,7 @@ import {
 } from "./responseSource.ts";
 import { href } from "./route.ts";
 import { DetailsNavigation } from "./SessionDetails.tsx";
-import { SideThreadButton } from "./SideThreadButton.tsx";
+import { useSideThread } from "./sideThreadOffer.tsx";
 import type { Chip, Reference } from "./trace.ts";
 import { AgentMark, AgentTint, SkeletonRows } from "./ui.tsx";
 
@@ -584,6 +591,8 @@ function Lane({
   const files = useCallFiles(inMessage ? tool : undefined);
   // Its words as it writes them, which its call's record holds only once it has answered.
   const live = useCallLive(inMessage ? tool : undefined, useContext(LaneSession));
+  // Its own session with the reader: the agent split off from the conversation that called it.
+  const side = useSideThread(running ? undefined : tool?.runId, { name: agent, own: true });
   const urgent =
     focused ||
     pathTo(blocks, focus).length > 0 ||
@@ -763,7 +772,9 @@ function Lane({
         task={task}
         disclaimer={false}
         activity={false}
-        actions={run && !running ? <SideThreadButton turn={run} /> : undefined}
+        offers={{ choices: side.choices }}
+        marks={side.mark}
+        agentChoices={side.withAgent}
         // It answers its caller, not the person: there is nothing to ask again, and only a run can be rated.
         capabilities={{ regenerate: false, feedback: !!run }}
         stop={
@@ -851,8 +862,10 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
   const [open, setOpen] = useState(false);
   const work = useMyWork();
   const focus = useContext(Focus);
+  const row = useRef<HTMLButtonElement>(null);
   const agent = tool.agent ?? tool.name;
   const running = tool.status === "running";
+  const side = useSideThread(running ? undefined : tool.runId, { name: agent, own: true });
   const brief = typeof tool.input.brief === "string" ? tool.input.brief : undefined;
   const title = tool.title || brief;
   const message = <AgentCallLane tool={tool} messageId={messageId} />;
@@ -860,6 +873,7 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
   return (
     <div className="ml-2 flex min-w-0 items-center gap-2 border-l border-aui-border pl-2">
       <button
+        ref={row}
         type="button"
         data-call-detail={tool.id}
         aria-haspopup="dialog"
@@ -880,7 +894,13 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
         <ChevronRightIcon size={14} className="shrink-0" />
       </button>
       {running && tool.runId && <LaneStop run={tool.runId} agent={agent} />}
-      {!running && tool.runId && <SideThreadButton turn={tool.runId} />}
+      {side.mark}
+      {/* Holding the agent opens the same choices. */}
+      <MoreMenu
+        label={defaultCopy.conversation.agentMenu(agentShown(agent))}
+        offers={{ choices: side.choices }}
+        holds={() => row.current}
+      />
       <Drawer title={agentShown(agent)} open={open} onClose={() => setOpen(false)}>
         <div className="flex min-w-0 flex-col gap-4">
           {title && <p className="text-aui-sm font-medium">{title}</p>}

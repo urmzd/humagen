@@ -1564,8 +1564,6 @@ function Console({
                           ? {
                               point: route.fork,
                               bringBack: route.bringBack,
-                              onFork: (point) =>
-                                go({ page: "conversation", id: route.id, fork: point }),
                               onBringBack: (run) =>
                                 go({ page: "conversation", id: route.id, bringBack: run }),
                               onClose: () => go({ page: "conversation", id: route.id }),

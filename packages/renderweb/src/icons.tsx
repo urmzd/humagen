@@ -72,6 +72,10 @@ export const CopyIcon = icon(
   </>,
   "CopyIcon",
 );
+export const TextSelectIcon = icon(
+  <path d="M9 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h2M15 4h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-2M9 9h6M12 9v6" />,
+  "TextSelectIcon",
+);
 export const InfoIcon = icon(
   <>
     <circle cx="12" cy="12" r="9" />

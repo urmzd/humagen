@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { humanActivity, splitHumanActivity, type Turn } from "@humagen/core";
 import { GitHubIcon, SlackIcon, WebSurface } from "@humagen/renderweb";
-import { AgentMessage, StoppableMark } from "@humagen/web";
+import { AgentMessage, HOLD_MS, StoppableMark } from "@humagen/web";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ComponentProps, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -3890,9 +3890,13 @@ test("recorded outcomes lead with recommendations and Redirect prepares human in
   assert.ok(within(message).getByText("Recommendation"));
   assert.ok(within(message).getByText("Keep the current term"));
   assert.ok(within(message).getByText("Confirm the owner"));
-  // One less frequent action sits in the row, with no menu.
-  assert.equal(within(message).queryByRole("button", { name: "More actions" }), null);
-  fireEvent.click(within(message).getByRole("button", { name: "Redirect" }));
+  // The row holds Copy and the rating. Redirect is in its menu.
+  assert.equal(within(message).queryByRole("button", { name: "Redirect" }), null);
+  fireEvent.keyDown(
+    within(message).getByRole("button", { name: defaultCopy.conversation.moreActions }),
+    { key: "ArrowDown" },
+  );
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Redirect" }));
   const composer = screen.getByLabelText("Message", {
     selector: "textarea",
   }) as HTMLTextAreaElement;
@@ -3989,8 +3993,8 @@ test("private source history publishes only a reviewed summary and stale consent
   assert.equal(net.seen.filter((request) => request.method === "POST").length, 2);
 });
 
-test("human and completed-agent messages offer Fork directly in their action rows", async () => {
-  const points: string[] = [];
+test("a message's row is Copy and the rating, and one menu holds the rest", async () => {
+  const given: unknown[] = [];
   net = stubFetch({
     [`GET /api/v1/sessions/${page.thread.id}?view=thread`]: () => page,
     "GET /api/v1/runs/r1/events": () => ({ events: [] }),
@@ -4000,6 +4004,10 @@ test("human and completed-agent messages offer Fork directly in their action row
       homes: [],
       default_resolved: null,
     }),
+    [`PUT /api/v1/sessions/${page.thread.id}/reactions`]: (body) => {
+      given.push(body);
+      return {};
+    },
   });
   render(
     <ThreadRoom
@@ -4012,22 +4020,79 @@ test("human and completed-agent messages offer Fork directly in their action row
       root={null}
       workspaceName="Acme"
       canRun
-      forkActions={{ onFork: (point) => points.push(point) }}
       onOpenChannel={() => {}}
       onChanged={() => {}}
     />,
   );
-  const human = screen.getByRole("article", { name: "Message from Ana" });
-  const actions = within(human).getByRole("toolbar", {
-    name: defaultCopy.conversation.messageActions,
-  });
-  assert.ok(within(actions).getByRole("button", { name: defaultCopy.conversation.copyMessage }));
-  assert.equal(within(actions).queryByRole("button", { name: "More message actions" }), null);
-  fireEvent.click(within(actions).getByRole("button", { name: defaultCopy.forking.fromHere }));
-  const agent = screen.getByRole("article", { name: "Answered by Helper" });
-  assert.equal(within(agent).queryByRole("button", { name: "More message actions" }), null);
-  fireEvent.click(within(agent).getByRole("button", { name: defaultCopy.forking.fromHere }));
-  assert.deepEqual(points, ["m-1", "r1"]);
+  const row = (name: string) =>
+    within(screen.getByRole("article", { name })).getByRole("toolbar", {
+      name: defaultCopy.conversation.messageActions,
+    });
+  const named = (el: HTMLElement) =>
+    within(el)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label"));
+  const more = defaultCopy.conversation.moreActions;
+  const human = row("Message from Ana");
+  const agent = row("Answered by Helper");
+  assert.deepEqual(named(human), [defaultCopy.conversation.copyMessage, more]);
+  assert.deepEqual(named(agent), [
+    defaultCopy.conversation.copyAnswer,
+    defaultCopy.helpful,
+    defaultCopy.notHelpful,
+    more,
+  ]);
+  // The rating is the answer's thumbs, so its reactions leave that one out.
+  fireEvent.keyDown(within(agent).getByRole("button", { name: more }), { key: "ArrowDown" });
+  await screen.findByRole("group", { name: defaultCopy.conversation.react });
+  assert.equal(
+    screen.queryByRole("menuitemcheckbox", { name: defaultCopy.reactions.like }),
+    null,
+  );
+  fireEvent.click(screen.getByRole("menuitemcheckbox", { name: defaultCopy.reactions.love }));
+  await waitFor(() => assert.deepEqual(given, [{ turn: "r1", emoji: "❤️", present: true }]));
+  // It is drawn after the row's controls, so none of them moves.
+  await waitFor(() => assert.equal(named(agent).length, 5));
+  assert.match(named(agent)[4] ?? "", new RegExp(`^${defaultCopy.reactions.love}, 1`));
+  fireEvent.keyDown(within(human).getByRole("button", { name: more }), { key: "ArrowDown" });
+  assert.ok(await screen.findByRole("menuitemcheckbox", { name: defaultCopy.reactions.like }));
+});
+
+test("a finger held on a message opens its menu, with Copy first; a mouse and a scroll do not", async () => {
+  room({}, page);
+  const message = screen.getByRole("article", { name: "Message from Ana" });
+  const press = async (type: string, moveTo = 20) => {
+    const words = message.querySelector("[data-message-text]") as HTMLElement;
+    const at = (name: string, y: number) =>
+      new window.PointerEvent(name, {
+        bubbles: true,
+        cancelable: true,
+        pointerType: type,
+        isPrimary: true,
+        clientX: 20,
+        clientY: y,
+      });
+    fireEvent(words, at("pointerdown", 20));
+    if (moveTo !== 20) fireEvent(words, at("pointermove", moveTo));
+    await act(() => new Promise((done) => setTimeout(done, HOLD_MS + 60)));
+    fireEvent(words, at("pointerup", moveTo));
+  };
+  await press("mouse");
+  assert.equal(screen.queryByRole("menu"), null);
+  await press("touch", 60);
+  assert.equal(screen.queryByRole("menu"), null);
+  await press("touch");
+  const menu = await screen.findByRole("menu");
+  assert.ok(message.hasAttribute("data-held"));
+  assert.deepEqual(
+    within(menu)
+      .getAllByRole("menuitem")
+      .slice(0, 2)
+      .map((item) => item.textContent),
+    [defaultCopy.conversation.copyShort, defaultCopy.conversation.selectText],
+  );
+  fireEvent.keyDown(menu, { key: "Escape" });
+  await waitFor(() => assert.ok(!message.hasAttribute("data-held")));
 });
 
 test("a read-only conversation archive presents saved context and exposes no composer or run action", async () => {
@@ -4066,7 +4131,6 @@ test("a read-only conversation archive presents saved context and exposes no com
       root={null}
       workspaceName="Acme"
       canRun
-      forkActions={{ onFork: () => assert.fail("archive cannot fork") }}
       onOpenChannel={() => {}}
       onChanged={() => {}}
     />,
@@ -4074,7 +4138,6 @@ test("a read-only conversation archive presents saved context and exposes no com
   assert.ok(await screen.findByText(defaultCopy.forking.archive));
   assert.ok(screen.getByText("Retained source decision"));
   assert.ok(!screen.queryByRole("textbox"));
-  assert.ok(!screen.queryByRole("button", { name: defaultCopy.forking.fromHere }));
   assert.ok(!screen.queryByRole("button", { name: words.share }));
   assert.equal(
     net.seen.some((request) => request.method !== "GET"),
