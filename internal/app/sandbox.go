@@ -198,7 +198,7 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 			return isolation.Sandbox{}, none, fmt.Errorf("sandbox: docker: %w", err)
 		}
 		leaser.classes = classes
-		leaser.check = dockerDaemon(host, dcfg.TLSDir)
+		leaser.check = d.Check
 		decisions.from(leaser)
 		return isolation.Sandbox{Leaser: leaser, Name: name, Egress: gated}, both(closer(leaser), stop), nil
 	case "kubernetes":
