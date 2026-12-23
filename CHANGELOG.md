@@ -1,5 +1,65 @@
 # Changelog
 
+<!-- sr:release 0.328.0 -->
+## 0.328.0 (2026-12-23)
+
+### Features
+
+- **console**: choose where an agent works in its sharing settings (#1004) ([6845373](https://github.com/urmzd/humagen/commit/6845373d44343a8464c6d3dcf6a111899669f508))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.327.0...v0.328.0)
+
+
+<!-- sr:release 0.327.0 -->
+## 0.327.0 (2026-12-23)
+
+### Features
+
+- scope agent execution to a coordinator session, project or workspace (#1001) ([3ccc0b3](https://github.com/urmzd/humagen/commit/3ccc0b3df6bedf37fb5e57251916c664a1d39715))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.326.0...v0.327.0)
+
+
+<!-- sr:release 0.326.0 -->
+## 0.326.0 (2026-12-23)
+
+### Features
+
+- route Slack and GitHub conversations through linked projects (#999) ([fd76b5d](https://github.com/urmzd/humagen/commit/fd76b5dadea3bfc415b56d927cda4874c44ff5d8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.3...v0.326.0)
+
+
+<!-- sr:release 0.325.3 -->
+## 0.325.3 (2026-12-23)
+
+### Bug Fixes
+
+- **sandbox**: account for adopted instances and preserve command output across restarts (#1002) ([abcc573](https://github.com/urmzd/humagen/commit/abcc5737b4b380e35561ee6109645ee48224a345))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.2...v0.325.3)
+
+
+<!-- sr:release 0.325.2 -->
+## 0.325.2 (2026-12-23)
+
+### Bug Fixes
+
+- move Personal, Default and Repositories below the prompt (#1000) ([83cd965](https://github.com/urmzd/humagen/commit/83cd965b5ef6b70fc11d9fec0e42c3ee537f5fd9))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.1...v0.325.2)
+
+
+<!-- sr:release 0.325.1 -->
+## 0.325.1 (2026-12-23)
+
+### Bug Fixes
+
+- **agents**: select configured models for built-ins and Store packages (#998) ([41b2e59](https://github.com/urmzd/humagen/commit/41b2e592ec3e1f5d929e9411a078171c27254b78))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.325.0...v0.325.1)
+
+
 <!-- sr:release 0.325.0 -->
 ## 0.325.0 (2026-12-23)
 
