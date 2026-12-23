@@ -1464,7 +1464,15 @@ Otherwise Humagen uses the provider kind's default model, even for an alias.
 
 Humagen tries enabled providers named `anthropic`, `openai`, then `google`.
 It adds other deployment providers by name, then workspace providers in setup
-order, up to five models total. You can install packages before setup.
+order. Humagen keeps up to five compatible models per agent.
+Every model must stream responses. Agents that use tools or call other
+agents require tool calling. Agents with an output schema require structured
+output. The SDK catalog supplies these checks. For private models without
+catalog data, the provider checks capabilities at runtime.
+
+The Store lists a `model_issue` when no configured model meets an agent's
+requirements. If installation would add that agent, Humagen returns HTTP
+409 before it writes any agents. You can install packages before setup.
 Agents need a configured provider to answer. Customized agents keep their
 settings until you reset them.
 

@@ -215,15 +215,30 @@ func (p *Platform) resolveModel(req runtime.Request) (runtime.Request, error) {
 	if req.Definition.Spec.Provider != PolicyProvider {
 		chain = p.shippedChain(providers, chain)
 	}
+	want := modelRequirements(len(spec.Tools) > 0 || len(spec.Access.Spawn) > 0, spec.Output != nil)
+	var closest []sdktypes.Capability
 	kept := slices.DeleteFunc(slices.Clone(chain), func(m native.ModelRef) bool {
-		return !p.enabledIn(providers, m.Provider)
+		if !p.enabledIn(providers, m.Provider) {
+			return true
+		}
+		missing := p.missingCapabilities(providers, m.Provider, m.Model, want)
+		if len(missing) > 0 && (closest == nil || len(missing) < len(closest)) {
+			closest = missing
+		}
+		return len(missing) > 0
 	})
+	if len(kept) > wire.MaxFallbacks+1 {
+		kept = kept[:wire.MaxFallbacks+1]
+	}
 	if len(kept) == 0 {
 		// Settings that could not be read read as the defaults, which set up
 		// no provider: the run is retried, since the next read may find one,
 		// and its error names the read rather than a provider to enable.
 		if readErr != nil {
 			return req, fmt.Errorf("platform: @%s: the workspace's settings could not be read to choose a model: %w", spec.Name, readErr)
+		}
+		if closest != nil {
+			return req, turn.WithRepeats(fmt.Errorf("%w: %s", ErrModelProvider, missingModelReason(spec.Name, closest)), true)
 		}
 		var named []string
 		for _, m := range shipped {

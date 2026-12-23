@@ -949,11 +949,11 @@ export interface StoreAgent {
   update_available: boolean;
   /** One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed. */
   taken: boolean;
-  /** The model provider it runs on, as `AgentSpec.provider`. This and
-the fields after it are what installing grants the agent, read
-from the spec the package ships: the same for every workspace,
-and never the workspace's own revision. An installed agent that
-someone changed may differ; its own revision says what it has.
+  /** Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes. */
+  model_issue?: string;
+  /** The provider selected for this workspace at install time.
+Provider and model are empty when model_issue is present.
+An installed agent someone customized may differ.
  */
   provider: string;
   /** The model it runs on, as `AgentSpec.model`. */

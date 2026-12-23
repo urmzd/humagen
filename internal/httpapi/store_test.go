@@ -2,7 +2,11 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 	"testing"
+
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 )
@@ -61,4 +65,24 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 	if pkg := want(t, f, other, "GET", "/api/store/packages", "", http.StatusOK)["packages"].([]any)[0].(map[string]any); pkg["installed"] != false {
 		t.Fatalf("another workspace reads %v", pkg)
 	}
+}
+
+func TestStoreReportsModelIssueBeforeInstall(t *testing.T) {
+	f := newFixtureWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true,
+		Ext:           platform.Extensions{Providers: map[string]native.ProviderFunc{"team": func(native.Spec) (sdktypes.Provider, error) { t.Fatal("preflight called a model"); return nil, nil }}},
+		DeclaredKinds: map[string]string{"team": platform.KindOpenAI}, DeclaredBuiltinModels: map[string]string{"team": "gpt-4-turbo"}})
+	who := f.machine(t, "acme", everything...)
+	list := want(t, f, who, "GET", "/api/store/packages", "", http.StatusOK)["packages"].([]any)
+	agents := list[0].(map[string]any)["agents"].([]any)
+	var issue string
+	for _, item := range agents {
+		a := item.(map[string]any)
+		if a["name"] == platform.BuiltinSkillRunner {
+			issue, _ = a["model_issue"].(string)
+		}
+	}
+	if !strings.Contains(issue, "structured output") {
+		t.Fatalf("issue %q", issue)
+	}
+	want(t, f, who, "POST", "/api/store/packages/core/install", "", http.StatusConflict)
 }

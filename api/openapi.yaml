@@ -16028,13 +16028,14 @@ components:
         taken:
           description: One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed.
           type: boolean
+        model_issue:
+          description: Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes.
+          type: string
         provider:
           description: |
-            The model provider it runs on, as `AgentSpec.provider`. This and
-            the fields after it are what installing grants the agent, read
-            from the spec the package ships: the same for every workspace,
-            and never the workspace's own revision. An installed agent that
-            someone changed may differ; its own revision says what it has.
+            The provider selected for this workspace at install time.
+            Provider and model are empty when model_issue is present.
+            An installed agent someone customized may differ.
           type: string
         model:
           description: The model it runs on, as `AgentSpec.model`.

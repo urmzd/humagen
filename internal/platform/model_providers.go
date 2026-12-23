@@ -778,9 +778,6 @@ func (p *Platform) availableModels(providers []ModelProvider, base []wire.ModelR
 		}
 		if model != "" {
 			out = append(out, wire.ModelRef{Provider: name, Model: model})
-			if len(out) == wire.MaxFallbacks+1 {
-				break
-			}
 		}
 	}
 	return out

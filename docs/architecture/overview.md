@@ -851,7 +851,9 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   strongly matches it. Tested in `pkg/alerts`, `internal/platform` and
   `internal/httpapi`. [Suggestions](../reference/spec.md#suggestions)
 - Built-in agents and Store packages use enabled deployment and workspace
-  providers. Provider changes preserve customized revisions and package versions.
+  providers. Humagen filters models by each agent's requirements before
+  installation and at runtime. Provider changes preserve customized revisions
+  and package versions.
   See [model configuration](../reference/spec.md) and `internal/platform/model_providers_test.go`.
 - Day one tells the truth, backend (RFC 0019, slice 2). `GET /api/v1/me` says
   whether the workspace's agents can answer before anyone sends a message
