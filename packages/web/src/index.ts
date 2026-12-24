@@ -1,7 +1,9 @@
 export * from "./AgentMessage";
 export * from "./AgentOrb";
 export * from "./Alerts";
+export * from "./Arrivals";
 export * from "./ArtifactPreview";
+export type { ArrivalFacts, NewLine } from "./arrivalState";
 export * from "./ChangeReview";
 export * from "./CodeEditor";
 export * from "./code-diff";

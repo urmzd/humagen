@@ -568,7 +568,8 @@ function Summary({
         context={panel.context}
         background={
           <SessionBackground
-            key={panel.thread}
+            // Its neighbors are keyed by the session too: one key drawn twice draws both twice.
+            key={`background:${panel.thread}`}
             session={panel.thread}
             version={panel.runs.length}
           />
