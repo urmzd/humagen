@@ -64,7 +64,7 @@ export function corePackage(): StorePackage {
       ),
       agent(
         "humagen-coder",
-        "Writes, tests and reviews code: changes in an isolated workspace, approved draft pull requests, and reviews with specialist findings in one verdict",
+        "Writes, tests and reviews code: changes in an isolated workspace, approved draft pull requests, recorded demos of an app or a site, and reviews with specialist findings in one verdict",
         {
           tools: [
             "shell",
