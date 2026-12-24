@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.333.0 -->
+## 0.333.0 (2026-12-24)
+
+### Features
+
+- **console**: paste a Slack link to choose a channel (#1009) ([61a42de](https://github.com/urmzd/humagen/commit/61a42de5328e828c9d2c55514886da1f4755b6b1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.332.0...v0.333.0)
+
+
 <!-- sr:release 0.332.0 -->
 ## 0.332.0 (2026-12-24)
 
