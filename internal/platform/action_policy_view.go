@@ -1,7 +1,6 @@
 package platform
 
 import (
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/operations"
 )
@@ -40,7 +39,11 @@ func policyRank(level operations.Level) int {
 func (p *Platform) ActionPolicy(who auth.Principal, scope operations.Scope) (ActionPolicyView, error) {
 	tree := p.Projects.Tree(who.Tenant)
 	if scope.Kind == "agent" {
-		scope.Name = legacy.BuiltinAgent(scope.Name)
+		name, err := p.currentAgent(who.Tenant, scope.Name)
+		if err != nil {
+			return ActionPolicyView{}, err
+		}
+		scope.Name = name
 	}
 	scopes := []operations.Scope{{Kind: "workspace"}}
 	project := ""

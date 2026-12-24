@@ -153,7 +153,7 @@ func TestAutomaticReviewTroubleIsToldToAdmins(t *testing.T) {
 		t.Fatal(err)
 	}
 	ana := auth.Principal{Subject: "00u-ana", Tenant: suggesting, Kind: auth.User, Roles: []auth.Role{auth.Admin}}
-	if _, err := m.p.InstallPackage(t.Context(), ana, "humagen/core"); err != nil {
+	if _, err := m.p.InstallPackage(t.Context(), ana, BuiltinPackage); err != nil {
 		t.Fatal(err)
 	}
 	// The connection names an agent no pack adds now, so it is pointed at

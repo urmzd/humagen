@@ -50,7 +50,7 @@ an agent, its evals or the shared instructions carry their own approvers:
 
 | Tool | Approvers | The person asking may approve |
 |------|-----------|-------------------------------|
-| `pause_agent`, `retire_agent`, `write_eval_suite`, `add_recorded_eval_case`, `apply_agent_change` | `role:admin`, `role:manager` | Yes |
+| `pause_agent`, `retire_agent`, `add_builtin_agent`, `write_eval_suite`, `add_recorded_eval_case`, `apply_agent_change` | `role:admin`, `role:manager` | Yes |
 | `set_workspace_prompt`, `apply_workspace_prompt` | `role:admin` | No |
 | `agent` | The called agent's call policy, per call | As that policy says |
 | A person's own connected tool that is not a read | That person, for 24 hours | Yes |

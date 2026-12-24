@@ -2242,7 +2242,7 @@ test("what floats above the page is opaque, so nothing under a menu shows throug
 });
 
 test("agents shown together are told apart by color: humagen's own and the seeded agents each take a hue of their own", () => {
-  const builtin = ["humagen-analyst", "humagen", "humagen-writer"];
+  const builtin = ["analyst", "humagen", "writer"];
   const seeded = ["helper", "lead", "intake", "triage"];
   const hues = [...builtin, ...seeded].map(hueOf);
   assert.equal(new Set(hues).size, hues.length, JSON.stringify(hues));
@@ -2340,7 +2340,7 @@ test("Involved: the first three agents by mark and name, then how many more, eve
 test("an agent's initials use two word initials or the first two letters of one word", () => {
   assert.equal(agentInitials("lead"), "LE");
   assert.equal(agentInitials("helper"), "HE");
-  assert.equal(agentInitials("humagen-analyst"), "HA");
+  assert.equal(agentInitials("analyst"), "HA");
   assert.equal(agentInitials("code-reviewer"), "CR");
   assert.equal(agentInitials("dataAnalyst"), "DA");
   assert.equal(agentInitials("research_writer"), "RW");

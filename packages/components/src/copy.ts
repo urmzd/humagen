@@ -140,10 +140,10 @@ export const defaultCopy = {
     },
     follow: (what: string) => `App default (${what})`,
     noAgent: "No agent",
-    /** Automatic review is on, and the store agent that reviews is not installed. */
-    notInstalled: (agent: string) => `@${agent} not installed`,
-    /** Opens its package in the Store, where Install adds it. */
-    install: (pkg: string) => `Open ${pkg} in the Store`,
+    /** Automatic review is on, and the agent that reviews is not in the workspace. */
+    notInstalled: (agent: string) => `@${agent} not added`,
+    /** Opens Built-in, where Add adds it. */
+    install: "Open Built-in",
     readable: "Readable",
     ownRuns: "Own runs only",
     preview: {
@@ -282,7 +282,7 @@ export const defaultCopy = {
     thisWeek: "This week",
     untitled: "Untitled conversation",
     empty: "Nothing matches these filters.",
-    emptyHint: "Start a conversation, or add agents from the Store, under Agents.",
+    emptyHint: "Start a conversation, or add agents from Built-in, under Agents.",
     loading: "Loading…",
     more: "Show More",
   },
@@ -697,59 +697,56 @@ export const defaultCopy = {
       failed: "Needs Attention",
     },
   },
+  /** The Built-in page: the platform's own agents, each added and removed by itself. */
   agentStore: {
-    title: "Store",
-    search: "Search the Store",
-    searchAmong: (n: number) => `Find among ${n} ${n === 1 ? "item" : "items"}`,
-    /** What an item is: one agent, or a team of agents installed together. */
-    kindFilter: "Kind",
-    kinds: { all: "All", agent: "Agents", team: "Teams" },
-    kindTag: (agents: number) => (agents === 1 ? "Agent" : `Team of ${agents} agents`),
-    noMatch: (query: string) =>
-      query ? `Nothing in the Store matches “${query}”` : "Nothing in the Store of this kind",
-    showAll: "Show All",
-    /** A system by its name alone, in "Connect GitHub". */
-    surface: (surface: string) =>
-      ({ github: "GitHub", slack: "Slack" })[surface] ??
-      surface.charAt(0).toUpperCase() + surface.slice(1),
-    installed: "Installed",
-    install: "Install",
-    restore: "Add Missing",
-    installing: "Installing…",
+    title: "Built-in",
+    lede: "Agents that come with the platform. The workspace has only the ones you add.",
+    /** The list's groups, in their order: what each agent is for in a workspace. */
+    parts: {
+      coordinator: {
+        title: "Coordinator",
+        hint: "The one to start with. It answers when nobody is named and brings in the others.",
+      },
+      recommended: {
+        title: "Recommended",
+        hint: "They keep the workspace healthy: approvals, upkeep and fixing what breaks.",
+      },
+      optional: { title: "Optional", hint: "Add these when there is work for them." },
+    },
+    count: (have: number, all: number) => `${have} of ${all} added`,
+    added: "Added",
+    add: "Add",
+    addAll: "Add All",
+    adding: "Adding…",
     remove: "Remove",
     removing: "Removing…",
-    failed: "The store could not be read. Reload to try again.",
-    empty: "Nothing in the Store yet",
-    version: (version: string) => `Version ${version.replace(/^sha256:/, "").slice(0, 7)}`,
-    missing: (names: string[]) => `Missing: ${names.join(", ")}.`,
-    taken: (names: string[]) =>
-      `${names.join(", ")} ${names.length === 1 ? "is the name of one of your agents" : "are names of your agents"}. Rename ${names.length === 1 ? "it" : "them"} to install.`,
-    customized: (names: string[]) =>
-      `${names.join(", ")} ${names.length === 1 ? "has" : "have"} changes made in this workspace.`,
-    removeQuestion: (title: string, customized: string[]) =>
-      `Remove ${title}? Its agents are retired; their history stays.${customized.length ? ` Changes to ${customized.join(", ")} stay in ${customized.length === 1 ? "its" : "their"} history too.` : ""}`,
-    installedNote: (names: string[]) => `Added ${names.join(", ")}.`,
-    removedNote: (names: string[]) => `Retired ${names.join(", ")}. Their history stays.`,
-    uses: "What each agent is granted",
+    /** What the buttons do, for one who hears them: "Add Writer". */
+    addNamed: (agent: string) => `Add ${agent}`,
+    removeNamed: (agent: string) => `Remove ${agent}`,
+    failed: "The built-in agents could not be read. Reload to try again.",
+    empty: "This server has no built-in agents",
+    taken: "One of your agents or people has this name. Rename it to add this one.",
+    changed: "Changed Here",
+    nameTaken: "Name Taken",
+    noModel: "Needs a Model",
+    removeQuestion: (agent: string, customized: boolean) =>
+      `Remove ${agent}? ${customized ? "Its history and your changes stay" : "Its history stays"}, and you can add it again.`,
+    addedNote: (names: string[]) => `Added ${names.join(", ")}.`,
+    removedNote: (names: string[]) => `Removed ${names.join(", ")}. Their history stays.`,
+    /** The agents one agent calls, which are added with it. */
+    brings: (names: string[]) => `Comes with ${names.join(", ")}`,
+    details: "Model and tools",
+    runsOn: "Runs on",
+    tools: "May use",
+    noTools: "No tools",
     needs: "Needs",
     modelName: (provider: string, model: string) => `${provider} / ${model}`,
+    /** A model and the ones tried after it, in order. */
+    modelChain: (names: string[]) => names.join(", then "),
     connector: (surface: string) =>
       ({ github: "GitHub connection", slack: "Slack connection" })[surface] ??
       `${surface} connection`,
     toolServer: (name: string) => `${name} tool server`,
-    // The catalog and a package's own page.
-    notFound: (name: string) => `The store has no package named ${name}.`,
-    /** A package some of whose agents the workspace has, by choice or from before it held them. */
-    some: (have: number, all: number) => `${have} of ${all} agents`,
-    changed: "Changed Here",
-    nameTaken: "Name Taken",
-    agentCount: (n: number) => `${n} ${n === 1 ? "agent" : "agents"}`,
-    agents: "Agents",
-    runsOn: "Runs on",
-    // One line for a model and the ones tried after it, in order.
-    modelChain: (names: string[]) => names.join(", then "),
-    everyAgentTools: "Every agent may use",
-    callsNamed: (names: string[]) => `Hands work to ${names.map((n) => `@${n}`).join(", ")}`,
   },
   agentSetup: {
     title: "New Agent",
@@ -884,9 +881,9 @@ export const defaultCopy = {
       specialist: "Specialist",
       roles: {
         approver: "Approval",
-        "humagen-writer": "Writing",
-        "humagen-analyst": "Analysis",
-        "humagen-coder": "Code",
+        writer: "Writing",
+        analyst: "Analysis",
+        coder: "Code",
         "code-reviewer": "Code review",
         "security-reviewer": "Security review",
         "architect-reviewer": "Architecture review",
@@ -1402,7 +1399,7 @@ export const defaultCopy = {
     artifacts: "Artifacts",
     skills: "Skills",
     knowledge: "Knowledge",
-    store: "Store",
+    store: "Built-in",
     memory: "Memory",
     needsYou: "Needs You",
     agents: "Agents",
@@ -2909,7 +2906,7 @@ export const defaultCopy = {
       follows: (agent: string) => `Follows the workspace, whose default is ${agent}.`,
       followsEntry: (agent: string) => `The workspace names no default, so ${agent} answers.`,
       nobody:
-        "Nobody answers a message that names no agent: the workspace's default is not one this app may reach.",
+        "Nobody answers a message that names no agent: the workspace has no default this app may reach.",
       /** The entry agent takes a chat first wherever the app may reach it. */
       entryFirst: (entry: string, agent: string) =>
         `${entry} takes each chat first and calls ${agent} when it fits. To have ${agent} answer directly, limit this app to it.`,
@@ -5525,20 +5522,22 @@ export const defaultCopy = {
       failed: "The provider could not be saved. Try again.",
     },
     agents: {
-      title: "Core pack",
-      hint: "Agents anyone here can ask to write, analyze, code and review.",
-      installed: "Installed",
-      install: "Install Core",
-      /** An older workspace, or one that retired some, has part of Core. */
-      addMissing: "Add Missing Agents",
-      notAdded: "Not added",
-      installing: "Installing…",
-      /** The agents one of Core's agents calls, on its row. */
-      brings: (names: string[]) => `With ${names.join(", ")}`,
-      /** What each of Core's agents is granted, folded under the list. */
-      grants: "Tools each agent is granted",
-      tools: (tools: string[]) => (tools.length ? tools.join(", ") : "No tools"),
-      failed: "Core could not be installed. Try again.",
+      title: "Coordinator",
+      hint: "One agent answers, and helps you set up everything else.",
+      /** The built-in coordinator, with the helpers chosen beside it. */
+      recommended: "Recommended",
+      recommendedHint: "They keep the workspace healthy and fix what breaks.",
+      optional: "Optional",
+      optionalHint: "The coordinator can add these later, when there is work for them.",
+      setUp: "Set Up Coordinator",
+      settingUp: "Setting Up…",
+      /** Starts from a blank agent in place of the built-in one. */
+      own: "Make My Own Instead",
+      /** What answers once the step is done. */
+      coordinates: (name: string) => `${name} coordinates`,
+      ownAnswers: "Your own agents answer",
+      more: "Open Built-in",
+      failed: "The agents could not be added. Try again.",
     },
     spend: {
       title: "Spend limit",
@@ -5951,9 +5950,9 @@ export const defaultCopy = {
     /** Home's suggestions, as a list. */
     suggestions: "Suggested prompts",
     /**
-     * The + menu's starters into the entry agent, which every workspace has:
-     * each writes its words in the chat bar (RFC 0019). Core's and Review's
-     * starters follow once the Store package is installed.
+     * The + menu's starters into the coordinator, where the workspace has it:
+     * each writes its words in the chat bar (RFC 0019). The other built-in
+     * agents' starters follow once each is added.
      */
     starters: {
       build: { label: "Build an Agent", text: "Build an agent that " },

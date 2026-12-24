@@ -50,9 +50,9 @@ func Open(st state.Store) (*Store, error) {
 // Preferred preserves the console's original twelve-hue mapping when available.
 func Preferred(name string) float64 {
 	switch name {
-	case "humagen-writer":
+	case "writer", "humagen-writer":
 		return 120
-	case "humagen-analyst":
+	case "analyst", "humagen-analyst":
 		return 240
 	case "humagen":
 		return 30

@@ -40,8 +40,8 @@ func evalStage(t *testing.T, guarded bool) (*Platform, *guardtest.Models) {
 	log := slog.New(slog.DiscardHandler)
 	cfg := Config{
 		Workspace: t.TempDir(), Log: log,
-		DeclaredKinds:       map[string]string{"anthropic": "anthropic"},
-		TestBuiltinProvider: "anthropic", TestBuiltinModel: "claude-sonnet-5-5",
+		DeclaredKinds:      map[string]string{"anthropic": "anthropic"},
+		PreinstallBuiltins: true, TestBuiltinProvider: "anthropic", TestBuiltinModel: "claude-sonnet-5-5",
 	}
 	if guarded {
 		registry := NewProtectedChat(m.Guard, egressscope.For, log, nil)

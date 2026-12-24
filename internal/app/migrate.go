@@ -20,6 +20,7 @@ import (
 
 const migrateUsage = `usage: humagenctl migrate sessions -state postgres [-tenant NAME] [-server-tenant NAME] [-apply]
        humagenctl migrate journal -state postgres [-tenant NAME] [-unmatched leave|replace] [-apply]
+       humagenctl migrate builtin-names -state postgres [-tenant NAME] [-apply]
        humagenctl migrate working-blobs -tenant NAME -storage KIND [storage flags] [-apply]
        humagenctl migrate ownership-inventory -tenant NAME
        humagenctl migrate ownership-transfer -mapping FILE [-apply]
@@ -71,6 +72,16 @@ journal   rewrites each journaled request to the request as it was asked,
           writes every record of an entry together, at the version it read.
           It prints counts and record keys, never the text of an entry.
 
+builtin-names  moves the built-in agents humagen-writer, humagen-analyst and
+               humagen-coder to the names they have now, writer, analyst
+               and coder, with their revisions and what each workspace set
+               for them: pauses, policies, limits, memory, schedules,
+               connections, projects and looks. Past work keeps the name
+               it was done under, and the former names still answer. An
+               agent whose new name one of the workspace's own agents or
+               people has is listed and left. Stop every server on the
+               database before applying it.
+
 working-blobs  previews or removes unreferenced Drive content. Applying it
                requires every process sharing the database and blob store
                to be stopped until the sweep finishes.
@@ -101,6 +112,8 @@ func migrateCmd(args []string, out io.Writer) error {
 		return migrateSessions(context.Background(), args[1:], out, os.Getenv)
 	case "journal":
 		return migrateJournal(context.Background(), args[1:], out, os.Getenv)
+	case "builtin-names":
+		return migrateBuiltinNames(context.Background(), args[1:], out, os.Getenv)
 	case "working-blobs":
 		return migrateWorkingBlobs(context.Background(), args[1:], out, os.Getenv)
 	case "ownership-inventory":

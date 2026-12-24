@@ -1,4 +1,5 @@
 import type { Schedule } from "./api.ts";
+import { builtinAgent } from "./builtin.ts";
 
 /**
  * A project's weekly recap is an ordinary schedule: nothing about it is stored
@@ -85,7 +86,7 @@ export function deliverFor(
   return deliver === "project" && project === undefined ? undefined : deliver;
 }
 
-/** The agent a recap asks: humagen-analyst when it is there, else the first agent offered. */
+/** The agent a recap asks: the built-in analyst when it is there, else the first agent offered. */
 export function recapAgent(agents: string[]): string | undefined {
-  return agents.includes("humagen-analyst") ? "humagen-analyst" : agents[0];
+  return builtinAgent("analyst", (name) => agents.includes(name)) ?? agents[0];
 }

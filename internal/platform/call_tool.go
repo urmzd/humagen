@@ -33,7 +33,7 @@ func (p *Platform) agentCallApproval(q ApprovalCall) (ToolApproval, bool) {
 	if callee == "" {
 		return ToolApproval{}, false
 	}
-	pol, _, err := p.CallPolicies.Get(tenant, callee)
+	pol, err := p.calleePolicy(tenant, callee)
 	if err != nil || !pol.Admits(caller) {
 		// Refused when it runs, with the callee's reason, or with why its
 		// policy could not be read. Nobody is asked about a call that

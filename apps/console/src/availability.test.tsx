@@ -28,13 +28,9 @@ test("what may answer: with every platform agent, those with no home and the pro
 });
 
 test("explicit Company homes remain platform-wide while scoped homes require the server's named offer", () => {
-  const names = ["helper", "humagen-analyst", "older-root", "scoped"];
-  const homes = { helper: "~", "humagen-analyst": "~", "older-root": "", scoped: "Vault" };
-  assert.deepEqual(availableOf(names, view(true, []), homes), [
-    "helper",
-    "humagen-analyst",
-    "older-root",
-  ]);
+  const names = ["helper", "analyst", "older-root", "scoped"];
+  const homes = { helper: "~", analyst: "~", "older-root": "", scoped: "Vault" };
+  assert.deepEqual(availableOf(names, view(true, []), homes), ["helper", "analyst", "older-root"]);
   assert.deepEqual(availableOf(names, view(false, ["helper"]), homes), ["helper"]);
   assert.deepEqual(availableOf(names, view(true, ["scoped"]), homes), names);
 });

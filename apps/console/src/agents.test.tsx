@@ -10,7 +10,7 @@ import { policyWords } from "./Governance.tsx";
 const writer: Revision = {
   rev: 2,
   spec: {
-    name: "humagen-writer",
+    name: "writer",
     description: "Writes a document.",
     provider: "offline",
     model: "offline",
@@ -90,7 +90,7 @@ const render = (builtin: boolean, canWrite = true, startOn: Tab = "prompt", home
       rules={[]}
       alerts={[]}
       stats={undefined}
-      workspaceDefault="humagen-writer"
+      workspaceDefault="writer"
       tree={[field, personal]}
       home={home}
       personalProject="personal-ada"
@@ -298,8 +298,8 @@ test("each agent's card shows its last day as figures: its runs, the share that 
       [label.working, label.waiting, label.runs, label.success, label.median, label.spend],
     );
     // The shown name, not the handle, and no tape or stroke.
-    assert.match(html, />Humagen Writer<\/a>/);
-    assert.doesNotMatch(html, />humagen-writer</);
+    assert.match(html, />Writer<\/a>/);
+    assert.doesNotMatch(html, />writer</);
     assert.doesNotMatch(html, /Lives in|Members of|Private/);
     assert.doesNotMatch(html, /humagen-tape|humagen-stroke/);
   }

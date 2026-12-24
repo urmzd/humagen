@@ -22,7 +22,7 @@ func TestAnEvalCandidateForcedAtItsStepLimitDidNotFinish(t *testing.T) {
 	forced := turn.Func(func(context.Context, turn.Pinned, turn.Input, func(context.Context, event.Body) error) (turn.Result, error) {
 		return turn.Result{Text: "Looks fine.", Forced: true, ForcedReason: "agent: max iterations reached"}, nil
 	})
-	p, err := New(Config{Workspace: t.TempDir(), Runtime: forced, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := New(Config{Workspace: t.TempDir(), Runtime: forced, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}

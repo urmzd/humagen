@@ -50,9 +50,9 @@ export const AgentOperations = lazyPage(
   (m) => m.AgentOperations,
   { frame: "rows" },
 );
-export const AgentStore = lazyPage(
-  () => import("./AgentStore.tsx"),
-  (m) => m.AgentStore,
+export const BuiltinAgents = lazyPage(
+  () => import("./BuiltinAgents.tsx"),
+  (m) => m.BuiltinAgents,
   { title: () => defaultCopy.agentStore.title },
 );
 export const Agents = lazyPage(
@@ -327,7 +327,7 @@ function viewsOf(route: Route): Preloads {
     case "agents":
       return [Agents];
     case "agent-store":
-      return [AgentStore];
+      return [BuiltinAgents];
     case "agent":
       return [AgentDetail, AgentOperations];
     case "agent-setup":

@@ -370,7 +370,8 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 		}
 		// Scoped specialists keep project-specific notes under their own name.
 		// A temporary assignment contributes no persistent agent notes.
-		owner := run.Agent
+		notes := p.NotesAgent(run.Tenant, run.Agent)
+		owner := notes
 		meta := map[string]string{}
 		if run.Project != "" && tree.Has(run.Project) {
 			owner = memory.ProjectOwner(run.Project)
@@ -381,7 +382,7 @@ func (p *Platform) afterTurn(ctx context.Context, run runs.Run) error {
 				if p.agentMemoryOff(run.Tenant, run.Agent) {
 					return nil
 				}
-				owner = memory.AgentOwnerIn(run.Project, run.Agent)
+				owner = memory.AgentOwnerIn(run.Project, notes)
 			}
 			if keeps := wire.Meta(run.Tag())[metaKeepsNotes]; keeps != "" {
 				meta[metaKeepsNotes] = keeps

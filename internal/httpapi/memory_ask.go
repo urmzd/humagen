@@ -117,7 +117,7 @@ type agentMemorySettings struct {
 }
 
 func (s *Server) agentMemorySettingsOf(who auth.Principal, agent string) (agentMemorySettings, error) {
-	off, err := s.P.Memory.Off(who.Tenant, agent)
+	off, err := s.P.Memory.Off(who.Tenant, s.P.NotesAgent(who.Tenant, agent))
 	if err != nil {
 		return agentMemorySettings{}, err
 	}

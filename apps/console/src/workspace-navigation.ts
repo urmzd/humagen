@@ -136,7 +136,7 @@ const TABBED: readonly Route["page"][] = [
 
 export function workspaceHub(route: Route): WorkspaceHub | null {
   if (settingsPageLabel(route)) return null;
-  // What shapes the agents is one place, as tabs: Agents, Skills, Automations and the Store.
+  // What shapes the agents is one place, as tabs: Agents, Skills, Automations and Built-in.
   if (route.page === "customize")
     return route.section === "agents" || route.section === "skills" ? "customize" : null;
   if (route.page === "library") return route.section === "skills" ? "customize" : null;

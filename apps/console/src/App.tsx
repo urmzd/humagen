@@ -37,6 +37,7 @@ import {
 import { dismissBoot } from "./boot.ts";
 import { accentAttribute, agentShown, brandCopy, servedBranding } from "./branding.ts";
 import { useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
+import { builtinAgent } from "./builtin.ts";
 import { Chat } from "./Chat.tsx";
 import { CONNECT_PERMISSION } from "./connections.ts";
 import { signInAddress } from "./consentReturn.ts";
@@ -57,7 +58,6 @@ import {
   AgentDetail,
   AgentNetwork,
   AgentOperations,
-  AgentStore,
   Agents,
   AlertsPage,
   AppPage,
@@ -66,6 +66,7 @@ import {
   Assignments,
   Audit,
   Automations,
+  BuiltinAgents,
   Catalog,
   Connections,
   ContextHealth,
@@ -335,7 +336,7 @@ function ShellLoading() {
 }
 
 /** The platform's own agents the console offers ways into. */
-export const BUILTIN_ANALYST = "humagen-analyst";
+const BUILTIN_ANALYST = "analyst";
 /** The helper that builds agents with you: the entry agent, which took over from the builder. */
 export const BUILTIN_BUILDER = "humagen";
 
@@ -600,17 +601,17 @@ function Console({
     };
   }, [drawer]);
 
-  // While no model provider answers, nothing can: someone who may set one up
-  // lands on Get Started, as `ready` on GET /api/v1/me says. Once per load; a
-  // person who cannot set one up, or who put the guide off, is not
-  // moved, and later navigation is their own.
+  // While no model provider answers, or there is no agent to, nothing can:
+  // someone who may set one up lands on Get Started, as `ready` on GET
+  // /api/v1/me says. Once per load; a person who cannot, or who put the guide
+  // off, is not moved, and later navigation is their own.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival only, not on every route
   useEffect(() => {
     const ready = me.ready;
-    const provider = ready && !ready.ok && ready.cause !== "sandbox_down";
+    const blocked = ready && !ready.ok && ready.cause !== "sandbox_down";
     if (
-      provider &&
-      can("clients:write") &&
+      blocked &&
+      can(ready.cause === "no_agents" ? "agents:write" : "clients:write") &&
       !["settings", "get-started"].includes(route.page) &&
       !setupLeft()
     )
@@ -931,6 +932,7 @@ function Console({
   const sharedHere = useRef(false);
   // A built-in can be asked when the workspace has it and the reader may start runs.
   const canAsk = (name: string) => can("runs:write") && agents.some((a) => a.spec.name === name);
+  const analyst = builtinAgent(BUILTIN_ANALYST, canAsk);
   // An alert's link names the alert. What fired is resolved in the inbox, so it opens the message the alert raised.
   const alertLinked =
     route.page === "inbox" || route.page === "notifications" ? route.alert : undefined;
@@ -1380,12 +1382,7 @@ function Console({
                       </Page>
                     ))}
                   {route.page === "agent-store" && (
-                    <AgentStore
-                      canWrite={can("agents:write")}
-                      selected={route.package}
-                      onOpen={(name) => go({ page: "agent-store", package: name })}
-                      onChanged={loadAgents}
-                    />
+                    <BuiltinAgents canWrite={can("agents:write")} onChanged={loadAgents} />
                   )}
                   {route.page === "agent-network" &&
                     (can("runs:read") ? (
@@ -1796,9 +1793,7 @@ function Console({
                           : undefined
                       }
                       onAsk={
-                        canAsk(BUILTIN_ANALYST)
-                          ? (ask) => go({ page: "new", agent: BUILTIN_ANALYST, ask })
-                          : undefined
+                        analyst ? (ask) => go({ page: "new", agent: analyst, ask }) : undefined
                       }
                     />
                   )}

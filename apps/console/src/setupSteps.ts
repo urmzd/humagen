@@ -10,13 +10,14 @@ import {
   type StorePackage,
   type ThreadSummary,
 } from "./api.ts";
+import { builtinIn, partOf } from "./builtin.ts";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import { knowReadiness } from "./readiness.ts";
 import { SETUP_STEPS, type SetupStep } from "./route.ts";
 import { sessionCenter } from "./sessionCenter.ts";
 
 /** The steps that get a first answer. The rest shape the workspace, and can wait. */
-export const FIRST_ANSWER: readonly SetupStep[] = ["name", "provider", "session"];
+export const FIRST_ANSWER: readonly SetupStep[] = ["name", "provider", "agents", "session"];
 
 /** The priorities and events a person's notifications are set by. */
 export const NOTIFICATION_KINDS = ["urgent", "normal", "low", "approval", "clarification"] as const;
@@ -159,7 +160,8 @@ export function useSetup(me: Me) {
     again,
   );
 
-  const core = packages?.find((p) => p.name === "humagen/core");
+  const builtin = builtinIn(packages);
+  const coordinator = builtin && partOf(builtin, "coordinator")[0];
   const tenant = policies?.find((p) => p.scope.kind === "tenant");
   const provider = providers?.providers.find((p) => p.declared)?.name;
   const notifications = prefs
@@ -172,9 +174,20 @@ export function useSetup(me: Me) {
       providers === undefined || ready === undefined
         ? undefined
         : providers &&
-          (ready ? ready.ok || ready.cause === "sandbox_down" : provider !== undefined),
+          (ready
+            ? ready.ok || ready.cause === "sandbox_down" || ready.cause === "no_agents"
+            : provider !== undefined),
+    // One agent is all it takes: the built-in coordinator, or one of the
+    // workspace's own, which `ready` tells of once a provider answers.
+    agents:
+      packages === undefined || ready === undefined
+        ? undefined
+        : packages &&
+          (!!coordinator?.installed ||
+            (ready
+              ? ready.ok || ready.cause === "sandbox_down" || ready.cause === "key_unreadable"
+              : !!builtin?.installed)),
     session: asked,
-    agents: packages && (core ? core.installed : null),
     spend: policies && (tenant?.spend_limit ?? 0) > 0,
     notifications: prefs && notifications.length > 0,
     integrations:
@@ -207,7 +220,7 @@ export function useSetup(me: Me) {
       ready,
       providers,
       provider,
-      core,
+      builtin,
       tenant,
       prefs,
       notifications,

@@ -18,7 +18,7 @@ import (
 // holds every post for the project's owners (agent_posts: review), which
 // run now carries and an edit that leaves it out keeps.
 func TestPresetsAreSchedulesMadeWithOnePress(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	t.Cleanup(f.p.WaitMaintenance)
 	ana := f.person(t, "acme", "00u-ana", "Ana", "humagen-operators")
 	vic := f.person(t, "acme", "00u-vic", "Vic", "humagen-viewers")

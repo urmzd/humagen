@@ -516,6 +516,7 @@ kind: System
 spec:
   auth: {kind: tailscale}
   blobs: {kind: memory}
+  preinstall_builtins: true
 ---
 api_version: humagen/v1
 kind: Platform
