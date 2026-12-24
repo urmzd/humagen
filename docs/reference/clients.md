@@ -93,9 +93,10 @@ agent:
 | The workspace | Settings, Apps, Workspace default, or the workspace's own agents (`projects:govern`) |
 | The entry agent, Humagen | Nothing to set: it answers where no default is named |
 
-A project has no default of its own, so the client's `home` changes none of
-this, except that an agent the home may not use does not answer. A default of
-`*` names no one agent, so it is passed over here. The rules of a default the
+A project has no default of its own. One that limits its agents still does so:
+the agent answers where the message is filed only if that project allows it,
+whatever the client's `home` allows. A default of `*` names no one agent, so it
+is passed over here. The rules of a default the
 client names hold for one it inherits:
 
 - A client whose `agents` list leaves the inherited agent out has no default.

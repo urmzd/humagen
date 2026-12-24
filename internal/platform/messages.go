@@ -608,7 +608,7 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 	}
 	if owner == "" && c != nil {
 		// The client's default, else the workspace's when who posts reads it.
-		if d := p.ClientDefault(*c); d.Agent != Open && (d.From == threads.FromClient || p.Seer(who).Agent(d.Agent)) {
+		if d := p.ClientDefaultIn(*c, project); d.Agent != Open && (d.From == threads.FromClient || p.Seer(who).Agent(d.Agent)) {
 			owner = d.Agent
 		}
 	}

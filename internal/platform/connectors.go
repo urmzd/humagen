@@ -913,7 +913,14 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 					}
 					if review {
 						for _, raised := range s.stamp(r.Context(), st, autoReviewTag(inRepoClient, kind, req, from), githubAdmission{kind: admittedAutoReview, repo: req.Repository}) {
-							if _, err := s.p.Invoke(r.Context(), raised); err != nil {
+							_, err := s.p.Invoke(r.Context(), raised)
+							if errors.Is(err, ErrNotAvailable) {
+								// A reviewer the project does not allow reviews
+								// nothing there; the delivery is still taken.
+								s.p.log.Info("platform: automatic review skipped", "tenant", current.Tenant, "client", current.ID, "repository", req.Repository, "pull", req.Number, "why", err.Error())
+								continue
+							}
+							if err != nil {
 								http.Error(w, "automatic review admission failed", http.StatusServiceUnavailable)
 								return
 							}

@@ -165,7 +165,7 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 		// the client may not route to), the client's default owns the root,
 		// its own or the one it inherits, as it answers the client's untagged
 		// messages.
-		d := p.ClientDefault(c)
+		d := p.ClientDefaultIn(c, at.project)
 		if owner = d.Agent; owner == "" || owner == Open || d.From != threads.FromClient && !sees(owner) {
 			return SessionView{}, false, fmt.Errorf("%w: nobody answers this chat here: neither %s nor the workspace names a default agent it may route to", ErrNoDefault, c.ID)
 		}
