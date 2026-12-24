@@ -4460,7 +4460,8 @@ export const defaultCopy = {
      * shown on its row and opened under it. A suggestion only; it settles nothing.
      */
     triage: {
-      label: "Suggested triage",
+      /** The panel a row opens: the facts, then the suggestion. */
+      label: "Alert details",
       /** An alert's chevron: its suggested triage, and on a phone its actions. */
       more: (title: string) => `More about ${title}`,
       severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
@@ -4471,8 +4472,10 @@ export const defaultCopy = {
       pending: (agent: string) =>
         `${agent} is looking at it. The rules' suggestion shows until then.`,
       cause: "Probable cause",
-      next: "Next step",
+      next: "Suggested next step",
       related: "Related alerts",
+      /** Why these are listed: how the rules find them, and what a triage agent picks from. */
+      relatedWhy: "Same agent, 7 days before",
       /** The workspace setting that chooses the triage agent. */
       setting: "Triage agent",
       settingDescription:
@@ -4480,11 +4483,62 @@ export const defaultCopy = {
       none: "None, the rules suggest",
       /** Sets the alert's priority to the one the triage's severity suggests. */
       usePriority: "Use This Priority",
-      /** Says the triage is wrong; an agent's waits in its Evals review. */
-      notRight: "Not Right",
+      /** Says the triage is wrong; an agent's waits in its Evals review. It names what it is about, since the alert's own actions are near. */
+      notRight: "Mark Suggestion Wrong",
+      /** Describes that button: what it leaves alone. */
+      notRightHint: "Rates the suggestion only. The alert stays as it is.",
       applied: (priority: string) => `Its priority is in use: ${priority}.`,
-      wrong: "Marked not right.",
+      wrong: "Marked wrong",
       judgeFailed: "That could not be saved. Try again.",
+    },
+    /**
+     * What an alert's row opens, as a card: what happened in a few words, one
+     * thing to do about it, and its facts. What is not known is said, never
+     * guessed.
+     */
+    detail: {
+      where: "Details",
+      session: "Session",
+      /** The session's link where its name could not be read. */
+      openSession: "Open session",
+      run: "Run",
+      copyRun: "Copy run ID",
+      project: "Project",
+      id: "Alert",
+      /** The last tool the run called, which is as near to a stage as its record comes. */
+      lastStep: "Last step",
+      stepFailed: "Failed",
+      noStep: "None",
+      stepsGone: "Not recorded",
+      tries: (n: number) => `${n} tries`,
+      reading: "Reading the run",
+      runUnread: "The run could not be read.",
+      runNone: "No run recorded.",
+      /** Why a run failed, as a headline. The error's own words go under it only where they say more. */
+      causes: {
+        no_model_provider: "No model provider",
+        credential: "Key refused",
+        provider_credential: "Model key refused",
+        budget: "Spending limit reached",
+        rate_limited: "Service busy",
+        provider_rate_limited: "Model provider busy",
+        permission_denied: "Permission denied",
+        timeout: "Ran out of time",
+        unavailable: "Service did not answer",
+        failed_steps: "Several steps failed",
+        max_iterations: "Ran out of steps",
+        output_limit: "Answer too long",
+        undeliverable: "Answer not delivered",
+        max_attempts: "Failed on every try",
+        unknown: "Stopped on an error",
+        data_guard: "Held by the data guard",
+        provider_error: "Model provider error",
+        provider_timeout: "Model did not answer",
+        sandbox: "Sandbox failed",
+        checkout: "Repository checkout failed",
+        refused_tool: "Tool call refused",
+        missing_connection: "Connection missing",
+      },
     },
   },
   /** A text file attached to a message, shown as a card that opens it. */

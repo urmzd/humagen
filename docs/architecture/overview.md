@@ -1003,9 +1003,11 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   person's marks by the run that proposed it (`POST /api/v1/marks/steps`, at
   most 50). `record_outcome` takes up to 8 `next_actions`, one line each,
   which a project's Action items lists as Proposed and starts one at a time.
-  The triage under an alert's row offers Use This Priority and Not Right
-  (`POST /api/v1/alerts/{id}/triage`, `alerts:write`); Not Right on an agent's
-  triage records feedback for that agent. Tested in `pkg/alerts`,
+  The triage under an alert's row offers Use This Priority and Mark
+  Suggestion Wrong (`POST /api/v1/alerts/{id}/triage`, `alerts:write`); the
+  second changes nothing on the alert, and on an agent's triage it records
+  feedback for that agent. Above it the row says what happened, from the
+  failed run's own record, and where (DES-186). Tested in `pkg/alerts`,
   `pkg/prefs`, `pkg/marks`, `pkg/runs`, `internal/platform`
   (`workspace_maintenance_test.go`, `project_open_work_test.go`),
   `internal/httpapi` (and the contract), and the
