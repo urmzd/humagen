@@ -2891,10 +2891,10 @@ paths:
     get:
       operationId: finishProviderLogin
       tags: [auth]
-      summary: Finish a browser sign-in with GitHub or Slack
+      summary: Finish a browser sign-in with Google, GitHub or Slack
       description: |
-        GitHub or Slack redirects here, each to its own address, and a
-        sign-in started with one is not finished at another's. It ends as
+        Each provider redirects to its own address here, and a sign-in
+        started with one is not finished at another's. It ends as
         `GET /auth/callback` does, with one more reason: `outsider`, for an
         account in no organization or workspace whose members may sign in.
         A sign-in that adds the provider to a person's own
@@ -2934,6 +2934,156 @@ paths:
               schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
         "503":
           description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/email:
+    get:
+      operationId: askEmailSignIn
+      tags: [auth]
+      summary: The form a sign-in by email is at
+      description: |
+        Where `/auth/login?provider=email` sends a browser on a server that
+        offers sign-in by email. It asks for an address, or for the code sent
+        to one. The `humagen_login` cookie names the sign-in. A script has no
+        use for this route.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: another, in: query, description: "Present, it asks for another address when a code was sent.", schema: {type: string}}
+      responses:
+        "200":
+          description: The form.
+          content:
+            text/html:
+              schema: {type: string}
+        "303":
+          description: A browser whose sign-in is over goes to the console, which says so.
+        "400":
+          description: The server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+    post:
+      operationId: sendSignInCode
+      tags: [auth]
+      summary: Send a sign-in code to an address
+      description: |
+        The answer is the same whether the address may sign in or not; only
+        one that may is sent a code. It has 8 digits and is good for 10
+        minutes, once, with the `humagen_login` cookie this answer sets. A
+        new code ends the one before. One address is sent at most 5 an hour,
+        and the server sends at most 300. A request from another site is
+        refused.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: {type: string, maxLength: 254}
+      responses:
+        "200":
+          description: The form that asks for the code.
+          content:
+            text/html:
+              schema: {type: string}
+        "303":
+          description: A browser whose sign-in is over goes to the console, which says so.
+        "400":
+          description: That is no address, the server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: Posted by another site.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "429":
+          description: Too many codes were asked for, code `sign_in_code_limit`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/email/code:
+    post:
+      operationId: finishEmailSignIn
+      tags: [auth]
+      summary: Sign in with the code sent to an address
+      description: |
+        A code may be typed wrong 4 times. The fifth ends it. It ends as
+        `GET /auth/callback/{provider}` does: with a session, a page that
+        returns to `humagenctl login`, or the address added to a person's own
+        ways to sign in. A request from another site is refused.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: "The digits. Anything between them is ignored.", maxLength: 64}
+      responses:
+        "200":
+          description: A page that goes back to `humagenctl login`, or shows the code to paste there.
+          content:
+            text/html:
+              schema: {type: string}
+        "204":
+          description: The address was added to the person's sign-in.
+        "303":
+          description: Signed in. Redirect to where sign-in started, or to the console, which says how it ended.
+        "400":
+          description: No code was sent, the server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: That is not the code, or it was typed wrong too often, code `sign_in_code_wrong`; or the address could not be added.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
           content:
             application/problem+json:
               schema: {$ref: "#/components/schemas/Problem"}

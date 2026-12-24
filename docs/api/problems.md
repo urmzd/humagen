@@ -65,7 +65,7 @@ with the same status, and it does not change.
 | <a id="invalid_request"></a>`invalid_request` | `400` | The request is not valid. `detail` says why. |
 | <a id="library_invalid"></a>`library_invalid` | `400` | The library change is not valid. `detail` says why. |
 | <a id="library_limit"></a>`library_limit` | `429` | The library is at a limit. `detail` names it. |
-| <a id="main_sign_in_required"></a>`main_sign_in_required` | `403` | The caller signed in with GitHub or Slack, and this needs the server's own identity provider. |
+| <a id="main_sign_in_required"></a>`main_sign_in_required` | `403` | This needs a sign-in with the server's own identity provider, and the caller signed in another way. |
 | <a id="memory_ask_unavailable"></a>`memory_ask_unavailable` | `409` | Memory cannot be asked now. `detail` says why. |
 | <a id="memory_sensitive"></a>`memory_sensitive` | `400` | The note carries personal data, such as an email address or a card number, so it was not stored. |
 | <a id="method_not_allowed"></a>`method_not_allowed` | `405` | The path does not take that method. `Allow` lists the ones it takes. |
@@ -121,6 +121,9 @@ with the same status, and it does not change.
 | <a id="session_call_invalid"></a>`session_call_invalid` | `400` | The session call is not valid. `detail` says why. |
 | <a id="session_not_removed"></a>`session_not_removed` | `503` | The browser is signed out, but its session could not be removed. The session ends at its time. |
 | <a id="settings_invalid"></a>`settings_invalid` | `400` | The settings are not valid. `detail` says why. |
+| <a id="sign_in_address_required"></a>`sign_in_address_required` | `400` | A code is sent to an email address, and none was given. |
+| <a id="sign_in_code_limit"></a>`sign_in_code_limit` | `429` | Too many sign-in codes were asked for: at most 5 an hour for one address, and 300 in all. Sign in another way, or wait. |
+| <a id="sign_in_code_wrong"></a>`sign_in_code_wrong` | `403` | The code is not the one sent for this sign-in, or was typed wrong 5 times. Ask for another. |
 | <a id="sign_in_elsewhere"></a>`sign_in_elsewhere` | `400` | The sign-in was not started from this browser. |
 | <a id="sign_in_expired"></a>`sign_in_expired` | `400` | The sign-in expired. Start again. |
 | <a id="sign_in_iap"></a>`sign_in_iap` | `401` | Under Identity-Aware Proxy sign-in, the proxy did not vouch for the caller. |

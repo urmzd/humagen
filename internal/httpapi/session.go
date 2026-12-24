@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"path"
@@ -58,6 +59,9 @@ type Authn struct {
 	also []*otherSignIn
 	// mainName is what the sign-in page calls Verifier's issuer.
 	mainName string
+	// log says what a page may not, such as a code that could not be mailed.
+	// Nil is the process's own.
+	log *slog.Logger
 	// record does a change to a person's sign-ins between its audit records.
 	record func(who auth.Principal, change audit.Change, do func() error) error
 	// Secure marks cookies Secure and gives them the __Host- prefix. It is
@@ -107,12 +111,16 @@ type login struct {
 	// server's own issuer.
 	Provider string `json:"provider,omitempty"`
 	// Link, when set, is the sign-in this one adds to the person signed in.
-	Link     *linkRequest `json:"link,omitempty"`
-	Started  time.Time    `json:"started"`
-	Nonce    string       `json:"nonce"`
-	Verifier string       `json:"verifier"`
-	ReturnTo string       `json:"return_to"`
-	Expires  time.Time    `json:"expires"`
+	Link *linkRequest `json:"link,omitempty"`
+	// Code, when set, is the code sent by email this one waits for, and
+	// Since when the person began, which a new code does not move.
+	Code     *sentCode `json:"code,omitempty"`
+	Since    time.Time `json:"since,omitzero"`
+	Started  time.Time `json:"started"`
+	Nonce    string    `json:"nonce"`
+	Verifier string    `json:"verifier"`
+	ReturnTo string    `json:"return_to"`
+	Expires  time.Time `json:"expires"`
 }
 
 // NewAuthn returns an authenticator for a verified identity provider.
@@ -343,6 +351,9 @@ func (a *Authn) loginURL(w http.ResponseWriter, l login) (string, error) {
 		return "", err
 	}
 	a.setCookie(w, "humagen_login", state, loginTTL)
+	if other := a.other(l.Provider); other != nil && other.email != nil {
+		return emailPath, nil
+	}
 	opts := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("nonce", l.Nonce), oauth2.S256ChallengeOption(l.Verifier)}
 	if other := a.other(l.Provider); other != nil {
 		for name, value := range other.Params {
@@ -390,7 +401,7 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		a.signInProblem(w, r, "expired", "sign-in expired, start again", http.StatusBadRequest)
 		return
 	}
-	if l.Provider != r.PathValue("provider") || (l.Provider != "" && a.other(l.Provider) == nil) {
+	if other := a.other(l.Provider); l.Provider != r.PathValue("provider") || l.Provider != "" && (other == nil || other.oauth == nil) {
 		a.signInProblem(w, r, "unverified", "sign-in could not be verified", http.StatusForbidden)
 		return
 	}
@@ -446,6 +457,12 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		a.signInProblem(w, r, "unverified", "sign-in could not be verified", http.StatusForbidden)
 		return
 	}
+	a.signedIn(w, r, who, kept, l)
+}
+
+// signedIn ends the sign-in l, which verified who: with a session, or with
+// what it was for instead.
+func (a *Authn) signedIn(w http.ResponseWriter, r *http.Request, who identity, kept auth.Kept, l login) {
 	if l.Credential != nil {
 		a.finishCredentialChallenge(w, r, who, l.Credential)
 		return
@@ -472,7 +489,11 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setCookie(w, "humagen_session", id, sessionMost)
-	http.Redirect(w, r, l.ReturnTo, http.StatusFound)
+	status := http.StatusFound
+	if r.Method != http.MethodGet {
+		status = http.StatusSeeOther
+	}
+	http.Redirect(w, r, l.ReturnTo, status)
 }
 
 // exchange redeems a sign-in's code for the person, and what a session
@@ -541,7 +562,8 @@ func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
 // sign_in_ and the reason. code names the reason to the console; it says
 // nothing a crafted link could not already say.
 func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, code, text string, status int) {
-	if !a.console || r.Method != http.MethodGet || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+	// Of what is posted, only the forms that ask for an email code are pages.
+	if !a.console || r.Method != http.MethodGet && !strings.HasPrefix(r.URL.Path, emailPath) || !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		pageProblem(w, r, status, "sign_in_"+code, text)
 		return
 	}

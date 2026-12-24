@@ -8626,6 +8626,14 @@ export interface ListReadAuditResponse {
   records: ListReadAuditResponseRecordsItem[];
 }
 
+export interface SendSignInCodeBody {
+  address: string;
+}
+
+export interface FinishEmailSignInBody {
+  code: string;
+}
+
 export interface ListSignInProvidersResponse {
   providers: SignInProvider[];
 }

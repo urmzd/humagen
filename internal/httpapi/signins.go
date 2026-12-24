@@ -73,6 +73,8 @@ type signIns struct {
 	// to collect (cli_signin.go).
 	commands *state.Table[keptSession]
 	codes    *state.Table[cliGrant]
+	// mailed counts the codes sent by email (signin_email.go).
+	mailed *state.Table[int]
 	// swept is when this process last started a sweep, in Unix seconds.
 	swept atomic.Int64
 }
@@ -84,6 +86,7 @@ func newSignIns(st state.Store) *signIns {
 		logins:   state.NewTable[login](st, loginsNamespace),
 		commands: state.NewTable[keptSession](st, cliSessionsNamespace),
 		codes:    state.NewTable[cliGrant](st, cliCodesNamespace),
+		mailed:   state.NewTable[int](st, mailedNamespace),
 	}
 }
 
@@ -277,6 +280,7 @@ func (s *signIns) sweep(now time.Time) {
 	for ns, most := range map[string]time.Duration{
 		sessionsNamespace: sessionMost, loginsNamespace: loginTTL,
 		cliSessionsNamespace: sessionMost, cliCodesNamespace: cliCodeTTL,
+		mailedNamespace: mailedWindow,
 	} {
 		page, _, err := s.st.List(ctx, ns, signInTenant, state.Query{Limit: sweepPage})
 		if err != nil {

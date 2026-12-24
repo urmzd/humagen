@@ -308,6 +308,8 @@ type cliPageData struct {
 	Links []signInLink
 	// Code is what to paste in the terminal.
 	Code string
+	// Email asks for an address, or for the code sent to one.
+	Email *emailPage
 	// Onward is where the page goes by itself. It is a page and not a
 	// redirect because a browser holds every redirect after a form to the
 	// form-action of the page the form was on, which can name neither the
@@ -331,6 +333,11 @@ button, .way { box-sizing: border-box; font: inherit; font-weight: 600; margin: 
 button[name], .way { display: block; width: 100%; max-width: 20rem; margin: .5rem 0; text-align: center; text-decoration: none; }
 button[name]:not(:first-of-type), .way:not(:first-of-type) { background: Canvas; color: CanvasText; box-shadow: inset 0 0 0 1px GrayText; }
 form { margin-bottom: 1rem; }
+label { display: block; font-weight: 600; }
+input { box-sizing: border-box; display: block; width: 100%; max-width: 20rem; margin: .25rem 0 .75rem; padding: .6rem .75rem; border: 1px solid GrayText; border-radius: 8px; background: Canvas; color: CanvasText; font: inherit; }
+input[name=code] { font-variant-numeric: tabular-nums; letter-spacing: .1em; }
+.plain { margin: 0; padding: 0; background: none; color: LinkText; font-weight: 400; text-decoration: underline; }
+[role=alert] { padding: .6rem .75rem; border: 1px solid; border-radius: 8px; }
 code { display: block; margin: 1rem 0; padding: .75rem 1rem; border: 1px solid; border-radius: 8px; font: 14px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
 small { opacity: .75; }
 </style>
@@ -342,7 +349,13 @@ small { opacity: .75; }
 {{else}}<button type="submit">Continue</button>{{end}}</form>
 <small>If you did not just run humagenctl login{{if .Paste}} yourself{{end}}, close this page.</small>
 {{else if .Links}}{{range .Links}}<a class="way" href="{{.To}}">Continue with {{.Name}}</a>
-{{end}}{{else if .Code}}<code>{{.Code}}</code>
+{{end}}{{else if .Email}}{{with .Email}}{{if .Problem}}<p role="alert">{{.Problem}}</p>
+{{end}}{{if .To}}<p>If <strong>{{.To}}</strong> may sign in here, a code is on its way there.</p>
+<form method="post" action="/auth/email/code"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required autofocus><button type="submit">Continue</button></form>
+<form method="post" action="/auth/email"><input type="hidden" name="address" value="{{.To}}"><button type="submit" class="plain">Send another code</button></form>
+<p><a href="/auth/email?another=address">Use another address</a></p>
+{{else}}<form method="post" action="/auth/email"><label for="address">Email address</label><input id="address" name="address" type="email" autocomplete="email" maxlength="254" value="{{.Typed}}" required autofocus><button type="submit">Send Code</button></form>
+{{end}}{{end}}{{else if .Code}}<code>{{.Code}}</code>
 <small>It works once, for 5 minutes, in the terminal where you ran humagenctl login. Give it to nobody: it signs them in as you.</small>
 {{else}}<p><a href="{{.Onward}}">Continue</a> if this page does not move on.</p>
 {{end}}</body>

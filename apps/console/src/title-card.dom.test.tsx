@@ -128,7 +128,9 @@ test("a signed-out visitor picks among the ways the server offers", async () => 
     "GET /auth/providers": () => ({
       providers: [
         { id: "sso", name: "Okta" },
+        { id: "google", name: "Google" },
         { id: "github", name: "GitHub" },
+        { id: "email", name: "Email" },
       ],
     }),
   });

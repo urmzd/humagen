@@ -440,7 +440,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		policy: pol, groupRoles: groupRoles,
 		mockAddr: *mockAddr, mockPersonas: *mockPersonas,
 		iapAudience: *iapAudience, iapDomain: *iapDomain,
-		getenv: getenv, log: log,
+		getenv: getenv, mail: mailRelay(file.cfg.System, keys), log: log,
 	}
 	// Sign-in is for callers of the API, which a worker does not serve.
 	var authn *httpapi.Authn

@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { GitHubIcon, SlackIcon } from "@humagen/renderweb";
+import { GitHubIcon, GoogleIcon, MailIcon, SlackIcon } from "@humagen/renderweb";
 import { HumagenMark } from "@humagen/web/HumagenMark";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import type { Branding, SignInProvider } from "./api.ts";
@@ -133,8 +133,10 @@ export function preloadSignOutIntro(branding?: Branding | null) {
 
 /** A provider's own mark, for the ones the console knows. */
 export function providerIcon(id: string, size = 16): ReactNode {
+  if (id === "google") return <GoogleIcon size={size} />;
   if (id === "github") return <GitHubIcon size={size} />;
   if (id === "slack") return <SlackIcon size={size} />;
+  if (id === "email") return <MailIcon size={size} />;
   return null;
 }
 

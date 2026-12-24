@@ -26,12 +26,13 @@ import (
 // no machine tokens, its token is read once and dropped, and what it says of
 // a person's groups or address earns them no role.
 //
-// Anyone in the world can have a GitHub or a Slack account, so a provider is
-// made only with the organizations or workspaces whose people it lets in.
+// Anyone in the world can have an account at one of these, so a provider is
+// made only with the organizations, workspaces, domains or addresses it lets in.
 type Provider struct {
-	// ID names the provider in addresses: "github" or "slack".
+	// ID names the provider in addresses: "google", "github", "slack" or
+	// "email".
 	ID string
-	// Name is what a person reads: "GitHub" or "Slack".
+	// Name is what a person reads, such as "GitHub".
 	Name string
 	// Issuer is the authority a subject belongs to.
 	Issuer   string
@@ -46,6 +47,9 @@ type Provider struct {
 
 	// identify asks the provider who a token was given for.
 	identify func(ctx context.Context, tok *oauth2.Token, nonce string) (providerPerson, error)
+	// still, when set, reports whether someone who signed in may stay signed
+	// in, for what can be told without asking the provider.
+	still func(Kept) bool
 }
 
 // providerPerson is who a provider says signed in.
@@ -66,9 +70,13 @@ func (p *Provider) SignIn(ctx context.Context, tok *oauth2.Token, nonce string) 
 	if who.Subject == "" {
 		return Kept{}, ErrUnauthenticated
 	}
+	return p.keep(who), nil
+}
+
+func (p *Provider) keep(who providerPerson) Kept {
 	return Kept{Subject: who.Subject, Claims: map[string]any{
 		"iss": p.Issuer, "aud": p.ClientID, "name": who.Name, "email": who.Email, "account": who.Account,
-	}}, nil
+	}}
 }
 
 // Made reports whether a session's sign-in was this provider's.
@@ -82,7 +90,7 @@ func (p *Provider) Account(k Kept) string { return str(k.Claims["account"]) }
 // the deployment's own issuer. Only a grant to that subject earns a role: a
 // provider's word on a person's address or groups is not the deployment's.
 func (p *Provider) Recall(k Kept, tenant string, policy *Policy) (Principal, error) {
-	if !p.Made(k) || k.Subject == "" || tenant == "" || str(k.Claims["aud"]) != p.ClientID {
+	if !p.Made(k) || k.Subject == "" || tenant == "" || str(k.Claims["aud"]) != p.ClientID || p.still != nil && !p.still(k) {
 		return Principal{}, ErrUnauthenticated
 	}
 	subject := p.ID + ":" + k.Subject
@@ -322,24 +330,17 @@ func NewSlack(ctx context.Context, c SlackConfig) (*Provider, error) {
 		ID: "slack", Name: "Slack", Issuer: issuer, ClientID: c.ClientID, Endpoint: endpoint,
 		Scopes: []string{"openid", "profile", "email"},
 		identify: func(ctx context.Context, tok *oauth2.Token, nonce string) (providerPerson, error) {
-			raw, _ := tok.Extra("id_token").(string)
-			t, err := verifier.Verify(ctx, raw)
-			if err != nil {
-				return providerPerson{}, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
-			}
-			if nonce == "" || t.Nonce != nonce {
-				return providerPerson{}, fmt.Errorf("%w: nonce mismatch", ErrUnauthenticated)
-			}
 			var claims struct {
 				Team     string `json:"https://slack.com/team_id"`
 				Name     string `json:"name"`
 				Email    string `json:"email"`
 				Verified bool   `json:"email_verified"`
 			}
-			if err := t.Claims(&claims); err != nil {
-				return providerPerson{}, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
+			subject, err := idToken(ctx, verifier, tok, nonce, &claims)
+			if err != nil {
+				return providerPerson{}, err
 			}
-			if t.Subject == "" || claims.Team == "" {
+			if claims.Team == "" {
 				return providerPerson{}, fmt.Errorf("%w: Slack did not say who signed in", ErrUnauthenticated)
 			}
 			if !slices.Contains(c.Teams, claims.Team) {
@@ -350,7 +351,7 @@ func NewSlack(ctx context.Context, c SlackConfig) (*Provider, error) {
 			}
 			// Slack does not say its user IDs are unique across workspaces,
 			// so a person is one of a workspace's.
-			return providerPerson{Subject: claims.Team + ":" + t.Subject, Name: claims.Name, Email: claims.Email, Account: claims.Name}, nil
+			return providerPerson{Subject: claims.Team + ":" + subject, Name: claims.Name, Email: claims.Email, Account: claims.Name}, nil
 		},
 	}
 	if len(c.Teams) == 1 {
@@ -358,4 +359,24 @@ func NewSlack(ctx context.Context, c SlackConfig) (*Provider, error) {
 		p.Params = map[string]string{"team": c.Teams[0]}
 	}
 	return p, nil
+}
+
+// idToken reads the claims of the ID token a sign-in with nonce ended with,
+// and returns its subject.
+func idToken(ctx context.Context, verifier *oidc.IDTokenVerifier, tok *oauth2.Token, nonce string, claims any) (string, error) {
+	raw, _ := tok.Extra("id_token").(string)
+	t, err := verifier.Verify(ctx, raw)
+	if err != nil {
+		return "", fmt.Errorf("%w: %v", ErrUnauthenticated, err)
+	}
+	if nonce == "" || t.Nonce != nonce {
+		return "", fmt.Errorf("%w: nonce mismatch", ErrUnauthenticated)
+	}
+	if t.Subject == "" {
+		return "", fmt.Errorf("%w: the token names nobody", ErrUnauthenticated)
+	}
+	if err := t.Claims(claims); err != nil {
+		return "", fmt.Errorf("%w: %v", ErrUnauthenticated, err)
+	}
+	return t.Subject, nil
 }

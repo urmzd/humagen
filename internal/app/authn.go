@@ -20,6 +20,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/auth/mockidp"
 	"github.com/urmzd/humagen/pkg/authz"
+	"github.com/urmzd/humagen/pkg/notifications"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/prefs"
 	"github.com/urmzd/humagen/pkg/state"
@@ -133,7 +134,9 @@ type authConfig struct {
 	// devName is the name a dev server offers the developer to keep, read
 	// once at start: gitUserName when left nil.
 	devName func(context.Context) string
-	log     *slog.Logger
+	// mail sends sign-in codes. Nil is a server with no relay.
+	mail notifications.EmailSender
+	log  *slog.Logger
 }
 
 // claimed is the claim each caller's tenant is read from, or "" when every
@@ -246,7 +249,7 @@ func newAuthn(ctx context.Context, c authConfig) (authn *httpapi.Authn, stop fun
 }
 
 // offerSignIns adds the other ways to sign in the environment configures
-// beside the server's own issuer: GitHub, Slack or both. One that is half
+// beside the server's own issuer: Google, GitHub, Slack and email. One that is half
 // configured stops the server, as one that names nobody does.
 func offerSignIns(ctx context.Context, authn *httpapi.Authn, c authConfig) error {
 	name := c.getenv("HUMAGEN_SIGNIN_NAME")
@@ -256,6 +259,19 @@ func offerSignIns(ctx context.Context, authn *httpapi.Authn, c authConfig) error
 	authn.NameMainSignIn(name)
 	list := func(key string) []string {
 		return strings.FieldsFunc(c.getenv(key), func(r rune) bool { return r == ',' || r == ' ' })
+	}
+	google := auth.GoogleConfig{
+		ClientID: c.getenv("HUMAGEN_SIGNIN_GOOGLE_CLIENT_ID"), ClientSecret: c.getenv("HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET"),
+		Domains: list("HUMAGEN_SIGNIN_GOOGLE_DOMAINS"), Addresses: list("HUMAGEN_SIGNIN_GOOGLE_ADDRESSES"),
+	}
+	if google.ClientID != "" || google.ClientSecret != "" || len(google.Domains) > 0 || len(google.Addresses) > 0 {
+		p, err := auth.NewGoogle(ctx, google)
+		if err != nil {
+			return fmt.Errorf("%w (set HUMAGEN_SIGNIN_GOOGLE_CLIENT_ID, HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET, and HUMAGEN_SIGNIN_GOOGLE_DOMAINS or HUMAGEN_SIGNIN_GOOGLE_ADDRESSES)", err)
+		}
+		if err := authn.OfferSignIn(p, google.ClientSecret); err != nil {
+			return err
+		}
 	}
 	github := auth.GitHubConfig{
 		ClientID: c.getenv("HUMAGEN_SIGNIN_GITHUB_CLIENT_ID"), ClientSecret: c.getenv("HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET"),
@@ -281,6 +297,16 @@ func offerSignIns(ctx context.Context, authn *httpapi.Authn, c authConfig) error
 		}
 		if err := authn.OfferSignIn(p, slack.ClientSecret); err != nil {
 			return err
+		}
+	}
+	email := auth.EmailConfig{Domains: list("HUMAGEN_SIGNIN_EMAIL_DOMAINS"), Addresses: list("HUMAGEN_SIGNIN_EMAIL_ADDRESSES")}
+	if len(email.Domains) > 0 || len(email.Addresses) > 0 {
+		e, err := auth.NewEmail(email)
+		if err != nil {
+			return fmt.Errorf("%w (from HUMAGEN_SIGNIN_EMAIL_DOMAINS and HUMAGEN_SIGNIN_EMAIL_ADDRESSES)", err)
+		}
+		if err := authn.OfferEmail(e, c.mail); err != nil {
+			return fmt.Errorf("%w (set notifications.email in the System document)", err)
 		}
 	}
 	return nil

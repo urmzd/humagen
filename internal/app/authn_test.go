@@ -26,6 +26,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth/authtest"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/credref"
+	"github.com/urmzd/humagen/pkg/notifications"
 	"github.com/urmzd/humagen/pkg/speech"
 	"maps"
 )
@@ -674,9 +675,9 @@ func TestOtherWaysToSignInComeFromTheEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start := func(mode, tenantClaim string, more map[string]string) (string, error) {
+	start := func(mode, tenantClaim string, mail notifications.EmailSender, more map[string]string) (string, error) {
 		a, stop, err := newAuthn(t.Context(), authConfig{
-			mode: mode, publicURL: "https://humagen.example.com", tenant: "acme", tenantClaim: tenantClaim, groups: "groups",
+			mail: mail, mode: mode, publicURL: "https://humagen.example.com", tenant: "acme", tenantClaim: tenantClaim, groups: "groups",
 			policy: auth.DefaultPolicy(), getenv: signInEnv(issuer.URL, more),
 		})
 		stop()
@@ -697,11 +698,17 @@ func TestOtherWaysToSignInComeFromTheEnvironment(t *testing.T) {
 		"HUMAGEN_SIGNIN_GITHUB_CLIENT_ID": "Iv1.x", "HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET": "s", "HUMAGEN_SIGNIN_GITHUB_ORGANIZATIONS": "acme, acme-labs",
 		"HUMAGEN_SIGNIN_SLACK_CLIENT_ID": "1.2", "HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET": "s", "HUMAGEN_SIGNIN_SLACK_TEAMS": "T0ACME",
 	}
+	relay := configuredEmail{}
+	email := map[string]string{"HUMAGEN_SIGNIN_EMAIL_DOMAINS": "acme.com, acme.dev", "HUMAGEN_SIGNIN_EMAIL_ADDRESSES": "contractor@gmail.com"}
 	for name, tt := range map[string]struct {
 		mode, claim string
 		more        map[string]string
 		want        string
 	}{
+		"google":          {"okta", "", map[string]string{"HUMAGEN_SIGNIN_GOOGLE_CLIENT_ID": "web", "HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET": "s", "HUMAGEN_SIGNIN_GOOGLE_DOMAINS": "acme.com"}, `{"providers":[{"id":"sso","name":"Okta"},{"id":"google","name":"Google"}]}`},
+		"any google":      {"okta", "", map[string]string{"HUMAGEN_SIGNIN_GOOGLE_CLIENT_ID": "web", "HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET": "s"}, "HUMAGEN_SIGNIN_GOOGLE_DOMAINS"},
+		"by email":        {"oidc", "", email, `{"providers":[{"id":"sso","name":"SSO"},{"id":"email","name":"Email"}]}`},
+		"any mailbox":     {"oidc", "", map[string]string{"HUMAGEN_SIGNIN_EMAIL_DOMAINS": "gmail.com"}, "anyone can have a mailbox"},
 		"none":            {"oidc", "", nil, `{"providers":[]}`},
 		"beside okta":     {"okta", "", github, `{"providers":[{"id":"sso","name":"Okta"},{"id":"github","name":"GitHub"},{"id":"slack","name":"Slack"}]}`},
 		"beside a named":  {"oidc", "", map[string]string{"HUMAGEN_SIGNIN_NAME": "Acme ID", "HUMAGEN_SIGNIN_SLACK_CLIENT_ID": "1.2", "HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET": "s", "HUMAGEN_SIGNIN_SLACK_TEAMS": "T0ACME"}, `{"providers":[{"id":"sso","name":"Acme ID"},{"id":"slack","name":"Slack"}]}`},
@@ -710,7 +717,7 @@ func TestOtherWaysToSignInComeFromTheEnvironment(t *testing.T) {
 		"no secret":       {"oidc", "", map[string]string{"HUMAGEN_SIGNIN_SLACK_CLIENT_ID": "1.2", "HUMAGEN_SIGNIN_SLACK_TEAMS": "T0ACME"}, "HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := start(tt.mode, tt.claim, tt.more)
+			got, err := start(tt.mode, tt.claim, relay, tt.more)
 			if err != nil {
 				got = err.Error()
 			}
@@ -718,6 +725,9 @@ func TestOtherWaysToSignInComeFromTheEnvironment(t *testing.T) {
 				t.Fatalf("got %s, want %s", got, tt.want)
 			}
 		})
+	}
+	if _, err := start("oidc", "", nil, email); err == nil || !strings.Contains(err.Error(), "notifications.email") {
+		t.Fatalf("codes with no relay to send them: %v", err)
 	}
 	// Their secrets are the server's own, and no client may name one.
 	if !legacy.SignInSecret("HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET") || !legacy.SignInSecret("HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET") {

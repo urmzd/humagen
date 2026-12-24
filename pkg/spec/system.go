@@ -18,6 +18,7 @@ import (
 	"github.com/urmzd/humagen/internal/dataguard"
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/audit"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/checkouts"
 	"github.com/urmzd/humagen/pkg/credentials"
 	"github.com/urmzd/humagen/pkg/drive"
@@ -405,10 +406,24 @@ type AuthShared struct {
 	Tenant     Tenancy `json:"tenant,omitzero"`
 	Groups     Groups  `json:"groups,omitzero"`
 	PolicyFile string  `json:"policy_file,omitempty"`
-	// GitHub and Slack are ways to sign in offered beside the oidc kind's
-	// issuer.
+	// Google, GitHub, Slack and Email are ways to sign in offered beside the
+	// oidc kind's issuer.
+	Google *GoogleSignIn `json:"google,omitempty"`
 	GitHub *GitHubSignIn `json:"github,omitempty"`
 	Slack  *SlackSignIn  `json:"slack,omitempty"`
+	Email  *EmailSignIn  `json:"email,omitempty"`
+}
+
+// GoogleSignIn is Sign in with Google beside another issuer, for the accounts
+// it names. A server whose own issuer is Google needs none.
+type GoogleSignIn struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret *Ref   `json:"client_secret,omitempty"`
+	// Domains are the Google Workspace domains whose accounts may sign in.
+	Domains []string `json:"domains,omitempty"`
+	// Addresses are accounts that may sign in one by one, such as one at
+	// gmail.com.
+	Addresses []string `json:"addresses,omitempty"`
 }
 
 // GitHubSignIn is Sign in with GitHub, for the members of the organizations
@@ -433,17 +448,37 @@ type SlackSignIn struct {
 	Teams []string `json:"teams"`
 }
 
+// EmailSignIn is sign-in with a code sent by email, through the relay of
+// notifications.email, for the mailboxes it names.
+type EmailSignIn struct {
+	// Domains are those whose mailboxes may all sign in.
+	Domains []string `json:"domains,omitempty"`
+	// Addresses are mailboxes that may sign in whatever their domain.
+	Addresses []string `json:"addresses,omitempty"`
+}
+
 // checkSignIns refuses a way to sign in the server could not offer, or one
-// that would let anyone in.
-func (a Auth) checkSignIns() error {
-	if a.GitHub == nil && a.Slack == nil {
+// that would let anyone in. mails is whether there is a relay for the codes.
+func (a Auth) checkSignIns(mails bool) error {
+	if a.Google == nil && a.GitHub == nil && a.Slack == nil && a.Email == nil {
 		return nil
 	}
 	if a.Kind != "oidc" {
-		return fmt.Errorf("auth: github and slack sign people in beside an OpenID Connect issuer, so auth.kind must be oidc, not %q", a.Kind)
+		return fmt.Errorf("auth: google, github, slack and email sign people in beside an OpenID Connect issuer, so auth.kind must be oidc, not %q", a.Kind)
 	}
 	if a.Tenant.Claim != "" {
-		return errors.New("auth: github and slack say nothing of a person's tenant, so auth.tenant must be fixed")
+		return errors.New("auth: google, github, slack and email say nothing of a person's tenant, so auth.tenant must be fixed")
+	}
+	if e := a.Email; e != nil {
+		if _, err := auth.NewEmail(auth.EmailConfig{Domains: e.Domains, Addresses: e.Addresses}); err != nil {
+			return fmt.Errorf("auth.email: %w", err)
+		}
+		if !mails {
+			return errors.New("auth.email: the codes are sent through notifications.email, which is not set")
+		}
+	}
+	if g := a.Google; g != nil && (g.ClientID == "" || len(g.Domains) == 0 && len(g.Addresses) == 0) {
+		return errors.New("auth.google: client_id, and domains or addresses, are required: without them anyone with a Google account could sign in")
 	}
 	if g := a.GitHub; g != nil && (g.ClientID == "" || len(g.Organizations) == 0) {
 		return errors.New("auth.github: client_id and organizations are required: without them anyone with a GitHub account could sign in")
@@ -1245,7 +1280,7 @@ func (s System) check(kinds Kinds) error {
 	if t := sp.Auth.Tenant; t.Fixed != "" && t.Claim != "" {
 		return fmt.Errorf("system: auth.tenant: fixed or claim, not both")
 	}
-	if err := sp.Auth.checkSignIns(); err != nil {
+	if err := sp.Auth.checkSignIns(sp.Notifications.Email != nil); err != nil {
 		return fmt.Errorf("system: %w", err)
 	}
 	for name, vars := range sp.SecretEnv {

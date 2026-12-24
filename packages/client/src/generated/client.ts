@@ -114,6 +114,7 @@ import type {
   FindHelpResponse,
   FindModelProviderModelsBody,
   FindModelProviderModelsResponse,
+  FinishEmailSignInBody,
   ForkProjectBody,
   ForkThreadBody,
   GetAgentHuesResponse,
@@ -312,6 +313,7 @@ import type {
   ScratchpadList,
   SearchKnowledgeResponse,
   SearchMemoryResponse,
+  SendSignInCodeBody,
   SessionCompaction,
   SessionComputers,
   SessionInput,
@@ -2817,8 +2819,8 @@ page that goes on to that provider.
     });
   }
 
-  /** GitHub or Slack redirects here, each to its own address, and a
-sign-in started with one is not finished at another's. It ends as
+  /** Each provider redirects to its own address here, and a sign-in
+started with one is not finished at another's. It ends as
 `GET /auth/callback` does, with one more reason: `outsider`, for an
 account in no organization or workspace whose members may sign in.
 A sign-in that adds the provider to a person's own
@@ -2853,6 +2855,81 @@ Anything else gets 204, or code `sign_in_not_added`.
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<void>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Where `/auth/login?provider=email` sends a browser on a server that
+offers sign-in by email. It asks for an address, or for the code sent
+to one. The `humagen_login` cookie names the sign-in. A script has no
+use for this route.
+ */
+  async askEmailSignIn(another?: string, options?: RequestOptions): Promise<string> {
+    let path = "/auth/email";
+    const _q = new URLSearchParams();
+    if (another !== undefined && another !== null) _q.set("another", String(another));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  async askEmailSignInRaw(another?: string, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/email";
+    const _q = new URLSearchParams();
+    if (another !== undefined && another !== null) _q.set("another", String(another));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The answer is the same whether the address may sign in or not; only
+one that may is sent a code. It has 8 digits and is good for 10
+minutes, once, with the `humagen_login` cookie this answer sets. A
+new code ends the one before. One address is sent at most 5 an hour,
+and the server sends at most 300. A request from another site is
+refused.
+ */
+  async sendSignInCode(body: SendSignInCodeBody, options?: RequestOptions): Promise<string> {
+    const path = "/auth/email";
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async sendSignInCodeRaw(body: SendSignInCodeBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    const path = "/auth/email";
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  /** A code may be typed wrong 4 times. The fifth ends it. It ends as
+`GET /auth/callback/{provider}` does: with a session, a page that
+returns to `humagenctl login`, or the address added to a person's own
+ways to sign in. A request from another site is refused.
+ */
+  async finishEmailSignIn(body: FinishEmailSignInBody, options?: RequestOptions): Promise<string> {
+    const path = "/auth/email/code";
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async finishEmailSignInRaw(body: FinishEmailSignInBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    const path = "/auth/email/code";
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
       ...options,
     });
   }

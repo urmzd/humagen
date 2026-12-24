@@ -461,6 +461,48 @@ func TestACommandSignsInAnyWayTheServerOffers(t *testing.T) {
 	}
 }
 
+func TestAServerThatLeavesGoogleKeepsItsPeople(t *testing.T) {
+	w := newWaysIn(t)
+	google := authtest.New(t)
+	// They signed in while Google was this server's own issuer.
+	before, err := w.p.People.SignIn(t.Context(), "acme", google.URL, "1057")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := auth.NewGoogle(t.Context(), auth.GoogleConfig{ClientID: "web", ClientSecret: "s", Domains: []string{"acme.com"}, Issuer: google.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.authn.OfferSignIn(p, "s"); err != nil {
+		t.Fatal(err)
+	}
+	enter := func(claims map[string]any) (*http.Client, string) {
+		c := browser(t)
+		_, to, _ := w.visit(t, c, "/auth/login?provider=google&return_to=/runs")
+		q := from(t, to, google.URL+"/authorize")
+		if q.Get("hd") != "acme.com" || q.Get("redirect_uri") != w.srv.URL+"/auth/callback/google" {
+			t.Fatalf("asked Google for %v", q)
+		}
+		claims["nonce"], claims["email_verified"] = q.Get("nonce"), true
+		google.OnToken = func(map[string]string) map[string]any {
+			return map[string]any{"access_token": "opaque", "token_type": "Bearer", "id_token": google.Sign(t, "1057", "web", claims)}
+		}
+		status, to, _ := w.visit(t, c, "/auth/callback/google?code=c&state="+url.QueryEscape(q.Get("state")))
+		return c, fmt.Sprint(status, " ", to)
+	}
+	c, ended := enter(map[string]any{"hd": "acme.com", "email": "ada@acme.com"})
+	if ended != "302 /runs" {
+		t.Fatalf("Google = %s", ended)
+	}
+	if _, who, _ := w.me(t, c); who != before {
+		t.Fatalf("Google signs in %s, who was %s", who, before)
+	}
+	// The hint asks for the domain. An answer without it is refused.
+	if _, ended := enter(map[string]any{"email": "ada@acme.com"}); !strings.HasPrefix(ended, "403") {
+		t.Fatalf("an account made on the address: %s", ended)
+	}
+}
+
 // exerciseSignInContract adds and removes a way to sign in, against the spec.
 func exerciseSignInContract(t *testing.T, c *contract) {
 	t.Helper()

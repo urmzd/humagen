@@ -197,6 +197,13 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 		if b.Name != "" {
 			l.env["HUMAGEN_SIGNIN_NAME"] = b.Name
 		}
+		if g := sp.Auth.Google; g != nil {
+			l.env["HUMAGEN_SIGNIN_GOOGLE_CLIENT_ID"] = g.ClientID
+			l.env["HUMAGEN_SIGNIN_GOOGLE_DOMAINS"], l.env["HUMAGEN_SIGNIN_GOOGLE_ADDRESSES"] = strings.Join(g.Domains, ","), strings.Join(g.Addresses, ",")
+			if err := secret("HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET", g.ClientSecret); err != nil {
+				return l, err
+			}
+		}
 		if g := sp.Auth.GitHub; g != nil {
 			l.env["HUMAGEN_SIGNIN_GITHUB_CLIENT_ID"], l.env["HUMAGEN_SIGNIN_GITHUB_ORGANIZATIONS"], l.env["HUMAGEN_SIGNIN_GITHUB_URL"] = g.ClientID, strings.Join(g.Organizations, ","), g.URL
 			if err := secret("HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET", g.ClientSecret); err != nil {
@@ -208,6 +215,9 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 			if err := secret("HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET", s.ClientSecret); err != nil {
 				return l, err
 			}
+		}
+		if e := sp.Auth.Email; e != nil {
+			l.env["HUMAGEN_SIGNIN_EMAIL_DOMAINS"], l.env["HUMAGEN_SIGNIN_EMAIL_ADDRESSES"] = strings.Join(e.Domains, ","), strings.Join(e.Addresses, ",")
 		}
 	case "iap":
 		b, _ := spec.Block[spec.IAP](sp.Auth.Slot)

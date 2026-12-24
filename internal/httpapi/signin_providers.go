@@ -20,7 +20,8 @@ import (
 )
 
 // A deployment signs people in with its own OpenID Connect issuer, and may
-// offer GitHub and Slack beside it (auth.Provider). The issuer stays the
+// offer Google, GitHub, Slack and a code by email beside it (auth.Provider,
+// signin_email.go). The issuer stays the
 // main way in: it alone issues machine tokens, and it alone can say that a
 // person authenticated just now.
 //
@@ -40,6 +41,9 @@ const (
 type otherSignIn struct {
 	*auth.Provider
 	oauth *oauth2.Config
+	// email, when set, is a code this server sends and checks itself, with
+	// no provider to go to and no oauth.
+	email *emailSignIn
 }
 
 // signInChoice is a way to sign in, as a person picks it.
@@ -55,20 +59,29 @@ func (a *Authn) NameMainSignIn(name string) { a.mainName = strings.TrimSpace(nam
 // OfferSignIn adds a way to sign in beside the server's own issuer. Call it
 // before the server serves.
 func (a *Authn) OfferSignIn(p *auth.Provider, clientSecret string) error {
-	switch {
-	case a.Verifier == nil || a.OAuth == nil:
-		return errors.New("httpapi: another way to sign in needs the server's own OpenID Connect issuer beside it")
-	case a.Verifier.Tenant() == "":
-		return fmt.Errorf("httpapi: %s says nothing of a person's tenant, so it needs one tenant for every caller and not a tenant claim", p.Name)
-	case clientSecret == "":
+	if err := a.offerable(p); err != nil {
+		return err
+	}
+	if clientSecret == "" {
 		return fmt.Errorf("httpapi: %s sign-in needs a client secret", p.Name)
-	case p.Issuer == a.Verifier.Issuer() || p.ID == mainSignIn || a.other(p.ID) != nil:
-		return fmt.Errorf("httpapi: %s signs people in to this server already", p.Name)
 	}
 	a.also = append(a.also, &otherSignIn{Provider: p, oauth: &oauth2.Config{
 		ClientID: p.ClientID, ClientSecret: clientSecret, Endpoint: p.Endpoint, Scopes: p.Scopes,
 		RedirectURL: a.OAuth.RedirectURL + "/" + p.ID,
 	}})
+	return nil
+}
+
+// offerable reports why p cannot be offered beside the server's own issuer.
+func (a *Authn) offerable(p *auth.Provider) error {
+	switch {
+	case a.Verifier == nil || a.OAuth == nil:
+		return errors.New("httpapi: another way to sign in needs the server's own OpenID Connect issuer beside it")
+	case a.Verifier.Tenant() == "":
+		return fmt.Errorf("httpapi: %s says nothing of a person's tenant, so it needs one tenant for every caller and not a tenant claim", p.Name)
+	case p.Issuer == a.Verifier.Issuer() || p.ID == mainSignIn || a.other(p.ID) != nil:
+		return fmt.Errorf("httpapi: %s signs people in to this server already", p.Name)
+	}
 	return nil
 }
 

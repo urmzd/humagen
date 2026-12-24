@@ -116,7 +116,12 @@ spec:
       client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}
       audience: humagen
       name: ""                               # what the sign-in card calls the issuer when it offers others. Left out: Google, Okta or Microsoft by its address, else SSO
-    github:                                  # Sign in with GitHub beside the issuer; needs kind oidc and a fixed tenant
+    google:                                  # Sign in with Google beside another issuer; needs kind oidc and a fixed tenant
+      client_id: 1234567890-abc.apps.googleusercontent.com
+      client_secret: {ref: env:HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET}
+      domains: [acme.com]                    # the Google Workspace domains whose accounts may sign in
+      addresses: [contractor@gmail.com]      # and these accounts. One of the two is required
+    github:                                  # Sign in with GitHub, on the same terms
       client_id: Iv1.0123456789abcdef
       client_secret: {ref: env:HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET}
       organizations: [acme]                  # required: only their members may sign in
@@ -125,6 +130,9 @@ spec:
       client_id: "1234567890.1234567890"
       client_secret: {ref: env:HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET}
       teams: [T0123ABCD]                     # required: the IDs of the workspaces whose members may sign in
+    email:                                   # a code sent by email, on the same terms; needs notifications.email
+      domains: [acme.com]                    # whose mailboxes may sign in; never one like gmail.com
+      addresses: [contractor@example.net]    # and these. One of the two is required
     tenant: {fixed: default}                 # or {claim: org}
     groups: {claim: groups, roles: {admin: [platform-admins], operator: [staff]}}   # admin, manager, operator, viewer
     policy_file: ""                          # an authorization policy (docs/architecture/security.md)
@@ -286,7 +294,7 @@ spec:
     email: {subject: "{name} updates", multiple: "{count} updates wait for you in {name}."}
     terms_url: https://acme.example/terms   # the Terms link under the composer. Left out: no link
 
-  notifications:            # optional outbound delivery; people must also opt in
+  notifications:            # optional outbound delivery; people must also opt in. auth.email sends its codes through email here
     email:
       address: smtp.example.test:587
       from: Humagen <notifications@example.test>

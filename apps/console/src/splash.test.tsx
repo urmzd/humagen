@@ -230,8 +230,10 @@ test("signed out, the card is the name and the way back in, with no line to read
 test("several ways to sign in are each a link, the server's own first, with the mark where it was", () => {
   const providers = [
     { id: "sso", name: "Okta" },
+    { id: "google", name: "Google" },
     { id: "github", name: "GitHub" },
     { id: "slack", name: "Slack" },
+    { id: "email", name: "Email" },
   ];
   for (const props of [{}, { line: signInProblemLine("outsider") }]) {
     const html = signedOut({ signIn: "/auth/login?return_to=%2Fruns", providers, ...props });
@@ -240,12 +242,19 @@ test("several ways to sign in are each a link, the server's own first, with the 
       links.map((l) => [l[2]?.replaceAll("&amp;", "&"), text(l[3] ?? "").trim()]),
       [
         ["/auth/login?return_to=%2Fruns&provider=sso", "Continue with Okta"],
+        ["/auth/login?return_to=%2Fruns&provider=google", "Continue with Google"],
         ["/auth/login?return_to=%2Fruns&provider=github", "Continue with GitHub"],
         ["/auth/login?return_to=%2Fruns&provider=slack", "Continue with Slack"],
+        ["/auth/login?return_to=%2Fruns&provider=email", "Continue with Email"],
       ],
     );
     // On a phone held sideways the card is taller than the page, and scrolls to the last.
     assert.match(html, /<main class="[^"]*\boverflow-y-auto\b/);
+    // Each but the server's own, whose mark the console does not know, has one.
+    assert.deepEqual(
+      links.map((l) => l[3]?.includes("<svg")),
+      [false, true, true, true, true],
+    );
     assert.doesNotMatch(text(html), /Sign In/);
     // The first is the one that stands out, and only it.
     assert.notEqual(links[0]?.[1], links[1]?.[1]);

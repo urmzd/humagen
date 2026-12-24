@@ -118,7 +118,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	// there is a console to show it.
 	if s.Authn != nil {
 		s.Authn.console = s.WebDir != ""
-		s.Authn.record = s.recordAudit
+		s.Authn.record, s.Authn.log = s.recordAudit, s.Log
 	}
 	mux := newRoutes(s)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
@@ -143,6 +143,9 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /auth/callback", s.Authn.handleCallback)
 	mux.HandleFunc("GET /auth/callback/{provider}", s.Authn.handleCallback)
 	mux.HandleFunc("GET /auth/providers", s.Authn.handleChoices)
+	mux.HandleFunc("GET /auth/email", s.Authn.handleEmail)
+	mux.HandleFunc("POST /auth/email", s.Authn.handleEmailAddress)
+	mux.HandleFunc("POST /auth/email/code", s.Authn.handleEmailCode)
 	mux.HandleFunc("POST /auth/logout", s.Authn.handleLogout)
 	mux.HandleFunc("GET /auth/cli", s.Authn.handleCLI)
 	mux.HandleFunc("POST /auth/cli", s.Authn.handleCLIApprove)
