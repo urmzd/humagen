@@ -141,15 +141,19 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	if in.Listen {
 		return SessionView{}, false, ErrNotListening
 	}
-	at := filing{project: personal.Name, channel: projects.General, vis: threads.Private}
-	if personal.Name == "" {
-		if err := p.observeSlackChannel(c, ref.Channel); err != nil {
+	if err := p.observeSlackChannel(c, ref.Channel); err != nil {
+		return SessionView{}, false, err
+	}
+	// Who may post is checked before a direct message is filed, so one that
+	// is not taken makes nobody a project (filedDirect).
+	if directMessage(ref.Channel) {
+		if _, _, _, _, err := p.author(who, in.ActAs); err != nil {
 			return SessionView{}, false, err
 		}
-		at, err = p.filedAt(who.Tenant, c, ref.Channel)
-		if err != nil {
-			return SessionView{}, false, err
-		}
+	}
+	at, err := p.filedAt(person, c, ref.Channel)
+	if err != nil {
+		return SessionView{}, false, err
 	}
 	// A link selects a destination, but only a member can start a session
 	// there. Check before opening the root or storing its first message.
@@ -442,6 +446,12 @@ func (p *Platform) audienceOf(c clients.Client, ref SurfaceRef, person auth.Prin
 	}
 	if len(members) > maxSurfaceMembers {
 		return "", nil, SessionAudience{}, fmt.Errorf("%w: an audience names at most %d members", threads.ErrInvalid, maxSurfaceMembers)
+	}
+	// A direct message is one by its id, whatever is reported of it: it is
+	// filed in its person's Personal project (filedDirect), so nobody a
+	// report names is added to it.
+	if directMessage(ref.Channel) && slices.Contains([]string{ChannelPublic, ChannelPrivate, ChannelGroupDM}, kind) {
+		kind = ChannelDM
 	}
 	at := p.now()
 	self := humanSubject(person)

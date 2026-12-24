@@ -1260,9 +1260,9 @@ on a server that ships no agents of its own, by the client's default). The
 chat service (`apps/chat`) posts each person's message to `POST /api/v1/sessions`
 with `surface` and `act_as`; only the client's own machine may, for a person
 of the client. The first message starts the root (201), filed where the
-Slack channel is bound, else in the client's home (private for a direct
-message); every later message in the thread lands in it (200), once however
-often it is sent. The coordinator answers in the root and calls the specialists a
+Slack channel is bound, else in the client's home, and for a direct message in
+its sender's Personal project, private to them (`filedAt`); every later message
+in the thread lands in it (200), once however often it is sent. The coordinator answers in the root and calls the specialists a
 message mentions, subject to the client’s routing permissions.
 The request may not say where to file the session or who owns it. A Slack
 thread that started as a conversation before root sessions stays one (409).
@@ -1359,7 +1359,8 @@ ask refuses the message.
 A client's `DefaultAgent` follows the same rule, as one more layer. It is the
 default for the threads the client files outside a bound channel: DMs, the
 assistant pane, an unbound channel, a GitHub issue. The order there is the
-thread, then the client, then the client's home channel and its chain. In a
+thread, then the client, then the client's home channel and its chain (for a
+DM, its sender's Personal project and its chain). In a
 bound Slack channel the bound Humagen channel's chain decides. The client's
 allow-list (`client.Routes`) still filters the result: a default the client
 may not route to is refused, never swapped. A GitHub label starts nothing:
@@ -2190,8 +2191,8 @@ and its total, What's new and Your projects to the same on both renderers.
   channels a project answers in is the client's admins' to decide: a
   binding files every new thread there in the project. A Slack thread
   in a bound channel is a shared Humagen thread in that channel. A DM or the
-  assistant pane is a thread in the client's home channel, private from
-  phase 7.
+  assistant pane is a private thread in its sender's Personal project,
+  whatever the client's home is.
 - **Addressing.** In a channel, Slack delivers a message to the app only when
   it mentions the app, so:
   - `@Humagen @ignite draft the renewal note` tags ignite: mention the app, then

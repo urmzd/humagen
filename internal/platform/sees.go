@@ -553,7 +553,7 @@ func (s *Seer) placeDirect(at Place) bool {
 	if s.tree.PendingFork(at.Project) {
 		return false
 	}
-	if pr, ok := s.tree.Get(at.Project); ok && pr.PersonalOwner != "" && s.who.Kind == auth.Machine {
+	if pr, ok := s.tree.Get(at.Project); ok && pr.PersonalOwner != "" && s.who.Kind == auth.Machine && !s.hostsDirectMessage(at, pr) {
 		return false
 	}
 
@@ -598,6 +598,22 @@ func (s *Seer) placeDirect(at Place) bool {
 		a, ok = s.deleted(at.Project)
 	}
 	return ok && seesPlace(a.Role.AtLeast(projects.Viewer), false, s.thread(at.Thread), s.who.Subject)
+}
+
+// hostsDirectMessage reports whether the reader is the machine that hosts
+// the direct message a place in someone's Personal project is: the one thing
+// a machine reads there, so the app can show the answer where it was asked.
+// The conversation must have started in that machine's own direct message
+// with the project's owner and still be theirs alone. With primary sign-in
+// the machine reads nothing there: it may only deliver the run it started
+// (MayDeliverSlackDM).
+func (s *Seer) hostsDirectMessage(at Place, own projects.Project) bool {
+	if s.p.cfg.RequirePrimaryPerson || at.Thread == "" {
+		return false
+	}
+	th, err := s.record(at.Thread)
+	return err == nil && th.Surface != nil && directMessage(th.Surface.Channel) &&
+		privateSlackDMThread(th, own.Name, own.PersonalOwner) && s.hosting(th.Surface.Client)
 }
 
 // channelAdmits reports whether the reader, by their own roles, is in the
