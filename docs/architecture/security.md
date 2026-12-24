@@ -540,10 +540,92 @@ Any OpenID Connect provider works the same way. A per-caller tenant claim is a
 flag: see `serve -h`.
 
 `-auth=okta` is an alias for `-auth=oidc` and uses the same environment variables.
-Opening the console automatically starts sign-in. Humagen does not send
-`prompt=login` or `max_age`, so an existing Okta session can satisfy the flow
+The console shows a sign-in card, and the person chooses when to go to the
+provider. Humagen does not send `prompt=login` or `max_age` with a plain
+sign-in, so an existing Okta session can satisfy the flow
 without another password prompt, subject to the organization's Okta policy.
 See [Okta session cookies](https://developer.okta.com/docs/guides/session-cookie/main/).
+
+## Sign in with GitHub or Slack as well
+
+A server with OIDC sign-in can offer GitHub, Slack or both beside its own
+provider. The sign-in card, `humagenctl login` and a link that needs a
+sign-in then ask which. The server's own provider stays required: it issues
+machine tokens, and it alone can say that a person signed in just now.
+
+**GitHub.** Register a
+[GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+or an OAuth app with the callback URL `<public-url>/auth/callback/github`.
+For a GitHub App, the account permission **Email addresses: read** lets the
+console show the person's address. For an OAuth app, the server asks for
+`read:org` and `user:email`.
+Install the GitHub App on each organization you name, or have the
+organization approve the OAuth app. GitHub may otherwise leave the
+organization out of what it tells the server, and its members are refused.
+
+**Slack.** Create an app with
+[Sign in with Slack](https://docs.slack.dev/authentication/sign-in-with-slack/),
+the redirect URL `<public-url>/auth/callback/slack` and the user scopes
+`openid`, `profile` and `email`.
+
+```yaml
+auth:
+  kind: oidc
+  oidc:
+    issuer: https://acme.okta.com/oauth2/default
+    client_id: humagen
+    client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}
+    audience: api://humagen
+    name: Okta
+  github:
+    client_id: Iv1.0123456789abcdef
+    client_secret: {ref: env:HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET}
+    organizations: [acme]
+  slack:
+    client_id: "1234567890.1234567890"
+    client_secret: {ref: env:HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET}
+    teams: [T0123ABCD]
+```
+
+Without a System document, set `HUMAGEN_SIGNIN_NAME`,
+`HUMAGEN_SIGNIN_GITHUB_CLIENT_ID`, `_CLIENT_SECRET`, `_ORGANIZATIONS` and
+`_URL`, and `HUMAGEN_SIGNIN_SLACK_CLIENT_ID`, `_CLIENT_SECRET` and `_TEAMS`.
+Separate the entries of a list with commas.
+
+- **Who may sign in.** Active members of the organizations and workspaces
+  named, checked at each sign-in. Anyone can make a GitHub or Slack account,
+  so the server does not start without a list.
+- **Two sign-ins are two people until the person joins them.** A first
+  sign-in with GitHub makes a person with no role. To make it theirs, a
+  person signed in with the server's own provider opens Settings, Profile,
+  Sign-in methods and chooses Add. They sign in there again, then with
+  GitHub, and GitHub then signs in the same person with the same roles.
+  Google cannot be asked to sign a person in again, so under Google they sign
+  out of Google in that browser first
+  ([Google primary sign-in](../reference/connections.md#google-primary-sign-in)).
+- **An address joins nothing.** Two accounts with one email address stay two
+  people: whoever controls the address at one provider is not proven to be
+  the person at the other. An account that signs in somebody else is refused.
+- **What it is known by.** GitHub's number for the account, not its login,
+  and Slack's workspace and user. A renamed account is the same person.
+- **What still needs the server's own provider.** Adding a personal
+  credential, or another way to sign in. The console says so.
+- **Tokens.** The server keeps no GitHub or Slack token from a sign-in, and
+  ends GitHub's once it has read who signed in.
+
+**To take access away, disable the person in Humagen**, with
+`humagenctl authz disable-person` or the Google Directory job
+([offboarding](#identity-aware-proxy-google-signs-people-in)). That ends every
+way they sign in at once. Disabling them only at Okta, or another provider the
+job does not read, leaves a GitHub or Slack sign-in they added working until
+they also leave the organization or workspace, and a session already open
+lasts up to 24 hours. If your provider must be the only gate, do not offer the
+others.
+
+These sign-ins are not the
+[linked accounts](../reference/connections.md#accounts-a-person-links) under
+Connected accounts, which say who a person is when they write on GitHub or
+Slack. Neither makes the other.
 
 ## Sign-in from the command line
 
@@ -1083,7 +1165,10 @@ that kind.
 - No local accounts. Hosted deployments use IAP or OIDC for primary sign-in. Local development can use Tailscale Serve identity.
 - The audit trail is the server log, not a store.
 - A call cannot yet narrow the callee's access to the caller's grant.
-- Sign-in has been tested against in-process issuers, not a live Okta org.
+- Sign-in has been tested against in-process issuers and a fake GitHub, not a
+  live Okta org, GitHub or Slack.
+- No sign-in by email link, and no server whose only sign-in is GitHub or
+  Slack.
 
 ## Recorded break-glass reads
 

@@ -1254,6 +1254,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	exerciseDataGuardContract(t, c)
 	exerciseMemoryAskContract(t, c)
 	exerciseReadinessContract(t, c)
+	exerciseSignInContract(t, c)
 	sessionContract := exerciseSessionContract(t, c)
 	exerciseBrowserContract(t, c, sessionContract["token"])
 	contractSource(t, f, c, sourceFake)
@@ -3666,6 +3667,7 @@ var unexercised = map[string]string{
 	"PUT /api/v1/me/app-state 429":                                    "a new key in a group of 1000 records, covered by TestAProgramsAppStateIsBounded",
 	"POST /api/v1/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
 	"POST /api/v1/files/shares 409":                                   "an opaque share ID collided during its atomic creation",
+	"POST /api/v1/me/sign-ins/{provider} 503":                         "the sign-in could not be recorded, the same loginURL failure /auth/login is tested with in session_test.go",
 	"DELETE /api/v1/files/shares/{id} 409":                            "concurrent revocation lost the write after reading the grant",
 	"PUT /api/v1/clients/{id}/repositories/{owner}/{repo} 429":        "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
 	"POST /api/v1/agents/{name}/slack-app 404":                        "an agent that does not exist, the same seenAgent and catalog read the GET covers",

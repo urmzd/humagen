@@ -115,6 +115,16 @@ spec:
       client_id: humagen
       client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}
       audience: humagen
+      name: ""                               # what the sign-in card calls the issuer when it offers others. Left out: Google, Okta or Microsoft by its address, else SSO
+    github:                                  # Sign in with GitHub beside the issuer; needs kind oidc and a fixed tenant
+      client_id: Iv1.0123456789abcdef
+      client_secret: {ref: env:HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET}
+      organizations: [acme]                  # required: only their members may sign in
+      url: ""                                # a GitHub Enterprise Server. Left out: https://github.com
+    slack:                                   # Sign in with Slack, on the same terms
+      client_id: "1234567890.1234567890"
+      client_secret: {ref: env:HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET}
+      teams: [T0123ABCD]                     # required: the IDs of the workspaces whose members may sign in
     tenant: {fixed: default}                 # or {claim: org}
     groups: {claim: groups, roles: {admin: [platform-admins], operator: [staff]}}   # admin, manager, operator, viewer
     policy_file: ""                          # an authorization policy (docs/architecture/security.md)

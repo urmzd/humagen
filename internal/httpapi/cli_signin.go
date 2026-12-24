@@ -118,7 +118,7 @@ func (a *Authn) handleCLI(w http.ResponseWriter, r *http.Request) {
 	if u, err := url.Parse(a.OAuth.RedirectURL); err == nil {
 		host = u.Host
 	}
-	showCLIPage(w, http.StatusOK, cliPageData{Title: "Sign in to humagenctl", Host: host, Ask: true, Paste: c.Port == 0})
+	showCLIPage(w, http.StatusOK, cliPageData{Title: "Sign in to humagenctl", Host: host, Ask: true, Paste: c.Port == 0, Choices: a.choices()})
 }
 
 // handleCLIApprove starts the sign-in a person said yes to. Only a form on
@@ -128,7 +128,13 @@ func (a *Authn) handleCLIApprove(w http.ResponseWriter, r *http.Request) {
 	if c == nil {
 		return
 	}
-	to, err := a.loginURL(w, login{CLI: c})
+	l := login{CLI: c}
+	r.Body = http.MaxBytesReader(w, r.Body, maxCLIToken)
+	if !a.with(&l, r.PostFormValue("provider")) {
+		pageProblem(w, r, http.StatusBadRequest, "sign_in_provider_unknown", "this server does not sign people in that way")
+		return
+	}
+	to, err := a.loginURL(w, l)
 	if err != nil {
 		pageProblem(w, r, http.StatusServiceUnavailable, "sign_in_unavailable", "sign-in is unavailable, try again")
 		return
@@ -199,11 +205,12 @@ func (a *Authn) redeemCLI(ctx context.Context, code, verifier string) (auth.Prin
 	if err != nil {
 		return none(err)
 	}
-	who, err := a.Verifier.Recall(kept)
+	verified, err := a.recall(kept)
 	if err != nil {
 		return none(err)
 	}
-	if who, err = a.bindPerson(ctx, who); errors.Is(err, people.ErrDisabled) {
+	who, err := a.bindPerson(ctx, verified)
+	if errors.Is(err, people.ErrDisabled) {
 		return none(auth.ErrUnauthenticated)
 	} else if err != nil {
 		return none(err)
@@ -295,6 +302,10 @@ type cliPageData struct {
 	// Ask is the question, for a command here or, with Paste, elsewhere.
 	Ask, Paste bool
 	Host       string
+	// Choices are the ways to sign in, when there are several.
+	Choices []signInChoice
+	// Links are the same for a browser that was sent to sign in.
+	Links []signInLink
 	// Code is what to paste in the terminal.
 	Code string
 	// Onward is where the page goes by itself. It is a page and not a
@@ -316,7 +327,10 @@ var cliPage = htmltemplate.Must(htmltemplate.New("cli").Parse(`<!doctype html>
 :root { color-scheme: light dark; }
 body { font: 16px/1.5 system-ui, sans-serif; max-width: 32rem; margin: 15vh auto 0; padding: 0 1.25rem; }
 h1 { font-size: 1.375rem; line-height: 1.3; margin: 0 0 .75rem; }
-button { font: inherit; font-weight: 600; margin: .5rem 0 1rem; padding: .6rem 1.1rem; border: 0; border-radius: 8px; background: CanvasText; color: Canvas; cursor: pointer; }
+button, .way { box-sizing: border-box; font: inherit; font-weight: 600; margin: .5rem 0 1rem; padding: .6rem 1.1rem; border: 0; border-radius: 8px; background: CanvasText; color: Canvas; cursor: pointer; }
+button[name], .way { display: block; width: 100%; max-width: 20rem; margin: .5rem 0; text-align: center; text-decoration: none; }
+button[name]:not(:first-of-type), .way:not(:first-of-type) { background: Canvas; color: CanvasText; box-shadow: inset 0 0 0 1px GrayText; }
+form { margin-bottom: 1rem; }
 code { display: block; margin: 1rem 0; padding: .75rem 1rem; border: 1px solid; border-radius: 8px; font: 14px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
 small { opacity: .75; }
 </style>
@@ -324,9 +338,11 @@ small { opacity: .75; }
 <body>
 <h1>{{.Title}}</h1>
 {{if .Ask}}<p>{{if .Paste}}humagenctl on another computer{{else}}humagenctl on this computer{{end}} asks to sign in to <strong>{{.Host}}</strong> as you. It can then do what you can do there, for up to 24 hours.</p>
-<form method="post"><button type="submit">Continue</button></form>
+<form method="post">{{range .Choices}}<button type="submit" name="provider" value="{{.ID}}">Continue with {{.Name}}</button>
+{{else}}<button type="submit">Continue</button>{{end}}</form>
 <small>If you did not just run humagenctl login{{if .Paste}} yourself{{end}}, close this page.</small>
-{{else if .Code}}<code>{{.Code}}</code>
+{{else if .Links}}{{range .Links}}<a class="way" href="{{.To}}">Continue with {{.Name}}</a>
+{{end}}{{else if .Code}}<code>{{.Code}}</code>
 <small>It works once, for 5 minutes, in the terminal where you ran humagenctl login. Give it to nobody: it signs them in as you.</small>
 {{else}}<p><a href="{{.Onward}}">Continue</a> if this page does not move on.</p>
 {{end}}</body>

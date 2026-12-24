@@ -21,7 +21,8 @@ API with the key and webhook secret GitHub issued. See the
 A server that asks people to sign in needs a credential from `humagenctl`
 too. `humagenctl login` signs you in through that server's own sign-in, in your
 browser, so it works with any identity provider the server uses and needs
-nothing registered there. The commands below then act as you, with the roles
+nothing registered there. A server that offers several ways to sign in, such
+as Okta and GitHub, asks which on that page. The commands below then act as you, with the roles
 you hold in the console.
 
 ```sh

@@ -194,6 +194,21 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 		if err := secret("HUMAGEN_OIDC_CLIENT_SECRET", b.ClientSecret); err != nil {
 			return l, err
 		}
+		if b.Name != "" {
+			l.env["HUMAGEN_SIGNIN_NAME"] = b.Name
+		}
+		if g := sp.Auth.GitHub; g != nil {
+			l.env["HUMAGEN_SIGNIN_GITHUB_CLIENT_ID"], l.env["HUMAGEN_SIGNIN_GITHUB_ORGANIZATIONS"], l.env["HUMAGEN_SIGNIN_GITHUB_URL"] = g.ClientID, strings.Join(g.Organizations, ","), g.URL
+			if err := secret("HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET", g.ClientSecret); err != nil {
+				return l, err
+			}
+		}
+		if s := sp.Auth.Slack; s != nil {
+			l.env["HUMAGEN_SIGNIN_SLACK_CLIENT_ID"], l.env["HUMAGEN_SIGNIN_SLACK_TEAMS"] = s.ClientID, strings.Join(s.Teams, ",")
+			if err := secret("HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET", s.ClientSecret); err != nil {
+				return l, err
+			}
+		}
 	case "iap":
 		b, _ := spec.Block[spec.IAP](sp.Auth.Slot)
 		set("iap-audience", b.Audience)

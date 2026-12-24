@@ -119,6 +119,33 @@ test("a signed-out visitor can choose Sign In and keep their destination", async
   await gone();
 });
 
+test("a signed-out visitor picks among the ways the server offers", async () => {
+  const path = "/messages/session-123?tab=history";
+  window.history.replaceState(null, "", path);
+  boot();
+  net = stubFetch({
+    "GET /api/v1/me": () => new Response("{}", { status: 401 }),
+    "GET /auth/providers": () => ({
+      providers: [
+        { id: "sso", name: "Okta" },
+        { id: "github", name: "GitHub" },
+      ],
+    }),
+  });
+  render(<App />);
+
+  const github = await screen.findByRole<HTMLAnchorElement>("link", {
+    name: defaultCopy.splash.continueWith("GitHub"),
+  });
+  const target = new URL(github.href);
+  assert.equal(target.pathname, "/auth/login");
+  assert.equal(target.searchParams.get("provider"), "github");
+  assert.equal(target.searchParams.get("return_to"), path);
+  assert.ok(screen.getByRole("link", { name: defaultCopy.splash.continueWith("Okta") }));
+  assert.equal(screen.queryByRole("link", { name: defaultCopy.splash.signIn }), null);
+  await gone();
+});
+
 test("an authentication failure clears composer drafts but leaves other tab state", async () => {
   sessionStorage.setItem("humagen.draft.legacy", "not for the next account");
   sessionStorage.setItem("humagen.connection.provider", "github-account");

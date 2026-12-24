@@ -20,12 +20,14 @@ import (
 
 	"github.com/urmzd/humagen/internal/httpapi"
 
+	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/auth/authtest"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/speech"
+	"maps"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -654,5 +656,71 @@ func TestTailscaleSignInRequiresLocalDevelopment(t *testing.T) {
 	err := serve(Options{}, []string{"-f", path, "-development-tailscale-sign-in", "-addr=0.0.0.0:8080"}, serveDefaults{})
 	if err == nil || !strings.Contains(err.Error(), "loopback") {
 		t.Fatalf("development on a public address: %v", err)
+	}
+}
+
+// signInEnv is an OIDC server's environment with more beside it.
+func signInEnv(issuer string, more map[string]string) func(string) string {
+	vars := map[string]string{
+		"HUMAGEN_OIDC_ISSUER": issuer, "HUMAGEN_OIDC_CLIENT_ID": "web", "HUMAGEN_OIDC_CLIENT_SECRET": "secret", "HUMAGEN_OIDC_AUDIENCE": "api://humagen",
+	}
+	maps.Copy(vars, more)
+	return env(vars)
+}
+
+func TestOtherWaysToSignInComeFromTheEnvironment(t *testing.T) {
+	issuer := authtest.New(t)
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func(mode, tenantClaim string, more map[string]string) (string, error) {
+		a, stop, err := newAuthn(t.Context(), authConfig{
+			mode: mode, publicURL: "https://humagen.example.com", tenant: "acme", tenantClaim: tenantClaim, groups: "groups",
+			policy: auth.DefaultPolicy(), getenv: signInEnv(issuer.URL, more),
+		})
+		stop()
+		if err != nil {
+			return "", err
+		}
+		srv := httptest.NewServer((&httpapi.Server{P: p, Authn: a, Log: slog.New(slog.DiscardHandler)}).Handler())
+		defer srv.Close()
+		res, err := http.Get(srv.URL + "/auth/providers")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, err := io.ReadAll(res.Body)
+		return strings.TrimSpace(string(raw)), err
+	}
+	github := map[string]string{
+		"HUMAGEN_SIGNIN_GITHUB_CLIENT_ID": "Iv1.x", "HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET": "s", "HUMAGEN_SIGNIN_GITHUB_ORGANIZATIONS": "acme, acme-labs",
+		"HUMAGEN_SIGNIN_SLACK_CLIENT_ID": "1.2", "HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET": "s", "HUMAGEN_SIGNIN_SLACK_TEAMS": "T0ACME",
+	}
+	for name, tt := range map[string]struct {
+		mode, claim string
+		more        map[string]string
+		want        string
+	}{
+		"none":            {"oidc", "", nil, `{"providers":[]}`},
+		"beside okta":     {"okta", "", github, `{"providers":[{"id":"sso","name":"Okta"},{"id":"github","name":"GitHub"},{"id":"slack","name":"Slack"}]}`},
+		"beside a named":  {"oidc", "", map[string]string{"HUMAGEN_SIGNIN_NAME": "Acme ID", "HUMAGEN_SIGNIN_SLACK_CLIENT_ID": "1.2", "HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET": "s", "HUMAGEN_SIGNIN_SLACK_TEAMS": "T0ACME"}, `{"providers":[{"id":"sso","name":"Acme ID"},{"id":"slack","name":"Slack"}]}`},
+		"beside a tenant": {"oidc", "org", github, "tenant claim"},
+		"anyone":          {"oidc", "", map[string]string{"HUMAGEN_SIGNIN_GITHUB_CLIENT_ID": "Iv1.x", "HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET": "s"}, "HUMAGEN_SIGNIN_GITHUB_ORGANIZATIONS"},
+		"no secret":       {"oidc", "", map[string]string{"HUMAGEN_SIGNIN_SLACK_CLIENT_ID": "1.2", "HUMAGEN_SIGNIN_SLACK_TEAMS": "T0ACME"}, "HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := start(tt.mode, tt.claim, tt.more)
+			if err != nil {
+				got = err.Error()
+			}
+			if !strings.Contains(got, tt.want) {
+				t.Fatalf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+	// Their secrets are the server's own, and no client may name one.
+	if !legacy.SignInSecret("HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET") || !legacy.SignInSecret("HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET") {
+		t.Fatal("a client could read a sign-in secret as its own credential")
 	}
 }

@@ -65,6 +65,7 @@ with the same status, and it does not change.
 | <a id="invalid_request"></a>`invalid_request` | `400` | The request is not valid. `detail` says why. |
 | <a id="library_invalid"></a>`library_invalid` | `400` | The library change is not valid. `detail` says why. |
 | <a id="library_limit"></a>`library_limit` | `429` | The library is at a limit. `detail` names it. |
+| <a id="main_sign_in_required"></a>`main_sign_in_required` | `403` | The caller signed in with GitHub or Slack, and this needs the server's own identity provider. |
 | <a id="memory_ask_unavailable"></a>`memory_ask_unavailable` | `409` | Memory cannot be asked now. `detail` says why. |
 | <a id="memory_sensitive"></a>`memory_sensitive` | `400` | The note carries personal data, such as an email address or a card number, so it was not stored. |
 | <a id="method_not_allowed"></a>`method_not_allowed` | `405` | The path does not take that method. `Allow` lists the ones it takes. |
@@ -123,6 +124,10 @@ with the same status, and it does not change.
 | <a id="sign_in_elsewhere"></a>`sign_in_elsewhere` | `400` | The sign-in was not started from this browser. |
 | <a id="sign_in_expired"></a>`sign_in_expired` | `400` | The sign-in expired. Start again. |
 | <a id="sign_in_iap"></a>`sign_in_iap` | `401` | Under Identity-Aware Proxy sign-in, the proxy did not vouch for the caller. |
+| <a id="sign_in_in_use"></a>`sign_in_in_use` | `409` | The browser is signed in the way it would remove. Sign in another way first. |
+| <a id="sign_in_not_added"></a>`sign_in_not_added` | `403` | The other way to sign in was not added. `detail` says why. |
+| <a id="sign_in_outsider"></a>`sign_in_outsider` | `403` | The account is in no organization or workspace whose members may sign in. |
+| <a id="sign_in_provider_unknown"></a>`sign_in_provider_unknown` | `400` | The server does not offer that way to sign in. |
 | <a id="sign_in_refused"></a>`sign_in_refused` | `403` | The identity provider refused the sign-in. |
 | <a id="sign_in_tailnet"></a>`sign_in_tailnet` | `401` | Under Tailscale sign-in, the tailnet did not vouch for the caller. |
 | <a id="sign_in_unavailable"></a>`sign_in_unavailable` | `503` | Sign-in is not available now. Try again. |

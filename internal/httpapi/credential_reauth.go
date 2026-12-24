@@ -65,7 +65,7 @@ func (a *Authn) credentialLoginURL(w http.ResponseWriter, r *http.Request, out c
 	return a.loginURL(w, login{Credential: challenge})
 }
 
-func (a *Authn) finishCredentialChallenge(w http.ResponseWriter, r *http.Request, who auth.Principal, challenge *credentialChallenge) {
+func (a *Authn) finishCredentialChallenge(w http.ResponseWriter, r *http.Request, who identity, challenge *credentialChallenge) {
 	// Authenticate the freshly verified identity against the original session
 	// before resolving a person: switching accounts cannot create a binding.
 	c, err := r.Cookie(a.cookieName("humagen_session"))
@@ -74,7 +74,7 @@ func (a *Authn) finishCredentialChallenge(w http.ResponseWriter, r *http.Request
 		return
 	}
 	current, err := a.verified(r)
-	if err != nil || who.Kind != auth.User || current.Kind != auth.User || who.Subject != current.Subject || who.Tenant != current.Tenant {
+	if err != nil || who.Kind != auth.User || current.Kind != auth.User || who.Subject != current.Subject || who.Tenant != current.Tenant || current.issuer != "" {
 		pageProblem(w, r, http.StatusForbidden, "same_account_required", "Use the same account to add this credential.")
 		return
 	}

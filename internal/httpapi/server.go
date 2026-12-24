@@ -118,6 +118,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	// there is a console to show it.
 	if s.Authn != nil {
 		s.Authn.console = s.WebDir != ""
+		s.Authn.record = s.recordAudit
 	}
 	mux := newRoutes(s)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
@@ -140,6 +141,8 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /go/alert/{token}", s.authed(auth.AlertsRead, s.openLink(sessionlinks.Alert)))
 	mux.HandleFunc("GET /auth/login", s.Authn.handleLogin)
 	mux.HandleFunc("GET /auth/callback", s.Authn.handleCallback)
+	mux.HandleFunc("GET /auth/callback/{provider}", s.Authn.handleCallback)
+	mux.HandleFunc("GET /auth/providers", s.Authn.handleChoices)
 	mux.HandleFunc("POST /auth/logout", s.Authn.handleLogout)
 	mux.HandleFunc("GET /auth/cli", s.Authn.handleCLI)
 	mux.HandleFunc("POST /auth/cli", s.Authn.handleCLIApprove)
@@ -182,6 +185,9 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	// Any signed-in caller may ask, and only about themselves: it takes a
 	// permission and no subject.
 	mux.HandleFunc("GET /api/v1/me/access", s.authed("", s.explainAccess))
+	mux.HandleFunc("GET /api/v1/me/sign-ins", s.authed("", s.ownSignIns))
+	mux.HandleFunc("POST /api/v1/me/sign-ins/{provider}", s.authed("", s.addSignIn))
+	mux.HandleFunc("DELETE /api/v1/me/sign-ins/{provider}", s.authed("", s.removeSignIn))
 	// The caller's own credentials for the tools that act as them: reading
 	// them needs what reading runs does, and changing them what starting one
 	// does. They take no subject, so nobody can name someone else.

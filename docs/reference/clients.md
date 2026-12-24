@@ -212,7 +212,7 @@ humagenctl serve -secret-refs 'acme=HUMAGEN_SLACK_TOKEN_DOCS,HUMAGEN_SLACK_SECRE
 |------|--------|
 | Who sets it | The operator, with `-secret-refs` at startup. Nothing in the API can read or change it. |
 | A workspace not listed | May reference nothing. It can still write its secrets as values. |
-| Names | Must start with `HUMAGEN_`, and not `HUMAGEN_OIDC_`. Anything else fails startup. |
+| Names | Must start with `HUMAGEN_`, and not `HUMAGEN_OIDC` or `HUMAGEN_SIGNIN`, which are the server's own sign-in. Anything else fails startup. |
 | The default clients | Their variables are given to the server's `-tenant` and to no other workspace. |
 | Where it is checked | Where the secret is read, which every create, every update and every restart goes through. |
 

@@ -7,7 +7,7 @@ import { brandCopy } from "./branding.ts";
 import { takeConsentReturn } from "./consentReturn.ts";
 import { readAhead } from "./early.ts";
 import { browserUpdates, noUpdates } from "./pwa.ts";
-import { takeSignInProblem } from "./signInProblem.ts";
+import { takeSignInAdded, takeSignInProblem } from "./signInProblem.ts";
 import { installViewport } from "./viewport.ts";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
@@ -43,6 +43,7 @@ async function start() {
   takeConsentReturn(window);
   // So does why a sign-in did not finish (signInProblem.ts).
   const problem = takeSignInProblem(window);
+  takeSignInAdded(window);
   installViewport(window);
   const root = document.getElementById("root");
   if (!root) throw new Error("missing #root");

@@ -227,6 +227,39 @@ test("signed out, the card is the name and the way back in, with no line to read
   assert.match(classesOf(html, "splash-way"), /\bmb-16\b/);
 });
 
+test("several ways to sign in are each a link, the server's own first, with the mark where it was", () => {
+  const providers = [
+    { id: "sso", name: "Okta" },
+    { id: "github", name: "GitHub" },
+    { id: "slack", name: "Slack" },
+  ];
+  for (const props of [{}, { line: signInProblemLine("outsider") }]) {
+    const html = signedOut({ signIn: "/auth/login?return_to=%2Fruns", providers, ...props });
+    const links = [...html.matchAll(/<a class="([^"]*)" href="([^"]*)">(.*?)<\/a>/g)];
+    assert.deepEqual(
+      links.map((l) => [l[2]?.replaceAll("&amp;", "&"), text(l[3] ?? "").trim()]),
+      [
+        ["/auth/login?return_to=%2Fruns&provider=sso", "Continue with Okta"],
+        ["/auth/login?return_to=%2Fruns&provider=github", "Continue with GitHub"],
+        ["/auth/login?return_to=%2Fruns&provider=slack", "Continue with Slack"],
+      ],
+    );
+    assert.doesNotMatch(text(html), /Sign In/);
+    // The first is the one that stands out, and only it.
+    assert.notEqual(links[0]?.[1], links[1]?.[1]);
+    assert.equal(links[1]?.[1], links[2]?.[1]);
+    // The row keeps the height it has with one button, so the mark does not move.
+    assert.equal(
+      classesOf(html, "splash-way").trim(),
+      classesOf(signedOut(props), "splash-way").trim(),
+    );
+  }
+  assert.match(
+    signedOut({ signIn: "/auth/login", providers }),
+    /href="\/auth\/login\?provider=sso"/,
+  );
+});
+
 test("a sign-in that did not finish says why on the same card", () => {
   const line = signInProblemLine("expired");
   assert.equal(line, defaultCopy.splash.problems.expired);

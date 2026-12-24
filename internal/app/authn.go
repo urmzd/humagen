@@ -231,12 +231,59 @@ func newAuthn(ctx context.Context, c authConfig) (authn *httpapi.Authn, stop fun
 		}
 		authn, err := httpapi.NewAuthn(v, c.getenv("HUMAGEN_OIDC_CLIENT_ID"), c.getenv("HUMAGEN_OIDC_CLIENT_SECRET"), c.publicURL,
 			[]string{"openid", "profile", "email"})
-		return authn, stop, err
+		if err != nil {
+			return nil, stop, err
+		}
+		if err := offerSignIns(ctx, authn, c); err != nil {
+			return nil, stop, err
+		}
+		return authn, stop, nil
 
 	case "mock":
 		return mockAuthn(ctx, c)
 	}
 	return nil, stop, fmt.Errorf("-auth must be oidc, okta, tailscale, iap, mock or dev, not %q", c.mode)
+}
+
+// offerSignIns adds the other ways to sign in the environment configures
+// beside the server's own issuer: GitHub, Slack or both. One that is half
+// configured stops the server, as one that names nobody does.
+func offerSignIns(ctx context.Context, authn *httpapi.Authn, c authConfig) error {
+	name := c.getenv("HUMAGEN_SIGNIN_NAME")
+	if name == "" && c.mode == "okta" {
+		name = "Okta"
+	}
+	authn.NameMainSignIn(name)
+	list := func(key string) []string {
+		return strings.FieldsFunc(c.getenv(key), func(r rune) bool { return r == ',' || r == ' ' })
+	}
+	github := auth.GitHubConfig{
+		ClientID: c.getenv("HUMAGEN_SIGNIN_GITHUB_CLIENT_ID"), ClientSecret: c.getenv("HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET"),
+		Organizations: list("HUMAGEN_SIGNIN_GITHUB_ORGANIZATIONS"), URL: c.getenv("HUMAGEN_SIGNIN_GITHUB_URL"),
+	}
+	if github.ClientID != "" || github.ClientSecret != "" || len(github.Organizations) > 0 {
+		p, err := auth.NewGitHub(github)
+		if err != nil {
+			return fmt.Errorf("%w (set HUMAGEN_SIGNIN_GITHUB_CLIENT_ID, HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET and HUMAGEN_SIGNIN_GITHUB_ORGANIZATIONS)", err)
+		}
+		if err := authn.OfferSignIn(p, github.ClientSecret); err != nil {
+			return err
+		}
+	}
+	slack := auth.SlackConfig{
+		ClientID: c.getenv("HUMAGEN_SIGNIN_SLACK_CLIENT_ID"), ClientSecret: c.getenv("HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET"),
+		Teams: list("HUMAGEN_SIGNIN_SLACK_TEAMS"),
+	}
+	if slack.ClientID != "" || slack.ClientSecret != "" || len(slack.Teams) > 0 {
+		p, err := auth.NewSlack(ctx, slack)
+		if err != nil {
+			return fmt.Errorf("%w (set HUMAGEN_SIGNIN_SLACK_CLIENT_ID, HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET and HUMAGEN_SIGNIN_SLACK_TEAMS)", err)
+		}
+		if err := authn.OfferSignIn(p, slack.ClientSecret); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // checkPersonPolicy runs on workers as well as servers. Only grants naming

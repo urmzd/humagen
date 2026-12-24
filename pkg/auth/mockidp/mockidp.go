@@ -152,6 +152,9 @@ type grant struct {
 	nonce       string
 	challenge   string
 	expires     time.Time
+	// authTime is when the person picked their persona, for a request with
+	// max_age: OpenID Connect Core, section 2, requires auth_time then.
+	authTime int64
 }
 
 const codeTTL = time.Minute
@@ -312,12 +315,21 @@ func (s *Server) discovery(w http.ResponseWriter, _ *http.Request) {
 // request is a checked authorization request.
 type request struct {
 	clientID, redirectURI, state, nonce, challenge, scope string
+	// fresh is a request with max_age, which asks when the person signed in.
+	fresh bool
+}
+
+func (r request) authTime(now time.Time) int64 {
+	if !r.fresh {
+		return 0
+	}
+	return now.Unix()
 }
 
 func (s *Server) checkRequest(v url.Values) (request, error) {
 	r := request{
 		clientID: v.Get("client_id"), redirectURI: v.Get("redirect_uri"), state: v.Get("state"),
-		nonce: v.Get("nonce"), challenge: v.Get("code_challenge"), scope: v.Get("scope"),
+		nonce: v.Get("nonce"), challenge: v.Get("code_challenge"), scope: v.Get("scope"), fresh: v.Get("max_age") != "",
 	}
 	switch {
 	case r.clientID != s.cfg.ClientID:
@@ -344,7 +356,7 @@ func (s *Server) authorizePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hidden := map[string]string{}
-	for _, k := range []string{"client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method"} {
+	for _, k := range []string{"client_id", "redirect_uri", "response_type", "scope", "state", "nonce", "code_challenge", "code_challenge_method", "max_age"} {
 		hidden[k] = r.URL.Query().Get(k)
 	}
 	s.page(w, http.StatusOK, pageData{People: s.cfg.People, Machines: s.cfg.Machines, Hidden: hidden, Issuer: s.issuer})
@@ -376,7 +388,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	s.codes[code] = grant{
 		person: s.cfg.People[i], redirectURI: req.redirectURI, nonce: req.nonce,
-		challenge: req.challenge, expires: now.Add(codeTTL),
+		challenge: req.challenge, expires: now.Add(codeTTL), authTime: req.authTime(now),
 	}
 	s.mu.Unlock()
 
@@ -455,6 +467,9 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request) {
 	p := g.person
 	idClaims := s.personClaims(p, s.cfg.ClientID)
 	idClaims["nonce"] = g.nonce
+	if g.authTime != 0 {
+		idClaims["auth_time"] = g.authTime
+	}
 	idToken, err := s.sign(idClaims)
 	if err != nil {
 		oauthError(w, http.StatusInternalServerError, "server_error")

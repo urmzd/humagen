@@ -405,6 +405,53 @@ type AuthShared struct {
 	Tenant     Tenancy `json:"tenant,omitzero"`
 	Groups     Groups  `json:"groups,omitzero"`
 	PolicyFile string  `json:"policy_file,omitempty"`
+	// GitHub and Slack are ways to sign in offered beside the oidc kind's
+	// issuer.
+	GitHub *GitHubSignIn `json:"github,omitempty"`
+	Slack  *SlackSignIn  `json:"slack,omitempty"`
+}
+
+// GitHubSignIn is Sign in with GitHub, for the members of the organizations
+// it names.
+type GitHubSignIn struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret *Ref   `json:"client_secret,omitempty"`
+	// Organizations are the logins of the organizations whose members may
+	// sign in.
+	Organizations []string `json:"organizations"`
+	// URL is a GitHub Enterprise Server's address. Empty is github.com.
+	URL string `json:"url,omitempty"`
+}
+
+// SlackSignIn is Sign in with Slack, for the members of the workspaces it
+// names.
+type SlackSignIn struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret *Ref   `json:"client_secret,omitempty"`
+	// Teams are the IDs of the Slack workspaces whose members may sign in,
+	// such as T0123ABCD.
+	Teams []string `json:"teams"`
+}
+
+// checkSignIns refuses a way to sign in the server could not offer, or one
+// that would let anyone in.
+func (a Auth) checkSignIns() error {
+	if a.GitHub == nil && a.Slack == nil {
+		return nil
+	}
+	if a.Kind != "oidc" {
+		return fmt.Errorf("auth: github and slack sign people in beside an OpenID Connect issuer, so auth.kind must be oidc, not %q", a.Kind)
+	}
+	if a.Tenant.Claim != "" {
+		return errors.New("auth: github and slack say nothing of a person's tenant, so auth.tenant must be fixed")
+	}
+	if g := a.GitHub; g != nil && (g.ClientID == "" || len(g.Organizations) == 0) {
+		return errors.New("auth.github: client_id and organizations are required: without them anyone with a GitHub account could sign in")
+	}
+	if s := a.Slack; s != nil && (s.ClientID == "" || len(s.Teams) == 0) {
+		return errors.New("auth.slack: client_id and teams are required: without them anyone with a Slack account could sign in")
+	}
+	return nil
 }
 
 // UnmarshalJSON reads the slot and the shared fields.
@@ -432,6 +479,10 @@ type OIDC struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret *Ref   `json:"client_secret,omitempty"`
 	Audience     string `json:"audience"`
+	// Name is what the sign-in page calls the issuer, such as Okta. Empty
+	// reads it off the issuer's address. It shows only beside another way to
+	// sign in.
+	Name string `json:"name,omitempty"`
 }
 
 // IAP is the iap kind's block: Google Cloud Identity-Aware Proxy in front of
@@ -1193,6 +1244,9 @@ func (s System) check(kinds Kinds) error {
 	}
 	if t := sp.Auth.Tenant; t.Fixed != "" && t.Claim != "" {
 		return fmt.Errorf("system: auth.tenant: fixed or claim, not both")
+	}
+	if err := sp.Auth.checkSignIns(); err != nil {
+		return fmt.Errorf("system: %w", err)
 	}
 	for name, vars := range sp.SecretEnv {
 		for _, v := range vars {

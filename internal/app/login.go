@@ -523,6 +523,8 @@ func signInRefusal(code string) error {
 		return errors.New("the identity provider refused the sign-in")
 	case "unverified":
 		return errors.New("the server could not verify the sign-in")
+	case "outsider":
+		return errors.New("that account is in no organization that may sign in there")
 	}
 	return errors.New("sign-in is unavailable on the server; try again")
 }

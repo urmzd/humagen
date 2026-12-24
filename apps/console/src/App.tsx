@@ -26,6 +26,7 @@ import {
   type ProjectView,
   type Revision,
   runStateTypes,
+  type SignInProvider,
   type Source,
   type SuiteView,
   type Summary,
@@ -161,9 +162,12 @@ type Session =
   | { state: "loading" }
   // branding is the workspace's, when the person was signed in to one.
   // markless: the workspace had a logo of its own that cannot be drawn signed out.
-  | { state: "signed-out"; problem?: string; markless?: boolean }
+  | { state: "signed-out"; problem?: string; markless?: boolean; providers?: SignInProvider[] }
   | { state: "error"; message: string }
   | { state: "ready"; me: Me; branding: Branding };
+
+/** The ways to sign in, or none when the server offers one or cannot say: the card has Sign In then. */
+const signInProviders = () => api.signInProviders().catch((): SignInProvider[] => []);
 
 /** Where sign-in starts, coming back to this page after. */
 function signInUrl(): string {
@@ -219,8 +223,9 @@ export function App({
         if (e instanceof ApiError && e.status === 401) {
           // Let a signed-out visitor choose when to go to the identity provider.
           clearDrafts();
-          setSession({ state: "signed-out", problem });
-          return;
+          return signInProviders().then((providers) =>
+            setSession({ state: "signed-out", problem, providers }),
+          );
         }
         setSession({ state: "error", message: defaultCopy.splash.unreachable });
       });
@@ -251,6 +256,7 @@ export function App({
       <SignedOut
         branding={servedBranding()}
         signIn={signInUrl()}
+        providers={session.providers}
         line={session.problem}
         markless={session.markless}
       />
@@ -267,7 +273,10 @@ export function App({
   const signedOut = () => {
     clearDrafts();
     configureAgentHues(undefined);
-    setSession({ state: "signed-out", markless: Boolean(branding.logo) && !servedBranding().logo });
+    const markless = Boolean(branding.logo) && !servedBranding().logo;
+    void signInProviders().then((providers) =>
+      setSession({ state: "signed-out", markless, providers }),
+    );
   };
   // Signed in, and no rule grants a role: there is no console to show.
   if (noRole(session.me)) return <Splash branding={session.branding} onSignOut={signOut} />;

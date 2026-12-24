@@ -29,6 +29,7 @@ import type { PrefsRead } from "./preferences.ts";
 import { href, type Route, type SettingsSection } from "./route.ts";
 import { settingHint, settingName } from "./SettingsFormRow.tsx";
 import { type NavGroup, SectionNav, SettingRow } from "./SettingsParts.tsx";
+import { SignInMethods } from "./SignInMethods.tsx";
 import { Avatar } from "./settingsLinks.tsx";
 import {
   boxedRows,
@@ -302,6 +303,7 @@ export function Settings({
                   />
                 </section>
               )}
+              <SignInMethods />
               <section
                 id="access"
                 aria-labelledby="personal-access"
