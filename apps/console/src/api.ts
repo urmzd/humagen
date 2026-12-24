@@ -1422,16 +1422,6 @@ export const api = {
   me: () => call<Me>("GET", "/api/v1/me"),
   signInProviders: () =>
     call<{ providers: SignInProvider[] }>("GET", "/auth/providers").then((r) => r.providers ?? []),
-  /** The ways the signed-in person may sign in; empty when the server offers one. */
-  signIns: () =>
-    call<{ sign_ins: OwnSignIn[] }>("GET", "/api/v1/me/sign-ins").then((r) => r.sign_ins ?? []),
-  /** Where the browser goes to add one. */
-  addSignIn: (provider: string) =>
-    call<{ url: string }>("POST", `/api/v1/me/sign-ins/${encodeURIComponent(provider)}`).then(
-      (r) => r.url,
-    ),
-  removeSignIn: (provider: string) =>
-    call<void>("DELETE", `/api/v1/me/sign-ins/${encodeURIComponent(provider)}`),
   agents: () => opening<{ agents: Revision[] }>("/api/v1/agents").then((r) => r.agents),
   /** Every agent, and the names of those the platform provides, which cannot be edited. */
   agentHues: (names: string[], path = "/api/v1/agent-hues") =>

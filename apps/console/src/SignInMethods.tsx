@@ -1,15 +1,27 @@
 import { defaultCopy } from "@humagen/components";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, api, type OwnSignIn } from "./api.ts";
+import { ApiError, call, type OwnSignIn } from "./api.ts";
 import { SettingRow } from "./SettingsParts.tsx";
-import { signInNotAdded } from "./signInProblem.ts";
+import { signInAdded } from "./signInProblem.ts";
 import { providerIcon } from "./TitleCard.tsx";
 import { boxedRows, button, Problem } from "./ui.tsx";
+
+const path = "/api/v1/me/sign-ins";
+const pathOf = (provider: string) => `${path}/${encodeURIComponent(provider)}`;
+
+/** Why one was not added, said once; undefined when it was, or none was being added. */
+function takeNotAdded(): string | undefined {
+  const { end } = signInAdded;
+  signInAdded.end = undefined;
+  if (!end || end === "added") return undefined;
+  const said = defaultCopy.signInMethods.problems;
+  return Object.hasOwn(said, end) ? said[end as keyof typeof said] : said.unknown;
+}
 
 /**
  * The ways a person signs in, on their profile. A server that offers one
  * shows nothing. Adding one leaves the console for a fresh sign-in, and comes
- * back here (signInProblem.ts).
+ * back here with how it ended.
  */
 export function SignInMethods({
   leave = (url: string) => window.location.assign(url),
@@ -26,19 +38,20 @@ export function SignInMethods({
     setBusy(false);
   }, []);
   const read = useCallback(() => {
-    api.signIns().then(
-      (next) => {
-        setWays(next);
+    // None when the server offers one way to sign in.
+    call<{ sign_ins: OwnSignIn[] }>("GET", path).then(
+      ({ sign_ins }) => {
+        setWays(sign_ins ?? []);
         setBusy(false);
       },
       (e) => {
-        // A server without the route offers one way to sign in.
+        // Nor has a server without the route another to offer.
         if (!(e instanceof ApiError && e.status === 404)) fail(words.unread, e);
       },
     );
   }, [fail, words]);
   useEffect(() => {
-    const said = signInNotAdded();
+    const said = takeNotAdded();
     if (said) setProblem(said);
     read();
   }, [read]);
@@ -48,12 +61,16 @@ export function SignInMethods({
   const add = (id: string) => {
     setProblem(null);
     setBusy(true);
-    api.addSignIn(id).then(leave, (e) => fail(words.addFailed, e));
+    // It answers where the browser goes to add it.
+    call<{ url: string }>("POST", pathOf(id)).then(
+      ({ url }) => leave(url),
+      (e) => fail(words.addFailed, e),
+    );
   };
   const remove = (id: string) => {
     setProblem(null);
     setBusy(true);
-    api.removeSignIn(id).then(read, (e) => fail(words.removeFailed, e));
+    call<void>("DELETE", pathOf(id)).then(read, (e) => fail(words.removeFailed, e));
   };
   return (
     <section aria-labelledby="sign-in-methods" className="flex flex-col gap-3">

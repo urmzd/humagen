@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { OwnSignIn } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { SignInMethods } from "./SignInMethods.tsx";
-import { takeSignInAdded } from "./signInProblem.ts";
+import { signInAdded } from "./signInProblem.ts";
 
 const words = defaultCopy.signInMethods;
 let net: ReturnType<typeof stubFetch> | undefined;
@@ -14,7 +14,6 @@ afterEach(() => {
   cleanup();
   net.restore();
   net = undefined;
-  window.history.replaceState(null, "", "/");
 });
 
 const okta: OwnSignIn = { id: "sso", name: "Okta", main: true, current: true, added: true };
@@ -84,18 +83,21 @@ test("signed in with another way, a person is told what adding needs", async () 
   assert.equal(screen.queryByRole("button", { name: words.removeNamed("GitHub") }), null);
 });
 
-test("why one was not added is said once, and leaves the address", async () => {
-  window.history.replaceState(null, "", "/settings/profile?sign_in=taken");
-  takeSignInAdded(window);
-  assert.equal(window.location.search, "");
+test("why one was not added is said once", async () => {
   net = stubFetch({ "GET /api/v1/me/sign-ins": () => ({ sign_ins: [okta, github] }) });
-  const first = render(<SignInMethods />);
-  await screen.findByText(words.problems.taken);
-  first.unmount();
-  render(<SignInMethods />);
-  await screen.findByText("Okta");
-  assert.equal(screen.queryByText(words.problems.taken), null);
-  window.history.replaceState(null, "", "/settings/profile?sign_in=added");
-  takeSignInAdded(window);
-  assert.equal(window.location.search, "");
+  for (const [end, said] of [
+    ["taken", words.problems.taken],
+    ["toString", words.problems.unknown],
+    ["added", undefined],
+  ] as const) {
+    signInAdded.end = end;
+    render(<SignInMethods />);
+    await screen.findByText("Okta");
+    assert.equal(screen.queryByRole("alert")?.textContent, said);
+    cleanup();
+    render(<SignInMethods />);
+    await screen.findByText("Okta");
+    assert.equal(screen.queryByRole("alert"), null, `${end} is said again`);
+    cleanup();
+  }
 });
