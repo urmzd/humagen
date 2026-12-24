@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.332.0 -->
+## 0.332.0 (2026-12-24)
+
+### Breaking
+
+- **platform**: file every direct message in its sender's Personal project (#1008) ([ba44263](https://github.com/urmzd/humagen/commit/ba4426324d3c80f92272ed573537da911fd8c317))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.331.0...v0.332.0)
+
+
 <!-- sr:release 0.331.0 -->
 ## 0.331.0 (2026-12-23)
 
