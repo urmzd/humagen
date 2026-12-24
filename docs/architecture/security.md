@@ -9,7 +9,7 @@ Report vulnerabilities as described in [SECURITY.md](https://github.com/urmzd/hu
 |--------|----------------------|--------------|
 | A person in a browser | OpenID Connect authorization code flow with PKCE, run by the server. The browser holds an opaque session cookie and never a token. | Roles, from the policy's grants |
 | A local development user through Tailscale Serve | Serve identity headers from a loopback peer at the configured HTTPS host | Roles, from subject or anyone grants |
-| A person in a CLI | An access token as `Authorization: Bearer` | Roles, from the policy's grants |
+| A person using `humagenctl` | A token the server gave it after the person signed in in their browser, as `Authorization: Bearer` ([Sign-in from the command line](#sign-in-from-the-command-line)) | Roles, from the policy's grants |
 | A machine | A client-credentials access token as `Authorization: Bearer` | Exactly the scopes on the token |
 | The Slack app the server starts, under Tailscale or IAP sign-in | A token the server made for it at start, as `Authorization: Bearer`, from a loopback peer on the machine listener only | Exactly the scopes the server gives it |
 
@@ -209,7 +209,9 @@ no permission, grants nothing.
   the API audience. A token issued to the web client is refused.
 - **Sessions are server-side.** The cookie is a random 256-bit id, `HttpOnly`,
   `SameSite=Lax`, and `Secure` with the `__Host-` prefix whenever the public
-  URL is https. Signing out deletes the session on the server.
+  URL is https. Signing out deletes the session on the server. It
+  does not end the person's session at their provider, and the card after it
+  says so: on a shared computer they sign out there too.
 - **Sign-in is bound to the browser that started it.** State is checked against
   a cookie, the nonce is checked in the ID token, and the code exchange carries
   the PKCE verifier.
@@ -518,11 +520,13 @@ else. It logs a warning at start and its page says what it is. See
    `<public-url>/auth/callback`. Note the client ID and secret.
 2. On the **authorization server** (for example `default`), set the audience
    to a value of your choice, such as `api://humagen`.
-3. Add a **groups claim** named `groups` to both ID and access tokens, filtered
-   to the platform's groups.
-4. Create the groups `humagen-admins`, `humagen-managers`, `humagen-operators` and
-   `humagen-viewers`, and
-   assign people.
+3. Assign the people who may sign in to the application. A sign-in alone
+   grants no role.
+4. Have each person sign in and open `/api/v1/me`, or run `humagenctl login`,
+   which prints it. Grant roles to the `person:` ID it shows, in the
+   [authorization policy](../reference/authorization.md#configure). Groups,
+   emails and raw subjects grant nothing under OIDC sign-in, and the server
+   does not start with a policy or a group flag that names one.
 5. For each machine, create an **API services application** and grant it only
    the `humagen:` scopes it needs. Add those scopes to the authorization server.
 
@@ -534,14 +538,206 @@ export HUMAGEN_OIDC_AUDIENCE="api://humagen"
 humagenctl serve -public-url https://humagen.example.com
 ```
 
-Any OpenID Connect provider works the same way. Group names, the groups claim
-and a per-caller tenant claim are flags: see `serve -h`.
+Any OpenID Connect provider works the same way. A per-caller tenant claim is a
+flag: see `serve -h`.
 
 `-auth=okta` is an alias for `-auth=oidc` and uses the same environment variables.
-Opening the console automatically starts sign-in. Humagen does not send
-`prompt=login` or `max_age`, so an existing Okta session can satisfy the flow
+The console shows a sign-in card, and the person chooses when to go to the
+provider. Humagen does not send `prompt=login` or `max_age` with a plain
+sign-in, so an existing Okta session can satisfy the flow
 without another password prompt, subject to the organization's Okta policy.
 See [Okta session cookies](https://developer.okta.com/docs/guides/session-cookie/main/).
+
+## Other ways to sign in
+
+A server with OIDC sign-in can offer Google, GitHub, Slack and a code by email
+beside its own provider. The sign-in card, `humagenctl login` and a link that
+needs a sign-in then ask which. The server's own provider stays required: it
+issues machine tokens, and it alone can say that a person signed in just now.
+Each of the others is off until you configure it, and names who it lets in.
+
+**Google.** Register a
+[web application](https://developers.google.com/identity/openid-connect/openid-connect)
+with the redirect URL `<public-url>/auth/callback/google`. A server whose own
+provider is Google has it already and cannot add it. Google has three kinds of
+account:
+
+| Google account | Signs in when |
+| --- | --- |
+| Google Workspace | Its domain is in `domains`. Google signs the domain, and the address does not count. Name each domain of a Workspace that has several |
+| Gmail | Its address is in `addresses` |
+| Made on an address at another company, such as `ada@acme.com`, that is not a Workspace account | Never. [Google does not vouch for who has that address now](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token) |
+
+**GitHub.** Register a
+[GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+or an OAuth app with the callback URL `<public-url>/auth/callback/github`.
+For a GitHub App, the account permission **Email addresses: read** lets the
+console show the person's address. For an OAuth app, the server asks for
+`read:org` and `user:email`.
+Install the GitHub App on each organization you name, or have the
+organization approve the OAuth app. GitHub may otherwise leave the
+organization out of what it tells the server, and its members are refused.
+
+**Slack.** Create an app with
+[Sign in with Slack](https://docs.slack.dev/authentication/sign-in-with-slack/),
+the redirect URL `<public-url>/auth/callback/slack` and the user scopes
+`openid`, `profile` and `email`.
+
+**Email.** Nothing to register. The server sends a code through the relay in
+`notifications.email` ([Email notifications](../guides/email-notifications.md)).
+See [Sign in with a code by email](#sign-in-with-a-code-by-email) for what it
+does and does not prove.
+
+```yaml
+auth:
+  kind: oidc
+  oidc:
+    issuer: https://acme.okta.com/oauth2/default
+    client_id: humagen
+    client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}
+    audience: api://humagen
+    name: Okta
+  google:
+    client_id: 1234567890-abc.apps.googleusercontent.com
+    client_secret: {ref: env:HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET}
+    domains: [acme.com]
+    addresses: [contractor@gmail.com]
+  github:
+    client_id: Iv1.0123456789abcdef
+    client_secret: {ref: env:HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET}
+    organizations: [acme]
+  slack:
+    client_id: "1234567890.1234567890"
+    client_secret: {ref: env:HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET}
+    teams: [T0123ABCD]
+  email:
+    domains: [acme.com]
+    addresses: [contractor@example.net]
+```
+
+Without a System document, set `HUMAGEN_SIGNIN_NAME`, and for each provider the
+variables that start with `HUMAGEN_SIGNIN_`:
+
+| Provider | Variables after `HUMAGEN_SIGNIN_` |
+| --- | --- |
+| Google | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_DOMAINS`, `GOOGLE_ADDRESSES` |
+| GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_ORGANIZATIONS`, `GITHUB_URL` |
+| Slack | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_TEAMS` |
+| Email | `EMAIL_DOMAINS`, `EMAIL_ADDRESSES`. The relay is set in a System document only |
+
+Separate the entries of a list with commas.
+
+- **Who may sign in.** Those you name, checked at each sign-in: active members
+  of the organizations and workspaces, accounts of the domains, and the
+  addresses. Anyone can make an account at each of these, so the server does
+  not start without a list, nor with a domain such as `gmail.com`.
+- **Two sign-ins are two people until the person joins them.** A first
+  sign-in with GitHub makes a person with no role. To make it theirs, a
+  person signed in with the server's own provider opens Settings, Profile,
+  Sign-in methods and chooses Add. They sign in there again, then with
+  GitHub, and GitHub then signs in the same person with the same roles.
+  Google cannot be asked to sign a person in again, so where Google is the
+  server's own provider they sign out of Google in that browser first
+  ([Google primary sign-in](../reference/connections.md#google-primary-sign-in)).
+- **Google keeps its people.** Where Google was the server's own provider and
+  is now offered beside another, a Google account signs in the person it did
+  before.
+- **An address joins nothing.** Two accounts with one email address stay two
+  people: whoever controls the address at one provider is not proven to be
+  the person at the other. An account that signs in somebody else is refused.
+- **What it is known by.** Google's and GitHub's number for the account, not
+  its address or login, and Slack's workspace and user. A renamed account is
+  the same person. Email knows only the address.
+- **What still needs the server's own provider.** Adding a personal
+  credential, or another way to sign in. The console says so.
+- **Tokens.** The server keeps no provider's token from a sign-in, and ends
+  GitHub's once it has read who signed in.
+
+### Sign in with a code by email
+
+A person types their address, and the 8 digits the server sends there. A code
+works once, for 10 minutes, and only in the browser that asked for it. The
+fifth wrong try ends it, and a new code ends the one before.
+
+There is no password to choose, keep or steal. The mailbox is one the person
+already has: Humagen makes none, and whoever cannot open it does not get in.
+The message holds no link, because a company's mail scanner may open one
+before the person does. The code reaches the relay over TLS, or a test relay on
+the same machine without it. A server with sign-in starts only at an https
+address or on loopback.
+
+It proves only that somebody can read the mailbox, so it is the weakest of
+these. NIST's guidelines do not accept email for
+[out-of-band authentication](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63B-4.pdf).
+Offer it where that is enough, and know what it does not protect against:
+
+- **A person who gives their code away.** A site that looks like yours can ask
+  for a code while it signs in to yours. The message says what the code is for
+  and to give it to nobody, which not everybody reads.
+- **A mailbox somebody else gets.** An address passed on to a new employee
+  signs in as the person who added it. Disable a person who leaves.
+- **Your provider's second factor.** It is not asked for here, whatever roles
+  the person holds.
+
+The page never says whether an address may sign in: the answer is the same, and
+the mail is sent after it. A code that could not be sent is therefore an error
+in the server's log and not on the page. One mailbox is sent at most 5 codes an
+hour, and the server sends at most 300. Past that, sign-in by email waits for the
+next hour, and the other ways still work.
+
+### Take access away
+
+**Disable the person in Humagen**, with
+`humagenctl authz disable-person` or the Google Directory job
+([offboarding](#identity-aware-proxy-google-signs-people-in)). That ends every
+way they sign in at once. Disabling them only at Okta, or another provider the
+job does not read, leaves a sign-in they added working until they also leave
+that organization, workspace or domain, and a session already open lasts up to
+24 hours. A session by email ends as soon as you take its address or domain off
+the list and restart the server. If your provider must be the only gate, do not
+offer the others.
+
+These sign-ins are not the
+[linked accounts](../reference/connections.md#accounts-a-person-links) under
+Connected accounts, which say who a person is when they write on GitHub or
+Slack. Neither makes the other.
+
+## Sign-in from the command line
+
+`humagenctl login` signs a person in through the server, not through the
+identity provider directly, and the server gives it a token of its own. The
+provider needs no second application and no redirect address for it.
+
+1. The command makes a PKCE pair, listens on this computer's loopback and
+   opens `/auth/cli` on the server in the browser. The address carries a
+   digest of its secret, a state value and a port, never an address, so an
+   answer goes to this computer or nowhere.
+2. The page names the server and asks the person whether to go on. Without
+   that step a link alone could sign a waiting program in as anyone their
+   provider remembers.
+3. The server runs its own sign-in, as for the console, and answers the
+   listener with a code. The code works once, for 5 minutes, and only with
+   the command's secret. With `--no-browser` the page shows the code for the
+   person to paste, and says to give it to nobody.
+4. The command trades the code at `POST /auth/cli/token` for an opaque token,
+   `humagen_cli_...`, which names a session on the server.
+
+The server keeps a digest of the token and not the token. Its session follows
+the console's rules: it ends after 8 hours without use and 24 hours in all,
+roles are read again on each request, a disabled person is refused at once,
+and signing out ends it. It is a person's credential, so what asks for a
+browser session asks for one still: enrolling a personal credential, such as
+adding to the vault, is done in the console.
+
+A token from the identity provider still signs no person in, so another
+application that holds one cannot use it here.
+
+What it does not protect against:
+
+- The keychain protects the token at rest and from other users. A program
+  running as the same person may read it.
+- Under Identity-Aware Proxy and Tailscale sign-in there is no command-line
+  sign-in: the server takes no `Authorization` header from people there.
 
 ## Tailscale: no application sign-in
 
@@ -1049,13 +1245,20 @@ that kind.
   from someone's reply as the agent's own, so a person who continues a
   conversation others added to, or answered, has their person-scoped tools
   read those words with their credential ([The inbox](#the-inbox)).
-- No token revocation check beyond expiry, and no refresh. A session lasts 8
-  hours.
-- No rate limiting.
+- No revocation check of a machine's access token beyond expiry, and no
+  refresh. A person's session, in a browser or `humagenctl`, ends when they
+  sign out, after 8 hours without use, or 24 hours after it began.
+- No rate limiting, but for the codes sign-in by email sends.
 - No local accounts. Hosted deployments use IAP or OIDC for primary sign-in. Local development can use Tailscale Serve identity.
 - The audit trail is the server log, not a store.
 - A call cannot yet narrow the callee's access to the caller's grant.
-- Sign-in has been tested against in-process issuers, not a live Okta org.
+- Sign-in has been tested against in-process issuers and a fake GitHub, not a
+  live Okta org, Google, GitHub or Slack. Codes by email have been sent to a
+  local relay, not through a mail provider.
+- No server whose only sign-in is GitHub, Slack or email: each stands beside
+  the server's own OpenID Connect provider.
+- No Sign in with Microsoft beside another provider. As the server's own
+  provider, Microsoft is any OpenID Connect issuer.
 
 ## Recorded break-glass reads
 

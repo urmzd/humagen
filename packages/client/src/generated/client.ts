@@ -5,6 +5,7 @@ import type {
   ActionPolicy,
   ActionPolicyInput,
   AddKnowledgeDocumentBody,
+  AddOwnSignInResponse,
   AdminsTold,
   AgentChange,
   AgentControl,
@@ -37,11 +38,13 @@ import type {
   AppStateInput,
   AppStateList,
   AppStateRecord,
+  ApproveCommandSignInBody,
   ApproveSkillProposalBody,
   Approved,
   ArchiveThreadBody,
   Artifact,
   ArtifactSave,
+  AskCommandSignInResponse,
   AssignProjectActionItemBody,
   Assignment,
   AssignmentInput,
@@ -112,6 +115,7 @@ import type {
   FindHelpResponse,
   FindModelProviderModelsBody,
   FindModelProviderModelsResponse,
+  FinishEmailSignInBody,
   ForkProjectBody,
   ForkThreadBody,
   GetAgentHuesResponse,
@@ -181,6 +185,7 @@ import type {
   ListMentionsResponse,
   ListModelProvidersResponse,
   ListNativeNotificationsResponse,
+  ListOwnSignInsResponse,
   ListPendingMemoryResponse,
   ListPeopleResponse,
   ListPoliciesResponse,
@@ -195,6 +200,7 @@ import type {
   ListRunningCommandsResponse,
   ListSchedulesResponse,
   ListSettingsEventsResponse,
+  ListSignInProvidersResponse,
   ListSkillProposalsResponse,
   ListSkillsResponse,
   ListSourceLinkSuggestionsResponse,
@@ -308,6 +314,7 @@ import type {
   ScratchpadList,
   SearchKnowledgeResponse,
   SearchMemoryResponse,
+  SendSignInCodeBody,
   SessionCompaction,
   SessionComputers,
   SessionInput,
@@ -367,6 +374,8 @@ import type {
   ToolCredential,
   ToolCredentialInput,
   ToolCredentials,
+  TradeCommandCodeBody,
+  TradeCommandCodeResponse,
   UpdatePreferencesBody,
   VaultCiphertext,
   VaultSelector,
@@ -2742,26 +2751,30 @@ browser on a server that serves the console goes to `/?signin=tailnet`
 or `/?signin=iap`, never back to `return_to`, and the console says
 why. Anything else is answered 401 with code `sign_in_tailnet` or
 `sign_in_iap`: in plain text to a browser, as problem details
-otherwise. A browser navigates here; a script has no use for it.
+otherwise. On a server that offers several ways to sign in
+(`GET /auth/providers`), a browser that names none gets a page that
+asks which. A browser navigates here; a script has no use for it.
  */
-  async startLogin(returnTo?: string, options?: RequestOptions): Promise<void> {
+  async startLogin(returnTo?: string, provider?: string, options?: RequestOptions): Promise<string> {
     let path = "/auth/login";
     const _q = new URLSearchParams();
     if (returnTo !== undefined && returnTo !== null) _q.set("return_to", String(returnTo));
+    if (provider !== undefined && provider !== null) _q.set("provider", String(provider));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
-    await this.request<void>("GET", path, {
+    return this.request<string>("GET", path, {
       ...options,
     });
   }
 
-  async startLoginRaw(returnTo?: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+  async startLoginRaw(returnTo?: string, provider?: string, options?: RequestOptions): Promise<ApiResponse<string>> {
     let path = "/auth/login";
     const _q = new URLSearchParams();
     if (returnTo !== undefined && returnTo !== null) _q.set("return_to", String(returnTo));
+    if (provider !== undefined && provider !== null) _q.set("provider", String(provider));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
-    return this.rawRequest<void>("GET", path, {
+    return this.rawRequest<string>("GET", path, {
       ...options,
     });
   }
@@ -2777,10 +2790,52 @@ goes to `/?signin=` and the reason: `elsewhere`, `expired`,
 `refused`, `unverified` or `unavailable`, which the console shows on
 its sign-in card. Anything else gets the reason with code `sign_in_`
 and the reason, such as `sign_in_expired`: in plain text to a browser,
-as problem details otherwise.
+as problem details otherwise. A sign-in that began at
+`POST /api/v1/me/sign-ins/{provider}` makes no session: it ends on a
+page that goes on to that provider.
  */
-  async finishLogin(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<void> {
+  async finishLogin(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<string> {
     let path = "/auth/callback";
+    const _q = new URLSearchParams();
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (code !== undefined && code !== null) _q.set("code", String(code));
+    if (error !== undefined && error !== null) _q.set("error", String(error));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  async finishLoginRaw(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/callback";
+    const _q = new URLSearchParams();
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (code !== undefined && code !== null) _q.set("code", String(code));
+    if (error !== undefined && error !== null) _q.set("error", String(error));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Each provider redirects to its own address here, and a sign-in
+started with one is not finished at another's. It ends as
+`GET /auth/callback` does, with one more reason: `outsider`, for an
+account the server does not let sign in: by its organization,
+workspace, domain or address.
+A sign-in that adds the provider to a person's own
+(`POST /api/v1/me/sign-ins/{provider}`) makes no session. A browser
+on a server that serves the console then goes to
+`/settings/profile?sign_in=` and `added`, `refused`, `unverified`,
+`stale`, `outsider`, `taken`, `elsewhere`, `account` or
+`unavailable`.
+Anything else gets 204, or code `sign_in_not_added`.
+ */
+  async finishProviderLogin(provider: string, state?: string, code?: string, error?: string, options?: RequestOptions): Promise<void> {
+    let path = "/auth/callback/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
     const _q = new URLSearchParams();
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (code !== undefined && code !== null) _q.set("code", String(code));
@@ -2792,8 +2847,9 @@ as problem details otherwise.
     });
   }
 
-  async finishLoginRaw(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<ApiResponse<void>> {
-    let path = "/auth/callback";
+  async finishProviderLoginRaw(provider: string, state?: string, code?: string, error?: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/auth/callback/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
     const _q = new URLSearchParams();
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (code !== undefined && code !== null) _q.set("code", String(code));
@@ -2805,9 +2861,104 @@ as problem details otherwise.
     });
   }
 
+  /** Where `/auth/login?provider=email` sends a browser on a server that
+offers sign-in by email. It asks for an address, or for the code sent
+to one. The `humagen_login` cookie names the sign-in. A script has no
+use for this route.
+ */
+  async askEmailSignIn(another?: string, options?: RequestOptions): Promise<string> {
+    let path = "/auth/email";
+    const _q = new URLSearchParams();
+    if (another !== undefined && another !== null) _q.set("another", String(another));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  async askEmailSignInRaw(another?: string, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/email";
+    const _q = new URLSearchParams();
+    if (another !== undefined && another !== null) _q.set("another", String(another));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The answer is the same whether the address may sign in or not; only
+one that may is sent a code. It has 8 digits and is good for 10
+minutes, once, with the `humagen_login` cookie this answer sets. A
+new code ends the one before. One address is sent at most 5 an hour,
+and the server sends at most 300. A request from another site is
+refused.
+ */
+  async sendSignInCode(body: SendSignInCodeBody, options?: RequestOptions): Promise<string> {
+    const path = "/auth/email";
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async sendSignInCodeRaw(body: SendSignInCodeBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    const path = "/auth/email";
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  /** A code may be typed wrong 4 times. The fifth ends it. It ends as
+`GET /auth/callback/{provider}` does: with a session, a page that
+returns to `humagenctl login`, or the address added to a person's own
+ways to sign in. A request from another site is refused.
+ */
+  async finishEmailSignIn(body: FinishEmailSignInBody, options?: RequestOptions): Promise<string> {
+    const path = "/auth/email/code";
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async finishEmailSignInRaw(body: FinishEmailSignInBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    const path = "/auth/email/code";
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  /** What the sign-in card offers, the server's own identity provider
+first. The list is empty when there is nothing to choose: one way to
+sign in, development auth, or a proxy that signs people in.
+ */
+  async listSignInProviders(options?: RequestOptions): Promise<ListSignInProvidersResponse> {
+    const path = "/auth/providers";
+    return this.request<ListSignInProvidersResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listSignInProvidersRaw(options?: RequestOptions): Promise<ApiResponse<ListSignInProvidersResponse>> {
+    const path = "/auth/providers";
+    return this.rawRequest<ListSignInProvidersResponse>("GET", path, {
+      ...options,
+    });
+  }
+
   /** Clears the cookie and forgets the session. Succeeds without a
 session too. The cookie is cleared even when the session cannot be
 forgotten; that answer is 503, and the session ends at its time.
+A request with a `humagenctl login` token as its bearer ends that
+token's session and no other, and leaves cookies alone.
  */
   async logout(options?: RequestOptions): Promise<void> {
     const path = "/auth/logout";
@@ -2819,6 +2970,102 @@ forgotten; that answer is 503, and the session ends at its time.
   async logoutRaw(options?: RequestOptions): Promise<ApiResponse<void>> {
     const path = "/auth/logout";
     return this.rawRequest<void>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** The page `humagenctl login` opens. It says what is asked and starts
+nothing: the person's yes is the POST. A request that does not accept
+`text/html` is the command checking that this server can sign it in,
+and is answered as JSON. Under development auth, and under Tailscale
+or IAP sign-in, there is no token to give: 400 with code
+`cli_sign_in_unsupported`. A script has no use for this route.
+ */
+  async askCommandSignIn(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<AskCommandSignInResponse> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<AskCommandSignInResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async askCommandSignInRaw(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<ApiResponse<AskCommandSignInResponse>> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<AskCommandSignInResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The form on the page `GET /auth/cli` shows. It sets the
+`humagen_login` cookie and answers a page that goes on to the
+identity provider. `/auth/callback` then ends on a page that sends
+the command a code at `http://127.0.0.1:{port}/callback`, or shows
+the code when no port was named. When the sign-in fails, the command
+is sent `error` as `refused`, `unverified`, `outsider` or
+`unavailable`. A request from another site is refused.
+ */
+  async approveCommandSignIn(challenge: string, state: string, port?: number, body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<string> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async approveCommandSignInRaw(challenge: string, state: string, port?: number, body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  /** A code works once, for 5 minutes, and only with the verifier whose
+challenge started the sign-in; a wrong verifier spends it. The token
+is opaque and names a session kept on the server, which stores only
+its hash. It holds the roles the policy grants the person on each
+request, and ends 8 hours after its last use, 24 hours after it was
+given, at `POST /auth/logout`, or when the person is disabled.
+ */
+  async tradeCommandCode(body: TradeCommandCodeBody, options?: RequestOptions): Promise<TradeCommandCodeResponse> {
+    const path = "/auth/cli/token";
+    return this.request<TradeCommandCodeResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async tradeCommandCodeRaw(body: TradeCommandCodeBody, options?: RequestOptions): Promise<ApiResponse<TradeCommandCodeResponse>> {
+    const path = "/auth/cli/token";
+    return this.rawRequest<TradeCommandCodeResponse>("POST", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }
@@ -2944,6 +3191,68 @@ address with the caller's bearer token.
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<AccessDecision>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Every way this server offers, the server's own identity provider
+first, and which of them sign the caller in. Empty when the server
+offers one way, and for a caller that is not a person in a browser.
+ */
+  async listOwnSignIns(options?: RequestOptions): Promise<ListOwnSignInsResponse> {
+    const path = "/api/v1/me/sign-ins";
+    return this.request<ListOwnSignInsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listOwnSignInsRaw(options?: RequestOptions): Promise<ApiResponse<ListOwnSignInsResponse>> {
+    const path = "/api/v1/me/sign-ins";
+    return this.rawRequest<ListOwnSignInsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Answers where the browser goes: a fresh sign-in with the server's own
+identity provider as the same person, then one with the provider to
+add. After that the provider signs in this person, with their roles.
+An account that signs in somebody else is refused. Two accounts are
+never joined because they share an email address. Only a browser
+signed in with the server's own identity provider may ask: 403 with
+code `main_sign_in_required` otherwise.
+ */
+  async addOwnSignIn(provider: string, options?: RequestOptions): Promise<AddOwnSignInResponse> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    return this.request<AddOwnSignInResponse>("POST", path, {
+      ...options,
+    });
+  }
+
+  async addOwnSignInRaw(provider: string, options?: RequestOptions): Promise<ApiResponse<AddOwnSignInResponse>> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    return this.rawRequest<AddOwnSignInResponse>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** The provider then signs in nobody the caller is, and its sessions
+stop being theirs at once. The server's own identity provider cannot
+be removed.
+ */
+  async removeOwnSignIn(provider: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async removeOwnSignInRaw(provider: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    return this.rawRequest<void>("DELETE", path, {
       ...options,
     });
   }

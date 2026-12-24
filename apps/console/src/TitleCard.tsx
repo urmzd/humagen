@@ -1,13 +1,11 @@
-import { defaultCopy } from "@humagen/components";
 import { HumagenMark } from "@humagen/web/HumagenMark";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect } from "react";
 import type { Branding } from "./api.ts";
 import { BrandMark } from "./BrandMark.tsx";
 import { CARD_LIFT, CARD_MARK, CARD_NAME, CARD_NAME_GAP } from "./boot.ts";
 import { servedBranding } from "./branding.ts";
-import { TitleIntro } from "./pages.ts";
+import { SignedOut, TitleIntro } from "./pages.ts";
 import { syncThemeColor } from "./standalone.ts";
-import { primary } from "./ui.tsx";
 
 const cardName =
   "text-[calc(var(--splash-mark)*var(--splash-name))] leading-none font-semibold tracking-tight text-aui-fg";
@@ -74,7 +72,7 @@ export function CardFrame({
   const moving = reveal !== undefined;
   return (
     <main
-      className="relative flex h-full flex-col items-center justify-center overflow-clip px-6 text-center"
+      className="relative flex h-full flex-col items-center justify-center-safe overflow-x-hidden overflow-y-auto px-6 text-center"
       // The line keeps room for two lines, so the mark stays at CARD_LIFT.
       style={
         {
@@ -121,44 +119,14 @@ export function CardFrame({
   );
 }
 
-export function preloadSignOutIntro(branding?: Branding | null) {
+/** Read what Sign Out ends at, ahead of it: the card, and the intro where one plays. */
+export function preloadSignOut(branding?: Branding | null) {
+  void SignedOut.preload();
+  import("./signOut.ts").catch(() => {});
   if (
     !branding?.logo &&
     !servedBranding().logo &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
     void TitleIntro.preload();
-}
-
-/** Signed out. Still after a failed sign-in, with a logo, or before the intro is read. */
-export function SignedOut({
-  branding,
-  signIn,
-  line,
-  markless = false,
-}: {
-  branding: Branding;
-  signIn: string;
-  line?: string;
-  markless?: boolean;
-}) {
-  const words = defaultCopy.splash;
-  // A late read must not replace the focused link on the still card.
-  const [intro] = useState(TitleIntro.loaded);
-  const way = (
-    <a className={primary} href={signIn}>
-      {words.signIn}
-    </a>
-  );
-  if (!intro || line !== undefined || markless || branding.logo)
-    return (
-      <TitleCard branding={branding} line={line} markless={markless}>
-        {way}
-      </TitleCard>
-    );
-  return (
-    <TitleIntro branding={branding} line={line}>
-      {way}
-    </TitleIntro>
-  );
 }

@@ -7,9 +7,10 @@ import { CARD_LIFT, CARD_MARK } from "./boot.ts";
 import { bootMarkup } from "./bootPage.ts";
 import { brandCopy, servedBranding } from "./branding.ts";
 import { TitleIntro } from "./pages.ts";
+import { SignedOut } from "./SignedOut.tsx";
 import { Splash } from "./Splash.tsx";
 import { signInProblemLine } from "./signInProblem.ts";
-import { SignedOut, TitleCard } from "./TitleCard.tsx";
+import { TitleCard } from "./TitleCard.tsx";
 
 // The signed-out card plays its intro once the code is read, as the console reads it on Sign Out.
 await TitleIntro.preload();
@@ -225,6 +226,64 @@ test("signed out, the card is the name and the way back in, with no line to read
   assert.match(html, /<a [^>]*href="\/auth\/login\?return_to=%2F"[^>]*>Sign In<\/a>/);
   // The line's room is kept under Sign In, so the mark stands where it does on every card.
   assert.match(classesOf(html, "splash-way"), /\bmb-16\b/);
+});
+
+test("a card after Sign Out says so from the first frame, and the mark stands where it was", () => {
+  const html = signedOut({ out: true });
+  // Under what to do and not in the card the intro moves, so nobody waits for it.
+  assert.match(html, /mark-intro/);
+  assert.match(html, /<p role="status"[^>]*>You’re signed out\./);
+  assert.ok(html.indexOf('role="status"') > html.indexOf(">Sign In<"));
+  assert.doesNotMatch(html, /<p class="[^"]*splash-soon/);
+  assert.equal(classesOf(html, "splash-way"), classesOf(signedOut(), "splash-way"));
+  // What went wrong is said in its stead, at once and on the still card.
+  const kept = signedOut({ out: true, line: defaultCopy.splash.sessionKept });
+  assert.doesNotMatch(kept, /mark-intro|role="status"/);
+  assert.match(text(kept), /could not end the session/);
+});
+
+test("several ways to sign in are each a link, the server's own first, with the mark where it was", () => {
+  const providers = [
+    { id: "sso", name: "Okta" },
+    { id: "google", name: "Google" },
+    { id: "github", name: "GitHub" },
+    { id: "slack", name: "Slack" },
+    { id: "email", name: "Email" },
+  ];
+  for (const props of [{}, { line: signInProblemLine("outsider") }]) {
+    const html = signedOut({ signIn: "/auth/login?return_to=%2Fruns", providers, ...props });
+    const links = [...html.matchAll(/<a class="([^"]*)" href="([^"]*)">(.*?)<\/a>/g)];
+    assert.deepEqual(
+      links.map((l) => [l[2]?.replaceAll("&amp;", "&"), text(l[3] ?? "").trim()]),
+      [
+        ["/auth/login?return_to=%2Fruns&provider=sso", "Continue with Okta"],
+        ["/auth/login?return_to=%2Fruns&provider=google", "Continue with Google"],
+        ["/auth/login?return_to=%2Fruns&provider=github", "Continue with GitHub"],
+        ["/auth/login?return_to=%2Fruns&provider=slack", "Continue with Slack"],
+        ["/auth/login?return_to=%2Fruns&provider=email", "Continue with Email"],
+      ],
+    );
+    // On a phone held sideways the card is taller than the page, and scrolls to the last.
+    assert.match(html, /<main class="[^"]*\boverflow-y-auto\b/);
+    // Each but the server's own, whose mark the console does not know, has one.
+    assert.deepEqual(
+      links.map((l) => l[3]?.includes("<svg")),
+      [false, true, true, true, true],
+    );
+    assert.doesNotMatch(text(html), /Sign In/);
+    // The first is the one that stands out, and only it.
+    assert.notEqual(links[0]?.[1], links[1]?.[1]);
+    assert.equal(links[1]?.[1], links[2]?.[1]);
+    // The row keeps the height it has with one button, so the mark does not move.
+    assert.equal(
+      classesOf(html, "splash-way").trim(),
+      classesOf(signedOut(props), "splash-way").trim(),
+    );
+  }
+  assert.match(
+    signedOut({ signIn: "/auth/login", providers }),
+    /href="\/auth\/login\?provider=sso"/,
+  );
 });
 
 test("a sign-in that did not finish says why on the same card", () => {

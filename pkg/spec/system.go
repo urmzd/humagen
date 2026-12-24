@@ -18,6 +18,7 @@ import (
 	"github.com/urmzd/humagen/internal/dataguard"
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/audit"
+	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/checkouts"
 	"github.com/urmzd/humagen/pkg/credentials"
 	"github.com/urmzd/humagen/pkg/drive"
@@ -405,6 +406,87 @@ type AuthShared struct {
 	Tenant     Tenancy `json:"tenant,omitzero"`
 	Groups     Groups  `json:"groups,omitzero"`
 	PolicyFile string  `json:"policy_file,omitempty"`
+	// Google, GitHub, Slack and Email are ways to sign in offered beside the
+	// oidc kind's issuer.
+	Google *GoogleSignIn `json:"google,omitempty"`
+	GitHub *GitHubSignIn `json:"github,omitempty"`
+	Slack  *SlackSignIn  `json:"slack,omitempty"`
+	Email  *EmailSignIn  `json:"email,omitempty"`
+}
+
+// GoogleSignIn is Sign in with Google beside another issuer, for the accounts
+// it names. A server whose own issuer is Google needs none.
+type GoogleSignIn struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret *Ref   `json:"client_secret,omitempty"`
+	// Domains are the Google Workspace domains whose accounts may sign in.
+	Domains []string `json:"domains,omitempty"`
+	// Addresses are accounts that may sign in one by one, such as one at
+	// gmail.com.
+	Addresses []string `json:"addresses,omitempty"`
+}
+
+// GitHubSignIn is Sign in with GitHub, for the members of the organizations
+// it names.
+type GitHubSignIn struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret *Ref   `json:"client_secret,omitempty"`
+	// Organizations are the logins of the organizations whose members may
+	// sign in.
+	Organizations []string `json:"organizations"`
+	// URL is a GitHub Enterprise Server's address. Empty is github.com.
+	URL string `json:"url,omitempty"`
+}
+
+// SlackSignIn is Sign in with Slack, for the members of the workspaces it
+// names.
+type SlackSignIn struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret *Ref   `json:"client_secret,omitempty"`
+	// Teams are the IDs of the Slack workspaces whose members may sign in,
+	// such as T0123ABCD.
+	Teams []string `json:"teams"`
+}
+
+// EmailSignIn is sign-in with a code sent by email, through the relay of
+// notifications.email, for the mailboxes it names.
+type EmailSignIn struct {
+	// Domains are those whose mailboxes may all sign in.
+	Domains []string `json:"domains,omitempty"`
+	// Addresses are mailboxes that may sign in whatever their domain.
+	Addresses []string `json:"addresses,omitempty"`
+}
+
+// checkSignIns refuses a way to sign in the server could not offer, or one
+// that would let anyone in. mails is whether there is a relay for the codes.
+func (a Auth) checkSignIns(mails bool) error {
+	if a.Google == nil && a.GitHub == nil && a.Slack == nil && a.Email == nil {
+		return nil
+	}
+	if a.Kind != "oidc" {
+		return fmt.Errorf("auth: google, github, slack and email sign people in beside an OpenID Connect issuer, so auth.kind must be oidc, not %q", a.Kind)
+	}
+	if a.Tenant.Claim != "" {
+		return errors.New("auth: google, github, slack and email say nothing of a person's tenant, so auth.tenant must be fixed")
+	}
+	if e := a.Email; e != nil {
+		if _, err := auth.NewEmail(auth.EmailConfig{Domains: e.Domains, Addresses: e.Addresses}); err != nil {
+			return fmt.Errorf("auth.email: %w", err)
+		}
+		if !mails {
+			return errors.New("auth.email: the codes are sent through notifications.email, which is not set")
+		}
+	}
+	if g := a.Google; g != nil && (g.ClientID == "" || len(g.Domains) == 0 && len(g.Addresses) == 0) {
+		return errors.New("auth.google: client_id, and domains or addresses, are required: without them anyone with a Google account could sign in")
+	}
+	if g := a.GitHub; g != nil && (g.ClientID == "" || len(g.Organizations) == 0) {
+		return errors.New("auth.github: client_id and organizations are required: without them anyone with a GitHub account could sign in")
+	}
+	if s := a.Slack; s != nil && (s.ClientID == "" || len(s.Teams) == 0) {
+		return errors.New("auth.slack: client_id and teams are required: without them anyone with a Slack account could sign in")
+	}
+	return nil
 }
 
 // UnmarshalJSON reads the slot and the shared fields.
@@ -432,6 +514,10 @@ type OIDC struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret *Ref   `json:"client_secret,omitempty"`
 	Audience     string `json:"audience"`
+	// Name is what the sign-in page calls the issuer, such as Okta. Empty
+	// reads it off the issuer's address. It shows only beside another way to
+	// sign in.
+	Name string `json:"name,omitempty"`
 }
 
 // IAP is the iap kind's block: Google Cloud Identity-Aware Proxy in front of
@@ -1193,6 +1279,9 @@ func (s System) check(kinds Kinds) error {
 	}
 	if t := sp.Auth.Tenant; t.Fixed != "" && t.Claim != "" {
 		return fmt.Errorf("system: auth.tenant: fixed or claim, not both")
+	}
+	if err := sp.Auth.checkSignIns(sp.Notifications.Email != nil); err != nil {
+		return fmt.Errorf("system: %w", err)
 	}
 	for name, vars := range sp.SecretEnv {
 		for _, v := range vars {

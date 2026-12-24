@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"path"
@@ -16,6 +17,7 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/people"
@@ -34,7 +36,8 @@ const (
 //
 // A browser never holds a token. Sign-in runs the authorization code flow with
 // PKCE on the server, and the browser gets an opaque, HttpOnly session cookie.
-// Machines, and people using a CLI, send an access token as a bearer.
+// Machines send the provider's access token as a bearer. A person using
+// humagenctl sends a token this server gave it (cli_signin.go).
 type Authn struct {
 	// Dev, when set, is who every request is. It exists so the platform can
 	// be previewed before an identity provider is configured, and the server
@@ -51,6 +54,18 @@ type Authn struct {
 
 	Verifier *auth.Verifier
 	OAuth    *oauth2.Config
+	// also are the ways to sign in beside Verifier's issuer, in the order
+	// they are offered (signin_providers.go).
+	also []*otherSignIn
+	// mainName is what the sign-in page calls Verifier's issuer.
+	mainName string
+	// log says what a page may not, such as a code that could not be mailed.
+	// Nil is the process's own.
+	log *slog.Logger
+	// look is the deployment's own part of the sign-in pages this server draws.
+	look signInLook
+	// record does a change to a person's sign-ins between its audit records.
+	record func(who auth.Principal, change audit.Change, do func() error) error
 	// Secure marks cookies Secure and gives them the __Host- prefix. It is
 	// true whenever the public URL is https.
 	Secure bool
@@ -92,11 +107,22 @@ func (a *Authn) signIns() *signIns {
 // login is one sign-in in flight, kept under its state parameter.
 type login struct {
 	Credential *credentialChallenge `json:"credential,omitempty"`
-	Started    time.Time            `json:"started"`
-	Nonce      string               `json:"nonce"`
-	Verifier   string               `json:"verifier"`
-	ReturnTo   string               `json:"return_to"`
-	Expires    time.Time            `json:"expires"`
+	// CLI, when set, is the command this sign-in is for.
+	CLI *cliRequest `json:"cli,omitempty"`
+	// Provider is which of the other ways to sign in this is, empty for the
+	// server's own issuer.
+	Provider string `json:"provider,omitempty"`
+	// Link, when set, is the sign-in this one adds to the person signed in.
+	Link *linkRequest `json:"link,omitempty"`
+	// Code, when set, is the code sent by email this one waits for, and
+	// Since when the person began, which a new code does not move.
+	Code     *sentCode `json:"code,omitempty"`
+	Since    time.Time `json:"since,omitzero"`
+	Started  time.Time `json:"started"`
+	Nonce    string    `json:"nonce"`
+	Verifier string    `json:"verifier"`
+	ReturnTo string    `json:"return_to"`
+	Expires  time.Time `json:"expires"`
 }
 
 // NewAuthn returns an authenticator for a verified identity provider.
@@ -182,7 +208,16 @@ type primarySignIn struct {
 	store  *people.Store
 }
 
-func (a *Authn) bindPerson(ctx context.Context, who auth.Principal) (auth.Principal, error) {
+// identity is a verified caller, and whose word they were verified by.
+type identity struct {
+	auth.Principal
+	// issuer and subject bind the person to an ID that is theirs. They are
+	// empty for the server's own issuer, whose subject is the Principal's.
+	issuer, subject string
+}
+
+func (a *Authn) bindPerson(ctx context.Context, id identity) (auth.Principal, error) {
+	who := id.Principal
 	if a.primary == nil {
 		return who, nil
 	}
@@ -193,6 +228,9 @@ func (a *Authn) bindPerson(ctx context.Context, who auth.Principal) (auth.Princi
 		return auth.Principal{}, auth.ErrUnauthenticated
 	}
 	issuer, subject := a.primary.issuer, who.Subject
+	if id.issuer != "" {
+		issuer, subject = id.issuer, id.subject
+	}
 	if a.proxy != nil {
 		var ok bool
 		subject, ok = strings.CutPrefix(subject, "iap:accounts.google.com:")
@@ -200,14 +238,22 @@ func (a *Authn) bindPerson(ctx context.Context, who auth.Principal) (auth.Princi
 			return auth.Principal{}, auth.ErrUnauthenticated
 		}
 	}
-	id, err := a.primary.store.SignIn(ctx, who.Tenant, issuer, subject)
+	person, err := a.primary.store.SignIn(ctx, who.Tenant, issuer, subject)
 	if err != nil {
 		return auth.Principal{}, err
 	}
+	name := who.Name
+	if id.issuer != "" {
+		// The person keeps the name they are known by here, or two sessions
+		// would each give the workspace another one on every request.
+		if known, err := a.primary.store.Get(who.Tenant, person); err == nil && known.Name != "" {
+			name = known.Name
+		}
+	}
 	policy := who.Policy()
-	person := auth.Principal{Subject: id, Tenant: who.Tenant, Kind: auth.User, Name: who.Name, Email: who.Email,
-		Roles: policy.Roles(authz.Identity{Tenant: who.Tenant, Subject: id})}
-	return person.WithPolicy(policy), nil
+	bound := auth.Principal{Subject: person, Tenant: who.Tenant, Kind: auth.User, Name: name, Email: who.Email,
+		Roles: policy.Roles(authz.Identity{Tenant: who.Tenant, Subject: person})}
+	return bound.WithPolicy(policy), nil
 }
 
 // Authenticate identifies the caller, or returns auth.ErrUnauthenticated.
@@ -219,42 +265,49 @@ func (a *Authn) Authenticate(r *http.Request) (auth.Principal, error) {
 	return a.bindPerson(r.Context(), who)
 }
 
-func (a *Authn) verified(r *http.Request) (auth.Principal, error) {
+func (a *Authn) verified(r *http.Request) (identity, error) {
 	if onMachineListener(r.Context()) {
-		return a.localMachines.authenticate(r)
+		return itself(a.localMachines.authenticate(r))
 	}
 	if a.Dev != nil {
-		return *a.Dev, nil
+		return identity{Principal: *a.Dev}, nil
 	}
 	if a.proxy != nil {
-		return a.proxy.authenticate(r)
+		return itself(a.proxy.authenticate(r))
 	}
 	if h := r.Header.Get("Authorization"); h != "" {
 		raw, ok := strings.CutPrefix(h, "Bearer ")
 		if !ok {
-			return auth.Principal{}, fmt.Errorf("%w: unsupported authorization scheme", auth.ErrUnauthenticated)
+			return identity{}, fmt.Errorf("%w: unsupported authorization scheme", auth.ErrUnauthenticated)
 		}
 		if a.Verifier == nil {
-			return auth.Principal{}, auth.ErrUnauthenticated
+			return identity{}, auth.ErrUnauthenticated
+		}
+		if secret, ours := cliSecret(r); ours {
+			s, err := a.signIns().cliSession(secret, a.clock())
+			if err != nil {
+				return identity{}, err
+			}
+			return a.recall(s.Who)
 		}
 		who, err := a.Verifier.Bearer(r.Context(), raw)
 		if err != nil {
-			return auth.Principal{}, err
+			return identity{}, err
 		}
 		if a.primary != nil && (who.Kind != auth.Machine || len(who.Scopes) == 0) {
-			return auth.Principal{}, auth.ErrUnauthenticated
+			return identity{}, auth.ErrUnauthenticated
 		}
-		return who, nil
+		return identity{Principal: who}, nil
 	}
 	c, err := r.Cookie(a.cookieName("humagen_session"))
 	if err != nil || a.Verifier == nil {
-		return auth.Principal{}, auth.ErrUnauthenticated
+		return identity{}, auth.ErrUnauthenticated
 	}
 	s, err := a.signIns().session(c.Value, a.clock())
 	if err != nil {
-		return auth.Principal{}, err
+		return identity{}, err
 	}
-	return a.Verifier.Recall(s.Who)
+	return a.recall(s.Who)
 }
 
 // handleLogin starts a sign-in and redirects to the identity provider.
@@ -267,7 +320,17 @@ func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
-	to, err := a.loginURL(w, login{ReturnTo: safeReturn(r.URL.Query().Get("return_to"))})
+	q := r.URL.Query()
+	l := login{ReturnTo: safeReturn(q.Get("return_to"))}
+	if len(a.also) > 0 && !q.Has("provider") && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		a.chooseSignIn(w, l.ReturnTo)
+		return
+	}
+	if !a.with(&l, q.Get("provider")) {
+		pageProblem(w, r, http.StatusBadRequest, "sign_in_provider_unknown", "this server does not sign people in that way")
+		return
+	}
+	to, err := a.loginURL(w, l)
 	if err != nil {
 		a.signInProblem(w, r, "unavailable", "sign-in is unavailable, try again", http.StatusServiceUnavailable)
 		return
@@ -275,7 +338,12 @@ func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, to, http.StatusFound)
 }
 
-// loginURL records the challenge before returning the configured issuer URL.
+// fresh reports a sign-in that must be a new authentication at the server's
+// own issuer, and not its memory of an earlier one: before a person adds a
+// credential, or another way to sign in.
+func (l login) fresh() bool { return l.Provider == "" && (l.Credential != nil || l.Link != nil) }
+
+// loginURL records the challenge before returning the provider's URL.
 func (a *Authn) loginURL(w http.ResponseWriter, l login) (string, error) {
 	l.Nonce, l.Verifier = token(), oauth2.GenerateVerifier()
 	l.Started = a.clock()
@@ -285,14 +353,30 @@ func (a *Authn) loginURL(w http.ResponseWriter, l login) (string, error) {
 		return "", err
 	}
 	a.setCookie(w, "humagen_login", state, loginTTL)
+	if other := a.other(l.Provider); other != nil && other.email != nil {
+		return emailPath, nil
+	}
 	opts := []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("nonce", l.Nonce), oauth2.S256ChallengeOption(l.Verifier)}
-	if l.Credential != nil {
+	if other := a.other(l.Provider); other != nil {
+		for name, value := range other.Params {
+			opts = append(opts, oauth2.SetAuthURLParam(name, value))
+		}
+		if l.Link != nil {
+			for name, value := range other.Choose {
+				opts = append(opts, oauth2.SetAuthURLParam(name, value))
+			}
+		}
+		return other.oauth.AuthCodeURL(state, opts...), nil
+	}
+	if l.fresh() {
 		opts = append(opts, credentialLoginOptions(a.Verifier.Issuer())...)
 	}
 	return a.OAuth.AuthCodeURL(state, opts...), nil
 }
 
-// handleCallback finishes a sign-in.
+// handleCallback finishes a sign-in. Each of the other ways to sign in comes
+// back to an address of its own, so an answer one provider gives is never
+// redeemed at another (RFC 9700, section 4.4).
 func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 	if a.proxy != nil {
 		pageProblem(w, r, http.StatusBadRequest, "no_callback", a.proxy.name+" sign-in has no callback")
@@ -319,15 +403,40 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		a.signInProblem(w, r, "expired", "sign-in expired, start again", http.StatusBadRequest)
 		return
 	}
+	if other := a.other(l.Provider); l.Provider != r.PathValue("provider") || l.Provider != "" && (other == nil || other.oauth == nil) {
+		a.signInProblem(w, r, "unverified", "sign-in could not be verified", http.StatusForbidden)
+		return
+	}
 	if q.Get("error") != "" {
 		// The provider's description is not echoed: it is attacker-reachable
 		// through a crafted link.
+		if l.CLI != nil {
+			a.cliProblem(w, r, l.CLI, "refused", "the identity provider refused the sign-in", http.StatusForbidden)
+			return
+		}
+		if l.Link != nil {
+			a.linkEnded(w, r, linkRefused)
+			return
+		}
 		a.signInProblem(w, r, "refused", "the identity provider refused the sign-in", http.StatusForbidden)
 		return
 	}
 
 	who, kept, err := a.exchange(r.Context(), q.Get("code"), l)
 	if err != nil {
+		outsider := errors.Is(err, auth.ErrNotAdmitted)
+		if l.Link != nil {
+			switch {
+			case outsider:
+				a.linkEnded(w, r, linkOutsider)
+			case l.fresh() && a.Verifier.Issuer() == googleOIDCIssuer:
+				// Google cannot be made to ask for a password again.
+				a.linkEnded(w, r, linkStale)
+			default:
+				a.linkEnded(w, r, linkUnverified)
+			}
+			return
+		}
 		if l.Credential != nil && a.Verifier.Issuer() == googleOIDCIssuer &&
 			a.console && strings.Contains(r.Header.Get("Accept"), "text/html") {
 			w.Header().Set("Cache-Control", "no-store")
@@ -335,15 +444,45 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/settings/plugins?connection_signin=google", http.StatusSeeOther)
 			return
 		}
+		if outsider && l.CLI != nil {
+			a.cliProblem(w, r, l.CLI, "outsider", "that account may not sign in here", http.StatusForbidden)
+			return
+		}
+		if outsider {
+			a.signInProblem(w, r, "outsider", "that account may not sign in here", http.StatusForbidden)
+			return
+		}
+		if l.CLI != nil {
+			a.cliProblem(w, r, l.CLI, "unverified", "sign-in could not be verified", http.StatusForbidden)
+			return
+		}
 		a.signInProblem(w, r, "unverified", "sign-in could not be verified", http.StatusForbidden)
 		return
 	}
+	a.signedIn(w, r, who, kept, l)
+}
+
+// signedIn ends the sign-in l, which verified who: with a session, or with
+// what it was for instead.
+func (a *Authn) signedIn(w http.ResponseWriter, r *http.Request, who identity, kept auth.Kept, l login) {
 	if l.Credential != nil {
 		a.finishCredentialChallenge(w, r, who, l.Credential)
 		return
 	}
+	if l.Link != nil {
+		a.continueLink(w, r, who, kept, l)
+		return
+	}
 	if _, err := a.bindPerson(r.Context(), who); err != nil {
+		if l.CLI != nil {
+			a.cliProblem(w, r, l.CLI, "unavailable", "sign-in could not be recorded", http.StatusServiceUnavailable)
+			return
+		}
 		pageProblem(w, r, http.StatusServiceUnavailable, "sign_in_unavailable", "sign-in could not be recorded")
+		return
+	}
+	if l.CLI != nil {
+		a.finishCLI(w, r, kept, l.CLI)
 		return
 	}
 	id, err := a.signIns().start(kept, a.clock())
@@ -352,32 +491,59 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.setCookie(w, "humagen_session", id, sessionMost)
-	http.Redirect(w, r, l.ReturnTo, http.StatusFound)
+	status := http.StatusFound
+	if r.Method != http.MethodGet {
+		status = http.StatusSeeOther
+	}
+	http.Redirect(w, r, l.ReturnTo, status)
 }
 
 // exchange redeems a sign-in's code for the person, and what a session
-// keeps of them. A credential's fresh sign-in makes no session and keeps
-// nothing.
-func (a *Authn) exchange(ctx context.Context, code string, l login) (auth.Principal, auth.Kept, error) {
+// keeps of them. A fresh sign-in makes no session and keeps nothing.
+func (a *Authn) exchange(ctx context.Context, code string, l login) (identity, auth.Kept, error) {
+	none := func(err error) (identity, auth.Kept, error) { return identity{}, auth.Kept{}, err }
+	if other := a.other(l.Provider); other != nil {
+		ctx, cancel := context.WithTimeout(ctx, otherSignInTime)
+		defer cancel()
+		tok, err := other.oauth.Exchange(ctx, code, oauth2.VerifierOption(l.Verifier))
+		if err != nil {
+			return none(err)
+		}
+		kept, err := other.SignIn(ctx, tok, l.Nonce)
+		if err != nil {
+			return none(err)
+		}
+		who, err := a.recall(kept)
+		return who, kept, err
+	}
 	tok, err := a.OAuth.Exchange(ctx, code, oauth2.VerifierOption(l.Verifier))
 	if err != nil {
-		return auth.Principal{}, auth.Kept{}, err
+		return none(err)
 	}
 	raw, _ := tok.Extra("id_token").(string)
 	if raw == "" {
-		return auth.Principal{}, auth.Kept{}, errors.New("httpapi: provider returned no id token")
+		return none(errors.New("httpapi: provider returned no id token"))
 	}
-	if l.Credential != nil {
+	if l.fresh() {
 		who, err := a.Verifier.FreshIDToken(ctx, raw, l.Nonce, l.Started, a.clock())
-		return who, auth.Kept{}, err
+		return identity{Principal: who}, auth.Kept{}, err
 	}
-	return a.Verifier.SignIn(ctx, raw, l.Nonce)
+	who, kept, err := a.Verifier.SignIn(ctx, raw, l.Nonce)
+	return identity{Principal: who}, kept, err
 }
 
-// handleLogout ends the session. The browser forgets its cookie whatever
-// the store answers; a session the store could not remove is refused with
-// 503, and ends at its time.
+// handleLogout ends the session: humagenctl's when it sends its token, else
+// the browser's. The browser forgets its cookie whatever the store answers; a
+// session the store could not remove is refused with 503, and ends at its time.
 func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if secret, ours := cliSecret(r); ours {
+		if err := a.signIns().endCLI(secret); err != nil {
+			failCode(w, http.StatusServiceUnavailable, "session_not_removed", "the session could not be removed; it ends at its time")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	a.setCookie(w, "humagen_session", "", 0)
 	if c, err := r.Cookie(a.cookieName("humagen_session")); err == nil {
 		if err := a.signIns().end(c.Value); err != nil {
@@ -398,7 +564,8 @@ func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
 // sign_in_ and the reason. code names the reason to the console; it says
 // nothing a crafted link could not already say.
 func (a *Authn) signInProblem(w http.ResponseWriter, r *http.Request, code, text string, status int) {
-	if !a.console || r.Method != http.MethodGet || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+	// Of what is posted, only the forms that ask for an email code are pages.
+	if !a.console || r.Method != http.MethodGet && !strings.HasPrefix(r.URL.Path, emailPath) || !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		pageProblem(w, r, status, "sign_in_"+code, text)
 		return
 	}

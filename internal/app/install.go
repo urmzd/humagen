@@ -137,6 +137,23 @@ func keepInKeychain(ctx context.Context, service, account, value string) (string
 	return "keychain:" + service + "/" + account, nil
 }
 
+// forgetInKeychain removes what keepInKeychain wrote.
+func forgetInKeychain(ctx context.Context, service, account string) error {
+	var cmd *exec.Cmd
+	switch goruntime.GOOS {
+	case "darwin":
+		cmd = exec.CommandContext(ctx, "security", "delete-generic-password", "-s", service, "-a", account)
+	case "linux", "freebsd", "openbsd":
+		cmd = exec.CommandContext(ctx, "secret-tool", "clear", "service", service, "account", account)
+	default:
+		return fmt.Errorf("no keychain on %s", goruntime.GOOS)
+	}
+	if err := cmd.Run(); err != nil {
+		return errors.New("the keychain could not be changed")
+	}
+	return nil
+}
+
 // randomHex is n random bytes as hex.
 func randomHex(n int) (string, error) {
 	b := make([]byte, n)
@@ -239,7 +256,7 @@ func (i installer) github(args []string) error {
 	name := fs.String("name", "github", "client name in Humagen")
 	agent := fs.String("agent", "humagen-coder", "agent to answer; empty uses the workspace default")
 	server := fs.String("server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
-	token := fs.String("token", "env:HUMAGEN_TOKEN", "API bearer token reference; empty disables authentication")
+	token := fs.String("token", defaultToken, tokenUsage)
 	appName := fs.String("app-name", "", "the app's name on GitHub, which must be unused there. Empty means Humagen and a few random letters; GitHub lets you change it before you confirm")
 	org := fs.String("org", "", "register the app under this organization instead of your own account")
 	hook := fs.String("webhook-url", "", "public https URL that reaches this server's /connectors/github (required)")

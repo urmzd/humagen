@@ -21,6 +21,7 @@ import {
   ApiError,
   api,
   type Branding,
+  call,
   type Me,
   type Preferences,
   type ProjectView,
@@ -35,7 +36,7 @@ import {
 } from "./api.ts";
 import { dismissBoot } from "./boot.ts";
 import { accentAttribute, agentShown, brandCopy, servedBranding } from "./branding.ts";
-import { pushDevice, useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
+import { useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
 import { Chat } from "./Chat.tsx";
 import { CONNECT_PERMISSION } from "./connections.ts";
 import { signInAddress } from "./consentReturn.ts";
@@ -93,6 +94,7 @@ import {
   SettingsFrame,
   SetupTip,
   ShortcutHelp,
+  SignedOut,
   SkillsLibrary,
   Splash,
   Usage,
@@ -124,6 +126,7 @@ import {
 } from "./runNews.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
 import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import type { SignedOutCard } from "./SignedOut.tsx";
 import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
@@ -134,7 +137,7 @@ import {
   sidebarStartsOpen,
 } from "./sidebarState.ts";
 import { syncThemeColor } from "./standalone.ts";
-import { preloadSignOutIntro, SignedOut, TitleCard } from "./TitleCard.tsx";
+import { preloadSignOut, TitleCard } from "./TitleCard.tsx";
 import { arrive, FIRST_HOLD_MS, settled } from "./transition.ts";
 import {
   type AgentProfile,
@@ -159,11 +162,23 @@ drawAgentLooks();
 
 type Session =
   | { state: "loading" }
-  // branding is the workspace's, when the person was signed in to one.
-  // markless: the workspace had a logo of its own that cannot be drawn signed out.
-  | { state: "signed-out"; problem?: string; markless?: boolean }
-  | { state: "error"; message: string }
+  | { state: "signed-out"; card: SignedOutCard }
+  | { state: "error"; message: string; retry?: () => void }
   | { state: "ready"; me: Me; branding: Branding };
+
+/** The sign-in card with the ways to sign in, which are none when the server cannot say: it has Sign In then. */
+const signedOut = async (card: SignedOutCard): Promise<Session> => {
+  const code = SignedOut.preload();
+  const none = (): SignedOutCard => ({});
+  const { providers } = await call<Pick<SignedOutCard, "providers">>(
+    "GET",
+    "/auth/providers",
+  ).catch(none);
+  await code;
+  return { state: "signed-out", card: { ...card, providers } };
+};
+
+const reload = () => window.location.reload();
 
 /** Where sign-in starts, coming back to this page after. */
 function signInUrl(): string {
@@ -219,8 +234,7 @@ export function App({
         if (e instanceof ApiError && e.status === 401) {
           // Let a signed-out visitor choose when to go to the identity provider.
           clearDrafts();
-          setSession({ state: "signed-out", problem });
-          return;
+          return signedOut({ line: problem }).then(setSession);
         }
         setSession({ state: "error", message: defaultCopy.splash.unreachable });
       });
@@ -240,34 +254,44 @@ export function App({
     // Humagen's mark is never drawn in its stead.
     return (
       <TitleCard branding={preloaded ?? servedBranding()} line={session.message}>
-        <button type="button" className={primary} onClick={() => window.location.reload()}>
+        <button type="button" className={primary} onClick={session.retry ?? reload}>
           {defaultCopy.splash.tryAgain}
         </button>
       </TitleCard>
     );
   }
   if (session.state === "signed-out") {
-    return (
-      <SignedOut
-        branding={servedBranding()}
-        signIn={signInUrl()}
-        line={session.problem}
-        markless={session.markless}
-      />
-    );
+    const { card } = session;
+    // Signing in never waits on the card's code: without it, the server asks which way.
+    if (!SignedOut.loaded())
+      return (
+        <TitleCard
+          branding={servedBranding()}
+          line={card.line ?? (card.out ? defaultCopy.splash.signedOut : undefined)}
+          markless={card.markless}
+        >
+          <a className={primary} href={signInUrl()}>
+            {defaultCopy.splash.signIn}
+          </a>
+        </TitleCard>
+      );
+    return <SignedOut branding={servedBranding()} signIn={signInUrl()} {...card} />;
   }
   const branding = session.branding;
   const signOut = () => {
-    preloadSignOutIntro(branding);
-    const out = () => void api.logout().then(signedOut, signedOut);
-    // While they are still signed in, this device stops getting their updates.
-    if (pushDevice()) import("./pushDevice.ts").then((push) => push.leavePush()).then(out, out);
-    else out();
-  };
-  const signedOut = () => {
-    clearDrafts();
-    configureAgentHues(undefined);
-    setSession({ state: "signed-out", markless: Boolean(branding.logo) && !servedBranding().logo });
+    preloadSignOut(branding);
+    import("./signOut.ts").then(
+      async (m) => {
+        const ended = await m.signOut(branding);
+        setSession(
+          ended
+            ? await signedOut(ended)
+            : { state: "error", message: defaultCopy.splash.signOutFailed, retry: signOut },
+        );
+      },
+      // Without its code they are signed out all the same, and the page read again says how it went.
+      () => api.logout().then(reload, reload),
+    );
   };
   // Signed in, and no rule grants a role: there is no console to show.
   if (noRole(session.me)) return <Splash branding={session.branding} onSignOut={signOut} />;

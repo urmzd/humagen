@@ -82,7 +82,7 @@ import {
   sidebarCap,
   storedSidebarWidth,
 } from "./sidebarState.ts";
-import { preloadSignOutIntro } from "./TitleCard.tsx";
+import { preloadSignOut } from "./TitleCard.tsx";
 import {
   AgentMark,
   dropPointerFocus,
@@ -2032,7 +2032,7 @@ export function Sidebar({
               // Open, the button is named by the name it shows, then what it opens.
               label={open ? undefined : defaultCopy.preferences.openFor(name)}
               tooltip={open ? undefined : name}
-              onOpen={dev ? undefined : () => preloadSignOutIntro(branding)}
+              onOpen={dev ? undefined : () => preloadSignOut(branding)}
               className={`flex w-full min-w-0 items-center gap-2 rounded-aui p-1 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-expanded:bg-aui-hover ${
                 open ? "" : "size-9 justify-center"
               }`}
@@ -2097,7 +2097,9 @@ export function Sidebar({
                         className="flex h-8 items-center gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
                       >
                         <LogOutIcon size={14} />
-                        <span className="min-w-0 flex-1 truncate">Sign out</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {defaultCopy.splash.signOut}
+                        </span>
                       </button>
                     </>
                   )}

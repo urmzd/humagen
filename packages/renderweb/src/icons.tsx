@@ -487,6 +487,13 @@ export const PlugIcon = icon(
   <path d="M12 22v-5M8 3v5M16 3v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8" />,
   "PlugIcon",
 );
+export const MailIcon = icon(
+  <>
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <path d="m22 7-10 6L2 7" />
+  </>,
+  "MailIcon",
+);
 export const NetworkIcon = icon(
   <>
     <rect x="9" y="2" width="6" height="6" rx="1" />

@@ -760,6 +760,29 @@ export interface Principal {
   scopes?: Permission[];
 }
 
+/** One way to sign in. */
+export interface SignInProvider {
+  /** What `/auth/login` takes as `provider`: `sso` is the server's own identity provider. */
+  id: string;
+  /** What a person reads, such as Okta or GitHub. */
+  name: string;
+}
+
+/** One way to sign in, as the caller has it. */
+export interface OwnSignIn {
+  id: string;
+  name: string;
+  /** The server's own identity provider, which is neither added nor removed here. */
+  main: boolean;
+  /** This browser is signed in with it. */
+  current: boolean;
+  /** It signs in the caller. */
+  added: boolean;
+  /** What the caller is called there, such as a GitHub login. */
+  account?: string;
+  added_at?: string;
+}
+
 /** Why the caller may or may not do one thing. */
 export interface AccessDecision {
   permission: Permission;
@@ -8624,11 +8647,49 @@ export interface ListReadAuditResponse {
   records: ListReadAuditResponseRecordsItem[];
 }
 
+export interface SendSignInCodeBody {
+  address: string;
+}
+
+export interface FinishEmailSignInBody {
+  code: string;
+}
+
+export interface ListSignInProvidersResponse {
+  providers: SignInProvider[];
+}
+
+export interface AskCommandSignInResponse {
+  sign_in: "browser";
+}
+
+export interface ApproveCommandSignInBody {
+  provider?: string;
+}
+
+export interface TradeCommandCodeResponse {
+  token: string;
+  expires_at: string;
+}
+
+export interface TradeCommandCodeBody {
+  code: string;
+  code_verifier: string;
+}
+
 export interface CallA2aBody {
   jsonrpc: "2.0";
   id: string | number;
   method: string;
   params: unknown;
+}
+
+export interface ListOwnSignInsResponse {
+  sign_ins: OwnSignIn[];
+}
+
+export interface AddOwnSignInResponse {
+  url: string;
 }
 
 export interface SetCommandLifetimeBody {

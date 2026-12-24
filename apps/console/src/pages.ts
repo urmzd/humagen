@@ -248,6 +248,12 @@ export const Splash = lazyPage(
   (m) => m.Splash,
   { frame: "rows" },
 );
+/** The sign-in card: read with what it offers, before it is drawn. */
+export const SignedOut = lazyPage(
+  () => import("./SignedOut.tsx"),
+  (m) => m.SignedOut,
+  { frame: "none" },
+);
 /** The friendly intro on the signed-out card: the act and the name, read when that card shows. */
 export const TitleIntro = lazyPage(
   () => import("./TitleIntro.tsx"),
