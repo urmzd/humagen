@@ -146,14 +146,6 @@ func repositoryResource(repo string) sourcelinks.Resource {
 	return sourcelinks.Resource{Provider: "github", ID: repo, Attributes: map[string][]string{"repository": {repo}}}
 }
 
-func (p *Platform) repositoryPlace(c clients.Client, repo string) (string, string) {
-	if project, channel, linked := p.linkedClientResource(c, repositoryResource(repo)); linked {
-		return project, channel
-	}
-	h := c.HomeOf()
-	return h.Project, h.Channel
-}
-
 func slackResource(channel string) (sourcelinks.Resource, bool) {
 	if channel == "" || directMessage(channel) || len(channel) > 128 {
 		return sourcelinks.Resource{}, false

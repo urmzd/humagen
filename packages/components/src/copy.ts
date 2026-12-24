@@ -6892,6 +6892,12 @@ export const defaultCopy = {
         /** One link on the card: "#C0123 via Acme Slack". */
         via: (channel: string, client: string) => `#${channel} via ${client}`,
         removeLabel: (channel: string) => `Remove #${channel}`,
+        /** The place a project was made for, by the first message there: "#releases in Slack". */
+        madeFor: (name: string, provider: "slack" | "github") =>
+          `${name} ${provider === "github" ? "on GitHub" : "in Slack"}`,
+        /** Under it: how it got here, and how it leaves. */
+        madeHint:
+          "Linked automatically. To keep its new sessions somewhere else, link it to another project.",
         failed: "The Slack channel could not be linked. Try again.",
         removeFailed: "The Slack channel could not be removed. Try again.",
       },

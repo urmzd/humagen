@@ -120,7 +120,11 @@ export interface RunRequest {
  * and this app's bot user, whose mention is not a tag. Only the client's
  * machine sends one, and the platform files the thread from the binding.
  */
-export interface SurfaceRef {
+export interface SurfaceRef extends ChannelReport {
+  /**
+   * What the runs a new thread starts read as background: what a public
+   * channel is for, and what people last said there. No message holds it.
+   */
   public_context?: string;
   files?: boolean;
   client: string;
@@ -130,6 +134,19 @@ export interface SurfaceRef {
   app_user?: string;
   /** The message was edited, at this Slack ts: the text replaces what it said. */
   edited?: string;
+}
+
+/** What Slack says of the channel a message was posted in, when it says. */
+export interface ChannelReport {
+  /** Without its "#". The project made for the channel is named after it. */
+  channel_name?: string;
+  audience?: {
+    type: "public_channel" | "private_channel" | "mpim";
+    /** Who is in it, unless it is public: at most 500. */
+    members?: string[];
+    /** Members are only the ones this app knows of. */
+    partial?: boolean;
+  };
 }
 
 /** What deleting a Slack person's message took with it. */
@@ -159,7 +176,6 @@ export interface ThreadPostRequest {
 
 /** What posting a message did, as `POST /api/v1/sessions?view=thread` answers. Only the fields this app reads. */
 export interface ThreadPosted {
-  public_reply?: string;
   thread: { id: string; project: string; channel: string; visibility: string };
   message: { id: string; text: string };
   runs: Run[];

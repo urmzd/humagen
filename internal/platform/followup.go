@@ -322,6 +322,11 @@ func (p *Platform) startFollowup(ctx context.Context, tenant string, th threads.
 	if via == threads.ViaConsole {
 		via = ""
 	}
+	if ctx, err = p.withPosterGrant(ctx, th, via, who); deniedPost(err) {
+		return refused(err)
+	} else if err != nil {
+		return nil, err
+	}
 	out, err := p.carryOut(ctx, who, tenant, p.Projects.Tree(tenant), th, ask, via, false, false, keeps, p.Seer(who).Agent)
 	if deniedPost(err) {
 		return refused(err)

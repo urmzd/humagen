@@ -412,8 +412,12 @@ test("a channel Slack will not describe is answered as an ordinary one, and aske
   assert.equal(w.humagen.posts[0]?.surface.ts, "1700000100.000100");
   assert.equal(a.final?.channel, "C0CODE9");
   await answered(w, mention("again", "1700000200.000100", { channel: "C0CODE9" }));
+  // Another channel may be one Slack does describe, so it is asked about too.
   await answered(w, mention("elsewhere", "1700000300.000100"));
-  assert.equal(w.slack.of("conversations.info").length, 1);
+  assert.deepEqual(w.slack.of("conversations.info"), [
+    { channel: "C0CODE9" },
+    { channel: CHANNEL },
+  ]);
 });
 
 test("a code channel with no thread behind it is answered as it was, and offers no other", async () => {

@@ -271,7 +271,7 @@ func (p *Platform) githubPlaceSession(ctx context.Context, who auth.Principal, p
 	var earlier []threads.Thread
 	for _, cl := range serving {
 		sf := threads.Surface{Client: cl.ID, Channel: at.Workspace + "/" + at.Path[0], TS: at.Path[1] + "/" + at.Path[2]}
-		project, _ := p.repositoryPlace(cl, sf.Channel)
+		project := p.repositoryFiled(cl, repositoryResource(sf.Channel), sf.TS, "", false).project
 		got, held, ok, found, err := p.githubSessionAt(ctx, who.Tenant, place, project, sf)
 		switch {
 		case err != nil:

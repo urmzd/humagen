@@ -210,11 +210,20 @@ turn: the plan still streams in the thread as before. It needs no scope beyond
 
 ## Thread history
 
-On a mention, the bot uses `channels:read` to ask `conversations.info` about
-that channel only. It adds the current public channel name, topic and purpose
-as untrusted background when the bot is a member. It skips private channels,
-externally shared channels, direct messages and failed reads. It never lists
-channels. Message history uses separate permissions.
+On a message to it, the bot asks `conversations.info` about that channel only
+(`channels.ts`), and tells Humagen what the channel is called and who can read
+it: the whole workspace for a public channel, its members for a private one, a
+group DM or one shared with another company (`conversations.members`, up to
+500). Slack answers for private channels only with `groups:read`, and for
+group DMs only with `mpim:read`. Without them, or past 500 members, the
+app names only the person asking and says the list is partial. A read that
+fails some other way reports nothing, and Humagen keeps that session to
+whoever asked. Each answer is kept for a minute.
+
+A mention that starts a thread in a public channel the bot is a member of also
+carries the channel's name, topic and purpose, and what mapped people last
+said in it (`conversations.history`), as untrusted background for that one
+answer. Humagen keeps it in no message. The app never lists channels.
 
 A mention in a channel thread carries what people said in that thread since
 the app was last asked there: the messages after the previous mention of the

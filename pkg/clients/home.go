@@ -13,10 +13,11 @@ const HomeChannel = "general"
 
 var channelSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 
-// Home is where a client files the threads it starts outside a channel bound
-// to one: an unbound channel, a GitHub issue. A client with none files them
-// in the root's general channel. A direct message is not filed here: it goes
-// in the Personal project of the person who sent it.
+// Home is the project under which each Slack channel or GitHub repository
+// that nobody linked gets a project of its own, and where a place's threads
+// go once that project is archived. A client with none is given one project
+// to hold them instead. A direct message is not filed here: it goes in the
+// Personal project of the person who sent it.
 type Home struct {
 	// Project is a project's name, or "~" for the root.
 	Project string `json:"project"`

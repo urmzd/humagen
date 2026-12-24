@@ -353,7 +353,7 @@ func TestTheAPIPostsIntoAPullRequestsSessionInItsClientsHome(t *testing.T) {
 		p, r := githubSessionRoom(t)
 		r.raise(t, mentionAt("gh-pr-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat"))
 		_, th := filedRun(t, p, r, mentionAt("gh-pr-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat"))
-		if th.Session.Label != "home:Launch" {
+		if th.Session.Label != "home:github-acme-handbook" {
 			t.Fatalf("the mention's session is labelled %q", th.Session.Label)
 		}
 		out, err := p.SendMessages(t.Context(), ana, sayIn("@docs and the follow-up?", ref))

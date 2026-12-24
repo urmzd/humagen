@@ -410,7 +410,6 @@ type VoiceUsage struct {
 // SessionPosted is what a message posted from a chat surface did.
 type SessionPosted struct {
 	OriginDelivery string        `json:"origin_delivery,omitempty"`
-	PublicReply    string        `json:"public_reply,omitempty"`
 	Message        PostedMessage `json:"message"`
 	Runs           []Run         `json:"runs"`
 	Notified       []string      `json:"notified"`

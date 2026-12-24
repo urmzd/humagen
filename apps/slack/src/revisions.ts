@@ -118,6 +118,8 @@ export interface Reply {
   threadTs: string;
   /** The message it answers. */
   ts: string;
+  /** What Humagen keeps the question under, when it is not `ts` (a reaction). */
+  keptTs?: string;
   run?: string;
   /** Every message posted for it, in order. */
   messages: string[];
@@ -173,6 +175,7 @@ export const readReply = (v: unknown): Reply | null => {
     channel: r.channel,
     threadTs: r.threadTs,
     ts: r.ts,
+    ...(typeof r.keptTs === "string" ? { keptTs: r.keptTs } : {}),
     ...(typeof r.run === "string" ? { run: r.run } : {}),
     messages: Array.isArray(r.messages) ? r.messages.filter((m) => typeof m === "string") : [],
   };

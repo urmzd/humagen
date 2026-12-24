@@ -105,8 +105,8 @@ func TestASlackThreadInABoundChannelIsSharedThere(t *testing.T) {
 
 // A direct message, or the assistant pane, is a private thread in its
 // sender's Personal project, which the client's default answers; a message
-// in an unbound channel is shared in the client's home.
-func TestADirectMessageIsPrivateAndAnUnboundChannelIsTheClientsHome(t *testing.T) {
+// in an unbound channel is shared in the channel's own project.
+func TestADirectMessageIsPrivateAndAnUnboundChannelHasItsOwnProject(t *testing.T) {
 	p, machine := slackRoom(t, nil)
 	dm, err := p.StartThread(t.Context(), machine, fromSlack("D0ANA", "1700000000.000100", "", "what changed?"))
 	if err != nil {
@@ -122,7 +122,7 @@ func TestADirectMessageIsPrivateAndAnUnboundChannelIsTheClientsHome(t *testing.T
 		t.Fatal("a direct message is read by someone other than the person in it")
 	}
 	open, err := p.StartThread(t.Context(), machine, fromSlack("C09OPEN", "1700000000.000200", "", "anyone?"))
-	if err != nil || open.Thread.Project != "Initech" || open.Thread.Visibility != threads.Shared {
+	if err != nil || open.Thread.Project != "slack-c09open" || open.Thread.Visibility != threads.Shared {
 		t.Fatalf("an unbound channel's thread = %+v, %v", open.Thread, err)
 	}
 }
@@ -275,23 +275,23 @@ func TestAConnectorsRunIsFiledByItsBinding(t *testing.T) {
 	if code := signedSlack(ingress, "secret-docs-app", mentionOf("A0DOCS", team, "Ev2", "C09", "1700000000.000200")); code != http.StatusOK {
 		t.Fatalf("the mention answered %d", code)
 	}
-	var bound, homed runs.Run
+	var bound, unbound runs.Run
 	eventually(t, "both mentions were answered", func() bool {
 		for _, r := range p.Runs.List(tenant, 20) {
 			switch wire.Meta(r.Tag())["slack_channel"] {
 			case "C01":
 				bound = r
 			case "C09":
-				homed = r
+				unbound = r
 			}
 		}
-		return bound.ID != "" && homed.ID != ""
+		return bound.ID != "" && unbound.ID != ""
 	})
 	if bound.Project != "Field" || bound.Channel != "docs" || bound.Agent != "ops" {
 		t.Fatalf("a run in a bound channel is %s's, filed at %q #%s", bound.Agent, bound.Project, bound.Channel)
 	}
-	if homed.Project != "Launch" || homed.Channel != projects.General || homed.Agent != "docs" {
-		t.Fatalf("a run in an unbound channel is %s's, filed at %q #%s", homed.Agent, homed.Project, homed.Channel)
+	if unbound.Project != "slack-c09" || unbound.Channel != projects.General || unbound.Agent != "docs" {
+		t.Fatalf("a run in an unbound channel is %s's, filed at %q #%s", unbound.Agent, unbound.Project, unbound.Channel)
 	}
 }
 

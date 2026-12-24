@@ -1770,6 +1770,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 		if m.Revision > 0 {
 			body = revisedNote + "\n\n" + body
 		}
+		body += channelContext(ctx)
 		text := body
 		if hints := p.entryHintsFor(ctx, tenant, th.Project, a.agent, m.Text, sees, th.ID); hints != "" {
 			text = hints + "\n\n" + text

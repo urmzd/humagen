@@ -90,6 +90,8 @@ export interface SessionChange {
  */
 export class FakeSlack implements SlackApi {
   readonly channels = new Map<string, Record<string, unknown>>();
+  /** Who is in each channel, for `conversations.members`. */
+  readonly members = new Map<string, string[]>();
   readonly calls: Call[] = [];
   readonly responses: { url: string; body: Record<string, unknown> }[] = [];
   /** Methods that fail, by error code. A function decides per call. */
@@ -205,6 +207,8 @@ export class FakeSlack implements SlackApi {
       return { ok: true, messages: this.replies.get(String(args.channel)) ?? [] } as T;
     if (method === "conversations.info")
       return { ok: true, channel: this.channels.get(String(args.channel)) } as T;
+    if (method === "conversations.members")
+      return { ok: true, members: this.members.get(String(args.channel)) ?? [] } as T;
     if (method === "conversations.replies") {
       return { ok: true, messages: this.replies.get(`${args.channel}/${args.ts}`) ?? [] } as T;
     }

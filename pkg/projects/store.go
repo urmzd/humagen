@@ -845,8 +845,8 @@ func (s *Store) place(tree *Tree, caps Caps, p Project, w Writer) error {
 // open than the parent allows. The checks and the insert are one step, so
 // two creates cannot both take one name or the last place.
 func (s *Store) Create(tenantName string, p Project, w Writer, at time.Time) (Project, error) {
-	if p.PersonalOwner != "" {
-		return Project{}, fmt.Errorf("%w: personal ownership is server managed", ErrInvalid)
+	if p.PersonalOwner != "" || p.MadeFor != nil {
+		return Project{}, fmt.Errorf("%w: personal ownership, and the place a project is made for, are server managed", ErrInvalid)
 	}
 	p = p.clone()
 	p.Kind = cmp.Or(p.Kind, Team)
@@ -889,6 +889,12 @@ func (s *Store) create(tenantName string, p Project, w Writer, at time.Time, cre
 		// write lands only at the head it read, so this check sees the
 		// tenant it would land on, and returns that project instead.
 		if have, ok := tx.t.personal(p.PersonalOwner); ok {
+			return have.clone(), nil
+		}
+	}
+	if p.MadeFor != nil {
+		// One place has one project, as one person has.
+		if have, ok := tx.t.madeFor(*p.MadeFor); ok {
 			return have.clone(), nil
 		}
 	}
@@ -1013,6 +1019,8 @@ func (s *Store) updateOnce(tenantName, name string, version int, w Writer, at ti
 		return Project{}, fmt.Errorf("%w: fork lineage and publication are changed by the fork workflow", ErrInvalid)
 	case next.PersonalOwner != cur.PersonalOwner:
 		return Project{}, fmt.Errorf("%w: personal ownership is immutable", ErrInvalid)
+	case (next.MadeFor == nil) != (cur.MadeFor == nil) || cur.MadeFor != nil && !next.MadeFor.is(*cur.MadeFor):
+		return Project{}, fmt.Errorf("%w: the place a project is made for is fixed", ErrInvalid)
 	case next.Name != cur.Name:
 		return Project{}, fmt.Errorf("%w: a project's name is fixed when it is created", ErrInvalid)
 	case next.Parent != cur.Parent:
@@ -1104,7 +1112,7 @@ func same(a, b Project) bool {
 		}
 	}
 	return a.Managed == b.Managed && slices.Equal(a.FileOwns, b.FileOwns) && a.Archived == b.Archived && a.Announce == b.Announce &&
-		slices.Equal(a.Context.Corpora, b.Context.Corpora)
+		slices.Equal(a.Context.Corpora, b.Context.Corpora) && samePlace(a.MadeFor, b.MadeFor)
 }
 
 func sameField(a, b Project, field string) bool {

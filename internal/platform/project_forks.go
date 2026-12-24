@@ -375,6 +375,7 @@ func (p *Platform) copyProjectFork(ctx context.Context, who auth.Principal, reco
 			config.Kind = projects.Team
 		}
 		config.PersonalOwner = ""
+		config.MadeFor = nil // the place keeps the project it has
 		config.Archived = false
 		config.Managed = ""
 		config.FileOwns = nil

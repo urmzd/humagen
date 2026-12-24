@@ -1,10 +1,29 @@
 # Slack agent delivery
 
-## Shared questions with primary sign-in
+## Every channel conversation is kept
 
-Link Slack to an active Humagen account with permission to start runs. Mention the app in an unbound channel or group DM.
-A shared reply uses no personal tools or private session history. Only verified public channels can supply extra channel context.
-The [guard policy](../guides/model-data-guard.md#shared-slack-conversations) must cover the installation's project.
+Mention the app in any channel or group DM. The Slack thread becomes a
+session in the project its channel is linked to. A channel nobody linked gets
+a project of its own with the first message there, named after it, and
+[linking it](#coworking-channels-threads-and-mentions) to another project
+wins from then on.
+
+| Channel | Who reads its project |
+|---|---|
+| Public | Everyone who reads the project above it |
+| Private, a group DM, or shared with another company | The people in it who linked their Slack account |
+
+Slack lists a private channel's name and members only to an app with
+`groups:read`, and a group DM's with `mpim:read`. The default manifest asks
+for neither. Without them the project is named by the channel's ID, and
+whoever asks there joins it. To have the names and the full list, add the two
+bot scopes to the app and reinstall it. `code_channels: true` adds
+`groups:read` already.
+
+With primary sign-in, link Slack to an active Humagen account with permission
+to start runs first. A session in a channel uses no personal tools, and the
+[guard policy](../guides/model-data-guard.md#shared-slack-conversations) must
+cover the project the app keeps its channels under.
 
 ## Two ways to answer in Slack
 
@@ -19,7 +38,7 @@ The [guard policy](../guides/model-data-guard.md#shared-slack-conversations) mus
 | `/agent`, shortcuts, Home tab | No | Yes, from Humagen's sandbox manifest |
 | Inbox items about a run | No | In the run's thread, and on Home |
 | Several apps per workspace, as [clients](clients.md) | Yes: tenant, limits and allow-list come from the client | Reads one client's default agent and allow-list, in full as the client's `slack.machine`, though they name an agent that lives in a project the machine may not read. A mapped person's messages are the client's (threads with a surface, below). Nobody else starts a run (see [who can start a run](#who-can-start-a-run)) |
-| Channels bound to projects | Yes: a run in a bound Slack channel is filed in the channel it is bound to, and an untagged one answered by that channel's chain, else in the client's home. A direct message is filed in its sender's Personal project | Yes: a mapped person's Slack thread is a Humagen thread filed by the binding, and announcements reach a bound general channel, caught up on after a restart or a reconnect, where a reply that mentions the app starts a thread seeded with the announcement |
+| Channels bound to projects | Yes: a run in a bound Slack channel is filed in the channel it is bound to, and an untagged one answered by that channel's chain, else in [its own project](#every-channel-conversation-is-kept). A direct message is filed in its sender's Personal project | Yes: a mapped person's Slack thread is a Humagen thread filed by the binding, and announcements reach a bound general channel, caught up on after a restart or a reconnect, where a reply that mentions the app starts a thread seeded with the announcement |
 | Mentions of a person | No | In their direct messages with the app, with Open Thread and Reply, unless they are in the Slack thread already (they wrote there or were mentioned there with `<@U…>`). Experts named by a role are each told |
 | Background work and `notify` | No | A reply in the app's Slack thread the work was asked from, naming the person, with its one line and Open Session; else in their direct messages. See [background results](#background-results) |
 | Who asked | Recorded on the run, and the run acts for the person the team's clients map the Slack user to. Only someone they map asks at all (see [the webhook connector](#who-can-start-and-stop-a-run-on-the-webhook-connector)) | Recorded as the person, and acts for them (`act_as`): their message is theirs in the Humagen thread, and so are the runs it starts. Only someone the app's client maps asks at all. Someone else's words they ask about are asked for nobody, at their asking (`asked_by`). Tools that act as a person use the person's own credential |
@@ -71,8 +90,8 @@ channels and acting on approval buttons require the signed-in console.
 A DM is a conversation you alone read, as your private console conversation
 is. The agent can use your own plugins there, such as your calendar or mail.
 The server decides this from Slack's channel id (a `D` id), never from the
-message. A group DM, a private channel, a public channel and a Slack Connect
-channel get the shared reply, which has no tools. Each connected account also
+message. A session asked in a group DM, a private channel, a public channel or a
+Slack Connect channel has none of anyone's personal tools. Each connected account also
 needs a grant on your Personal project, which the operator turns on with
 `workspace.run.personal_accounts: true` ([run settings](spec.md#run-settings)).
 Without that grant, the run has none of the account's tools in the console or in a DM.
@@ -387,9 +406,10 @@ binding files every new thread in that Slack channel in the project, so which
 channels a project answers in is the client's admins' to decide. An owner
 keeps or removes a binding an admin made. One Slack channel is bound to one channel, a direct message never,
 and archiving a channel unbinds it. `GET /api/v1/clients/{id}/bindings` lists a
-client's. A client's `home` (a project and one of its channels) is where
-every other channel is filed. A direct message to the app is filed in the
-Personal project of the person who sent it.
+client's. Every other channel has
+[a project of its own](#every-channel-conversation-is-kept), made under the
+client's `home` (a project and one of its channels). A direct message to the
+app is filed in the Personal project of the person who sent it.
 
 In the console, a channel is linked from **External references** on the
 project's page. Paste a link copied from Slack, or the channel's ID:
@@ -530,10 +550,9 @@ all leave the message unanswered.
 A direct message to the app is filed in the Personal project of the person who
 sent it, whatever the client's `home` is, and that person alone reads it. A
 person's first direct message makes the project if they have none. Any other
-thread is filed where its Slack channel is bound, else in the client's `home`.
-A client with no `home` files in the workspace's root, in no project, so no
-project lists its sessions: give it one (`PUT /api/v1/clients/{id}`, or the
-client's page in the console).
+thread is filed where its Slack channel is bound, else in the channel's own
+project. Those are made under the client's `home`, or, for a client with
+none, under a project made for the app.
 
 The skills, notes and knowledge in a direct message are those of the workspace
 and of the person's Personal project. What belongs to another project, the
@@ -556,7 +575,8 @@ client's `slack.machine` may, and the platform decides where the thread goes:
 | Slack | Humagen |
 |-------|------|
 | A thread in a bound channel | A shared thread in the bound channel |
-| A thread in an unbound channel | A shared thread in the client's home |
+| A thread in an unbound public channel | A shared thread in the channel's own project |
+| A thread in an unbound private channel or group DM | A thread in the channel's own project, private to the people in the channel |
 | A direct message, or the assistant pane | A private thread in its sender's Personal project |
 
 Outside a bound channel the Slack thread is a root session (`POST /api/v1/sessions`
@@ -592,7 +612,8 @@ is not a tag, a bot in `client.bots` is its agent, a person in `slack.people`
 is their handle, and anyone else stays plain and is refused. When the app is
 mentioned in a thread, the people's messages since it was last asked there are
 posted first, each as its person and posted only, so the room in Humagen reads as
-it did in Slack. Each message is posted once by its ts: a redelivered event
+it did in Slack. The agent is told what they said ahead of the question, once.
+Each message is posted once by its ts: a redelivered event
 answers `repeated` and starts nothing again. A channel thread whose first
 message mentioned the app is listened to once the app has answered there
 ([When the app listens](#when-the-app-listens)): a reply that mentions nobody,
@@ -782,10 +803,10 @@ the app may read, anyone else nothing, as they asked for nothing. They act on
 none of it: a press is told their account is not connected.
 
 The webhook connector files its runs by the same binding: a run in a bound
-Slack channel is in the channel it is bound to, anything else in the client's
-home, whatever the payload said. A mention that names no agent is answered as
-it would be in a thread there: in a bound channel by the bound channel's
-default and then its project's, never the client's; in the home by the
+Slack channel is in the channel it is bound to, anything else in the Slack
+channel's own project, whatever the payload said. A mention that names no agent
+is answered as it would be in a thread there: in a bound channel by the bound
+channel's default and then its project's, never the client's; elsewhere by the
 client's default first.
 
 The Slack connector accepts signed mentions, direct messages and code channel
@@ -802,7 +823,7 @@ then create the app from the manifest at <https://api.slack.com/apps>.
 |----------------|----------------------------|
 | `app_mentions:read`, `app_mention` | A mention in a channel raises a run. |
 | `im:history`, `message.im` | A direct message raises a run. |
-| `channels:read` | The public channel’s name, topic and purpose on a mention. No channel listing. |
+| `channels:read` | The public channel’s name, topic and purpose on a message to the app. No channel listing. |
 | `channels:history`, `groups:history`, `mpim:history`, `message.channels`, `message.groups`, `message.mpim` | The replies in a thread that began with a mention, which the app listens to. |
 | `chat:write` | Post and edit the run's message; report session status. |
 | `reactions:write` | The `slack_add_reaction` action. |
@@ -1098,11 +1119,8 @@ installation capabilities and runtime action policy still constrain the write.
 In an unbound channel or group DM, react to Humagen or a linked teammate.
 Use 🔍 to investigate, 📝 to summarize, or ☑️ to extract action items.
 The app needs reactions:read and reaction_added. Reactions never approve actions.
-Humagen quotes up to 3,000 characters from the selected message.
-The same person can follow up in the thread for 15 minutes after a shared answer.
-The app keeps only the latest reply per thread in a bounded, in-memory cache.
-Mention Humagen again after a restart or a timeout.
+Humagen quotes up to 3,000 characters from the selected message, in the session
+its Slack thread is. Mention Humagen in the thread to follow up. When the quoted
+message is deleted, the quote and its answer go too.
 
-Shared answers may include public issue or PR details for a GitHub link if the
-workspace allows cross-surface reads. The lookup uses no account credentials.
 Ask for personal data or recurring briefings in a DM. Confirm the schedule before it starts.

@@ -264,6 +264,47 @@ project, channel and private-thread access. Later support for restricted
 Slack bindings requires its own audience and delivery design; it is outside
 this proposal.
 
+#### Channels and repositories with a project of their own
+
+Nothing asked outside Humagen is answered and forgotten. A message in a Slack
+channel or on a GitHub repository is always a session in a project, by this
+order (`filedOutside` in `internal/platform/places.go`):
+
+1. The project someone linked the place to, by a binding or a link rule.
+2. The project made for the place. The first message there makes it, under
+   the client's `home`, and every later one finds it.
+3. The client's `home`, once the project made for the place is archived.
+
+A client with no `home` gets a project of its own to hold them, so a
+workspace's top level does not fill with channels.
+
+`made_for` on the project names the place: `slack` with the team and channel,
+or `github` with the repository. One place has one such project, however many
+messages arrive at once (`EnsurePlace` in `pkg/projects/places.go`). Only the
+platform sets it, and a copy of the project does not carry it.
+
+| Place | Who is in its project |
+|---|---|
+| A public Slack channel | As open as a new team project, and never more open than the project above it |
+| A private channel, a group DM, or a channel shared with another company | The people Slack reports in it, kept to that list as it changes. Where Slack will not list them, whoever asks there |
+| A GitHub repository | As open as the project above it. Each session stays with the people who ask in it |
+
+What people change by hand stays: a title, a member they added, a role they
+raised or lowered, someone they took out. A channel that turns private closes
+its project. One that opens again opens it only while nobody changed its
+members. The project belongs to nobody who asked: the owners of the project
+above own it.
+
+A person who may not file in the client's `home` is refused before anything
+is made. Linking the place to another project takes effect with the next
+message that starts a session there. Sessions already started stay where they
+are, and so does the project made for the place. Moving a client's `home`
+does not move the projects already made under the old one.
+
+A [data guard](../guides/model-data-guard.md) policy cannot name a project
+that does not exist yet, so a made project is asked about under the project
+it was made in (`guardProject`).
+
 #### Inbox and mentions
 
 Thread-backed messages keep their thread identity, so both inbox pages and
@@ -1260,7 +1301,9 @@ on a server that ships no agents of its own, by the client's default). The
 chat service (`apps/chat`) posts each person's message to `POST /api/v1/sessions`
 with `surface` and `act_as`; only the client's own machine may, for a person
 of the client. The first message starts the root (201), filed where the
-Slack channel is bound, else in the client's home, and for a direct message in
+Slack channel is bound, else in
+[the channel's own project](#channels-and-repositories-with-a-project-of-their-own),
+and for a direct message in
 its sender's Personal project, private to them (`filedAt`); every later message
 in the thread lands in it (200), once however often it is sent. The coordinator answers in the root and calls the specialists a
 message mentions, subject to the client’s routing permissions.

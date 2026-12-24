@@ -266,3 +266,23 @@ func TestOnlyTheClientsMachineDeletesOnItsSurface(t *testing.T) {
 		t.Fatal("the message went")
 	}
 }
+
+// What people said in a Slack thread before one of them asked the app is kept
+// in the conversation, and its agent is told it with the question, once.
+func TestAnAgentIsToldWhatWasSaidInTheThreadBeforeItWasAsked(t *testing.T) {
+	b := newSlackBench(t)
+	b.must(t, "U0ANA", "", "the release slipped again", "", true)
+	b.must(t, "U0BO", "1700000000.000200", "it is on Friday now", "", true)
+	asked := b.must(t, "U0ANA", "1700000000.000300", "<@UAPP> tell sales the new date", "", false).Posted.Runs
+	if len(asked) != 1 {
+		t.Fatalf("the question started %+v", asked)
+	}
+	if text := wire.TextOf(asked[0].Tag()); !strings.Contains(text, "it is on Friday now") || !strings.Contains(text, "the release slipped again") || !strings.HasSuffix(text, "tell sales the new date") {
+		t.Fatalf("it was asked:\n%s", text)
+	}
+	b.end(t, asked[0].ID)
+	next := b.must(t, "U0ANA", "1700000000.000400", "<@UAPP> and support", "", false).Posted.Runs
+	if len(next) != 1 || strings.Contains(wire.TextOf(next[0].Tag()), "Friday") {
+		t.Fatalf("the next question was asked:\n%+v", next)
+	}
+}

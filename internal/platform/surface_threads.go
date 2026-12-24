@@ -36,7 +36,13 @@ import (
 
 // SurfaceRef is where a message was posted on a client's surface.
 type SurfaceRef struct {
+	// PublicContext is what people last said in a public channel, sent with
+	// the message that starts a thread there. Its agents read it as untrusted
+	// background; it is no message of anyone's here (channelContext).
 	PublicContext string `json:"public_context,omitempty"`
+	// ChannelName is what the channel is called on Slack, without its "#":
+	// what the project made for it is called (places.go).
+	ChannelName string `json:"channel_name,omitempty"`
 	// Files asks the platform to ingest files from this verified Slack message.
 	Files bool `json:"files,omitempty"`
 	// Client is the client whose surface it is.
@@ -72,6 +78,10 @@ type SurfaceAudience struct {
 	// Members are the conversation's members by Slack user id, at most 500,
 	// sent for a private channel or a group direct message.
 	Members []string `json:"members,omitempty"`
+	// Partial says Members are only the ones the app knows of, such as who
+	// is asking, because Slack would not list them: those named join, and
+	// nobody is taken out for not being named.
+	Partial bool `json:"partial,omitempty"`
 }
 
 func (r SurfaceRef) surface(client string) threads.Surface {
@@ -127,32 +137,29 @@ type filing struct {
 	project, channel string
 	vis              threads.Visibility
 	bound            bool
+	// made is the project made for the Slack channel or the repository.
+	made bool
 }
 
 // filedAt is where a thread a client starts on its surface for person is
-// filed.
-func (p *Platform) filedAt(person auth.Principal, c clients.Client, channel string) (filing, error) {
-	if c.Surface == clients.Slack && directMessage(channel) {
+// filed: a direct message in their personal project, and a channel's in the
+// channel's project (filedOutside), which is made when it has none. unreported
+// is how open that project is when ref does not say who is in the channel.
+func (p *Platform) filedAt(person auth.Principal, c clients.Client, ref SurfaceRef, unreported projects.Openness) (filing, error) {
+	if c.Surface == clients.Slack && directMessage(ref.Channel) {
 		return p.filedDirect(person)
 	}
-	tenant := person.Tenant
-	if ch, bound := p.Projects.BoundTo(tenant, c.ID, channel); bound {
-		return filing{project: ch.Project, channel: ch.Name, vis: threads.Shared, bound: true}, nil
-	}
-	if resource, ok := slackResource(channel); ok {
-		if project, target, linked := p.linkedClientResource(c, resource); linked {
-			return filing{project: project, channel: target, vis: threads.Shared, bound: true}, nil
-		}
-	}
 	h := c.HomeOf()
-	if _, err := p.Projects.Channel(tenant, h.Project, h.Channel); err != nil {
-		where := h.Project
-		if where == projects.Root {
-			where = "the workspace"
-		}
-		return filing{}, fmt.Errorf("%w: %s's home, #%s in %s, is gone; give it another", projects.ErrNotFound, c.ID, h.Channel, where)
+	at := filing{project: h.Project, channel: h.Channel, vis: threads.Shared}
+	if resource, ok := slackResource(ref.Channel); ok && c.Surface == clients.Slack {
+		at = p.filedOutside(c, resource, p.slackChannelPlace(c, ref, humanSubject(person), unreported), true)
 	}
-	return filing{project: h.Project, channel: h.Channel, vis: threads.Shared}, nil
+	if at.project == h.Project && at.channel == h.Channel && !at.bound {
+		if err := p.homeGone(c); err != nil {
+			return filing{}, err
+		}
+	}
+	return at, nil
 }
 
 // filedDirect is where a direct message to a client's app is filed: in the
@@ -217,12 +224,21 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 	if in.Project != "" || in.Channel != "" || in.Visibility != "" || in.Default != "" {
 		return Posted{}, ErrSurfacePlace
 	}
+	if p.cfg.RequirePrimaryPerson && !directMessage(ref.Channel) {
+		if in.ActAs, err = p.primarySlackChannel(who, c, ref, in.ActAs); err != nil {
+			return Posted{}, err
+		}
+		ctx = withSlackDM(ctx, in.ActAs)
+	}
 	// A message that names an agent's own app is that app's to answer.
 	if p.deferredToOwnApp(who.Tenant, c, in.Text) {
 		in.PostOnly = true
 	}
 	sf := ref.surface(c.ID)
 	if err := sf.Validate(); err != nil {
+		return Posted{}, err
+	}
+	if err := checkChannelContext(ref); err != nil {
 		return Posted{}, err
 	}
 	post := MessageInput{Text: in.Text, PostOnly: in.PostOnly, ActAs: in.ActAs, Surface: &ref, heard: in.Listen}
@@ -242,6 +258,9 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 			// and never where only a named agent answers: that asks nobody.
 			post.PostOnly = post.PostOnly || whoAnswersFor(th, c.ID, true) == threads.AnswersNamed || !p.callsFor(ctx, who.Tenant, th, c.DefaultAgent, in.Text)
 		}
+		if person, err := p.poster(who, in.ActAs); err == nil {
+			p.joinPlace(person, c, ref, th)
+		}
 		return p.PostMessage(ctx, who, th.ID, post)
 	}
 	if in.Listen {
@@ -253,9 +272,10 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 	if err := p.observeSlackChannel(c, ref.Channel); err != nil {
 		return Posted{}, err
 	}
-	// Who may post is checked before a direct message is filed, so one that
-	// is not taken makes nobody a project (filedDirect).
-	if directMessage(ref.Channel) {
+	// Who may post is checked before the message is filed, so one that is
+	// not taken makes no project (filedDirect, filedOutside). A bound
+	// channel's project is there already, and startThread checks it.
+	if _, bound := p.Projects.BoundTo(who.Tenant, c.ID, ref.Channel); !bound {
 		if _, _, _, _, err := p.author(who, in.ActAs); err != nil {
 			return Posted{}, err
 		}
@@ -264,7 +284,7 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 	if err != nil {
 		return Posted{}, err
 	}
-	at, err := p.filedAt(person, c, ref.Channel)
+	at, err := p.filedAt(person, c, ref, projects.OpenAsParent)
 	if err != nil {
 		return Posted{}, err
 	}
@@ -273,7 +293,7 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 		return Posted{}, err
 	}
 	in.Project, in.Channel, in.Visibility = at.project, at.channel, at.vis
-	got, err := p.startThread(ctx, who, in, &surfaced{client: c, ref: ref, announcement: seed})
+	got, err := p.startThread(withChannelContext(ctx, ref), who, in, &surfaced{client: c, ref: ref, announcement: seed})
 	if errors.Is(err, threads.ErrExists) {
 		// Another post started it first: this one joins it.
 		if th, ok, err := p.Threads.BySurface(who.Tenant, sf); err != nil {

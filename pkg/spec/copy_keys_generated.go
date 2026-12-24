@@ -3449,6 +3449,7 @@ var copyKeyList = []string{
 	"projects.page.slack.failed",
 	"projects.page.slack.invalid",
 	"projects.page.slack.link",
+	"projects.page.slack.madeHint",
 	"projects.page.slack.noClients",
 	"projects.page.slack.remove",
 	"projects.page.slack.removeFailed",

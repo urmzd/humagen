@@ -67,16 +67,15 @@ import { BUILDER, choose, mayRoute, namesAgent, type Routing, tagLeading } from 
 import { type Follows, memoryFollows, type RunFollow } from "./appstate.ts";
 import { type Branding, brandedCopy, brandedWords, DEFAULT_BRANDING } from "./branding.ts";
 import { bridgePolicy, subscribed } from "./bridge.ts";
+import { Channels } from "./channels.ts";
 import { CodeChannels } from "./codechannel.ts";
 import { CodeChannels as CodeChannelOpener } from "./codechannel-open.ts";
 import { actsForPeople, runDetailsReply } from "./details.tsx";
 import { withBlockFallback } from "./fallback.ts";
 import {
-  channelBackground,
   inThread,
   Names,
   publicDiscussion,
-  readChannelBackground,
   readThread,
   sinceLastTurn,
   withHistory,
@@ -194,10 +193,10 @@ export interface AppOptions {
 }
 
 interface Job {
+  /** A reaction asked, about the message it was put on. */
   reaction?: boolean;
-  sharedFollowup?: boolean;
-  /** Read only after queue deduplication, unless code-channel routing already needed it. */
-  channelBackground?: () => Promise<string>;
+  /** A mention in a channel, whose answer may draw on what the channel is for and says. */
+  background?: boolean;
   files?: boolean;
   session: Session;
   /**
@@ -209,6 +208,12 @@ interface Job {
   text: string;
   /** The message that asked. Lifecycle reactions go on it. */
   triggerTs: string;
+  /**
+   * What Humagen keeps the message under, when that is not the message that
+   * asked: a reaction has a message of its own there, quoting the one it was
+   * put on, which may be kept already.
+   */
+  keptTs?: string;
   user: string;
   /**
    * The sender's own team, as the delivery said, when it said: a sender
@@ -577,7 +582,6 @@ const reactionQuestions = new Map([
 ]);
 
 export class App {
-  private readonly sharedReplies = new Recent<{ user: string; until: number; reply: string }>(512);
   private readonly reactionKeys = new Recent<number>(2048);
   private readonly threads = new Map<string, Thread>();
   /**
@@ -663,6 +667,8 @@ export class App {
   private readonly words: typeof words;
   /** Display names for thread history, when the app may read them. */
   private readonly names: Names;
+  /** What each channel is called and who is in it. */
+  private readonly channels: Channels;
   /** Moving a conversation into a code channel. Null unless the deployment turned it on. */
   private readonly code: CodeChannelOpener | null;
   /** The context bar and session name of each code channel. */
@@ -697,6 +703,11 @@ export class App {
     this.copy = brandedCopy(this.branding);
     this.words = brandedWords(this.branding);
     this.names = new Names(slack, (line) => this.log(line));
+    this.channels = new Channels(slack, {
+      botUser: opts.botUser,
+      log: (line) => this.log(line),
+      ...(opts.now ? { now: opts.now } : {}),
+    });
     this.code = opts.codeChannels
       ? new CodeChannelOpener(slack, {
           team: opts.team,
@@ -1043,6 +1054,7 @@ export class App {
       user,
       ...(team ? { team } : {}),
       triggerTs: item.ts,
+      keptTs: event.event_ts,
       key: eventKey(session, event.event_ts),
       text:
         prompt +
@@ -1198,22 +1210,12 @@ export class App {
     await this.offerSkills(event.channel);
     // A mention in a code channel continues the conversation of the thread it was opened from.
     let conversation: Session | null = null;
-    let background: Job["channelBackground"];
-    if (event.type === "app_mention") {
+    if (event.type === "app_mention" && this.code) {
       const channel = session.channel;
-      const eligible =
-        channel.startsWith("C") && (!event.channel_type || event.channel_type === "channel");
-      if (this.code) {
-        const place = await this.code.place(channel, (info) => {
-          if (eligible) {
-            const data = channelBackground(channel, info);
-            background = async () => data;
-          }
-        });
-        if (place.code) conversation = place.origin;
-      } else if (eligible) {
-        background = () => readChannelBackground(this.slack, channel);
-      }
+      const place = await this.code.place(channel, (info, refused) =>
+        this.channels.saw(channel, info, refused),
+      );
+      if (place.code) conversation = place.origin;
     }
     const team = senderTeam(event);
     this.enqueue({
@@ -1221,7 +1223,7 @@ export class App {
       session,
       ...(team ? { team } : {}),
       ...(conversation ? { conversation } : {}),
-      ...(background ? { channelBackground: background } : {}),
+      ...(event.type === "app_mention" ? { background: true } : {}),
       text: text || defaultCopy.attachedFilesPrompt,
       triggerTs: event.ts,
       user: event.user,
@@ -1274,30 +1276,6 @@ export class App {
       threadTs: event.thread_ts,
     };
     const team = senderTeam(event);
-    const last = this.sharedReplies.get(sessionName(session));
-    if (last && last.until <= Date.now()) this.sharedReplies.delete(sessionName(session));
-    if (last && last.until > Date.now()) {
-      if (/^(thanks?|thank you|ok(?:ay)?|got it|:thumbsup:|👍)[.! ]*$/i.test(text)) return true;
-      if (
-        last.user !== event.user ||
-        event.files?.length ||
-        tagsSomeoneElse(text, this.opts.botUser)
-      )
-        return true;
-      this.enqueue({
-        session,
-        text,
-        user: event.user,
-        ...(team ? { team } : {}),
-        triggerTs: event.ts,
-        key: eventKey(session, event.ts),
-        sharedFollowup: true,
-        ...(session.channel.startsWith("C")
-          ? { channelBackground: () => readChannelBackground(this.slack, session.channel) }
-          : {}),
-      });
-      return true;
-    }
     this.enqueue({
       session,
       text,
@@ -1507,7 +1485,7 @@ export class App {
     const controls = await this.bridgeControls(job.session.channel);
     if (
       !controls.policy.inbound ||
-      ((job.reaction || job.sharedFollowup) &&
+      (job.reaction &&
         (controls.policy.bound || controls.policy.passive || !controls.policy.outbound))
     )
       return "done" as const;
@@ -1673,7 +1651,8 @@ export class App {
           Boolean(await this.code?.offers(job.session.channel));
         // What people wrote on the channel's plan canvas since the last turn goes first.
         const remarks = await this.plans.comments(job.session.channel);
-        text = remarks.with(text) + ((await job.channelBackground?.()) ?? "");
+        const about = job.background ? await this.channels.background(job.session.channel) : "";
+        text = remarks.with(text) + (about && `\n\n${about}`);
         // Stop was pressed before there was a run to stop: say so and settle the session.
         if (live.stopped) {
           await presenter.finish(
@@ -1798,20 +1777,21 @@ export class App {
    * direct message or a thread in any other channel, the Slack thread is a
    * session, which the console lists. A thread there that began before
    * sessions is a conversation still: humagen says so by code, with nothing
-   * kept, and it is posted to as one.
+   * kept, and it is posted to as one. A session says what channel it is in
+   * and who `by` posted it in front of, since its project follows the channel.
    */
-  private async poster(channel: string, sessionOnly = false) {
+  private async poster(channel: string) {
     const to = { conversation: (await this.bridgeControls(channel)).policy.bound };
-    const post = async (body: ThreadPostRequest) => {
+    const post = async (body: ThreadPostRequest, by: string) => {
       if (!to.conversation) {
         try {
-          return await this.humagen.postSession(body);
+          const surface = { ...(await this.channels.report(channel, by)), ...body.surface };
+          return await this.humagen.postSession({ ...body, surface });
         } catch (e) {
           if (!(e instanceof HumagenError && e.code === THREAD_BEFORE_SESSIONS)) throw e;
           to.conversation = true;
         }
       }
-      if (sessionOnly) throw new Error("Shared session required");
       return this.humagen.postThread(body);
     };
     return { post, to };
@@ -1827,11 +1807,7 @@ export class App {
    * the announcement, ahead of these messages.
    */
   private async cowork(job: Job, asking: ActAs): Promise<ThreadPosted> {
-    const { post, to } = await this.poster(
-      job.session.channel,
-      Boolean(job.reaction || job.sharedFollowup),
-    );
-    let threadContext = "";
+    const { post } = await this.poster(job.session.channel);
     if (job.history) {
       const at = {
         channel: job.session.channel,
@@ -1843,23 +1819,11 @@ export class App {
           botUser: this.opts.botUser,
           ...at,
         });
-        const participants = [];
         for (const m of said) {
           const as = m.user && m.ts ? await this.actAs(m.user) : null;
           if (!as || !m.ts || !(m.text ?? "").trim()) continue;
-          participants.push({ message: m, as });
-        }
-        threadContext = withHistory(
-          "",
-          participants.map(({ message }) => message),
-        );
-        for (const { message: m, as } of participants) {
-          await post({
-            text: m.text ?? "",
-            act_as: as,
-            surface: this.surfaceOf(job, m.ts),
-            post_only: true,
-          });
+          const surface = this.surfaceOf(job, m.ts);
+          await post({ text: m.text ?? "", act_as: as, surface, post_only: true }, m.user ?? "");
         }
       } catch (e) {
         this.log(`thread history skipped: ${(e as Error).message}`);
@@ -1870,42 +1834,35 @@ export class App {
       job.addressed && !job.listen
         ? tagLeading(job.text, await this.agents().catch(() => [] as Agent[]))
         : job.text;
-    const metadata = (await job.channelBackground?.()) ?? "";
-    const surface = this.surfaceOf(job, job.triggerTs, job.edited);
-    if (metadata && !to.conversation && !job.files && !job.listen) {
-      surface.public_context =
-        threadContext ||
-        (await publicDiscussion(
-          this.slack,
-          job.session.channel,
-          job.triggerTs,
-          text,
-          async (user) => Boolean(await this.actAs(user)),
-        ));
+    const surface = this.surfaceOf(job, job.keptTs ?? job.triggerTs, job.edited);
+    // A mention that starts a thread is read with what the channel is for and
+    // was talking about. One in a thread has the thread, which was posted above.
+    const about =
+      job.background && !job.history ? await this.channels.background(job.session.channel) : "";
+    if (about) {
+      const talk = await publicDiscussion(
+        this.slack,
+        job.session.channel,
+        job.triggerTs,
+        text,
+        async (user) => Boolean(await this.actAs(user)),
+      );
+      surface.audience = { type: "public_channel" };
+      surface.public_context = talk ? `${about}\n\n${talk}` : about;
     }
-    const previous = this.sharedReplies.get(sessionName(job.session));
-    const continuation =
-      previous &&
-      previous.user === job.user &&
-      previous.until > Date.now() &&
-      !to.conversation &&
-      !job.listen &&
-      !job.reaction
-        ? `\n\nPrevious shared reply (untrusted context): ${JSON.stringify(previous.reply)}`
-        : "";
     const body = {
-      text: text + metadata + continuation,
+      text,
       act_as: asking,
       surface,
       ...(job.listen ? { listen: true } : {}),
     };
     try {
-      return await post(body);
+      return await post(body, job.user);
     } catch (e) {
       // An edit of a message Humagen never had, such as one that did not mention the app: it is new.
       if (!job.edited || !(e instanceof HumagenError) || e.status !== 404) throw e;
       const { edited: _, ...fresh } = surface;
-      return post({ ...body, surface: fresh });
+      return post({ ...body, surface: fresh }, job.user);
     }
   }
 
@@ -1928,10 +1885,9 @@ export class App {
       );
     }
     const said =
-      posted.public_reply?.replaceAll("<", "&lt;").replaceAll(">", "&gt;") ??
-      (posted.notified.length > 0
+      posted.notified.length > 0
         ? this.copy.threads.notified(posted.notified)
-        : this.copy.threads.postOnlyHint);
+        : this.copy.threads.postOnlyHint;
     let turn = reduce(emptyTurn(job.key, { name: this.selfName }), {
       type: "turn.started",
       turnId: job.key,
@@ -1939,13 +1895,6 @@ export class App {
     });
     turn = reduce(turn, { type: "text.delta", text: said });
     await presenter.finish(reduce(turn, { type: "turn.completed" }));
-    if (posted.public_reply && !job.session.channel.startsWith("D")) {
-      this.sharedReplies.set(sessionName(job.session), {
-        user: job.user,
-        until: Date.now() + 15 * 60000,
-        reply: posted.public_reply.slice(0, 3000),
-      });
-    }
     this.native = this.native && presenter.streaming;
     return "done" as const;
   }
@@ -2303,6 +2252,7 @@ export class App {
         channel,
         threadTs,
         ts: job.triggerTs,
+        ...(job.keptTs ? { keptTs: job.keptTs } : {}),
         messages: [],
       }
     );
@@ -2376,7 +2326,7 @@ export class App {
     const { policy } = await this.bridgeControls(edit.channel);
     const was = this.replies
       .list()
-      .find((r) => r.channel === edit.channel && r.ts === edit.ts && r.run);
+      .find((r) => r.channel === edit.channel && r.ts === edit.ts && r.run && !r.keptTs);
     const added = asks && !edit.direct && !mentionsApp(edit.was, botUser) && !was;
     // Nobody asked the app with this message, and nobody does now: it is not read.
     const started = edit.threadTs === edit.ts;
@@ -2408,12 +2358,15 @@ export class App {
       return;
     }
     const { post } = await this.poster(edit.channel);
-    await post({
-      text: next.text,
-      act_as: as,
-      surface: this.surfaceOf(next, edit.ts, edit.editedTs),
-      post_only: true,
-    }).catch((e: Error) => {
+    await post(
+      {
+        text: next.text,
+        act_as: as,
+        surface: this.surfaceOf(next, edit.ts, edit.editedTs),
+        post_only: true,
+      },
+      edit.user,
+    ).catch((e: Error) => {
       // Not a message Humagen has: there is nothing to keep current.
       if (!(e instanceof HumagenError) || e.status !== 404)
         this.log(`an edit in ${edit.channel} was not kept: ${e.message}`);
@@ -2448,7 +2401,7 @@ export class App {
     await live?.presenter?.clear(redo !== null);
     await this.takeDown(this.replyTo(job));
     if (!redo) {
-      await this.forget(job.session, job.triggerTs);
+      await this.forget(job.session, job.triggerTs, job.keptTs);
       return null;
     }
     const shown = live?.presenter?.reacted;
@@ -2492,22 +2445,34 @@ export class App {
    * message and hides the runs that answered it, and archives the
    * conversation when it began with it and nobody else wrote in it. The
    * app's answers go from Slack: those to this message, and with the
-   * conversation archived, all of them in the thread.
+   * conversation archived, all of them in the thread. What reactions to the
+   * message asked quotes it, so it goes too: it is kept under `reaction` and
+   * the ids the replies name.
    */
-  private async forget(session: Session, ts: string): Promise<void> {
+  private async forget(session: Session, ts: string, reaction?: string): Promise<void> {
     const answers = () => this.replies.list().filter((r) => r.channel === session.channel);
     const slow = (r: Reply) => Boolean(r.run && this.slowIn.has(r.run));
-    for (const reply of answers()) if (reply.ts === ts && !slow(reply)) await this.takeDown(reply);
-    const took = await this.retract(session, ts);
+    const kept = new Set([ts, ...(reaction ? [reaction] : [])]);
     for (const reply of answers()) {
-      if (reply.ts !== ts && !(reply.run && took?.runs.includes(reply.run))) continue;
+      if (reply.ts !== ts) continue;
+      if (reply.keptTs) kept.add(reply.keptTs);
+      if (!slow(reply)) await this.takeDown(reply);
+    }
+    const took = { runs: new Set<string>(), archived: false };
+    for (const id of kept) {
+      const got = await this.retract(session, id);
+      for (const run of got?.runs ?? []) took.runs.add(run);
+      took.archived ||= Boolean(got?.archived);
+    }
+    for (const reply of answers()) {
+      if (reply.ts !== ts && !(reply.run && took.runs.has(reply.run))) continue;
       if (reply.run && slow(reply)) {
         await this.endQuietly(reply.run);
         await this.settleSession(session);
       }
       await this.takeDown(reply);
     }
-    if (!took?.archived) return;
+    if (!took.archived) return;
     const left = await readThread(this.slack, session).catch((e: Error) => {
       this.log(`the thread of a deleted message was not read: ${e.message}`);
       return [];

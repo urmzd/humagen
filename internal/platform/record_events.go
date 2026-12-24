@@ -16,7 +16,6 @@ import (
 	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/records"
-	"github.com/urmzd/humagen/pkg/sourcelinks"
 )
 
 func (p *Platform) recordReader(tenant, subject, project string) bool {
@@ -130,10 +129,11 @@ func (p *Platform) recordMerge(ctx context.Context, c clients.Client, body []byt
 	if !mergeRepo.MatchString(repo) {
 		return nil
 	}
-	project, _, ok := p.linkedClientResource(c, sourcelinks.Resource{Provider: "github", ID: repo, Attributes: map[string][]string{"repository": {repo}}})
-	if !ok {
+	at := p.repositoryFiled(c, repositoryResource(repo), "", "", false)
+	if !at.bound && !at.made {
 		return nil
 	}
+	project := at.project
 	if project == "" {
 		project = "~"
 	}

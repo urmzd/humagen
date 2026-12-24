@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Channels } from "./channels.ts";
 import { CodeChannels } from "./codechannel-open.ts";
 import { withBlockFallback } from "./fallback.ts";
 import {
   BOT,
   CHANNEL,
+  deleted,
   direct,
   mappedWorld,
   mention,
   OTHER_USER,
   SUBJECT,
-  said,
   settle,
   TEAM,
   USER,
@@ -20,7 +21,6 @@ import {
 import {
   channelBackground,
   HISTORY,
-  readChannelBackground,
   type SlackMessage,
   sinceLastTurn,
   withHistory,
@@ -381,14 +381,18 @@ test("only a matching public channel with confirmed membership supplies context"
   assert.equal(JSON.parse(data.slice(data.indexOf("{"))).topic.length, 250);
 });
 
-test("a mention supplies public context after the question without changing the named agent", async () => {
+test("a mention reports a public channel and keeps what it is for out of the question", async () => {
   const w = coworking();
   w.slack.channels.set(CHANNEL, publicChannel);
   await w.app.handle(mention("@helper what changed?", ROOT));
   await settle();
-  const text = w.humagen.posts[0]?.text ?? "";
-  assert.match(text, /^@helper what changed\?\n\nSlack channel metadata/);
-  assert.deepEqual(JSON.parse(text.slice(text.indexOf("{"))), {
+  const { text, surface } = w.humagen.posts[0]!;
+  assert.equal(text, "@helper what changed?");
+  assert.equal(surface.channel_name, "releases");
+  assert.deepEqual(surface.audience, { type: "public_channel" });
+  const context = surface.public_context ?? "";
+  assert.match(context, /^Slack channel metadata/);
+  assert.deepEqual(JSON.parse(context.slice(context.indexOf("{")).split("\n")[0]!), {
     name: "releases",
     topic: "Ship weekly",
     purpose: "Coordinate deploys",
@@ -397,12 +401,56 @@ test("a mention supplies public context after the question without changing the 
   await finish(w);
 });
 
-test("denied metadata keeps the original question and DMs never request it", async () => {
+test("a private channel is reported with its members, and a channel shared with another company is private", async () => {
+  for (const change of [{ is_private: true }, { is_ext_shared: true }]) {
+    const w = coworking();
+    w.slack.channels.set(CHANNEL, { ...publicChannel, ...change });
+    w.slack.members.set(CHANNEL, [BOT, USER, OTHER_USER]);
+    await w.app.handle(mention("what changed?", ROOT));
+    await settle();
+    const { surface } = w.humagen.posts[0]!;
+    assert.equal(surface.channel_name, "releases");
+    assert.deepEqual(surface.audience, { type: "private_channel", members: [USER, OTHER_USER] });
+    assert.equal(surface.public_context, undefined);
+    assert.equal(w.slack.of("conversations.history").length, 0);
+    await finish(w);
+  }
+});
+
+test("a channel Slack will not list is reported with who asks, as part of its members", async () => {
   const w = coworking();
   w.slack.failing["conversations.info"] = "missing_scope";
+  w.slack.failing["conversations.members"] = "missing_scope";
   await w.app.handle(mention("hello", ROOT));
   await settle();
   assert.equal(w.humagen.posts[0]?.text, "hello");
+  const known = { type: "private_channel", members: [USER], partial: true };
+  assert.deepEqual(w.humagen.posts[0]?.surface.audience, known);
+  await finish(w);
+  await w.app.handle(mention("and now?", "1700000030.000100"));
+  await settle();
+  assert.deepEqual(w.humagen.posts[1]?.surface.audience, known);
+  await finish(w);
+  assert.equal(w.slack.of("conversations.info").length, 1, "Slack is not asked again at once");
+
+  const large = coworking();
+  large.slack.channels.set(CHANNEL, { ...publicChannel, is_private: true });
+  large.slack.members.set(CHANNEL, [USER, ...Array.from({ length: 600 }, (_, i) => `U1${i}`)]);
+  await large.app.handle(mention("hello", ROOT));
+  await settle();
+  assert.deepEqual(large.humagen.posts[0]?.surface.audience, known);
+  await finish(large);
+});
+
+test("a channel read that fails once claims nothing, and a DM is never read", async () => {
+  const w = coworking();
+  w.slack.failing["conversations.info"] = "internal_error";
+  await w.app.handle(mention("hello", ROOT));
+  await settle();
+  const { surface, text } = w.humagen.posts[0]!;
+  assert.equal(text, "hello");
+  assert.equal(surface.audience, undefined);
+  assert.equal(surface.public_context, undefined);
   await finish(w);
   await w.app.handle(direct("hi", ASK));
   await settle();
@@ -411,7 +459,7 @@ test("denied metadata keeps the original question and DMs never request it", asy
   assert.equal(w.slack.of("conversations.history").length, 0);
 });
 
-test("rate-limited context never retries or delays the question", async () => {
+test("a rate-limited channel read never retries or delays the question", async () => {
   const calls: RequestInit[] = [];
   const slack = slackClient("test", {
     fetch: (async (_url: string, init: RequestInit) => {
@@ -422,8 +470,11 @@ test("rate-limited context never retries or delays the question", async () => {
       });
     }) as unknown as typeof fetch,
   });
-  const wrapped = withBlockFallback(journaled(slack, memoryJournal()));
-  assert.equal(await readChannelBackground(wrapped, CHANNEL), "");
+  const channels = new Channels(withBlockFallback(journaled(slack, memoryJournal())), {
+    botUser: BOT,
+  });
+  assert.deepEqual(await channels.report(CHANNEL, USER), {});
+  assert.equal(await channels.background(CHANNEL), "");
   assert.equal(calls.length, 1);
   assert.equal(String(calls[0]?.body), `channel=${CHANNEL}`);
   assert.ok(calls[0]?.signal);
@@ -453,6 +504,8 @@ test("code channel lookup does not retry rate-limited metadata through productio
 test("group DMs accept only a mapped person explicitly addressing the app", async () => {
   const w = coworking();
   const group = { channel: "G0GROUP", channel_type: "mpim" };
+  w.slack.channels.set(group.channel, { id: group.channel, is_mpim: true, name: "mpdm-ana--bo-1" });
+  w.slack.members.set(group.channel, [USER, BOT]);
   await w.app.handle(direct("hello", ROOT, group));
   await w.app.handle(direct(`<@${BOT}> ignored`, ASK, { ...group, user: "U0UNKNOWN" }));
   await w.app.idle();
@@ -462,6 +515,8 @@ test("group DMs accept only a mapped person explicitly addressing the app", asyn
   assert.equal(w.humagen.posts[0]?.surface.channel, group.channel);
   assert.equal(w.humagen.posts[0]?.text, "hello");
   assert.equal(w.humagen.posts[0]?.surface.public_context, undefined);
+  assert.deepEqual(w.humagen.posts[0]?.surface.audience, { type: "mpim", members: [USER] });
+  assert.equal(w.humagen.posts[0]?.surface.channel_name, undefined);
   assert.equal(w.slack.of("conversations.history").length, 0);
   await finish(w);
 });
@@ -475,7 +530,7 @@ test("a simple greeting needs no channel history", async () => {
   await finish(w);
 });
 
-test("a public catch-up uses earlier human messages and posts one reply without a run", async () => {
+test("a mention that starts a thread is read with what people said in the channel, once", async () => {
   const w = coworking();
   w.slack.channels.set(CHANNEL, publicChannel);
   w.slack.replies.set(CHANNEL, [
@@ -484,53 +539,30 @@ test("a public catch-up uses earlier human messages and posts one reply without 
     { ts: ASK, user: USER, text: "asking now" },
     { ts: ROOT, bot_id: "B1", user: USER, text: "bot noise" },
   ]);
-  let context = "";
-  w.humagen.postSession = async (body) => {
-    context = body.surface.public_context ?? "";
-    return {
-      thread: { id: "", project: "", channel: "", visibility: "" },
-      message: { id: "", text: "" },
-      runs: [],
-      refused: [],
-      notified: [],
-      rule: "",
-      public_reply: "Staging needs a fix.",
-    };
-  };
   await w.app.handle(mention("Did we ship it?", ASK));
-  await w.app.idle();
-  assert.match(context, /deploy 42/);
-  assert.doesNotMatch(context, /asking now|bot noise|unknown sender/);
-  const posts = w.slack.calls.filter(
-    (c) =>
-      c.method === "chat.postMessage" && JSON.stringify(c.args).includes("Staging needs a fix."),
-  );
-  assert.equal(posts.length, 1);
-  assert.equal(posts[0]?.args.thread_ts, ASK);
-  context = "";
-  await w.app.handle(said("What happened next?", "1700000020.000100", { thread_ts: ASK }));
-  await w.app.idle();
-  assert.match(context, /deploy 42/);
-  assert.equal(w.slack.calls.filter((c) => c.method === "chat.startStream").length, 0);
+  await settle();
+  const asked = w.humagen.posts[0]!;
+  assert.match(asked.surface.public_context ?? "", /releases[\s\S]*deploy 42/);
+  assert.doesNotMatch(asked.surface.public_context ?? "", /asking now|bot noise|unknown sender/);
+  assert.equal(asked.text, "Did we ship it?");
+  await finish(w);
+  // What follows is the thread's: it is kept in Humagen, which has the rest.
+  const next = "1700000020.000100";
+  w.slack.replies.set(`${CHANNEL}/${ASK}`, [
+    { ts: ASK, user: USER, text: `<@${BOT}> Did we ship it?` },
+    { ts: next, user: USER, text: `<@${BOT}> And staging?` },
+  ]);
+  await w.app.handle(mention("And staging?", next, { thread_ts: ASK }));
+  await settle();
+  assert.equal(w.humagen.posts.at(-1)?.text, "And staging?");
+  assert.equal(w.humagen.posts.at(-1)?.surface.public_context, undefined);
+  assert.equal(w.slack.of("conversations.history").length, 1);
+  await finish(w);
 });
 
-test("a reaction answers in the original thread once and only the asker continues", async () => {
+test("a reaction asks in the message's thread once, as a message of its own", async () => {
   const w = coworking();
-  const prompts: string[] = [];
   w.slack.replies.set(CHANNEL, [{ ts: ROOT, user: USER, text: "Staging is down" }]);
-  w.humagen.postSession = async (body) => {
-    assert.equal(body.surface.ts, ROOT);
-    prompts.push(body.text);
-    return {
-      thread: { id: "", project: "", channel: "", visibility: "" },
-      message: { id: "", text: "" },
-      runs: [],
-      refused: [],
-      notified: [],
-      rule: "",
-      public_reply: "Check the staging rollout.",
-    };
-  };
   const reaction = {
     type: "reaction_added",
     item: { type: "message", channel: CHANNEL, ts: ROOT },
@@ -547,14 +579,17 @@ test("a reaction answers in the original thread once and only the asker continue
   }
   assert.equal(w.slack.of("reactions.get").length, 0);
   for (let i = 0; i < 2; i++) await w.app.handle(mention("", ASK, reaction));
-  await w.app.idle();
+  await settle();
   assert.equal(w.slack.of("reactions.get").length, 1);
-  assert.equal(prompts.length, 1);
-  assert.match(prompts[0] ?? "", /Investigate.*\n.*Staging is down/);
-  await w.app.handle(said("unrelated", "1700000010.000100", { thread_ts: ROOT, user: OTHER_USER }));
-  await w.app.handle(said("Which one?", "1700000011.000100", { thread_ts: ROOT }));
+  assert.equal(w.humagen.posts.length, 1);
+  const { text, surface } = w.humagen.posts[0]!;
+  assert.match(text, /Investigate.*\n.*Staging is down/);
+  assert.equal(surface.ts, ROOT);
+  // The message it was put on may be kept already: this is not that message.
+  assert.equal(surface.message, ASK);
+  await finish(w);
+  // The quote goes when the message it quotes does.
+  await w.app.handle(deleted(ROOT));
   await w.app.idle();
-  assert.equal(prompts.length, 2);
-  assert.match(prompts[1] ?? "", /Which one\?[\s\S]*Check the staging rollout/);
-  assert.equal(w.slack.of("chat.startStream").length, 0);
+  assert.deepEqual(w.humagen.retracted, [`${CHANNEL}/${ROOT}`, `${CHANNEL}/${ASK}`]);
 });

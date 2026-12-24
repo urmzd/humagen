@@ -33,6 +33,7 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/sourcelinks"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -184,9 +185,11 @@ func replaceGitHubClient(t *testing.T, p *platform.Platform, in platform.ClientI
 // acts for nobody: GitHub logins map to no person there. Its model requests
 // still carry the run's placement to the guard, the tenant and the project
 // the client files in, while the client still holds the run: its asker may
-// still ask, it is still homed there, and it is still enabled. Without a
+// still ask, the repository is still filed there, and it is still enabled. Without a
 // scope the chat transport withholds a request before the guard sees it,
-// so the guard logs nothing.
+// so the guard logs nothing. The repository has a project of its own under
+// site, and the guard is asked about site: a policy cannot list a project
+// the next repository's first comment makes.
 func TestAGitHubMentionsFirstModelRequestCarriesItsProject(t *testing.T) {
 	f := &fakes{}
 	p, m := guardedStage(t, f)
@@ -213,8 +216,8 @@ func TestAGitHubMentionsFirstModelRequestCarriesItsProject(t *testing.T) {
 	t.Logf("run: agent=%s origin=%s project=%q thread=%q actor=%+v status=%s", run.Agent, run.Origin, run.Project, run.Thread, run.Actor, run.Status)
 	t.Logf("scope function returned %v; guard decisions %+v; provider requests %v", scopes, decisions, sent)
 	want := egressscope.Scope{Tenant: tenant, Project: "site"}
-	if run.Actor.User != "" || len(decisions) < 2 {
-		t.Fatalf("run for %q after %d model requests", run.Actor.User, len(decisions))
+	if run.Actor.User != "" || run.Project != "github-acme-site" || len(decisions) < 2 {
+		t.Fatalf("run for %q in %q after %d model requests", run.Actor.User, run.Project, len(decisions))
 	}
 	for i, d := range decisions {
 		if d.Scope != want || !strings.HasSuffix(d.Destination, "/v1/messages") || d.Bytes != sent[i] {
@@ -227,8 +230,6 @@ func TestAGitHubMentionsFirstModelRequestCarriesItsProject(t *testing.T) {
 	}
 	for name, mutate := range map[string]func(*clients.Client){
 		"the asker is no longer one of the client's askers": func(c *clients.Client) { c.GitHub.Askers = []string{"maintainer"} },
-		"the client is homed in another project now":        func(c *clients.Client) { c.Home = &clients.Home{Project: "docs"} },
-		"the client is homed at the root now":               func(c *clients.Client) { c.Home = nil },
 		"the client is disabled":                            func(c *clients.Client) { c.Enabled = false },
 	} {
 		replaceGitHubClient(t, p, homedClient(mutate))
@@ -239,6 +240,34 @@ func TestAGitHubMentionsFirstModelRequestCarriesItsProject(t *testing.T) {
 		if got := p.ModelEgressScope(ctx); got != want {
 			t.Fatalf("after %s was undone, scope = %+v", name, got)
 		}
+	}
+	// The repository keeps its project when the client's home moves, so what
+	// was asked there is still the client's, under the policy it began with.
+	replaceGitHubClient(t, p, homedClient(func(c *clients.Client) { c.Home = &clients.Home{Project: "docs"} }))
+	if got := p.ModelEgressScope(ctx); got != want {
+		t.Fatalf("the client's home moved, and the run's scope = %+v", got)
+	}
+	replaceGitHubClient(t, p, in)
+	// Linked to another project, or its own archived, it files there no more.
+	link := sourcelinks.Rule{ID: "site", Provider: "github", Attribute: "repository", Pattern: "acme/site", Project: "docs", Mode: sourcelinks.Auto}
+	if _, err := p.SourceLinks.Put(tenant, link); err != nil {
+		t.Fatal(err)
+	}
+	if next := awaitEnded(t, p, runtime.RunID(tenant, githubMention(t, p, "mention-816", 815, "octocat", "@humagen and this one?"))); next.Project != "docs" {
+		t.Fatalf("a mention after the link is filed in %q", next.Project)
+	}
+	if got := p.ModelEgressScope(ctx); got != (egressscope.Scope{}) {
+		t.Fatalf("the repository was linked to another project, and the run kept scope %+v", got)
+	}
+	if err := p.SourceLinks.Delete(tenant, link.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.ModelEgressScope(ctx); got != want {
+		t.Fatalf("after the link was removed, scope = %+v", got)
+	}
+	archiveProject(t, p, tenant, run.Project)
+	if got := p.ModelEgressScope(ctx); got != (egressscope.Scope{}) {
+		t.Fatalf("the repository's project was archived, and the run kept scope %+v", got)
 	}
 }
 
@@ -263,7 +292,7 @@ func TestIssueAutomationRequiresAnAuthorizedAuthor(t *testing.T) {
 	run := await(t, p, runtime.RunID(tenant, "automation/gh/"+webhooktest.GitHubDeliveryID("d2")+"/triage"), runs.Completed)
 	_, decisions, _ := m.Snapshot()
 	want := egressscope.Scope{Tenant: tenant, Project: "site"}
-	if run.Actor.User != "" || run.Project != "site" || len(decisions) == 0 || decisions[0].Scope != want {
+	if run.Actor.User != "" || run.Project != "github-acme-repo" || len(decisions) == 0 || decisions[0].Scope != want {
 		t.Fatalf("automation run for %q in %q; guard decisions %+v, want %+v", run.Actor.User, run.Project, decisions, want)
 	}
 	ctx := claimOf(t, run)
@@ -306,7 +335,8 @@ func TestAnAutomaticReviewReachesTheGuardWhileReviewIsOn(t *testing.T) {
 // mention there is filed in a session of the pull request in the client's
 // home, which reaches the guard as that project's; the root session keeps
 // what it holds where it is. Later mentions find the new session, and a
-// client moved between projects finds each project's session again.
+// client moved between projects finds each project's session again. The
+// repository's own project is archived, so its work goes to the home.
 func TestAMentionOnAPullWhoseSessionPredatesItsHomeReachesTheGuard(t *testing.T) {
 	f := &fakes{}
 	p, m := guardedStage(t, f)
@@ -319,6 +349,7 @@ func TestAMentionOnAPullWhoseSessionPredatesItsHomeReachesTheGuard(t *testing.T)
 		})
 	}
 	create(t, p, tenant, homed(""))
+	filedInHome(t, p, tenant, "gh", projects.PlaceGitHub, "acme/site")
 	pr := github.Context{}
 	pr.Subject.Number, pr.Subject.Title, pr.Subject.State = 815, "Show agents inside background tasks", "open"
 	pr.Subject.Head.SHA = strings.Repeat("ab", 20)
@@ -409,6 +440,7 @@ func TestAnotherAgentsHistoryStaysInItsProject(t *testing.T) {
 		})
 	}
 	create(t, p, tenant, homed("docs", platform.BuiltinAnalyst))
+	filedInHome(t, p, tenant, "gh", projects.PlaceGitHub, "acme/site")
 	seedPull815(t, f)
 	mention := func(delivery, text string) runs.Run {
 		t.Helper()
@@ -444,6 +476,7 @@ func TestARunThatCannotBeFiledKeepsItsProjectsConversation(t *testing.T) {
 		return homedClient(func(c *clients.Client) { c.Home = &clients.Home{Project: project, Channel: channel} })
 	}
 	create(t, p, tenant, homed("docs", ""))
+	filedInHome(t, p, tenant, "gh", projects.PlaceGitHub, "acme/site")
 	seedPull815(t, f)
 	await(t, p, runtime.RunID(tenant, githubMention(t, p, "m1", 815, "octocat", "@humagen remember DOCSERAMARKER")), runs.Completed)
 	if _, decisions, _ := m.Snapshot(); !carries(decisions, "docs", "DOCSERAMARKER") {
@@ -498,6 +531,7 @@ func TestAnUnfiledRunsConversationStaysInItsProject(t *testing.T) {
 				t.Fatal(err)
 			}
 			create(t, p, tenant, homed("docs", "ops", tc.first))
+			filedInHome(t, p, tenant, "gh", projects.PlaceGitHub, "acme/site")
 			if _, err := p.ArchiveChannel(tenant, "docs", "ops", projects.Writer{By: "ada"}); err != nil {
 				t.Fatal(err)
 			}
@@ -553,6 +587,7 @@ func TestUnfiledRunsInTwoProjectsKeepTwoConversations(t *testing.T) {
 		}
 	}
 	create(t, p, tenant, homed("docs"))
+	filedInHome(t, p, tenant, "gh", projects.PlaceGitHub, "acme/site")
 	archive("docs")
 	seedPull815(t, f)
 	await(t, p, runtime.RunID(tenant, githubMention(t, p, "m1", 815, "octocat", "@humagen remember DOCSERAMARKER")), runs.Completed)

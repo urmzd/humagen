@@ -20071,7 +20071,9 @@ components:
         the client names as its `slack.machine` sends one, with `act_as` of
         that client. The thread is found by its surface, or started and filed
         where the platform says: the channel the Slack channel is bound to,
-        shared, or else the client's home; and for a direct message or the
+        or the project a link names; else the project made for the Slack
+        channel by the first message there (`made_for`), and the client's
+        home once that one is archived; and for a direct message or the
         assistant pane, the sender's Personal project, private to them. The text is Slack's own: the app's mention is
         dropped, a mapped bot or person is their tag, and anyone else is
         plain and refused. A thread under an announcement the client posted
@@ -20103,7 +20105,20 @@ components:
             older one, changes nothing. 404 when the server never had the message.
           type: string
           maxLength: 32
-        public_context: {type: string, maxLength: 24000, description: "Public Slack context verified by the embedded app. Under primary sign-in the server replies without creating a session."}
+        public_context:
+          description: |
+            What people last said in the public channel around a message that
+            starts a thread there. The runs that message starts read it as
+            untrusted background. It is kept as nobody's message, and is
+            read only with an `audience` of `public_channel`.
+          type: string
+          maxLength: 24000
+        channel_name:
+          description: |
+            What the channel is called on Slack, without its `#`. The project
+            made for a channel nobody linked is named after it.
+          type: string
+          maxLength: 120
         app_user:
           description: The app's own bot user id, whose mention is not a tag.
           type: string
@@ -20148,6 +20163,12 @@ components:
           type: array
           maxItems: 500
           items: {type: string, maxLength: 32}
+        partial:
+          description: |
+            `members` are only the ones the app knows of, such as the person
+            asking, because Slack would not list them or there are too many.
+            Those named join, and nobody is taken out for not being named.
+          type: boolean
     SessionPosted:
       description: What one message posted to a session did, as a chat surface's root session or the console posts it.
       type: object
@@ -20170,7 +20191,6 @@ components:
         rule: {type: string}
         reason: {type: string}
         origin_delivery: {type: string, enum: [pending, sent, blocked, unconfirmed, connect]}
-        public_reply: {type: string, description: "A tool-free reply for the public Slack thread. No session or run was created."}
         repeated: {type: boolean, description: The message was already posted; nothing started again.}
     ThreadSurface:
       description: The thread on a client's surface this thread is. It never changes.
@@ -20494,6 +20514,33 @@ components:
           description: The built-in kind it behaves as.
           type: string
           enum: [team, account]
+    ProjectMadeFor:
+      description: |
+        The Slack channel or GitHub repository a project was made for, by the
+        first message someone sent there while nobody had linked it to a
+        project. What starts there is filed in this project until someone
+        links the place elsewhere, or archives the project.
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          type: string
+          enum: [slack, github]
+        id:
+          description: |
+            The place as its provider names it: a Slack team and channel
+            (`T0TEAM/C0TEAM`), or a repository in lower case (`acme/app`). A
+            Slack team alone, or none on GitHub, is the project the others
+            are kept under.
+          type: string
+          maxLength: 256
+        name:
+          description: What it is called there, such as `#releases` or `acme/app`.
+          type: string
+          maxLength: 256
+        private:
+          description: Not everyone in the workspace can open it there, so the project is read by its members alone.
+          type: boolean
     ProjectAccount:
       description: What an account project records about its customer.
       type: object
@@ -20553,6 +20600,8 @@ components:
         personal_owner:
           description: Immutable human subject for a server-provisioned personal project.
           type: string
+        made_for:
+          "$ref": "#/components/schemas/ProjectMadeFor"
         name:
           type: string
           maxLength: 63

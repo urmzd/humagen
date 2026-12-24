@@ -219,11 +219,13 @@ Custom embedding transports require a deployment that permits unguarded access. 
 With primary sign-in, add a project named `slack-app-<team ID in lowercase>` to the tenant policy.
 Allow the chat endpoints used by the entry agent and use `"inspect": "model"`.
 The embedded app creates the project on the first authorized question. A missing policy blocks the model call.
+Each channel [gets a project of its own](../architecture/projects.md#channels-and-repositories-with-a-project-of-their-own) under it. The guard is asked about those as `slack-app-<team ID in lowercase>`, so the policy needs no entry for each channel.
+To give one channel its own policy, add a project to the policy and link the channel to that project.
 Personal DMs use the person's own project.
 
 ### GitHub conversations
 
-Under primary sign-in, a GitHub user acts for no person. A GitHub run is the GitHub client's work, so the guard is asked under the client's home project.
+Under primary sign-in, a GitHub user acts for no person. A GitHub run is the GitHub client's work, so the guard is asked under the client's home project. A repository's own project, made under that home, is asked about as the home too. To give one repository its own policy, link it to a project the policy lists.
 The environment's client files its conversations in the `github` project by default. Set `HUMAGEN_GITHUB_HOME` to use another project ([GitHub reference](../reference/github.md)).
 Add a `github` entry under the tenant's `projects` in `policy.json`, and put each model destination in its `public` list. Without that entry, the guard refuses every GitHub model request.
 
@@ -239,10 +241,10 @@ A GitHub review sends large requests full of public logins, hashes and links, wh
 A GitHub run keeps that scope only while all of these are true for the client:
 
 1. The client is enabled.
-2. Its home is still the run's project.
+2. The run's project is still where the client files that repository: the project it is linked to, the one made for it, or the client's home.
 3. The reason it took the run still holds: the asker is still allowed by its `askers`, the automation still exists and is not paused, or automatic review is still on for the repository.
 
-A client homed at the workspace root sends no GitHub model request.
+A client homed at the workspace root keeps its repositories under a project named `github-repositories`. Add that entry to the policy. Without it, the guard refuses every GitHub model request.
 The project a client is homed in cannot be deleted. Change the client's home first.
 
 Every conversation a GitHub run keeps is keyed by its project, so what an agent was told under one project never reaches a request under another:

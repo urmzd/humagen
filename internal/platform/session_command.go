@@ -2,10 +2,13 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -140,7 +143,9 @@ func commandOutput(s string) (string, bool) {
 
 // commandsFor is what an agent sent only a message's words is sent: the
 // commands people ran in the session just before it, then the words. A
-// message with no command before it is its words alone.
+// message with no command before it is its words alone. Ahead of all that is
+// what people said there that asked no agent (unheardBy), unless the
+// workspace sends no history.
 func (p *Platform) commandsFor(tenant string, th threads.Thread, m threads.Message, agent string) string {
 	if th.Session == nil || !strings.HasPrefix(m.Prev, "m-") {
 		return m.Text
@@ -150,5 +155,28 @@ func (p *Platform) commandsFor(tenant string, th threads.Thread, m threads.Messa
 		return m.Text
 	}
 	names := p.shower(tenant)
-	return threads.Edits(p.editsFor(tenant, th, path, agent), names, threads.Commands(threads.CommandsBefore(path), names, m.Text))
+	words := threads.Edits(p.editsFor(tenant, th, path, agent), names, threads.Commands(threads.CommandsBefore(path), names, m.Text))
+	if p.Settings(tenant).History != HistoryRecent {
+		return words
+	}
+	return threads.WithUnheard(p.unheardBy(tenant, th, path, agent), names, words)
+}
+
+// unheardBy is what people said on path since the last message agent answered
+// here, asking no agent: its transcript has none of it.
+func (p *Platform) unheardBy(tenant string, th threads.Thread, path []threads.Message, agent string) []threads.Message {
+	if len(path) < 2 {
+		return nil
+	}
+	turns, err := p.Runs.Conversation(tenant, th.ID)
+	if err != nil && !errors.Is(err, runs.ErrNotFound) {
+		return nil
+	}
+	by := map[string][]string{}
+	for _, r := range turns {
+		if r.Parent == "" && r.Message != "" {
+			by[r.Message] = append(by[r.Message], r.Agent)
+		}
+	}
+	return threads.Unheard(path, func(id string) bool { return slices.Contains(by[id], agent) }, func(id string) bool { return len(by[id]) > 0 })
 }
