@@ -19476,8 +19476,8 @@ components:
         the client names as its `slack.machine` sends one, with `act_as` of
         that client. The thread is found by its surface, or started and filed
         where the platform says: the channel the Slack channel is bound to,
-        shared, or else the client's home, private for a direct message or
-        the assistant pane. The text is Slack's own: the app's mention is
+        shared, or else the client's home; and for a direct message or the
+        assistant pane, the sender's Personal project, private to them. The text is Slack's own: the app's mention is
         dropped, a mapped bot or person is their tag, and anyone else is
         plain and refused. A thread under an announcement the client posted
         is seeded with it (see `startThread`).
@@ -24053,9 +24053,10 @@ components:
     ClientHome:
       description: |
         Where a client files the threads it starts outside a channel bound to
-        one: direct messages, the assistant pane, an unbound channel, a GitHub
-        issue. Absent, they are filed in the workspace's `general` channel.
-        The channel must be one of the project's, not archived.
+        one: an unbound channel, a GitHub issue. Absent, they are filed in the
+        workspace's `general` channel. A direct message is not filed here: it
+        goes in the Personal project of the person who sent it. The channel
+        must be one of the project's, not archived.
       type: object
       required: [project]
       properties:

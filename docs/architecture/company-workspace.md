@@ -200,7 +200,10 @@ replay. Machines receive no personal project.
 Personal ownership narrows inherited Company ownership before role resolution.
 Membership widening, reparenting, deletion, subprojects, file adoption and Slack
 bindings are refused. Invitations and notification routing cannot add another
-human to that private audience. Completed ordinary work can be published after an explicit versioned audience
+human to that private audience. A direct message to a Slack client's app is
+filed in its sender's personal project. The client's machine reads that one
+conversation, to show the answer where it was asked, and nothing else there; with
+primary sign-in it may only deliver the runs it started. Completed ordinary work can be published after an explicit versioned audience
 preview. Private connected-source history requires a reviewed summary path; raw
 publication is refused. The run index retains its original accounting, while
 operational lists, counts, files, inbox addressing, manifests and live event

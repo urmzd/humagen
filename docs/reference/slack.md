@@ -19,7 +19,7 @@ The [guard policy](../guides/model-data-guard.md#shared-slack-conversations) mus
 | `/agent`, shortcuts, Home tab | No | Yes, from Humagen's sandbox manifest |
 | Inbox items about a run | No | In the run's thread, and on Home |
 | Several apps per workspace, as [clients](clients.md) | Yes: tenant, limits and allow-list come from the client | Reads one client's default agent and allow-list, in full as the client's `slack.machine`, though they name an agent that lives in a project the machine may not read. A mapped person's messages are the client's (threads with a surface, below). Nobody else starts a run (see [who can start a run](#who-can-start-a-run)) |
-| Channels bound to projects | Yes: a run in a bound Slack channel is filed in the channel it is bound to, and an untagged one answered by that channel's chain, else in the client's home | Yes: a mapped person's Slack thread is a Humagen thread filed by the binding, and announcements reach a bound general channel, caught up on after a restart or a reconnect, where a reply that mentions the app starts a thread seeded with the announcement |
+| Channels bound to projects | Yes: a run in a bound Slack channel is filed in the channel it is bound to, and an untagged one answered by that channel's chain, else in the client's home. A direct message is filed in its sender's Personal project | Yes: a mapped person's Slack thread is a Humagen thread filed by the binding, and announcements reach a bound general channel, caught up on after a restart or a reconnect, where a reply that mentions the app starts a thread seeded with the announcement |
 | Mentions of a person | No | In their direct messages with the app, with Open Thread and Reply, unless they are in the Slack thread already (they wrote there or were mentioned there with `<@U…>`). Experts named by a role are each told |
 | Background work and `notify` | No | A reply in the app's Slack thread the work was asked from, naming the person, with its one line and Open Session; else in their direct messages. See [background results](#background-results) |
 | Who asked | Recorded on the run, and the run acts for the person the team's clients map the Slack user to. Only someone they map asks at all (see [the webhook connector](#who-can-start-and-stop-a-run-on-the-webhook-connector)) | Recorded as the person, and acts for them (`act_as`): their message is theirs in the Humagen thread, and so are the runs it starts. Only someone the app's client maps asks at all. Someone else's words they ask about are asked for nobody, at their asking (`asked_by`). Tools that act as a person use the person's own credential |
@@ -388,7 +388,8 @@ channels a project answers in is the client's admins' to decide. An owner
 keeps or removes a binding an admin made. One Slack channel is bound to one channel, a direct message never,
 and archiving a channel unbinds it. `GET /api/v1/clients/{id}/bindings` lists a
 client's. A client's `home` (a project and one of its channels) is where
-everything else is filed.
+every other channel is filed. A direct message to the app is filed in the
+Personal project of the person who sent it.
 
 #### When the app listens
 
@@ -463,11 +464,26 @@ call for me?" is the one a message that names no agent is routed by
 ([overview](../architecture/overview.md)): a no, a failure and no agent to ask
 all leave the message unanswered.
 
-A thread is filed where its Slack channel is bound, else in the client's
-`home`. A client with no `home` files in the workspace's root, in no project,
-so no project lists its sessions: give it one (`PUT /api/v1/clients/{id}`, or the
-client's page in the console). A person's own project is not a place a client
-can file in: a machine never reads one, so the app could not show the answer.
+A direct message to the app is filed in the Personal project of the person who
+sent it, whatever the client's `home` is, and that person alone reads it. A
+person's first direct message makes the project if they have none. Any other
+thread is filed where its Slack channel is bound, else in the client's `home`.
+A client with no `home` files in the workspace's root, in no project, so no
+project lists its sessions: give it one (`PUT /api/v1/clients/{id}`, or the
+client's page in the console).
+
+The skills, notes and knowledge in a direct message are those of the workspace
+and of the person's Personal project. What belongs to another project, the
+client's `home` among them, does not reach it: ask for that in a channel bound to
+the project. An agent whose scope is another project does not answer in a direct
+message either.
+
+The client's `slack.machine` reads a direct message it hosts, so the app can
+show the answer, and nothing else in anyone's Personal project. With primary
+sign-in it does not read the conversation: it may deliver only the runs it
+started there. A direct message filed in a client's `home` before this rule keeps
+its place, and replies in its thread stay there. Send a new message to start in
+your Personal project.
 
 For a person the client maps, the Slack app posts each message into the Humagen
 thread its Slack thread is, as that person (`POST /api/v1/sessions?view=thread` with
@@ -478,12 +494,12 @@ client's `slack.machine` may, and the platform decides where the thread goes:
 |-------|------|
 | A thread in a bound channel | A shared thread in the bound channel |
 | A thread in an unbound channel | A shared thread in the client's home |
-| A direct message, or the assistant pane | A private thread in the client's home |
+| A direct message, or the assistant pane | A private thread in its sender's Personal project |
 
 Outside a bound channel the Slack thread is a root session (`POST /api/v1/sessions`
-with `surface`), filed in the client's home. Its audience follows the Slack
+with `surface`), filed as the table says. Its audience follows the Slack
 conversation the app reports, and a thread that reports none is private to the
-person asking. The answer goes back to the same Slack conversation in every
+person asking. A direct message is its sender's alone, whatever the app reports. The answer goes back to the same Slack conversation in every
 case: a public channel, a private channel, a group direct message or a direct
 message. Before each write the app asks `GET /api/v1/clients/{id}/delivery` with
 the channel and the thread's `ts`. The server allows a private run in a Slack

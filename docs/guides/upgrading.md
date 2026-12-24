@@ -1,5 +1,28 @@
 # Upgrading
 
+## Direct messages go to your Personal project
+
+A direct message to a Slack app is now filed in the Personal project of the
+person who sent it, in every sign-in mode. Without primary sign-in it was filed
+in the client's `home`.
+
+- `home` still files channels bound to no project, and GitHub issues and pull
+  requests. You do not need to change it.
+- A direct message no longer reaches what belongs to the `home` project: its
+  skills, notes, knowledge, limits, and agents whose scope is that project. It
+  has the workspace's and the person's own. If people rely on something of the
+  project's in direct messages, move it to the workspace, or ask in a channel
+  bound to the project.
+- If the server ships no agents of its own and the client's default agent has
+  the `home` project as its scope, choose another default. Otherwise nobody
+  answers direct messages.
+- From a direct message, an agent on the webhook connector can no longer post in
+  a Slack channel bound to no project. That is allowed only from the `home`
+  project.
+- Direct messages from before the upgrade stay where they are, and replies in
+  their threads stay with them. The next message that starts a thread is filed in
+  the Personal project.
+
 ## The Store's packs are one, Core
 
 Review and Code are part of Core now, so one install gives a workspace the
