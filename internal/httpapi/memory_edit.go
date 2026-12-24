@@ -16,23 +16,33 @@ func (s *Server) editPersonalMemory(w http.ResponseWriter, r *http.Request, who 
 		notFound(w)
 		return
 	}
-	s.editMemory(w, r, who, owner, "PUT /api/me/memory/{id}", string(auth.RunsWrite))
+	s.editOwnedMemory(w, r, who, owner, "PUT /api/me/memory/{id}", string(auth.RunsWrite))
 }
 func (s *Server) editAgentMemory(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	owner, found := s.agentToChange(w, r, who)
 	if !found {
 		return
 	}
-	s.editMemory(w, r, who, owner, "PUT /api/agents/{name}/memory/{id}", string(auth.AgentsWrite))
+	s.editOwnedMemory(w, r, who, owner, "PUT /api/agents/{name}/memory/{id}", string(auth.AgentsWrite))
 }
 func (s *Server) editProjectMemory(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 	owner, found := s.projectOwner(w, r, who, true)
 	if !found {
 		return
 	}
-	s.editMemory(w, r, who, owner, "PUT /api/projects/{name}/memory/{id}", string(auth.ProjectsWrite))
+	s.editOwnedMemory(w, r, who, owner, "PUT /api/projects/{name}/memory/{id}", string(auth.ProjectsWrite))
 }
-func (s *Server) editMemory(w http.ResponseWriter, r *http.Request, who auth.Principal, owner, route, rule string) {
+
+// editOwnedMemory is editMemory for a note a person, an agent or a project
+// keeps, its audit record filed under that owner.
+func (s *Server) editOwnedMemory(w http.ResponseWriter, r *http.Request, who auth.Principal, owner, route, rule string) {
+	s.editMemory(w, r, who, owner, r.PathValue("id"), auditedOwner(audit.Change{Action: "memory.edit", Resource: "memory", Route: route, Rule: rule}, owner))
+}
+
+// editMemory corrects one note of an owner's, keeping where it came from. The
+// caller has checked that who may change that owner's notes; change is the
+// audit record, which this completes with the note and what it was.
+func (s *Server) editMemory(w http.ResponseWriter, r *http.Request, who auth.Principal, owner, id string, change audit.Change) {
 	var before *memory.Note
 	notes, err := s.P.Memory.List(who.Tenant, owner)
 	if err != nil {
@@ -40,7 +50,7 @@ func (s *Server) editMemory(w http.ResponseWriter, r *http.Request, who auth.Pri
 		return
 	}
 	for _, note := range notes {
-		if note.ID == r.PathValue("id") {
+		if note.ID == id {
 			copy := note
 			before = &copy
 			break
@@ -73,7 +83,7 @@ func (s *Server) editMemory(w http.ResponseWriter, r *http.Request, who auth.Pri
 		}
 		details = &next
 	}
-	change := auditedOwner(audit.Change{Action: "memory.edit", Resource: "memory", ID: before.ID, Route: route, Rule: rule, Before: map[string]string{"kind": string(before.Kind), "status": string(before.Status)}}, owner)
+	change.ID, change.Before = before.ID, map[string]string{"kind": string(before.Kind), "status": string(before.Status)}
 	attempt, err := s.P.BeginAudit(who, change)
 	if err != nil {
 		s.problem(w, err)

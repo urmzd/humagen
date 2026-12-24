@@ -1203,6 +1203,8 @@ export type {
   AgentTemplateCatalog,
 } from "../../../packages/client/src/generated/types.ts";
 
+const inProject = (project?: string) => (project ? `?project=${encodeURIComponent(project)}` : "");
+
 export const api = {
   githubPull: (repo: string, number: number, page = 1) =>
     call<import("../../../packages/client/src/generated/types.ts").GitHubPull>(
@@ -1578,17 +1580,19 @@ export const api = {
       `/api/v1/agents/${encodeURIComponent(name)}/history`,
     ).then((r) => r.revisions),
 
-  memory: (agent: string) =>
-    call<{ notes: Note[] }>("GET", `/api/v1/agents/${encodeURIComponent(agent)}/memory`).then(
-      (r) => r.notes,
-    ),
+  /** An agent's own, or with `project` what it keeps for that project alone. */
+  memory: (agent: string, project?: string) =>
+    call<{ notes: Note[] }>(
+      "GET",
+      `/api/v1/agents/${encodeURIComponent(agent)}/memory${inProject(project)}`,
+    ).then((r) => r.notes),
   addMemory: (agent: string, text: string, details: Partial<NoteInput> = {}) =>
     call<Note>("POST", `/api/v1/agents/${encodeURIComponent(agent)}/memory`, { ...details, text }),
   /** Correct a note in place; it keeps who wrote it and where it came from. */
-  editMemory: (agent: string, id: string, input: NoteInput) =>
+  editMemory: (agent: string, id: string, input: NoteInput, project?: string) =>
     call<Note>(
       "PUT",
-      `/api/v1/agents/${encodeURIComponent(agent)}/memory/${encodeURIComponent(id)}`,
+      `/api/v1/agents/${encodeURIComponent(agent)}/memory/${encodeURIComponent(id)}${inProject(project)}`,
       input,
     ),
   /** Ask an agent's memory, or ask it to change: changes come back as proposals. */
@@ -1612,10 +1616,10 @@ export const api = {
         on,
       },
     ),
-  approveMemory: (agent: string, ids: string[]) =>
+  approveMemory: (agent: string, ids: string[], project?: string) =>
     call<{ approved: number }>(
       "POST",
-      `/api/v1/agents/${encodeURIComponent(agent)}/memory/approve`,
+      `/api/v1/agents/${encodeURIComponent(agent)}/memory/approve${inProject(project)}`,
       {
         ids,
       },
@@ -1896,10 +1900,10 @@ export const api = {
       "DELETE",
       `/api/v1/projects/${projectPath(project)}/memory/${encodeURIComponent(id)}`,
     ),
-  removeMemory: (agent: string, id: string) =>
+  removeMemory: (agent: string, id: string, project?: string) =>
     call<void>(
       "DELETE",
-      `/api/v1/agents/${encodeURIComponent(agent)}/memory/${encodeURIComponent(id)}`,
+      `/api/v1/agents/${encodeURIComponent(agent)}/memory/${encodeURIComponent(id)}${inProject(project)}`,
     ),
 
   branding: () => call<Branding>("GET", "/api/v1/branding"),

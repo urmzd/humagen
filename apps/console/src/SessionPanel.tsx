@@ -22,7 +22,7 @@ import type { Run } from "./adapter.ts";
 import { SessionBackground } from "./Background.tsx";
 import { agentShown } from "./branding.ts";
 import { Reference } from "./cards.tsx";
-import { guidanceOf, RepositoryGuidance, type RunGuidance } from "./RepositoryGuidance.tsx";
+import { guidanceOf, type RunGuidance } from "./RepositoryGuidance.tsx";
 import { AgentCallLane } from "./ResponseActivity.tsx";
 import { OriginMark } from "./refChips.tsx";
 import {
@@ -35,6 +35,7 @@ import {
 import { href } from "./route.ts";
 import {
   ContextSection,
+  InstructionsRow,
   type PanelOpen,
   Row,
   Section,
@@ -256,6 +257,7 @@ export function DetailsTab({
   active,
   specialists,
   coordinator,
+  places,
 }: WorkbenchTabProps) {
   const [view, setView] = useState<View>({ kind: "summary" });
   return (
@@ -293,6 +295,7 @@ export function DetailsTab({
           context: !limits,
           coordinator,
           specialists,
+          places,
         }}
       />
     </>
@@ -329,6 +332,8 @@ interface PanelSession {
   coordinator?: { agent: string; from: string };
   /** The agents with a thread of their own in the session. */
   specialists?: readonly { id: string; agent: string }[];
+  /** The workspace, then each project down to the session's own. */
+  places?: readonly { name: string; title: string }[];
 }
 
 /** The body of Details, in a view the caller holds: the summary, or what one of its rows opened. */
@@ -471,8 +476,15 @@ function Summary({
         <Row
           testId="details-coordinator"
           mark={<AgentMark name={coordinator.agent} size={18} />}
-          label={<span title={coordination.hint}>{agentShown(coordinator.agent)}</span>}
-          value={coordinatorFrom(coordinator.from)}
+          label={
+            <span
+              title={[coordinatorFrom(coordinator.from), coordination.hint]
+                .filter(Boolean)
+                .join(". ")}
+            >
+              {agentShown(coordinator.agent)}
+            </span>
+          }
           onOpen={
             calls.has(coordinator.agent)
               ? () => onView({ kind: "agent", name: coordinator.agent })
@@ -554,7 +566,6 @@ function Summary({
       ))}
     </Section>
   );
-  const guided = guidance && <RepositoryGuidance guidance={guidance} />;
   if (panel)
     return (
       <SessionSections
@@ -565,6 +576,17 @@ function Summary({
         open={panel.open}
         chosen={panel.chosen}
         origin={origin}
+        sources={{
+          places: panel.places ?? [],
+          // Who coordinates, then whoever else answered in it.
+          agents: [
+            ...new Set([
+              ...(coordinator ? [coordinator.agent] : []),
+              ...panel.runs.filter((r) => !r.parent).map((r) => r.agent),
+            ]),
+          ],
+        }}
+        guidance={guidance}
         context={panel.context}
         background={
           <SessionBackground
@@ -576,14 +598,17 @@ function Summary({
         outputs={made}
         agents={agents}
       >
-        {guided}
         {drewOn}
       </SessionSections>
     );
   return (
     <>
       {agents}
-      {guided}
+      {!!guidance?.length && (
+        <Section label={defaultCopy.instructionsWindow.title} testId="instructions">
+          <InstructionsRow guidance={guidance} />
+        </Section>
+      )}
       {made}
       {summary.environment.length > 0 && (
         <Section label={words.environment} testId="environment">

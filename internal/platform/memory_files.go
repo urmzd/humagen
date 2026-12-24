@@ -64,7 +64,7 @@ func (p *Platform) MemoryActor(who auth.Principal) drive.Actor {
 			if !seer.MemoryOwner(memory.ConversationOwner(t.Thread)) {
 				return drive.Grant{}
 			}
-			change := p.mayChangeConversationNotes(who, t.Thread) == nil
+			change := p.MayChangeConversationNotes(who, t.Thread) == nil
 			return drive.Grant{Read: true, Propose: who.Can(auth.RunsWrite), Write: change, Approve: change}
 		}
 		return drive.Grant{}

@@ -190,6 +190,20 @@ const words = defaultCopy.threads;
  * starting runs, and a project whose role is not known here is the
  * server's to decide.
  */
+/** The workspace, then each project down to `name`, each by what people see for it. */
+function placesOf(
+  projects: ProjectView[],
+  name: string,
+  workspace: string,
+  personalProject?: string,
+): { name: string; title: string }[] {
+  const steps = projects.find((p) => p.name === name)?.path.map((step) => step.name) ?? [name];
+  return ["", ...steps.filter(Boolean)].map((step) => ({
+    name: step,
+    title: projectTitle(projects, step, workspace, personalProject),
+  }));
+}
+
 /**
  * The wave down a thread's left edge: a tick per message and per answer, as
  * long as what it says. A message previews its own words; an answer, its
@@ -2328,6 +2342,7 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    places={placesOf(projects, th.project, workspaceName, personalProject)}
                     active={
                       active.rows.length > 0 && (
                         <ActiveRuns active={active} canStop={posts} onLeave={() => openPanel()} />

@@ -15,18 +15,15 @@ import {
   SlackIcon,
   UserIcon,
   UsersIcon,
-  XIcon,
 } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import {
   ComposerDock,
-  DecisionPair,
   Drawer,
   DrawerFooter,
   type MarkState,
   StateMark,
   useComposerDock,
-  WordsRow,
 } from "@humagen/web";
 import {
   type FormEvent,
@@ -45,7 +42,6 @@ import {
   type Client,
   type CorpusBrief,
   coworking,
-  type Note,
   type ProjectAccount,
   type ProjectAction,
   type ProjectCorpora,
@@ -62,7 +58,9 @@ import { needsYou } from "./conversationList.ts";
 import { inWords } from "./cron.ts";
 import { DataTable } from "./DataTable.tsx";
 import { age } from "./format.ts";
+import { lazyPage } from "./lazy.tsx";
 import { NewProjectForm } from "./NewProject.tsx";
+import { type OpenedWindow, useWindow } from "./openedWindow.ts";
 import { ProjectActionItems } from "./ProjectActionItems.tsx";
 import { PostUpdate, ProjectHistory, ProjectPeople } from "./ProjectTabs.tsx";
 import {
@@ -77,7 +75,6 @@ import {
 } from "./projects.ts";
 import { href, type ProjectSort } from "./route.ts";
 import { ScheduleForm } from "./Schedules.tsx";
-import { rowAction } from "./SessionSections.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
 import { type AgentSessionSummary, isRootSession, sessionCenter } from "./sessionCenter.ts";
 import { slackChannel, slackRef } from "./slack-ref.ts";
@@ -98,7 +95,6 @@ import {
   pageLede,
   pageTitle,
   primary,
-  rows,
   SearchField,
   SkeletonRows,
   textAction,
@@ -107,6 +103,17 @@ import {
 
 const words = defaultCopy.projects;
 const here = words.page;
+
+const InstructionsWindow = lazyPage(
+  () => import("./SessionWindows.tsx"),
+  (m) => m.ProjectInstructionsWindow,
+  { frame: "none" },
+);
+const MemoryWindow = lazyPage(
+  () => import("./SessionWindows.tsx"),
+  (m) => m.ProjectMemoryWindow,
+  { frame: "none" },
+);
 const fail = (set: (m: string) => void, fallback: string) => (e: unknown) =>
   set(e instanceof ApiError ? e.message : fallback);
 
@@ -516,7 +523,7 @@ function EditProject({
 
 /** A row's one action: quiet text, no underline, a full hit area on touch. */
 const quietAction =
-  "inline-flex min-h-8 pointer-coarse:min-h-11 items-center rounded-aui px-2 -mr-2 max-sm:mr-0 text-aui-sm text-aui-muted transition-colors group-hover:text-aui-fg hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent motion-reduce:transition-none";
+  "inline-flex min-h-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11 items-center justify-center rounded-aui px-2 -mr-2 max-sm:mr-0 text-aui-sm text-aui-muted transition-colors group-hover:text-aui-fg hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent motion-reduce:transition-none";
 /** Rows on hairlines, with no box round them. */
 const hairlines = "divide-y divide-[var(--humagen-rule)]";
 
@@ -542,6 +549,8 @@ interface SetupItem {
   done: boolean | undefined;
   action?: CardAction;
   sheet?: (close: () => void) => ReactNode;
+  /** In place of a sheet: the window its action opens, for what is read and edited as a list. */
+  window?: (opened: OpenedWindow) => ReactNode;
   /** Whether its sheet is open, for a sheet the page's address names, with `onOpenChange`. */
   open?: boolean;
   /** Opens or closes its sheet through the address. Left out, the row keeps its own. */
@@ -550,8 +559,8 @@ interface SetupItem {
 
 /**
  * One row of the setup: its mark, its name, a muted line on what it holds,
- * and its one action at the right, which opens a sheet beside the page. The
- * whole row is the action's target. As a step, the mark says whether it is
+ * and its one action at the right, which opens a sheet beside the page, or a
+ * window over it for its instructions and memory (DES-187). The whole row is the action's target. As a step, the mark says whether it is
  * done. A sheet with an address is open while the address names it.
  */
 function SetupRow({ item, step }: { item: SetupItem; step: boolean }) {
@@ -560,7 +569,8 @@ function SetupRow({ item, step }: { item: SetupItem; step: boolean }) {
   const setOpen = (next: boolean) => (item.onOpenChange ? item.onOpenChange(next) : setOwn(next));
   const opener = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const { action, sheet } = item;
+  const { action, sheet, window: over } = item;
+  const { drawn, show, props: opened } = useWindow();
   const done = item.done === true;
   return (
     <li
@@ -588,26 +598,30 @@ function SetupRow({ item, step }: { item: SetupItem; step: boolean }) {
           </span>
         )}
       </span>
-      {action && sheet && (
+      {action && (sheet || over) && (
         <>
           <button
             ref={opener}
             type="button"
             aria-label={action.label}
+            aria-haspopup="dialog"
             // The row is the target: a press anywhere on it opens the sheet.
             className={`${quietAction} shrink-0 after:absolute after:inset-0 after:content-['']`}
-            onClick={() => setOpen(true)}
+            onClick={(press) => (over ? show(press) : setOpen(true))}
           >
             {action.text}
           </button>
-          <Drawer
-            open={open}
-            onClose={() => setOpen(false)}
-            returnFocus={opener}
-            title={action.heading}
-          >
-            {open && sheet(() => setOpen(false))}
-          </Drawer>
+          {drawn && over?.(opened)}
+          {sheet && (
+            <Drawer
+              open={open}
+              onClose={() => setOpen(false)}
+              returnFocus={opener}
+              title={action.heading}
+            >
+              {open && sheet(() => setOpen(false))}
+            </Drawer>
+          )}
         </>
       )}
     </li>
@@ -920,58 +934,6 @@ function Recents({
   );
 }
 
-/** The instructions every session in the project is sent, as a whole, from the version read. */
-function InstructionsForm({
-  project,
-  onSaved,
-  onCancel,
-}: {
-  project: ProjectView;
-  onSaved: () => void;
-  onCancel: () => void;
-}) {
-  const [draft, setDraft] = useState(project.instructions ?? "");
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setProblem(null);
-    api
-      .updateProject(project.name, updateOf(project, { instructions: draft }))
-      .then(onSaved)
-      .catch((err: unknown) => {
-        fail(setProblem, here.instructions.failed)(err);
-        setSaving(false);
-      });
-  };
-  return (
-    <form onSubmit={save} className="flex min-w-0 flex-col gap-3">
-      <textarea
-        aria-label={here.instructions.title}
-        // biome-ignore lint/a11y/noAutofocus: the sheet opens because the person asked to write them
-        autoFocus
-        className={`${field} h-auto min-h-56 py-2`}
-        value={draft}
-        maxLength={4000}
-        disabled={saving}
-        onChange={(e) => setDraft(e.target.value)}
-      />
-      <span className="self-end text-aui-2xs text-aui-muted tabular-nums">
-        {here.instructions.count(draft.length)}
-      </span>
-      <Problem message={problem} />
-      <SheetButtons
-        busy={saving}
-        label={here.save}
-        disabled={draft === (project.instructions ?? "")}
-        onCancel={onCancel}
-      />
-    </form>
-  );
-}
-
 /** The one way to fill an empty sheet: a link, drawn as a button, to the page that does it. */
 function fillLink(action: { text: string; to: string }) {
   return (
@@ -1070,132 +1032,6 @@ function ContextForm({
       <Problem message={problem} />
       <SheetButtons busy={saving} label={here.save} disabled={same} onCancel={onCancel} />
     </form>
-  );
-}
-
-/**
- * What every session in the project is sent: its notes, and those waiting to
- * become notes. Whoever decides the project's notes keeps or discards what
- * waits and forgets what is kept; whoever may propose adds one.
- */
-function MemorySheet({
-  project,
-  canDecide,
-  canPropose,
-  onChanged,
-}: {
-  project: string;
-  canDecide: boolean;
-  canPropose: boolean;
-  onChanged: () => void;
-}) {
-  const [notes, setNotes] = useState<Note[] | null>(null);
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const read = () =>
-    api
-      .projectMemory(project)
-      .then(setNotes)
-      .catch(() => setNotes([]));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: read once per project
-  useEffect(() => {
-    void read();
-  }, [project]);
-  const act = (work: Promise<unknown>) => {
-    setBusy(true);
-    setProblem(null);
-    work
-      .then(() => {
-        onChanged();
-        return read();
-      })
-      .catch(fail(setProblem, here.memory.failed))
-      .finally(() => setBusy(false));
-  };
-  if (notes === null) return <SkeletonRows count={3} />;
-  const kept = notes.filter((n) => n.status === "approved");
-  const waiting = notes.filter((n) => n.status === "pending");
-  const noteRow = (n: Note, controls: ReactNode) => (
-    <WordsRow key={n.id} end={controls}>
-      {n.text}
-    </WordsRow>
-  );
-  return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <Problem message={problem} />
-      {waiting.length > 0 && (
-        <section aria-label={here.memory.waiting} className="flex min-w-0 flex-col gap-1">
-          <h3 className="text-aui-xs font-medium text-aui-muted">{here.memory.waiting}</h3>
-          <ul className={rows}>
-            {waiting.map((n) =>
-              noteRow(
-                n,
-                canDecide && (
-                  <DecisionPair
-                    about={n.text}
-                    busy={busy}
-                    onDecline={() => act(api.removeProjectMemory(project, n.id))}
-                    onApprove={() => act(api.approveProjectMemory(project, [n.id]))}
-                  />
-                ),
-              ),
-            )}
-          </ul>
-        </section>
-      )}
-      <section aria-label={here.memory.kept} className="flex min-w-0 flex-col gap-1">
-        {waiting.length > 0 && (
-          <h3 className="text-aui-xs font-medium text-aui-muted">{here.memory.kept}</h3>
-        )}
-        {kept.length === 0 ? (
-          <Empty inline title={here.memory.none} />
-        ) : (
-          <ul className={rows}>
-            {kept.map((n) =>
-              noteRow(
-                n,
-                canDecide && (
-                  <button
-                    type="button"
-                    className={rowAction}
-                    disabled={busy}
-                    aria-label={here.memory.forgetLabel(n.text)}
-                    title={here.memory.forget}
-                    onClick={() => act(api.removeProjectMemory(project, n.id))}
-                  >
-                    <XIcon size={16} aria-hidden />
-                  </button>
-                ),
-              ),
-            )}
-          </ul>
-        )}
-      </section>
-      {(canDecide || canPropose) && (
-        <form
-          className="flex min-w-0 flex-col gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!text.trim()) return;
-            act(api.addProjectMemory(project, text.trim()).then(() => setText("")));
-          }}
-        >
-          <Label text={here.memory.note}>
-            <textarea
-              className={`${field} h-auto min-h-20 py-2`}
-              value={text}
-              maxLength={300}
-              disabled={busy}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </Label>
-          <button type="submit" className={`${button} self-end`} disabled={busy || !text.trim()}>
-            {here.memory.add}
-          </button>
-        </form>
-      )}
-    </div>
   );
 }
 
@@ -1823,6 +1659,13 @@ export function ProjectPage({
   const mayNote = may("notes") || may("propose");
   const canSchedule = canEdit && can("schedules:write") && agents.length > 0;
   const canLink = canEdit && can("clients:write");
+  // Where its sessions' instructions and memory come from, the workspace first.
+  const places = [
+    { name: "", title: workspaceName },
+    ...p.path
+      .filter((step) => step.name)
+      .map((step) => ({ name: step.name, title: titleOf(step, workspaceName) })),
+  ];
   const items: SetupItem[] = [
     {
       key: "instructions",
@@ -1849,21 +1692,15 @@ export function ProjectPage({
               heading: here.instructions.title,
             }
           : undefined,
-      sheet: (close) =>
-        canEdit ? (
-          <InstructionsForm
-            project={p}
-            onCancel={close}
-            onSaved={() => {
-              close();
-              changed();
-            }}
-          />
-        ) : (
-          <p className="whitespace-pre-line break-words text-aui-sm text-aui-fg">
-            {p.instructions}
-          </p>
-        ),
+      window: (opened) => (
+        <InstructionsWindow
+          {...opened}
+          places={places}
+          name={p.name}
+          canEdit={canEdit}
+          onChanged={changed}
+        />
+      ),
     },
     {
       key: "context",
@@ -1926,11 +1763,14 @@ export function ProjectPage({
         notes === 0 && mayNote
           ? { text: here.memory.addRow, label: here.memory.addLabel, heading: here.memory.title }
           : { text: here.memory.view, label: here.memory.viewLabel, heading: here.memory.title },
-      sheet: () => (
-        <MemorySheet
-          project={p.name}
+      window: (opened) => (
+        <MemoryWindow
+          {...opened}
+          places={places}
+          name={p.name}
           canDecide={may("notes")}
           canPropose={may("propose")}
+          adding={notes === 0 && mayNote}
           onChanged={changed}
         />
       ),

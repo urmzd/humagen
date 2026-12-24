@@ -3354,6 +3354,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/sessions/{id}/memory":                                 {"id": sessionContract["id"]},
 		"/api/sessions/{id}/memory/approve":                         {"id": sessionContract["id"]},
 		"/api/sessions/{id}/memory/{note}":                          {"id": sessionContract["id"]},
+		"/api/v1/sessions/{id}/memory/{note}":                       {"id": sessionContract["id"], "note": sessionContract["note"]},
 		"/api/alerts/{id}":                                          {"id": sessionContract["alert"]},
 		"/api/alerts/{id}/review":                                   {"id": sessionContract["alert"]},
 		"/api/alerts/{id}/triage":                                   {"id": sessionContract["alert"]},
@@ -3527,7 +3528,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		}
 		if refusesUnknownFields(op) {
 			caller := acme
-			if op.path == computersRoute || strings.HasPrefix(op.path, "/api/sessions/") || strings.HasPrefix(op.path, "/api/messages/") || op.path == "/api/alerts/{id}" || op.path == "/api/alerts/{id}/triage" {
+			if op.path == computersRoute || strings.HasPrefix(op.path, "/api/sessions/") || strings.HasPrefix(op.path, "/api/messages/") || op.path == "/api/v1/sessions/{id}/memory/{note}" || op.path == "/api/alerts/{id}" || op.path == "/api/alerts/{id}/triage" {
 				caller = sessionContract["token"]
 			}
 			if strings.HasPrefix(op.path, "/api/me/memory") || strings.HasPrefix(op.path, "/api/agent-setups/") || strings.HasSuffix(op.path, "/skill-draft") || strings.HasSuffix(op.path, "/decision-memory") {

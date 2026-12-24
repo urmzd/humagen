@@ -1,9 +1,10 @@
 import { defaultCopy } from "@humagen/components";
-import { CompactIcon } from "@humagen/renderweb";
+import { CompactIcon, smallButton } from "@humagen/renderweb";
+import { Button } from "@humagen/renderweb/ui/button";
 import { useId, useState } from "react";
 import type { Run } from "./adapter.ts";
 import { ApiError, api, type SessionCompaction } from "./api.ts";
-import { button, Checkpoint } from "./ui.tsx";
+import { Checkpoint } from "./ui.tsx";
 import { compact } from "./usage.ts";
 
 const words = defaultCopy.sessionCompact;
@@ -20,11 +21,14 @@ export function SessionCompact({
   compaction,
   onAsked,
   size = "sm",
+  plain = false,
 }: {
   thread: string;
   compaction: SessionCompaction | undefined;
   onAsked: (next: SessionCompaction) => void;
   size?: "sm" | "xs";
+  /** The button alone until it is pressed: what it does is said on hover and to a screen reader. */
+  plain?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState("");
@@ -56,20 +60,22 @@ export function SessionCompact({
         <span
           id={line}
           role="status"
-          className="min-w-0 text-aui-muted"
+          className={plain && ready && !pressed ? "sr-only" : "min-w-0 text-aui-muted"}
           title={compaction.by ? words.askedBy(compaction.by) : undefined}
         >
           {asking ? words.asking : words[compaction.status]}
         </span>
-        <button
-          type="button"
+        <Button
+          size="sm"
+          variant="secondary"
           aria-disabled={!ready}
           aria-describedby={line}
+          title={plain ? words.ready : undefined}
           onClick={ask}
-          className={`${button} h-7 shrink-0 px-2 text-aui-xs aria-disabled:cursor-default aria-disabled:opacity-50 pointer-coarse:min-h-11`}
+          className={`${smallButton} ml-auto shrink-0 aria-disabled:cursor-default aria-disabled:opacity-50`}
         >
           {words.button}
-        </button>
+        </Button>
       </div>
       {problem && (
         <p role="alert" className="text-aui-bad text-aui-xs">

@@ -385,15 +385,16 @@ test("Agents names the one that answers the session first, and where that is set
   details({ agent: "lead", from: "thread" });
   const agents = { name: defaultCopy.details.agents };
   const section = await screen.findByRole("region", agents);
-  assert.match(section.textContent ?? "", new RegExp(`Lead${from.thread}`));
+  assert.match(section.textContent ?? "", /Lead/);
+  // Where it is set is on hover, so the row is the agent and nothing beside it.
+  const setIn = (el: HTMLElement) =>
+    [...el.querySelectorAll("[title]")].map((t) => t.getAttribute("title")).join(" ");
+  assert.match(setIn(section), new RegExp(from.thread));
   // Not the entry agent from the branding: the session's own answer.
   assert.doesNotMatch(section.textContent ?? "", /Humagen/);
   cleanup();
   details({ agent: "humagen", from: "project:~" });
-  assert.match(
-    (await screen.findByRole("region", agents)).textContent ?? "",
-    new RegExp(from.workspace),
-  );
+  assert.match(setIn(await screen.findByRole("region", agents)), new RegExp(from.workspace));
   cleanup();
   // Nobody coordinates: no agent is named in its place.
   details(undefined);

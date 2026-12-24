@@ -2005,7 +2005,12 @@ async function shoot(
   const inspectorClose = page
     .locator("dialog[data-layer='inspector'][open] > header button")
     .last();
-  if (await inspectorClose.count()) await inspectorClose.click({ trial: true, timeout: 5_000 });
+  // A window opened from the inspector covers it, as it should: then there is nothing to reach.
+  const covered = await page
+    .locator("dialog[aria-modal='true'][open]:not([data-layer='inspector'])")
+    .count();
+  if (!covered && (await inspectorClose.count()))
+    await inspectorClose.click({ trial: true, timeout: 5_000 });
   await sleep(300);
   const file = join(out, vp.name, `${s.name}.png`);
   await page.screenshot({ path: file });
