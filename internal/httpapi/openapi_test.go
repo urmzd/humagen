@@ -2853,6 +2853,20 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// nothing, in a Slack channel bound to the announcement's project.
 	c.call(appMachine, "PUT", deliveries, "/api/inbox/"+news.str("id")+"/deliveries/app", `{"channel":"C01RENEW","ts":"1700000000.000300"}`, http.StatusNoContent)
 	c.call(appMachine, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"text":"<@UAPP> still on?","act_as":{"client":"app","user":"U01ANA"},"surface":{"client":"app","channel":"C01RENEW","ts":"1700000000.000300","message":"1700000000.000400","app_user":"UAPP"}}`, http.StatusGone)
+	// A person deletes their message in Slack, and the app says so here
+	// (TestAChatServiceEditsAndDeletesAPersonsMessage deletes one it has).
+	retract := "/api/v1/clients/{id}/messages/{ts}"
+	c.call(appMachine, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.007000", "", http.StatusBadRequest)
+	if _, _, err := f.p.Threads.Start("acme", threads.Thread{
+		Channel: "general", Visibility: threads.Shared, Surface: &threads.Surface{Client: "app", Channel: "C01RENEW", TS: "1700000000.008000"},
+	}, threads.Message{By: "00u-ana", Text: "never mind", SurfaceID: "1700000000.008000"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.call(appMachine, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.008000?channel=C01RENEW", "", http.StatusOK); got.field("archived") != true || got.field("message") != "m-1" {
+		t.Errorf("a deleted message's conversation = %s", got.raw)
+	}
+	c.call(appMachine, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.007000?channel=C01RENEW", "", http.StatusNotFound)
+	c.call(acme, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.007000?channel=C01RENEW", "", http.StatusNotFound)
 	started := c.call(ana, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"project":"Field","channel":"renewals","visibility":"shared","title":"Globex renewal","text":"@helper when does Globex renew? @vic @sme:billing"}`, http.StatusCreated)
 	tid, _ := obj(started.field("thread"))["id"].(string)
 	if started.str("rule") != "tagged" || len(sliceOf(started.field("runs"))) != 1 || len(sliceOf(started.field("notified"))) != 1 {

@@ -152,6 +152,7 @@ var machineRoutes = []string{
 	"GET /api/v1/clients/{id}/accounts/{account}",
 	"GET /api/v1/clients/{id}/bindings",
 	"GET /api/v1/clients/{id}/delivery",
+	"DELETE /api/v1/clients/{id}/messages/{ts}",
 	"POST /api/v1/runs",
 	"GET /api/v1/runs/{id}",
 	"POST /api/v1/runs/{id}/stop",

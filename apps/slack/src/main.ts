@@ -84,6 +84,7 @@ async function main() {
     codeChannels: config.slack.codeChannels,
     plans: recovery.plans,
     follows: recovery.follows,
+    replies: recovery.replies,
     log,
   });
   // The runs the last process followed are followed on from here.

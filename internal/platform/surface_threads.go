@@ -48,6 +48,9 @@ type SurfaceRef struct {
 	// Message is the message's own ts, which makes posting it again change
 	// nothing. Empty is TS: the message that starts the thread.
 	Message string `json:"message,omitempty"`
+	// Edited is the ts of the edit, when the message is one its author changed
+	// after it was posted: its words then replace what it said (revise).
+	Edited string `json:"edited,omitempty"`
 	// AppUser is the app's own bot user id, whose mention is how a channel
 	// message reaches the app and is not a tag.
 	AppUser string `json:"app_user,omitempty"`
@@ -244,6 +247,9 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 	if in.Listen {
 		return Posted{}, ErrNotListening
 	}
+	if ref.Edited != "" {
+		return Posted{}, errEditedNothing
+	}
 	if err := p.observeSlackChannel(c, ref.Channel); err != nil {
 		return Posted{}, err
 	}
@@ -426,6 +432,9 @@ func (p *Platform) surfaceOfPost(who auth.Principal, th threads.Thread, in Messa
 	}
 	if err := surfaceRoot(th, in.Surface.surface(c.ID)); err != nil {
 		return nil, err
+	}
+	if in.Surface.Edited != "" && !slackTS(in.Surface.Edited) {
+		return nil, fmt.Errorf("%w: an edit is named by its Slack ts", threads.ErrInvalid)
 	}
 	return &surfaced{client: c, ref: *in.Surface}, nil
 }

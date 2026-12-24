@@ -102,6 +102,7 @@ import {
   HumagenError,
   type InboxNotice,
   type Receipt,
+  type Retraction,
   type Run,
   type StreamItem,
   type SurfaceRef,
@@ -115,6 +116,15 @@ import { eventKey, runId, type Session, sessionName, sessionOf, threadKey } from
 import { memoryPlanStore, PlanCanvas, type PlanStore } from "./plancanvas.ts";
 import { type Author, Presenter } from "./present.tsx";
 import { listedIn, promptIn, recordedOf, settleCard, settledElsewhere } from "./questions.tsx";
+import {
+  type ChangedMessage,
+  changeOf,
+  type Deleted,
+  type Edited,
+  memoryReplies,
+  type Replies,
+  type Reply,
+} from "./revisions.ts";
 import { type Envelope, type SlackApi, SlackError } from "./slack.ts";
 
 /**
@@ -178,6 +188,8 @@ export interface AppOptions {
    * Left out, kept in memory.
    */
   follows?: Follows;
+  /** What was posted for each message, so it goes with the message. Left out, kept in memory. */
+  replies?: Replies;
   log?: (line: string) => void;
 }
 
@@ -236,6 +248,16 @@ interface Job {
    * nothing is shown: no reaction, no status, no notice.
    */
   listen?: boolean;
+  /** The text is an edit of a message Humagen may have already, made at this Slack ts. */
+  edited?: string;
+  /** The status the message shows as a reaction, from the turn this one replaces. */
+  shown?: Turn["status"];
+  /**
+   * The message went, or says something else now, while it was being answered:
+   * the turn is let go, what it showed is removed, and an edited message is
+   * asked again as `redo`.
+   */
+  taken?: { redo: Job | null };
 }
 
 type Item =
@@ -243,6 +265,8 @@ type Item =
   | { type: "record"; run: Run }
   | { type: "stopped"; run?: Run }
   | { type: "broken"; error: Error }
+  /** The message being answered was deleted or edited: the turn lets go. */
+  | { type: "taken" }
   | { type: "tick" };
 
 /** A run being followed right now. */
@@ -250,12 +274,15 @@ interface Live {
   run?: Run;
   /** Stop was pressed. The run is followed until humagen says how it ended. */
   stopped: boolean;
+  presenter?: Presenter;
   wake(item: Item): void;
 }
 
 interface Thread {
   queue: QueueState;
   jobs: Map<string, Job>;
+  /** The job being answered. */
+  current?: Job;
   live?: Live;
 }
 
@@ -644,6 +671,8 @@ export class App {
   private readonly plans: PlanCanvas;
   /** The runs being followed, kept where the next process finds them. */
   private readonly follows: Follows;
+  /** What was posted for each message, kept where the next process finds it. */
+  private readonly replies: Replies;
 
   /**
    * Slack, with blocks it refuses as invalid sent again without its own
@@ -685,6 +714,7 @@ export class App {
       ...(opts.titleWaits ? { titleWaits: opts.titleWaits } : {}),
     });
     this.follows = opts.follows ?? memoryFollows();
+    this.replies = opts.replies ?? memoryReplies();
     this.plans = new PlanCanvas(slack, opts.plans ?? memoryPlanStore(), {
       botUser: opts.botUser,
       names: this.names,
@@ -1025,6 +1055,8 @@ export class App {
   private async onEvent(event: SlackEvent): Promise<void> {
     if (!event || event.metadata?.event_type === "humagen_console_reply") return;
     if (event.type === "reaction_added") return this.onReaction(event);
+    const change = changeOf(event, this.opts.botUser);
+    if (change) return change.kind === "deleted" ? this.onDeleted(change) : this.onEdited(change);
     if (event.type === "app_home_opened") {
       if (event.tab === "home" && event.user) await this.publishHome(event.user);
       // The app's messages: Slack offers the suggested prompts above the composer.
@@ -1357,12 +1389,30 @@ export class App {
     let queued = waited;
     while (job) {
       let outcome: "done" | "failed" | "stopped" = "failed";
+      thread.current = job;
       try {
         outcome = await this.answer(thread, job, queued);
       } catch (e) {
         this.log(`turn failed: ${(e as Error).message}`);
       }
+      if (job.taken) {
+        // Its message went or changed. What waits behind it was not stopped.
+        outcome = "done";
+        const again: Job | null = await this.letGo(job, thread.live).catch((e: Error) => {
+          this.log(`a changed message was not cleaned up: ${e.message}`);
+          return null;
+        });
+        if (again) {
+          thread.live = undefined;
+          thread.jobs.delete(job.key);
+          thread.jobs.set(again.key, again);
+          job = again;
+          queued = false;
+          continue;
+        }
+      }
       thread.live = undefined;
+      thread.current = undefined;
       thread.jobs.delete(job.key);
       let [queue, effect] = queueReduce(thread.queue, { type: "turnEnded", outcome });
       if (queue.status === "held" && queue.heldReason === "stopped") {
@@ -1478,7 +1528,7 @@ export class App {
     // Continue in a Code Channel is offered under an answer this app keyed by its thread.
     let movable = false;
     const items = new Mailbox<Item>();
-    const live: Live = { stopped: false, wake: (item) => items.push(item) };
+    const live: Live = { stopped: Boolean(job.taken), wake: (item) => items.push(item) };
     thread.live = live;
     // The looks are read before the turn is shown, so its first message carries its agent.
     await this.agents().catch(() => [] as Agent[]);
@@ -1508,13 +1558,20 @@ export class App {
       capabilities: this.capabilities,
       log: (line) => this.log(line),
       ...(this.opts.now ? { now: this.opts.now } : {}),
-      ...(queued ? { shown: "queued" as const } : {}),
+      ...(queued ? { shown: "queued" as const } : job.shown ? { shown: job.shown } : {}),
+      onMessage: (ts) => {
+        const reply = this.replyTo(job);
+        this.replies.set({ ...reply, messages: [...reply.messages, ts] });
+      },
       ...(this.code ? { codeChannel: () => movable && Boolean(this.code?.available) } : {}),
       // Slack said the session is the channel: its context bar and name follow the run.
       onCodeChannel: () => {
         if (live.run) this.track(this.chrome.sync(job.session.channel, live.run));
       },
     });
+
+    live.presenter = presenter;
+    if (job.taken) presenter.withdraw();
 
     let placed: Awaited<ReturnType<App["place"]>>;
     let agent = job.again?.agent ?? "";
@@ -1665,8 +1722,9 @@ export class App {
     }
 
     live.run = run;
+    this.replies.set({ ...this.replyTo(job), run: run.id });
     if (live.stopped) {
-      // Stop was pressed while the run was being started, so it is told now.
+      // Stop was pressed, or its message went, while the run was being started: it is told now.
       const told = await this.humagen.stopRun(run.id).catch(() => undefined);
       items.push({ type: "stopped", run: told });
     }
@@ -1721,7 +1779,7 @@ export class App {
   }
 
   /** Where on Slack a message of this job's thread was posted. */
-  private surfaceOf(job: Job, messageTs: string): SurfaceRef {
+  private surfaceOf(job: Job, messageTs: string, edited?: string): SurfaceRef {
     return {
       client: this.opts.clientId ?? "",
       channel: job.session.channel,
@@ -1729,7 +1787,34 @@ export class App {
       message: messageTs,
       app_user: this.opts.botUser,
       ...(job.files ? { files: true } : {}),
+      ...(edited ? { edited } : {}),
     };
+  }
+
+  /**
+   * Post to the humagen conversation a Slack thread is. A Slack channel bound
+   * to a project is that project's channel: its threads, announcements and
+   * limits are the project's, so it posts as before. Everywhere else, a
+   * direct message or a thread in any other channel, the Slack thread is a
+   * session, which the console lists. A thread there that began before
+   * sessions is a conversation still: humagen says so by code, with nothing
+   * kept, and it is posted to as one.
+   */
+  private async poster(channel: string, sessionOnly = false) {
+    const to = { conversation: (await this.bridgeControls(channel)).policy.bound };
+    const post = async (body: ThreadPostRequest) => {
+      if (!to.conversation) {
+        try {
+          return await this.humagen.postSession(body);
+        } catch (e) {
+          if (!(e instanceof HumagenError && e.code === THREAD_BEFORE_SESSIONS)) throw e;
+          to.conversation = true;
+        }
+      }
+      if (sessionOnly) throw new Error("Shared session required");
+      return this.humagen.postThread(body);
+    };
+    return { post, to };
   }
 
   /**
@@ -1742,25 +1827,10 @@ export class App {
    * the announcement, ahead of these messages.
    */
   private async cowork(job: Job, asking: ActAs): Promise<ThreadPosted> {
-    // A Slack channel bound to a project is that project's channel: its
-    // threads, announcements and limits are the project's, so it posts as
-    // before. Everywhere else, a direct message or a thread in any other
-    // channel, the Slack thread is a session, which the console lists.
-    // A thread there that began before sessions is a conversation still:
-    // humagen says so by code, with nothing kept, and it is posted to as one.
-    let conversation = (await this.bridgeControls(job.session.channel)).policy.bound;
-    const post = async (body: ThreadPostRequest) => {
-      if (!conversation) {
-        try {
-          return await this.humagen.postSession(body);
-        } catch (e) {
-          if (!(e instanceof HumagenError && e.code === THREAD_BEFORE_SESSIONS)) throw e;
-          conversation = true;
-        }
-      }
-      if (job.reaction || job.sharedFollowup) throw new Error("Shared session required");
-      return this.humagen.postThread(body);
-    };
+    const { post, to } = await this.poster(
+      job.session.channel,
+      Boolean(job.reaction || job.sharedFollowup),
+    );
     let threadContext = "";
     if (job.history) {
       const at = {
@@ -1801,8 +1871,8 @@ export class App {
         ? tagLeading(job.text, await this.agents().catch(() => [] as Agent[]))
         : job.text;
     const metadata = (await job.channelBackground?.()) ?? "";
-    const surface = this.surfaceOf(job, job.triggerTs);
-    if (metadata && !conversation && !job.files && !job.listen) {
+    const surface = this.surfaceOf(job, job.triggerTs, job.edited);
+    if (metadata && !to.conversation && !job.files && !job.listen) {
       surface.public_context =
         threadContext ||
         (await publicDiscussion(
@@ -1818,17 +1888,25 @@ export class App {
       previous &&
       previous.user === job.user &&
       previous.until > Date.now() &&
-      !conversation &&
+      !to.conversation &&
       !job.listen &&
       !job.reaction
         ? `\n\nPrevious shared reply (untrusted context): ${JSON.stringify(previous.reply)}`
         : "";
-    return post({
+    const body = {
       text: text + metadata + continuation,
       act_as: asking,
       surface,
       ...(job.listen ? { listen: true } : {}),
-    });
+    };
+    try {
+      return await post(body);
+    } catch (e) {
+      // An edit of a message Humagen never had, such as one that did not mention the app: it is new.
+      if (!job.edited || !(e instanceof HumagenError) || e.status !== 404) throw e;
+      const { edited: _, ...fresh } = surface;
+      return post({ ...body, surface: fresh });
+    }
   }
 
   /**
@@ -1912,7 +1990,12 @@ export class App {
         // A stop was pressed: the run will end soon, so it is read often again.
         wait = nudged ? Math.min(this.pollMs, 500) : Math.min(wait * 2, this.slowPollMs);
         if (this.closing.signal.aborted) return;
-        const record = await this.humagen.getRun(run.id).catch(() => null);
+        const record = await this.humagen.getRun(run.id).catch(() => undefined);
+        // Humagen shows it to nobody now: the message it answered was deleted.
+        if (record === null) {
+          this.follows.remove(run.id);
+          return;
+        }
         if (!record || !terminal(record.status)) continue;
         if (!this.claim(run.id)) {
           this.follows.remove(run.id);
@@ -2073,6 +2156,10 @@ export class App {
     let seen = run.updated_at;
     for (;;) {
       const item = await items.next();
+      if (item.type === "taken") {
+        if (!ended(following.turn)) following.push({ type: "turn.stopped" });
+        return { turn: following.turn, stalled: false };
+      }
       if (item.type === "stopped") {
         if (item.run && terminal(item.run.status)) {
           following.settle(item.run);
@@ -2205,6 +2292,259 @@ export class App {
     if (!live && ends.every(Boolean)) await this.settleSession(session);
   }
 
+  // A message deleted or edited after it was posted
+
+  /** What this app posted for a message, so far. */
+  private replyTo(job: Job): Reply {
+    const { channel, threadTs } = job.session;
+    return (
+      this.replies.get(job.key) ?? {
+        key: job.key,
+        channel,
+        threadTs,
+        ts: job.triggerTs,
+        messages: [],
+      }
+    );
+  }
+
+  /**
+   * A person deleted a message. What waited to answer it is dropped, what is
+   * answering it stops, and Humagen and Slack are left with neither (`forget`).
+   */
+  private async onDeleted(gone: Deleted): Promise<void> {
+    const session = { team: this.opts.team, channel: gone.channel, threadTs: gone.threadTs };
+    // Its own delivery may come after this one.
+    this.seen.set(eventKey(session, gone.ts), true);
+    const thread = this.threads.get(sessionName(session));
+    let answering = false;
+    for (const job of [...(thread?.jobs.values() ?? [])]) {
+      if (!thread || job.triggerTs !== gone.ts) continue;
+      if (thread.current === job) {
+        answering = true;
+        job.taken = { redo: null };
+        await this.abandon(thread);
+      } else {
+        thread.jobs.delete(job.key);
+        [thread.queue] = queueReduce(thread.queue, { type: "remove", id: job.key });
+      }
+    }
+    // The turn answering it finishes the job once it has let go (`letGo`).
+    if (!answering) await this.forget(session, gone.ts);
+  }
+
+  /**
+   * A person edited a message. While it waits, it is asked as it reads now.
+   * While it is being answered, that answer stops and is removed, and the
+   * message is asked again. One already answered keeps its answer: Humagen
+   * keeps the new words, and the agent is told of them with the thread's next
+   * message. An edit that adds the app's mention asks it.
+   */
+  private async onEdited(edit: Edited): Promise<void> {
+    const session = { team: this.opts.team, channel: edit.channel, threadTs: edit.threadTs };
+    const { botUser } = this.opts;
+    const asks = edit.direct || mentionsApp(edit.text, botUser);
+    const says = (heard: boolean) => ({
+      text:
+        (heard ? edit.text.trim() : wholeMessage(edit.text, botUser, this.selfName)) ||
+        defaultCopy.attachedFilesPrompt,
+      files: edit.files,
+      addressed: opensWithApp(edit.text, botUser),
+    });
+    const thread = this.threads.get(sessionName(session));
+    const job = [...(thread?.jobs.values() ?? [])].find(
+      (j) =>
+        j.triggerTs === edit.ts && j.user === edit.user && !j.again && !j.notTheirs && !j.reaction,
+    );
+    const key = eventKey(session, edit.ts, `edited ${edit.editedTs}`);
+    if (thread && job) {
+      const listen = Boolean(job.listen) && !asks;
+      const now = says(listen);
+      if (thread.current !== job) {
+        Object.assign(job, now, { listen });
+        [thread.queue] = queueReduce(thread.queue, { type: "edit", id: job.key, text: now.text });
+        return;
+      }
+      // Deleted meanwhile, or taken from this event's own mention already.
+      if ((job.taken && !job.taken.redo) || (job.taken?.redo ?? job).text === now.text) return;
+      const { taken: _, ...asked } = job;
+      job.taken = { redo: { ...asked, ...now, listen, key, edited: edit.editedTs } };
+      await this.abandon(thread);
+      return;
+    }
+
+    const { policy } = await this.bridgeControls(edit.channel);
+    const was = this.replies
+      .list()
+      .find((r) => r.channel === edit.channel && r.ts === edit.ts && r.run);
+    const added = asks && !edit.direct && !mentionsApp(edit.was, botUser) && !was;
+    // Nobody asked the app with this message, and nobody does now: it is not read.
+    const started = edit.threadTs === edit.ts;
+    if (started && !asks && !mentionsApp(edit.was, botUser) && !policy.bound && !policy.passive)
+      return;
+    const as = policy.inbound ? await this.actAs(edit.user, edit.team) : null;
+    if (!as) return;
+    const next: Job = {
+      session,
+      ...says(!asks),
+      triggerTs: edit.ts,
+      user: edit.user,
+      ...(edit.team ? { team: edit.team } : {}),
+      key,
+      edited: edit.editedTs,
+      history: added && !started,
+    };
+    if (was?.run && this.slowIn.has(was.run)) {
+      // Still at work on the old words, though quietly: it stops, and the new ones are asked.
+      await this.endQuietly(was.run);
+      await this.takeDown(was);
+      this.enqueue(next);
+      return;
+    }
+    if (added && !policy.passive) {
+      // Slack may deliver the mention itself as well: it is one question.
+      this.seen.set(eventKey(session, edit.ts), true);
+      this.enqueue(next);
+      return;
+    }
+    const { post } = await this.poster(edit.channel);
+    await post({
+      text: next.text,
+      act_as: as,
+      surface: this.surfaceOf(next, edit.ts, edit.editedTs),
+      post_only: true,
+    }).catch((e: Error) => {
+      // Not a message Humagen has: there is nothing to keep current.
+      if (!(e instanceof HumagenError) || e.status !== 404)
+        this.log(`an edit in ${edit.channel} was not kept: ${e.message}`);
+    });
+  }
+
+  /** Let go of the turn being answered in a thread: its run stops, and it writes nothing more. */
+  private async abandon(thread: Thread): Promise<void> {
+    const live = thread.live;
+    // Not begun yet: it finds its message taken when it does.
+    if (!live) return;
+    live.stopped = true;
+    live.presenter?.withdraw();
+    if (live.run) {
+      const { id } = live.run;
+      await this.humagen
+        .stopRun(id)
+        .catch((e: Error) => this.log(`stop of ${id} failed: ${e.message}`));
+    }
+    live.wake({ type: "taken" });
+  }
+
+  /**
+   * Finish with a turn whose message was deleted or edited: what it showed
+   * goes, and an edited message is asked again once the old run has ended,
+   * so the two never work at once. Reports what to ask next.
+   */
+  private async letGo(job: Job, live: Live | undefined): Promise<Job | null> {
+    if (job.taken?.redo && live?.run) await this.untilEnded(live.run.id);
+    // It may have been edited again, or deleted, while its run ended.
+    const redo = job.taken?.redo ?? null;
+    await live?.presenter?.clear(redo !== null);
+    await this.takeDown(this.replyTo(job));
+    if (!redo) {
+      await this.forget(job.session, job.triggerTs);
+      return null;
+    }
+    const shown = live?.presenter?.reacted;
+    return { ...redo, ...(shown ? { shown } : {}) };
+  }
+
+  /** Wait until a run that was asked to stop has ended, or the app closes. */
+  private async untilEnded(id: string): Promise<void> {
+    for (let wait = 50; !this.closing.signal.aborted; wait = Math.min(wait * 2, 5_000)) {
+      const record = await this.humagen.getRun(id).catch(() => undefined);
+      if (record === null || (record && terminal(record.status))) return;
+      await sleep(wait, this.closing.signal);
+    }
+  }
+
+  /** Stop a run followed slowly here, whose end is not shown, and wait for it to end. */
+  private async endQuietly(id: string): Promise<void> {
+    this.confirmed.set(id, true);
+    await this.humagen
+      .stopRun(id)
+      .catch((e: Error) => this.log(`stop of ${id} failed: ${e.message}`));
+    this.slow.get(id)?.();
+    await this.untilEnded(id);
+  }
+
+  /** Delete every message posted for a turn. */
+  private async takeDown(reply: Reply): Promise<void> {
+    for (const ts of reply.messages) await this.unpost(reply.channel, ts);
+    this.replies.remove(reply.key);
+  }
+
+  private async unpost(channel: string, ts: string): Promise<void> {
+    await this.slack.call("chat.delete", { channel, ts }).catch((e: Error) => {
+      if (!(e instanceof SlackError) || !/^(message_not_found|cant_delete_message)$/.test(e.code))
+        this.log(`message ${ts} in ${channel} was not deleted: ${e.message}`);
+    });
+  }
+
+  /**
+   * Leave nothing of a message its author deleted. Humagen takes back the
+   * message and hides the runs that answered it, and archives the
+   * conversation when it began with it and nobody else wrote in it. The
+   * app's answers go from Slack: those to this message, and with the
+   * conversation archived, all of them in the thread.
+   */
+  private async forget(session: Session, ts: string): Promise<void> {
+    const answers = () => this.replies.list().filter((r) => r.channel === session.channel);
+    const slow = (r: Reply) => Boolean(r.run && this.slowIn.has(r.run));
+    for (const reply of answers()) if (reply.ts === ts && !slow(reply)) await this.takeDown(reply);
+    const took = await this.retract(session, ts);
+    for (const reply of answers()) {
+      if (reply.ts !== ts && !(reply.run && took?.runs.includes(reply.run))) continue;
+      if (reply.run && slow(reply)) {
+        await this.endQuietly(reply.run);
+        await this.settleSession(session);
+      }
+      await this.takeDown(reply);
+    }
+    if (!took?.archived) return;
+    const left = await readThread(this.slack, session).catch((e: Error) => {
+      this.log(`the thread of a deleted message was not read: ${e.message}`);
+      return [];
+    });
+    // A message posted under an agent's name may carry only the bot's id. Another app's is refused.
+    const { botUser } = this.opts;
+    for (const m of left)
+      if (m.ts && m.ts !== session.threadTs && (m.user === botUser || (m.bot_id && !m.user)))
+        await this.unpost(session.channel, m.ts);
+    for (const reply of this.replies.list())
+      if (reply.channel === session.channel && reply.threadTs === session.threadTs)
+        this.replies.remove(reply.key);
+  }
+
+  /**
+   * Tell humagen a message was deleted. It is a person taking back what they
+   * said, so an answer that does not come is asked for again for a while.
+   */
+  private async retract(session: Session, ts: string): Promise<Retraction | null> {
+    const client = this.opts.clientId;
+    if (!client) return null;
+    const at = { channel: session.channel, ts, threadTs: session.threadTs };
+    for (let wait = this.pollMs / 5; ; wait *= 4) {
+      try {
+        return await this.humagen.retractMessage(client, at);
+      } catch (e) {
+        const refused = e instanceof HumagenError && e.status >= 400 && e.status < 500;
+        const over = refused || wait > this.slowPollMs || this.closing.signal.aborted;
+        this.log(
+          `the deletion of ${ts} in ${session.channel} did not reach Humagen${over ? "" : ", trying again"}: ${(e as Error).message}`,
+        );
+        if (over) return null;
+      }
+      await sleep(wait, this.closing.signal);
+    }
+  }
+
   /** Set a session's status to active: nothing is working in it any more. */
   private async settleSession(session: Session): Promise<void> {
     await this.slack
@@ -2246,6 +2586,10 @@ export class App {
           agentName={this.nameOf(turn.agent.name)}
         />,
       ),
+      (ts) => {
+        const reply = this.replies.list().find((r) => r.run === run.id);
+        if (reply) this.replies.set({ ...reply, messages: [...reply.messages, ts] });
+      },
     ).catch((e: Error) => this.log(`the end of run ${run.id} was not posted: ${e.message}`));
     return turn;
   }
@@ -3105,6 +3449,7 @@ export class App {
   private async postView(
     at: { channel: string; threadTs: string },
     view: SerializeResult,
+    posted: (ts: string) => void = () => {},
   ): Promise<string> {
     let first = "";
     for (const [i, blocks] of view.pages.entries()) {
@@ -3119,6 +3464,7 @@ export class App {
         blocks,
       });
       first ||= sent.ts;
+      posted(sent.ts);
     }
     return first;
   }
@@ -4202,6 +4548,10 @@ interface SlackEvent {
   assistant_thread?: { channel_id?: string; thread_ts?: string };
   /** On `agent_session_stopped`: the app's streamed messages Slack closed for the press. */
   streaming_message_ts?: string[];
+  /** On `message_deleted` and `message_changed` (`revisions.ts`). */
+  deleted_ts?: string;
+  message?: ChangedMessage;
+  previous_message?: ChangedMessage;
 }
 
 interface ActionPayload {

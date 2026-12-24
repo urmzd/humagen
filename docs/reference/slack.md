@@ -418,12 +418,63 @@ The Slack app listens on a mention, and after one. Nothing else is heard.
 | A reply that mentions nobody, which Humagen could not take (an error, or no answer from it) | Nothing shows in Slack: no notice, no reaction, no status. It is logged. A mention or a direct message that fails is told why |
 | A reply that tags only other people, a user group, or the whole channel (`@here`, `@channel`, `@everyone`) | Not offered: it is addressed to them. One that also mentions the app or names an agent is asked |
 | A channel message that mentions nobody, outside a thread | Not heard. In a Slack channel bound to a project it is recorded there, as every message in a bound channel is |
-| A message from the app itself, another bot, an edit or a join | Never starts anything |
+| A message from the app itself, another bot or a join | Never starts anything |
+| An edit or a deletion | See [when a message is edited or deleted](#when-a-message-is-edited-or-deleted) |
 
 The whole message is sent, as the person wrote it. The app's own mention tags
 nobody: one that opens the message is the address and is dropped, with the
 colon or comma after it, and anywhere else it reads as the app's name, so
 "could @Humagen take a look" asks "could Humagen take a look".
+
+#### When a message is edited or deleted
+
+What a person does to their message in Slack happens in Humagen too. The app
+reads both from the `message` events it is subscribed to
+(`apps/slack/src/revisions.ts`).
+
+**Deleting a message takes its answer with it.** The app removes what it
+posted for the message, then calls
+`DELETE /api/v1/clients/{id}/messages/{ts}`, which only the client's own
+machine may use. The platform:
+
+- stops the runs still answering it, and starts nothing for it again;
+- keeps its place in the conversation, with who posted it and when, and none
+  of its words, files or mentions. The session shows "deleted a message in
+  Slack";
+- shows the runs that answered it to nobody: they read as not found, and leave
+  the session's list, search, totals and what any agent is sent;
+- withdraws the mentions it sent, and drops a summary made while it was there;
+- archives the conversation when the message began it and nobody else wrote in
+  it. The app then removes every answer it posted in the thread. An archived
+  conversation joins the [deletion queue](../architecture/overview.md#status),
+  where an administrator approves deleting it for good after 30 days, as any
+  does.
+
+A conversation other people wrote in stays, without the message and its
+answers. The run journal and the audit record are kept as they are for any run,
+and an artifact made for the message stays with the conversation. A deletion the platform could not take is sent again for a few
+minutes.
+
+**Editing a message steers the work.** What happens depends on where the
+message is:
+
+| The message is | An edit |
+|---|---|
+| Waiting behind another turn | Changes what will be asked |
+| Being answered | Stops that answer and removes it, then asks the message as it reads now |
+| Answered already | Changes nothing in Slack. The session shows the new words, marked Edited, and the agents are told what changed ahead of the thread's next message |
+| In a channel, and mentions the app only now | Asks it, as a new mention does |
+| In a channel, and never mentioned the app | Is not read |
+
+To have an answered message answered again, mention the app in its thread. Only
+the message's author edits it, an edit is taken once by its Slack timestamp, and
+a link that unfurls is not an edit.
+
+Slack does not document how it tells an app about a deleted message that has
+replies. It sends `message_changed` with a message of subtype `tombstone`, and
+the app reads that as a deletion. The app remembers what it posted for the
+newest 800 messages; an older answer is removed only with its whole
+conversation.
 
 #### Who answers a Slack thread
 

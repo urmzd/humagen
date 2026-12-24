@@ -840,6 +840,10 @@ func (p *Platform) summarizeSessions(who auth.Principal, rows []sessionRow, plac
 func (p *Platform) summarizeSession(who auth.Principal, row sessionRow, rr []runs.Run, message threads.Message, said bool, asks []inbox.QuestionPart) SessionSummary {
 	th := row.head.Thread
 	at := row.at
+	kept := len(rr)
+	if len(th.Retracted) > 0 {
+		rr = slices.DeleteFunc(slices.Clone(rr), func(r runs.Run) bool { return retractedRun(th, r) })
+	}
 	for _, r := range rr {
 		if r.UpdatedAt.After(at) {
 			at = r.UpdatedAt
@@ -868,7 +872,17 @@ func (p *Platform) summarizeSession(who auth.Principal, row sessionRow, rr []run
 		conversation.WaitingOnYou = true
 	}
 	conversation.Failure = latestFailure(rr, th)
-	if said {
+	if len(rr) < kept {
+		// What was said last may be what answered a deleted message: it is
+		// the latest answer that stays.
+		conversation.Last, conversation.LastBy, conversation.LastAgent = "", "", false
+		for _, run := range rr {
+			if run.Status == runs.Completed && run.Answer != "" {
+				conversation.Last, conversation.LastBy, conversation.LastAgent = firstWords(run.Answer, runs.MaxLast), run.Agent, true
+			}
+		}
+	}
+	if said && message.DeletedAt == nil {
 		lastAgent := time.Time{}
 		for _, run := range rr {
 			if run.Status == runs.Completed && run.Answer != "" && run.UpdatedAt.After(lastAgent) {
@@ -1694,9 +1708,20 @@ func sessionMessageOf(session string, t ThreadTurn) (SessionMessage, time.Time, 
 		return SessionMessage{ID: r.ID, Session: session, Author: SessionAuthor{Kind: "agent", Name: r.Agent, Version: fmt.Sprintf("%d.0.0", r.Rev)}, Status: sessionStatus([]runs.Run{r}), Parts: []SessionPart{{Type: "text", Text: r.Answer}}, At: r.CreatedAt, Run: &r, Ask: t.Ask}, r.UpdatedAt, true
 	}
 	if t.Message != nil {
-		return SessionMessage{ID: t.Message.ID, Session: session, Author: SessionAuthor{Kind: "person", Name: t.Message.Name}, Status: "done", Parts: []SessionPart{{Type: "text", Text: t.Message.Text}}, At: t.Message.At, Message: t.Message}, t.Message.At, true
+		return SessionMessage{ID: t.Message.ID, Session: session, Author: SessionAuthor{Kind: "person", Name: t.Message.Name}, Status: "done", Parts: []SessionPart{{Type: "text", Text: t.Message.Text}}, At: t.Message.At, Message: t.Message}, changedAt(*t.Message), true
 	}
 	return SessionMessage{}, time.Time{}, false
+}
+
+// changedAt is when a message last changed: posted, edited, or deleted.
+func changedAt(m threads.Message) time.Time {
+	at := m.At
+	for _, t := range []*time.Time{m.EditedAt, m.DeletedAt} {
+		if t != nil {
+			at = later(at, *t)
+		}
+	}
+	return at
 }
 
 func (p *Platform) LinkSession(ctx context.Context, who auth.Principal, id, target, kind string) error {

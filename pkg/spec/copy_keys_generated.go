@@ -4500,6 +4500,8 @@ var copyKeyList = []string{
 	"threads.commandNamed",
 	"threads.commands",
 	"threads.createChannel",
+	"threads.deletedByYou",
+	"threads.edited",
 	"threads.failed.channel",
 	"threads.failed.post",
 	"threads.followup.queued",

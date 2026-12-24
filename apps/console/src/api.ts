@@ -2494,11 +2494,11 @@ export interface ThreadMessage {
   text: string;
   mentions: ThreadMention[];
   answers?: { run: string; question: string };
-  /** Set on a message posted while agents worked: queued, replacing that work, or stopping it. */
+  /** Posted while agents worked: it queued, replaced or stopped that work. */
   followup?: ThreadFollowup;
   via: string;
   surface_id?: string;
-  /** Files posted with it, by name where the poster gave one. */
+  /** Files posted with it, named where the poster did. */
   attachments?: {
     name?: string;
     alt?: string;
@@ -2506,13 +2506,16 @@ export interface ThreadMessage {
     digest?: string;
     unread?: string;
   }[];
-  /** A command its author ran in the session's sandbox ("!" and the command), and how it came out. */
+  /** A command its author ran in the sandbox ("!"), and how it came out. */
   command?: ThreadCommand;
   handoff?: { from: string; to: string };
   who_answers?: { from: string; to: string };
   unanswered?: string;
   /** Sent by another session's agent (`message_session`): only that session's ID. */
   from_session?: { session: string; agent: string; run: string; hops: number };
+  /** Its author edited it, or deleted it, in Slack. */
+  edited_at?: string;
+  deleted_at?: string;
   at: string;
 }
 

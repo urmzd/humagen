@@ -89,7 +89,10 @@ back to where the session began), which nothing calls yet: Humagen has no
 event that says a session is over, and the app never archives a channel on
 its own.
 
-Bot messages, the app's own messages, edits and joins never start a run.
+Bot messages, the app's own messages and joins never start a run. An edit asks a
+message again only while it waits or is being answered, and a deleted message
+takes its answer with it (`src/revisions.ts`; see
+[when a message is edited or deleted](../../docs/reference/slack.md#when-a-message-is-edited-or-deleted)).
 Deliveries from any team but `SLACK_TEAM_ID` are ignored.
 
 ## Feedback and files

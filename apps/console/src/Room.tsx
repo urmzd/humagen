@@ -611,8 +611,25 @@ export function MessageView({
         to={m.who_answers.to}
       />
     );
-  const unanswered = unansweredLine(m);
   const who = m.name || m.by;
+  if (m.deleted_at)
+    return (
+      <article
+        id={`message-${m.id}`}
+        data-turn-id={m.id}
+        data-deleted=""
+        data-side={mine ? "mine" : "theirs"}
+        aria-label={`Message from ${who}`}
+        tabIndex={-1}
+        className={`flex flex-wrap items-baseline gap-x-2 rounded-aui text-aui-muted text-aui-sm ${mine ? "justify-end" : "pl-9"} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
+      >
+        <span>{mine ? words.deletedByYou : words.deletedBy(who)}</span>
+        <span className="text-aui-xs">
+          <MessageTime at={m.at} under={mine} />
+        </span>
+      </article>
+    );
+  const unanswered = unansweredLine(m);
   const followup = followupNote(m);
   // What the person did by hand before sending is drawn closed, apart from their words.
   const { text: said, activity } = splitHumanActivity(m.text);
@@ -666,6 +683,11 @@ export function MessageView({
         </a>
       )}
       {m.answers && <span>{words.answered}</span>}
+      {m.edited_at && (
+        <span data-edited="" title={new Date(m.edited_at).toLocaleString()}>
+          {words.edited}
+        </span>
+      )}
       {followup && <span data-followup={m.followup?.outcome}>{followup}</span>}
       {unanswered && <span data-unanswered="">{unanswered}</span>}
     </>
@@ -734,7 +756,7 @@ export function MessageView({
             </NameTime>
           </p>
         ) : (
-          (followup || unanswered || m.from_session) && (
+          (followup || unanswered || m.from_session || m.edited_at) && (
             <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
               {notes}
             </p>

@@ -73,6 +73,9 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	var personal projects.Project
 	if p.cfg.RequirePrimaryPerson {
 		if ref.PublicContext != "" || !directMessage(ref.Channel) {
+			if ref.Edited != "" {
+				return SessionView{}, false, errEditedNothing
+			}
 			return p.publicSlackReply(ctx, who, c, in)
 		}
 		in.ActAs, personal, err = p.primarySlackDM(who, c, ref, in.ActAs)
@@ -140,6 +143,9 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	}
 	if in.Listen {
 		return SessionView{}, false, ErrNotListening
+	}
+	if ref.Edited != "" {
+		return SessionView{}, false, errEditedNothing
 	}
 	if err := p.observeSlackChannel(c, ref.Channel); err != nil {
 		return SessionView{}, false, err

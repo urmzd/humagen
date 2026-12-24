@@ -141,7 +141,7 @@ func commandOutput(s string) (string, bool) {
 // commandsFor is what an agent sent only a message's words is sent: the
 // commands people ran in the session just before it, then the words. A
 // message with no command before it is its words alone.
-func (p *Platform) commandsFor(tenant string, th threads.Thread, m threads.Message) string {
+func (p *Platform) commandsFor(tenant string, th threads.Thread, m threads.Message, agent string) string {
 	if th.Session == nil || !strings.HasPrefix(m.Prev, "m-") {
 		return m.Text
 	}
@@ -149,5 +149,6 @@ func (p *Platform) commandsFor(tenant string, th threads.Thread, m threads.Messa
 	if err != nil {
 		return m.Text
 	}
-	return threads.Commands(threads.CommandsBefore(path), p.shower(tenant), m.Text)
+	names := p.shower(tenant)
+	return threads.Edits(p.editsFor(tenant, th, path, agent), names, threads.Commands(threads.CommandsBefore(path), names, m.Text))
 }

@@ -15,6 +15,23 @@ test("turns read at different times merge oldest first, each once, the later rea
   assert.equal(merged[2]?.run?.status, "completed");
 });
 
+test("an answer read before its message was deleted goes with it", () => {
+  const message = (id: string, deleted_at?: string): ThreadTurn => ({
+    kind: "message",
+    message: { id, ...(deleted_at ? { deleted_at } : {}) } as never,
+  });
+  const answer = (n: number, to: string): ThreadTurn => ({
+    kind: "run",
+    run: { id: `r${n}`, status: "completed", message: to } as never,
+  });
+  const before = [message("m-1"), answer(1, "m-1"), message("m-2"), answer(2, "m-2")];
+  const now = mergeTurns(before, [message("m-1", "2026-12-24T09:00:00Z"), message("m-2")]);
+  assert.deepEqual(
+    now.map((t) => t.message?.id ?? t.run?.id),
+    ["r2", "m-1", "m-2"],
+  );
+});
+
 test("a conversation is read from its start, and reading stops after MAX_PAGES", async () => {
   const pages =
     (count: number) =>

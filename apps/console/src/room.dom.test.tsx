@@ -676,6 +676,38 @@ test("a message posted while an agent worked says quietly what it did to that wo
   assert.equal(words.followup.stopped("wrong repository"), "Stopped: wrong repository");
 });
 
+test("a message edited in Slack says so, and one deleted there leaves a line and no words", async () => {
+  const message = (id: string, by: string, more: Partial<ThreadTurn["message"]>): ThreadTurn => ({
+    kind: "message",
+    message: {
+      ...{ id, thread: page.thread.id, by, name: by === "ana" ? "Ana" : "Dana Scully" },
+      ...{ text: "", mentions: [], via: "app", at, ...more },
+    },
+  });
+  room(
+    {},
+    {
+      ...page,
+      turns: [
+        message("m-1", "ana", { deleted_at: at }),
+        message("m-2", "dana", { deleted_at: at }),
+        message("m-3", "dana", { text: "What is on my plate?" }),
+        message("m-4", "dana", { text: "Only this week", edited_at: at }),
+      ],
+    },
+  );
+  assert.ok(await screen.findByText(words.deletedByYou));
+  const gone = document.getElementById("message-m-2") as HTMLElement;
+  assert.ok(within(gone).getByText(words.deletedBy("Dana Scully")));
+  assert.equal(
+    within(gone).queryByRole("button", { name: defaultCopy.conversation.copyMessage }),
+    null,
+  );
+  // Said on a message that follows another of theirs too.
+  assert.equal(document.querySelectorAll("[data-edited]").length, 1);
+  assert.ok(within(document.getElementById("message-m-4") as HTMLElement).getByText(words.edited));
+});
+
 test("message dates reveal the exact local date, time and timezone on hover, focus and tap", async () => {
   room();
   const message = await screen.findByRole("article", { name: "Message from Ana" });

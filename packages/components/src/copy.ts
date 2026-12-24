@@ -8003,6 +8003,11 @@ export const defaultCopy = {
     inSlack: "Also in Slack",
     /** A message posted in Slack, beside when it was posted. */
     fromSlack: "From Slack",
+    /** Beside a message its author edited in Slack after posting it. */
+    edited: "Edited",
+    /** In place of a message its author deleted in Slack. What answered it is gone too. */
+    deletedBy: (who: string) => `${who} deleted a message in Slack`,
+    deletedByYou: "You deleted a message in Slack",
     /** A message that came from a GitHub comment, beside when it was posted. */
     fromGitHub: "From GitHub",
     /** Under a message the console could not post to the channel it mirrors: each line ends with a link to that channel. */

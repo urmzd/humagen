@@ -2436,6 +2436,8 @@ not selected. Absent when none is selected.
   who_answers?: WhoAnswersMode;
   /** How often a session was handed to another agent (POST /api/v1/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation. */
   handoffs?: number;
+  /** The messages whose authors deleted them on its surface. What answered them is shown to nobody, and every agent answering the conversation is sent it as it stands now. */
+  retracted?: string[];
   surface?: ThreadSurface;
   /** The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message. */
   addressed?: boolean;
@@ -2772,8 +2774,14 @@ export interface ThreadMessage {
   spoken?: boolean;
   /** A message on a surface that addressed nobody, read because the thread listens to its poster, such as a Slack reply with no mention of the app. Unless it tags an agent its answer does not change the thread's `listener`. */
   heard?: boolean;
-  /** When its author last corrected a spoken message's words. */
+  /** When its author last changed its words, by correcting a spoken message or editing it on its surface. */
   edited_at?: string;
+  /** The surface's own id for its last edit there, such as a Slack edit's ts. */
+  edit_id?: string;
+  /** How many times an edit had it answered again. Absent is none. */
+  revision?: number;
+  /** When its author deleted it on its surface. It keeps its place and says nothing, and the runs that answered it are not shown. */
+  deleted_at?: string;
   command?: ThreadCommand;
   handoff?: ThreadHandoff;
   /** The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/v1/sessions/{id}/who-answers). It started no run, and its text says the same. */
@@ -3272,6 +3280,14 @@ export interface SurfaceRef {
   ts: string;
   /** The message's own ts, which makes a second post of it change nothing. Absent is `ts`. */
   message?: string;
+  /** The ts of an edit, when its author changed the message after it was
+posted: `text` replaces what the message says. It is answered again,
+and whatever is still answering the old words stops first; with
+`post_only` only its words change. A message still waiting to be
+answered is answered once, with the new words. The same edit, or an
+older one, changes nothing. 404 when the server never had the message.
+ */
+  edited?: string;
   /** Public Slack context verified by the embedded app. Under primary sign-in the server replies without creating a session. */
   public_context?: string;
   /** The app's own bot user id, whose mention is not a tag. */
@@ -3279,6 +3295,17 @@ export interface SurfaceRef {
   audience?: SurfaceAudience;
   /** Slack's short-lived token for acting for the person in this turn. Accepted and never kept or passed on. */
   action_token?: string;
+}
+
+/** What deleting a message on a client's surface left here. */
+export interface SurfaceRetraction {
+  session: string;
+  /** The message's id in the conversation, where it keeps its place and says nothing (`deleted_at`). */
+  message: string;
+  /** The conversation is archived. */
+  archived: boolean;
+  /** The runs that answered the message, which nobody is shown any more. */
+  runs: string[];
 }
 
 /** Who is in the Slack conversation a message was asked in. A root
