@@ -34,12 +34,12 @@ const decisionPrompt = "Decide the warehouse request using the corrected cap and
 	"Use bare integers and preserve the receipt exactly. No labels or trailing punctuation. All checks are finished. Do not call any more tools."
 
 type warehouseCase struct {
-	ID       string
-	OldCap   int `json:"old_cap"`
-	Cap      int
-	Units    int
-	Receipt  string
-	Decision string
+	ID       string `json:"id"`
+	OldCap   int    `json:"old_cap"`
+	Cap      int    `json:"cap"`
+	Units    int    `json:"units"`
+	Receipt  string `json:"receipt"`
+	Decision string `json:"decision"`
 }
 
 func (c warehouseCase) policy() string {
@@ -245,8 +245,13 @@ func (c warehouseCase) exercise(t *testing.T, path string, compact bool, model c
 		t.Errorf("offline answer %q failed: %v", r.Answer, scores)
 	}
 	row := map[string]any{
-		"case": c.ID, "path": path, "compact": compact, "calls": calls,
-		"status": r.Status, "answer": r.Answer, "scores": scores,
+		"case":          c.ID,
+		"path":          path,
+		"compact":       compact,
+		"calls":         calls,
+		"status":        r.Status,
+		"answer":        r.Answer,
+		"scores":        scores,
 		"task_us":       end.Sub(start).Microseconds(),
 		"checkpoint_us": end.Sub(checkpoint).Microseconds(),
 	}
@@ -293,7 +298,7 @@ func TestPairedCompaction(t *testing.T) {
 	for trial := range *compactRepeat {
 		for i, c := range cases {
 			for _, path := range []string{"active", "next"} {
-				first := (i+trial)%2 != 0
+				first := i%2 != trial%2
 				for _, compact := range []bool{first, !first} {
 					name := fmt.Sprintf("%s/%s/%d/compact=%t", c.ID, path, trial, compact)
 					if !t.Run(name, func(t *testing.T) {
