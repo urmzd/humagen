@@ -25,8 +25,10 @@ type mailRoom struct {
 }
 
 func (m *mailRoom) Send(_ context.Context, msg notifications.EmailMessage) error {
+	// Read first: once msg is received, the test may change it.
+	err := m.err
 	m.sent <- msg
-	return m.err
+	return err
 }
 
 var mailedCode = regexp.MustCompile(`^(\d{4}) (\d{4})\n`)
@@ -288,8 +290,20 @@ func TestAskingForACodeSaysNothingOfAnAddress(t *testing.T) {
 			}
 		}
 	}
+	// Each is mailed on its own, so they come in any order.
+	mailed := map[string]bool{}
+	for range mailedPerAddress {
+		select {
+		case msg := <-m.sent:
+			mailed[msg.To] = true
+		case <-time.After(10 * time.Second):
+			t.Fatalf("mailed only %v", mailed)
+		}
+	}
 	for i := 1; i <= mailedPerAddress; i++ {
-		m.code(t, fmt.Sprintf("heidi+%d@acme.com", i))
+		if to := fmt.Sprintf("heidi+%d@acme.com", i); !mailed[to] {
+			t.Fatalf("%s was mailed nothing: %v", to, mailed)
+		}
 	}
 	m.none(t)
 

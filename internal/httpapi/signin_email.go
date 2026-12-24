@@ -224,13 +224,13 @@ func (a *Authn) handleEmailCode(w http.ResponseWriter, r *http.Request) {
 		return c
 	}, r.PostFormValue("code"))
 	kept, admitted := email.Proven(l.Code.Address)
-	right := hmac.Equal([]byte(codeDigest(secret, l.Code.Address, typed)), []byte(l.Code.Digest))
+	wrong := !hmac.Equal([]byte(codeDigest(secret, l.Code.Address, typed)), []byte(l.Code.Digest)) || admitted != nil
 	switch {
-	case tries > emailTries, tries == emailTries && !(right && admitted == nil):
+	case tries > emailTries, tries == emailTries && wrong:
 		a.logger().Warn("httpapi: a sign-in code was typed wrong too often")
 		emailProblem(w, r, http.StatusForbidden, "sign_in_code_wrong", "That code no longer works. Send another.", l, emailPage{Typed: l.Code.Address})
 		return
-	case !right || admitted != nil:
+	case wrong:
 		emailProblem(w, r, http.StatusForbidden, "sign_in_code_wrong", "That is not the code.", l, emailPage{To: l.Code.Address})
 		return
 	}
