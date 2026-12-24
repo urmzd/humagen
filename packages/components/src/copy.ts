@@ -3652,12 +3652,29 @@ export const defaultCopy = {
     /** Over a proposal to change or to forget a kept one. */
     change: "Change a memory",
     wouldForget: "Forget a memory",
-    was: (text: string) => `Was: ${text}`,
+    /** Read out before the two sides of a change; red and green say it to the eye. */
+    was: "Was",
+    now: "Now",
     review: "Review",
     proposed: "Proposed",
     proposedAt: (ago: string) => `Proposed ${ago}`,
     savedAt: (ago: string, by?: string) => (by ? `Saved ${ago} by ${by}` : `Saved ${ago}`),
     from: "From",
+    expires: (when: string) => `Expires ${when}`,
+    /** Which agents are sent a memory, by the place that keeps it. */
+    reach: {
+      session: "Every agent in this session",
+      project: (title: string) => `Every session in ${title}`,
+      workspace: "Every session in the workspace",
+      agent: (agent: string) => `${agent}, in every session`,
+      agentIn: (agent: string, project: string) => `${agent}, in ${project}`,
+      agentOff: (agent: string) => `Not sent while ${agent}’s memory is off`,
+      you: "Agents answering you, where nobody else reads the answer",
+      youNotHere: "Agents answering you outside projects",
+    },
+    history: "History",
+    event: { added: "Added", proposed: "Proposed", approved: "Approved", changed: "Changed" },
+    by: (name: string) => `by ${name}`,
     deleteAsk: "Delete this memory?",
     changeFailed: "That change was not kept. Try again.",
     read: "Read in this session",
@@ -3674,6 +3691,10 @@ export const defaultCopy = {
     /** The groups of the list. */
     projects: "Workspace and project",
     agents: "Agents",
+    /** How the reader asked agents to brief them (Settings, Profile). */
+    personal: "Personal",
+    you: "You",
+    toYou: "Agents answering you, where nobody else reads the answer",
     repository: "From the repository",
     none: "None",
     noneYet: "No instructions yet.",

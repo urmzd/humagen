@@ -366,8 +366,8 @@ async function listWindowReady(page: Page, title: string, line: RegExp): Promise
 
 /**
  * A session's Memory, in the window its row in Details opens. Two notes are kept
- * through the session's real memory route; a proposal, which only the memory
- * agent makes, is added in the browser.
+ * through the session's real memory route; a proposal to change one, which only
+ * the memory agent makes, and the other's correction are added in the browser.
  */
 async function memoryReady(page: Page, session: string): Promise<void> {
   await readySession(page);
@@ -395,9 +395,13 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.route(new RegExp(`/api/v1/sessions/${id}/memory$`), async (route) => {
     const response = await route.fetch();
     const body = await response.json();
+    const kept = (words: RegExp) => body.notes.find((n: { text: string }) => words.test(n.text));
+    const launch = kept(/launch on November 12/);
+    if (launch) launch.edited_at = new Date(Date.parse(launch.at) + 60_000).toISOString();
     body.notes.push({
       id: "m_screens_proposal",
-      text: "Open question: does the press kit need the pricing page?",
+      text: "The developer owns the briefing; review the draft with Lena on Friday.",
+      replaces: kept(/with Lena on Monday/)?.id,
       source: "consolidated",
       status: "pending",
       at: new Date().toISOString(),
@@ -416,11 +420,21 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   // A row that says what waits, and a window with a yes or a no for the proposed memory.
   await row.getByText("1 to review").waitFor();
   await row.click();
-  await listWindowReady(page, "Memory", /does the press kit need the pricing page/);
+  await listWindowReady(page, "Memory", /with Lena on Friday/);
   await page
     .getByRole("dialog", { name: "Memory", exact: true })
     .getByRole("button", { name: /^Approve/ })
     .waitFor();
+}
+
+/** The same window at a kept memory, with what happened to it open under its words. */
+async function memoryHistoryReady(page: Page, session: string): Promise<void> {
+  await memoryReady(page, session);
+  const back = page.getByRole("button", { name: "Back to Memory", exact: true });
+  if (await back.isVisible()) await back.click();
+  await listWindowReady(page, "Memory", /launch on November 12/);
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByTestId("memory-history").getByText("Changed", { exact: true }).waitFor();
 }
 
 /** A session's Instructions, in the window its row in Details opens: the answering agent's, or a phone's list. */
@@ -1894,6 +1908,12 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       name: "session-details-memory",
       path: `${session}?panel=details`,
       act: (page) => memoryReady(page, session),
+    },
+    {
+      // DES-187: what happened to a kept memory, open under it.
+      name: "session-details-memory-history",
+      path: `${session}?panel=details`,
+      act: (page) => memoryHistoryReady(page, session),
     },
     {
       // DES-187: what a session is told, in the same window.

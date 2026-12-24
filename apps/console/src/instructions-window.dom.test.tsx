@@ -165,3 +165,61 @@ test("one with none is listed for whoever may write it, and is left out for anyo
     second.restore();
   }
 });
+
+test("how the reader asked to be briefed is listed as theirs, and saved with the rest of their preferences", async () => {
+  let personal = { briefing: "Lead with the answer.", use_personal_memory_in_projects: true };
+  const preferences = () => ({
+    display_name: "Kim",
+    theme: "light",
+    accent: "workspace",
+    pinned: [],
+    muted: [],
+    muted_suggestions: [],
+    personal,
+  });
+  const { seen, restore } = server({
+    "GET /api/v1/preferences": preferences,
+    "PATCH /api/v1/preferences": (body) => {
+      personal = (body as { personal: typeof personal }).personal;
+      return preferences();
+    },
+  });
+  try {
+    render(<InstructionsWindow open reader hint="" places={places} onClose={() => {}} />);
+    const over = await screen.findByRole("dialog", { name: words.title });
+    await waitFor(() => assert.deepEqual(lines(over), ["Humagen", "Launch", "You"]));
+    await pick(over, /You/);
+    assert.ok(detail(over).getByText(words.toYou));
+    fireEvent.click(detail(over).getByRole("button", { name: frame.edit }));
+    const field = detail(over).getByRole<HTMLTextAreaElement>("textbox", { name: words.field });
+    assert.equal(field.maxLength, 500);
+    fireEvent.change(field, { target: { value: "Bullets only." } });
+    fireEvent.click(detail(over).getByRole("button", { name: frame.save }));
+    await waitFor(() =>
+      assert.equal(detail(over).getByTestId("detail-text").textContent, "Bullets only."),
+    );
+    assert.deepEqual(
+      seen.find((s) => s.path === "/api/v1/preferences" && s.method === "PATCH")?.body,
+      {
+        display_name: "Kim",
+        theme: "light",
+        accent: "workspace",
+        personal: { briefing: "Bullets only.", use_personal_memory_in_projects: true },
+      },
+    );
+  } finally {
+    restore();
+  }
+});
+
+test("a project's page does not list the reader's own", async () => {
+  const { seen, restore } = server();
+  try {
+    render(<InstructionsWindow open hint="" places={places} onClose={() => {}} />);
+    const over = await screen.findByRole("dialog", { name: words.title });
+    await waitFor(() => assert.deepEqual(lines(over), ["Humagen", "Launch"]));
+    assert.ok(!seen.some((s) => s.path === "/api/v1/preferences"));
+  } finally {
+    restore();
+  }
+});

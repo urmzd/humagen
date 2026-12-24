@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { FolderIcon, GitHubIcon, LayersIcon } from "@humagen/renderweb";
+import { FolderIcon, GitHubIcon, LayersIcon, UserIcon } from "@humagen/renderweb";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { api, type ProjectView, type Revision } from "./api.ts";
 import { agentShown } from "./branding.ts";
@@ -12,8 +12,9 @@ import { AgentMark } from "./ui.tsx";
 
 const words = defaultCopy.instructionsWindow;
 
-/** The most characters a project's instructions hold (internal/platform). */
+/** The most characters a project's instructions hold, and how a person asks to be briefed. */
 const LIMIT = 4000;
+const BRIEFING_LIMIT = 500;
 
 /** A project instructions come from, "" for the workspace, by what people see for it. */
 export interface InstructionsPlace {
@@ -21,9 +22,10 @@ export interface InstructionsPlace {
   title: string;
 }
 
-/** Instructions as read from one place: a project or the workspace, or an agent. */
+/** Instructions as read from one place: a project or the workspace, an agent, or the reader. */
 type Held =
   | { from: "project"; project: ProjectView }
+  | { from: "reader"; briefing: string }
   | {
       from: "agent";
       revision: Revision;
@@ -58,10 +60,29 @@ async function readAgent(name: string): Promise<Held> {
   return { from: "agent", revision, builtin, canWrite: may && !pinned, onItsPage: may && pinned };
 }
 
+/** How the reader asked agents to brief them. A server that keeps none for them has no such place. */
+async function readReader(): Promise<Held | null> {
+  const { personal } = await api.preferences();
+  return personal ? { from: "reader", briefing: personal.briefing } : null;
+}
+
+/** One field of the reader's preferences, saved with the rest as it is now. */
+async function saveBriefing(briefing: string): Promise<void> {
+  const now = await api.preferences();
+  if (!now.personal) throw new Error("preferences without a person's own part");
+  await api.savePreferences({
+    display_name: now.display_name,
+    theme: now.theme,
+    accent: now.accent,
+    personal: { ...now.personal, briefing },
+  });
+}
+
 /**
  * Instructions in a window of their own (DES-187): the workspace's, those of
  * each project down to this one, and each agent's, in the order an agent is
- * told them, then the files it read from a repository. Whoever may change one
+ * told them, how the reader asked to be briefed, then the files it read from
+ * a repository. Whoever may change one
  * on its own page may change it here, and nobody else: a project's are saved
  * from the version read, an agent's as a new revision.
  */
@@ -70,6 +91,7 @@ export function InstructionsWindow({
   hint,
   places,
   agents = [],
+  reader = false,
   guidance = [],
   start = null,
   writing = false,
@@ -81,6 +103,8 @@ export function InstructionsWindow({
   /** The workspace first, then each project down to the one it is opened for. */
   places: readonly InstructionsPlace[];
   agents?: readonly string[];
+  /** How the reader asked to be briefed is listed too. */
+  reader?: boolean;
   guidance?: readonly RunGuidance[];
   /** The project it opens at. Left out, it opens at the list. */
   start?: string | null;
@@ -95,7 +119,11 @@ export function InstructionsWindow({
   const read = useCallback(async (key: string) => {
     const name = key.slice(key.indexOf(":") + 1);
     try {
-      const next = await (key.startsWith("agent:") ? readAgent(name) : readProject(name));
+      const next = await (key === "reader:"
+        ? readReader()
+        : key.startsWith("agent:")
+          ? readAgent(name)
+          : readProject(name));
       setHeld((h) => ({ ...h, [key]: next }));
       return next;
     } catch {
@@ -104,7 +132,11 @@ export function InstructionsWindow({
       return null;
     }
   }, []);
-  const keys = [...places.map((p) => `project:${p.name}`), ...agents.map((a) => `agent:${a}`)];
+  const keys = [
+    ...places.map((p) => `project:${p.name}`),
+    ...agents.map((a) => `agent:${a}`),
+    ...(reader ? ["reader:"] : []),
+  ];
   const which = keys.join("\n");
   const at = start === null ? null : `project:${start}`;
   const opened = useRef(false);
@@ -160,6 +192,20 @@ export function InstructionsWindow({
     keys.flatMap((key) => {
       const h = held[key];
       if (h?.from !== from) return [];
+      if (h.from === "reader")
+        return {
+          key,
+          label: words.you,
+          mark: <UserIcon size={16} />,
+          end: h.briefing ? undefined : words.none,
+          detail: written(key, {
+            title: words.you,
+            facts: [words.toYou],
+            text: h.briefing,
+            limit: BRIEFING_LIMIT,
+            save: saveBriefing,
+          }),
+        };
       if (h.from === "agent") {
         const { spec, rev } = h.revision;
         const text = spec.system_prompt;
@@ -220,6 +266,7 @@ export function InstructionsWindow({
   const groups: WindowGroup[] = [
     { key: "projects", label: words.projects, items: lines("project") },
     { key: "agents", label: words.agents, items: lines("agent") },
+    { key: "reader", label: words.personal, items: lines("reader") },
     {
       key: "repository",
       label: words.repository,

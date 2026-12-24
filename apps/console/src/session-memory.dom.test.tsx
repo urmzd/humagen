@@ -32,6 +32,8 @@ const detail = (over: HTMLElement) => within(within(over).getByTestId("list-wind
 const pick = async (over: HTMLElement, name: RegExp) =>
   fireEvent.click(await within(list(over)).findByRole("button", { name }));
 
+const reach = (over: HTMLElement) => detail(over).getByTestId("memory-reach").textContent;
+
 const note = (over: Partial<Note>): Note =>
   ({
     id: "m_1",
@@ -208,7 +210,7 @@ test("a session's window holds each place's memories, nearest first, each change
     ]);
 
     await pick(over, /Prices go live/);
-    assert.ok(detail(over).getByText("Launch"));
+    assert.equal(reach(over), words.reach.project("Launch"));
     assert.ok(detail(over).getByRole("button", { name: frame.edit }));
     await pick(over, /Answer in English/);
     assert.equal(detail(over).queryByTestId("detail-actions"), null);
@@ -221,6 +223,7 @@ test("a session's window holds each place's memories, nearest first, each change
     }
     await pick(over, /start at ten/);
     assert.ok(detail(over).getByText(words.personalOnly));
+    assert.equal(reach(over), words.reach.you);
     assert.ok(detail(over).getByRole("button", { name: frame.remove }));
     await pick(over, /plan\.md/);
     assert.ok(detail(over).getByText(words.read));
@@ -272,7 +275,7 @@ test("a suggestion an agent keeps for the session's project is approved there, b
     );
     const over = await open();
     await pick(over, /reviewed by Sam/);
-    assert.ok(detail(over).getByText(words.inProject("Writer", "Launch")));
+    assert.equal(reach(over), words.reach.agentIn("Writer", "Launch"));
     fireEvent.click(detail(over).getByRole("button", { name: /Approve/ }));
     await waitFor(() => assert.ok(detail(over).getByRole("button", { name: frame.edit })));
     await waitFor(() =>
@@ -346,11 +349,17 @@ test("a proposal shows what it would change or forget", async () => {
     const over = await open();
     await pick(over, /We chose green/);
     assert.ok(detail(over).getByText(words.change));
-    assert.ok(detail(over).getByText(words.was("We chose the blue design.")));
+    // What it takes away stands over what it puts in, in words as well as color.
+    const change = within(detail(over).getByTestId("memory-change"));
+    assert.equal(change.getByText("We chose the blue design.").tagName, "DEL");
+    assert.equal(change.getByText("We chose green.").tagName, "INS");
+    assert.ok(change.getByText(`${words.was}:`));
     const forget = list(over).querySelector<HTMLElement>('[data-item="session/m_3"]');
     assert.ok(forget);
     fireEvent.click(forget);
     assert.ok(detail(over).getByText(words.wouldForget));
+    assert.equal(detail(over).getByText("We chose the blue design.").tagName, "DEL");
+    assert.equal(detail(over).getByTestId("memory-change").querySelector("ins"), null);
     assert.equal(detail(over).queryByRole("button", { name: frame.edit }), null);
   } finally {
     restore();
@@ -385,6 +394,127 @@ test("what is being written stays through another line and a closed window, and 
     assert.equal(detail(over).getByRole<HTMLTextAreaElement>("textbox").value, "Green");
     fireEvent.click(detail(over).getByRole("button", { name: frame.cancel }));
     assert.equal(detail(over).getByTestId("detail-text").textContent, "We chose the blue design.");
+  } finally {
+    restore();
+  }
+});
+
+test("a memory says who is not sent it: an agent whose memory is off, or the reader's own in a project", async () => {
+  const { restore } = stubFetch({
+    [`GET ${path}`]: () => ({ notes: [], can_write: true }),
+    "GET /api/v1/projects/Launch/memory": () => ({ notes: [] }),
+    "GET /api/v1/agents/writer/memory": (_body, query) => ({
+      notes: query.get("project") ? [] : [note({ id: "a_1", text: "Ada likes short drafts." })],
+    }),
+    "GET /api/v1/agents/writer/memory/settings": () => ({ on: false, writer: "" }),
+    "GET /api/v1/me/memory": () => ({ notes: [note({ id: "me_1", text: "I start at ten." })] }),
+    "GET /api/v1/preferences": () => ({
+      personal: { briefing: "", use_personal_memory_in_projects: false },
+    }),
+    [folders]: () => ({
+      folders: [{ id: "personal", title: "", can_write: true, chat_project: "~ada" }],
+    }),
+  });
+  try {
+    render(
+      <Rows sources={{ places: [{ name: "Launch", title: "Launch" }], agents: ["writer"] }} />,
+    );
+    const over = await open();
+    await pick(over, /short drafts/);
+    assert.equal(reach(over), words.reach.agentOff("Writer"));
+    await pick(over, /start at ten/);
+    assert.equal(reach(over), words.reach.youNotHere);
+  } finally {
+    restore();
+  }
+});
+
+test("a kept memory past its expiry is not listed; one with a date to come says when, and a proposal stays", async () => {
+  const { restore } = stubFetch({
+    [`GET ${path}`]: () => ({
+      notes: [
+        note({ id: "m_1", text: "The old dashboard.", expires_at: "2020-01-01T00:00:00Z" }),
+        note({
+          id: "m_2",
+          text: "Freeze until January.",
+          expires_at: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(),
+        }),
+        note({
+          id: "m_3",
+          text: "Ask Lena.",
+          status: "pending",
+          expires_at: "2020-01-01T00:00:00Z",
+        }),
+      ],
+      can_write: true,
+    }),
+  });
+  try {
+    render(<Rows />);
+    const over = await open();
+    await waitFor(() =>
+      assert.deepEqual(lines(over), ["Ask Lena.Review", "Freeze until January."]),
+    );
+    await pick(over, /Freeze/);
+    assert.ok(detail(over).getByText("Expires in 3 days"));
+  } finally {
+    restore();
+  }
+});
+
+test("a memory's history opens under it, with the words of each change, read only once it is opened", async () => {
+  const file = (text: string, edited = "") =>
+    `---\nstatus: approved\nat: 2026-12-01T00:00:00Z\n${edited ? `edited_at: ${edited}\n` : ""}---\n${text}`;
+  const versions: Record<string, string> = {
+    "9": file("Launch is in June.", "2026-12-03T00:00:00Z"),
+    "4": file("Launch is in May."),
+  };
+  const { seen, restore } = stubFetch({
+    [`GET ${path}`]: () => ({ notes: [note({})], can_write: true }),
+    "GET /api/v1/projects/Launch/memory": () => ({
+      notes: [
+        note({
+          id: "p_1",
+          text: "Launch is in June.",
+          by: "kim@example.com",
+          by_name: "Kim",
+          at: "2026-12-01T00:00:00Z",
+          edited_at: "2026-12-03T00:00:00Z",
+          edited_by: "kim@example.com",
+        }),
+      ],
+    }),
+    "GET /api/v1/me/memory": () => ({ notes: [] }),
+    [folders]: () => ({ folders: [] }),
+    "GET /api/v1/memory/files/history": () => ({
+      versions: [
+        { version: 9, at: "2026-12-03T00:00:00Z", entries: [{ path: "notes/p_1.md" }] },
+        { version: 4, at: "2026-12-01T00:00:00Z", entries: [{ path: "notes/p_1.md" }] },
+      ],
+    }),
+    "GET /api/v1/memory/files/content": (_body, query) => ({
+      content: versions[query.get("version") ?? ""],
+    }),
+  });
+  const files = () => seen.filter((s) => s.path.startsWith("/api/v1/memory/files"));
+  try {
+    render(<Rows sources={{ places: [{ name: "Launch", title: "Launch" }], agents: [] }} />);
+    const over = await open();
+    // Kept once and never changed, there is nothing more to say than its facts do.
+    await pick(over, /blue design/);
+    assert.equal(detail(over).queryByRole("button", { name: words.history }), null);
+
+    await pick(over, /in June/);
+    const more = detail(over).getByRole("button", { name: words.history });
+    assert.equal(files().length, 0);
+    fireEvent.click(more);
+    const history = within(await detail(over).findByTestId("memory-history"));
+    assert.equal((await history.findByText("Launch is in May.")).tagName, "DEL");
+    assert.equal(history.getByText("Launch is in June.").tagName, "INS");
+    const happened = history.getAllByRole("listitem").map((li) => li.textContent ?? "");
+    assert.match(happened[0] ?? "", /^Changed/);
+    assert.match(happened.at(-1) ?? "", /^Addedby Kim/);
+    assert.ok(!document.body.textContent?.includes("@example.com"), "nobody's address is shown");
   } finally {
     restore();
   }

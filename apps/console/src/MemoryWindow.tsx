@@ -2,12 +2,14 @@ import { defaultCopy } from "@humagen/components";
 import { Button } from "@humagen/renderweb/ui/button";
 import { DecisionPair } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { api, type Note } from "./api.ts";
+import { api, type MemoryTreeRef, type Note } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { ago } from "./format.ts";
 import { ListWindow, type WindowGroup, WrittenDetail } from "./ListWindow.tsx";
 import type { MemoryAccess } from "./MemoryDocument.tsx";
-import { sessionMemory } from "./sessionMemory.ts";
+import { MemoryChange, MemoryHistory } from "./MemoryHistory.tsx";
+import { expired } from "./memoryEvents.ts";
+import { agentMemory, sessionMemory } from "./sessionMemory.ts";
 import type { UsedItem } from "./sessionSummary.ts";
 import { AgentMark, textAction } from "./ui.tsx";
 
@@ -17,14 +19,20 @@ const words = defaultCopy.memoryWindow;
 interface PlaceMemory {
   notes: Note[];
   canWrite: boolean;
+  /** Who it reaches, where only a read could tell. */
+  reach?: string;
 }
 
 /** One place that keeps memories of its own, each a group of the window's list. */
 export interface MemoryPlace {
   key: string;
   label: string;
-  /** Said beside a memory: whose it is, or who sees it. */
-  where: string;
+  /** Said beside a memory: which agents are sent it. */
+  reach: string;
+  /** Said after that, where nobody else may read it. */
+  seen?: string;
+  /** Where the earlier words of its memories are kept. A session's own have none. */
+  tree?: MemoryTreeRef;
   mark?: ReactNode;
   read: () => Promise<PlaceMemory>;
   access: Omit<MemoryAccess, "add"> & Partial<Pick<MemoryAccess, "add">>;
@@ -41,17 +49,19 @@ const LIMIT = 1000;
  * the places they can see. One it does not list, or a list that could not be
  * read, is read only.
  */
-const mayChange = (key: string, q: string): Promise<boolean> =>
+const folderOf = (key: string, q: string) =>
   api.memoryFolders(q, key).then(
-    (folders) => !!folders.find((f) => f.id === key)?.can_write,
-    () => false,
+    (folders) => folders.find((f) => f.id === key),
+    () => undefined,
   );
+const mayChange = (key: string, q: string): Promise<boolean> =>
+  folderOf(key, q).then((f) => !!f?.can_write);
 
 /** A session's own: kept for every agent answering in it. Nobody writes one there (DES-093). */
 export const ofSession = (thread: string): MemoryPlace => ({
   key: "session",
   label: words.session,
-  where: words.session,
+  reach: words.reach.session,
   read: () => sessionMemory.read(thread).then((m) => ({ notes: m.notes, canWrite: m.can_write })),
   access: {
     edit: (n, text) => sessionMemory.edit(thread, n.id, { text, kind: n.kind }),
@@ -68,7 +78,8 @@ export const ofProject = (
 ): MemoryPlace => ({
   key: name ? `project:${name}` : "workspace",
   label,
-  where: label,
+  reach: name ? words.reach.project(label) : words.reach.workspace,
+  tree: { scope: "project", project: name },
   read: async () => {
     const [notes, canWrite] = await Promise.all([
       api.projectMemory(name),
@@ -92,39 +103,69 @@ export const ofProject = (
  * both the agent and the project's memories, so both are asked.
  */
 export const ofAgent = (name: string, project?: { name: string; title: string }): MemoryPlace => {
-  const label = project ? words.inProject(agentShown(name), project.title) : agentShown(name);
+  const agent = agentShown(name);
+  const own = agentMemory(name, project?.name);
+  const label = project ? words.inProject(agent, project.title) : agent;
   return {
     key: project ? `agent:${project.name}/${name}` : `agent:${name}`,
     label,
-    where: label,
+    reach: project ? words.reach.agentIn(agent, project.title) : words.reach.agent(agent),
+    tree: { scope: "agent", agent: name, ...(project && { project: project.name }) },
     mark: <AgentMark name={name} size={16} />,
     read: async () => {
       const [notes, ...may] = await Promise.all([
-        api.memory(name, project?.name),
+        own.read(),
         mayChange(`agent:${name}`, name),
         ...(project ? [mayChange(`project:${project.name}`, project.name)] : []),
       ]);
-      return { notes, canWrite: may.every(Boolean) };
+      // An agent whose memory is off is sent none of it, wherever it is kept.
+      const off =
+        notes.length > 0 &&
+        (await api.memorySettings(name).then(
+          (s) => !s.on,
+          () => false,
+        ));
+      return {
+        notes,
+        canWrite: may.every(Boolean),
+        ...(off && { reach: words.reach.agentOff(agent) }),
+      };
     },
     access: {
-      edit: (n, text) => api.editMemory(name, n.id, { text, kind: n.kind }, project?.name),
-      remove: (n) => api.removeMemory(name, n.id, project?.name),
-      approve: (n) => api.approveMemory(name, [n.id], project?.name),
+      edit: (n, text) => own.edit(n.id, { text, kind: n.kind }),
+      remove: (n) => own.forget(n.id),
+      approve: (n) => own.approve(n.id),
     },
   };
 };
 
-/** The reader's own, which nobody else sees. */
-export const ofReader = (): MemoryPlace => ({
+/**
+ * The reader's own, which nobody else sees. Agents are sent it in the
+ * reader's own project, or anywhere they chose, and only while they alone
+ * read the answer (personalMemoryReaches in internal/platform). `project` is
+ * the session's.
+ */
+export const ofReader = (project = ""): MemoryPlace => ({
   key: "personal",
   label: words.personal,
-  where: words.personalOnly,
+  reach: words.reach.you,
+  seen: words.personalOnly,
+  tree: { scope: "me" },
   read: async () => {
-    const [notes, canWrite] = await Promise.all([
+    const [notes, folder, prefs] = await Promise.all([
       api.personalMemory(),
-      mayChange("personal", "personal"),
+      folderOf("personal", "personal"),
+      api.preferences().catch(() => undefined),
     ]);
-    return { notes, canWrite };
+    const here =
+      (!!folder?.chat_project && folder.chat_project === project) ||
+      // Preferences that could not be read say nothing of where it is not sent.
+      prefs?.personal?.use_personal_memory_in_projects !== false;
+    return {
+      notes,
+      canWrite: !!folder?.can_write,
+      ...(!here && { reach: words.reach.youNotHere }),
+    };
   },
   access: {
     edit: (n, text) => api.editPersonalMemory(n.id, { text, kind: n.kind }),
@@ -209,10 +250,12 @@ export function MemoryWindow({
 
   const groups: WindowGroup[] = places.map((place) => {
     const memory = kept[place.key];
-    const notes = [...(memory?.notes ?? [])].sort(
-      (a, b) => Number(b.status === "pending") - Number(a.status === "pending"),
-    );
-    const byId = new Map(notes.filter((n) => n.status === "approved").map((n) => [n.id, n]));
+    const all = memory?.notes ?? [];
+    // One past its expiry reaches no agent, so it is not listed as kept.
+    const notes = all
+      .filter((n) => n.status === "pending" || !expired(n))
+      .sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending"));
+    const byId = new Map(all.filter((n) => n.status === "approved").map((n) => [n.id, n]));
     const items = notes.map((n) => {
       const key = `${place.key}/${n.id}`;
       return {
@@ -228,6 +271,7 @@ export function MemoryWindow({
           <MemoryDetail
             note={n}
             place={place}
+            reach={memory?.reach ?? place.reach}
             replaces={n.replaces ? byId.get(n.replaces) : undefined}
             canWrite={!!memory?.canWrite}
             draft={drafts[key]}
@@ -245,7 +289,7 @@ export function MemoryWindow({
         detail: (
           <WrittenDetail
             title={words.fresh}
-            facts={[memory?.canWrite === false ? words.waits(place.where) : place.where]}
+            facts={[memory?.canWrite === false ? words.waits(place.label) : place.reach]}
             text=""
             field={words.field}
             limit={LIMIT}
@@ -336,6 +380,7 @@ export function MemoryWindow({
 function MemoryDetail({
   note,
   place,
+  reach,
   replaces,
   canWrite,
   draft,
@@ -344,6 +389,7 @@ function MemoryDetail({
 }: {
   note: Note;
   place: MemoryPlace;
+  reach: string;
   /** The kept memory a proposal would change. */
   replaces?: Note;
   canWrite: boolean;
@@ -376,7 +422,10 @@ function MemoryDetail({
     <WrittenDetail
       title={title}
       facts={[
-        place.where !== title && place.where,
+        <span key="reach" data-testid="memory-reach">
+          {reach}
+        </span>,
+        place.seen,
         pending ? words.proposedAt(when) : words.savedAt(when, note.by_name),
         note.source_name && (
           <>
@@ -390,6 +439,7 @@ function MemoryDetail({
             )}
           </>
         ),
+        note.expires_at && words.expires(ago(note.expires_at)),
         problem && (
           <span role="alert" className="text-aui-bad">
             {words.changeFailed}
@@ -397,7 +447,21 @@ function MemoryDetail({
         ),
       ].filter(Boolean)}
       text={note.text}
-      crossed={pending && note.forget}
+      shown={
+        pending ? (
+          <MemoryChange
+            before={note.forget ? note.text : replaces?.text}
+            after={note.forget ? undefined : note.text}
+          />
+        ) : undefined
+      }
+      under={
+        <MemoryHistory
+          key={`${note.id}:${note.edited_at ?? ""}:${note.reviewed_at ?? ""}`}
+          note={note}
+          tree={place.tree}
+        />
+      }
       field={words.field}
       limit={LIMIT}
       draft={draft}
@@ -416,13 +480,6 @@ function MemoryDetail({
             onDecline={() => decide(place.access.remove(note))}
             onApprove={() => decide(place.access.approve(note))}
           />
-        )
-      }
-      after={
-        pending &&
-        replaces &&
-        !note.forget && (
-          <p className="pt-3 text-aui-muted [overflow-wrap:anywhere]">{words.was(replaces.text)}</p>
         )
       }
     />

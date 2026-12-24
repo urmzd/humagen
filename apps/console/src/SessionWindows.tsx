@@ -104,6 +104,7 @@ export function SessionInstructionsWindow({
       hint={defaultCopy.instructionsWindow.sessionHint}
       places={sources.places}
       agents={sources.agents}
+      reader
       guidance={guidance}
       onClose={onClose}
     />
@@ -140,7 +141,7 @@ export function SessionMemoryWindow({
           ...(project?.name ? [ofAgent(name, project)] : []),
           ofAgent(name),
         ]),
-        ofReader(),
+        ofReader(project?.name),
       ]}
       used={used}
       foot={

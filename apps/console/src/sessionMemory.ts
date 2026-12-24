@@ -19,3 +19,16 @@ export const sessionMemory = {
   forget: (session: string, id: string) =>
     call<void>("DELETE", `${path(session)}/${encodeURIComponent(id)}`),
 };
+
+/** An agent's own, kept wherever it answers, or with `project` what it keeps for that one alone. */
+export const agentMemory = (agent: string, project = "") => {
+  const at = (rest = "") =>
+    `/api/v1/agents/${encodeURIComponent(agent)}/memory${rest}${project && `?project=${encodeURIComponent(project)}`}`;
+  return {
+    read: () => call<{ notes: Note[] }>("GET", at()).then((r) => r.notes),
+    approve: (id: string) => call<{ approved: number }>("POST", at("/approve"), { ids: [id] }),
+    edit: (id: string, input: NoteInput) =>
+      call<Note>("PUT", at(`/${encodeURIComponent(id)}`), input),
+    forget: (id: string) => call<void>("DELETE", at(`/${encodeURIComponent(id)}`)),
+  };
+};

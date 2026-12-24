@@ -216,8 +216,8 @@ export function WrittenDetail({
   onDelete,
   deleteQuestion = "",
   actions,
-  after,
-  crossed = false,
+  shown,
+  under,
   clearable = false,
 }: {
   title: string;
@@ -240,10 +240,10 @@ export function WrittenDetail({
   deleteQuestion?: string;
   /** What else may be done with it: Decline and Approve. */
   actions?: ReactNode;
-  /** Under the text, in the box: what it replaces. */
-  after?: ReactNode;
-  /** The text is what would go. */
-  crossed?: boolean;
+  /** In the box in place of the text while it is read: what a proposal would change. */
+  shown?: ReactNode;
+  /** Under the box while it is read: what happened to it. */
+  under?: ReactNode;
   /** It may be saved with no words in it, which clears it. */
   clearable?: boolean;
 }) {
@@ -388,17 +388,16 @@ export function WrittenDetail({
       ) : (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: a long text is scrolled from the keyboard
         <div tabIndex={0} className={`${box} aui-scroll overflow-y-auto`} data-testid="detail-text">
-          {text ? (
-            <p
-              className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${crossed ? "text-aui-muted line-through" : ""}`}
-            >
-              {text}
-            </p>
-          ) : (
-            <p className="text-aui-muted">{none}</p>
-          )}
-          {after}
+          {shown ??
+            (text ? (
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
+            ) : (
+              <p className="text-aui-muted">{none}</p>
+            ))}
         </div>
+      )}
+      {!editing && under && (
+        <div className="aui-scroll min-h-7 shrink-[2] overflow-y-auto empty:hidden">{under}</div>
       )}
     </div>
   );
