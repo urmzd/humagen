@@ -96,9 +96,7 @@ import { useFailureFix } from "./FailureFix.tsx";
 import { ForkContext, ImportContext } from "./ForkConversation.tsx";
 import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { HumanActivityList, HumanActivityNote } from "./humanActivity.tsx";
-import { SessionAtContext } from "./InstructionsAndMemory.tsx";
 import { itemActions } from "./itemActions.tsx";
-import type { SessionAt } from "./keptHere.ts";
 import { keepQueue, keptQueue } from "./keptQueue.ts";
 import { useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads } from "./MessageRefs.tsx";
@@ -1058,11 +1056,8 @@ function TranscriptContexts({
   fileLinks,
   refKinds,
   retryCalls,
-  at = null,
   children,
 }: {
-  /** Where the session is, for the instructions and notes drawn beside it. */
-  at?: SessionAt | null;
   fileLinks: FileLinks;
   refKinds: ReadonlyMap<string, "pull" | "issue">;
   retryCalls: RetryCalls | null;
@@ -1071,9 +1066,7 @@ function TranscriptContexts({
   return (
     <FileLinkContext.Provider value={fileLinks}>
       <GitHubRefKindsContext.Provider value={refKinds}>
-        <RetryCallContext.Provider value={retryCalls}>
-          <SessionAtContext.Provider value={at}>{children}</SessionAtContext.Provider>
-        </RetryCallContext.Provider>
+        <RetryCallContext.Provider value={retryCalls}>{children}</RetryCallContext.Provider>
       </GitHubRefKindsContext.Provider>
     </FileLinkContext.Provider>
   );
@@ -1504,12 +1497,6 @@ export function ThreadRoom({
     [turns, chains.hidden, me, handle, active.rows],
   );
   const [newLine, setNewLine] = useState<NewLine>();
-  // Where the session is, for the instructions and notes drawn beside it.
-  const coordinator = page.coordinator?.agent;
-  const sessionAt = useMemo(
-    () => ({ thread: id, project: th.project, channel: th.channel, agent: coordinator }),
-    [id, th.project, th.channel, coordinator],
-  );
   const line = newLine ?? (newSince === undefined ? undefined : { id: newSince });
   // A delegated call that failed is asked again as the next message, tagging
   // its own agent alone: other agents its brief names are words, not tags, so
@@ -2084,7 +2071,6 @@ export function ThreadRoom({
             fileLinks={fileLinks}
             refKinds={refKinds}
             retryCalls={posts ? retryCalls : null}
-            at={sessionAt}
           >
             <section className="flex min-h-0 min-w-0 flex-1">
               <ConversationPage

@@ -5,7 +5,7 @@ import { view } from "./projects.fixtures.ts";
 
 /**
  * A session kept in the page, for the session gallery: its messages, its
- * agents at work, its notes and its instructions are invented here, and every
+ * agents at work and its notes are invented here, and every
  * request the console makes is answered here. Nothing reaches a server. It
  * stands in for `fetch` and `EventSource`, so what is drawn is the console's
  * own session view and not a copy of it.
@@ -124,80 +124,20 @@ const note = (id: string, text: string, over: Partial<Note> = {}): Note => ({
   ...over,
 });
 
-const notes = {
-  session: [
-    note("n1", "Use the staging payment keys in this session.", { kind: "decision", at: ago(40) }),
-    note("n2", "The write-up goes to the payments team, not to everyone.", {
-      status: "pending",
-      source: "consolidated",
-      by_name: "Housekeeper",
-      kind: "preference",
-      at: ago(9),
-    }),
-  ],
-  agent: [
-    note("n3", "Name the service and the time window when you report an incident.", {
-      kind: "preference",
-      uses: 14,
-      last_used_at: ago(10),
-    }),
-    note("n4", "The payments dashboard was moved to the new workspace.", {
-      expires_at: ago(60 * 24),
-    }),
-  ],
-  project: [
-    note("n5", "Launch traffic peaks between 09:00 and 11:00 UTC.", {
-      uses: 5,
-      last_used_at: ago(62),
-    }),
-    note("n6", "Checkout and refunds use separate connection pools.", {
-      by_name: "Dana",
-      edited_by: "Ana",
-      edited_at: ago(60 * 20),
-      source_name: "Incident review",
-    }),
-  ],
-  workspace: [
-    note("n7", "Releases stop from 20 December to 2 January.", {
-      kind: "decision",
-      expires_at: new Date(Date.now() + 9 * 86_400_000).toISOString(),
-    }),
-  ],
-  person: [note("n8", "Prefers a short summary first, then the detail.", { kind: "preference" })],
-};
+let notes = [
+  note("n1", "Use the staging payment keys in this session.", { kind: "decision", at: ago(40) }),
+  note("n2", "The write-up goes to the payments team, not to everyone.", {
+    status: "pending",
+    source: "consolidated",
+    by_name: "Housekeeper",
+    kind: "preference",
+    at: ago(9),
+  }),
+];
 
 const root = view("~", { title: "Acme" });
 const launch = view("Launch", { parent: root, title: "Launch" });
 export const projects = [root, launch];
-
-const instructions = [
-  ["platform_instructions", "1", "Humagen's own rules."],
-  [
-    "workspace_instructions",
-    "",
-    "Write for someone who was not in the room. Say what you checked and what you did not.",
-  ],
-  [
-    "project_instructions",
-    "Launch",
-    "The launch is on 12 January. Treat payment data as sensitive: name a customer only by their id.\n\nLink the dashboard when you quote a number.",
-  ],
-  [
-    "agent_instructions",
-    "humagen",
-    "You coordinate the work in a session. Bring in a specialist when the question is theirs, and answer in one voice.",
-  ],
-].map(([kind, from, text]) => ({
-  kind,
-  from,
-  text,
-  budget: 8000,
-  used: text?.length ?? 0,
-  omitted: 0,
-  preview_omitted: 0,
-  sent: true,
-  unit: "characters",
-}));
 
 const tasks: BackgroundTask[] = [
   {
@@ -441,60 +381,17 @@ export function reset() {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const folder = (id: string, scope: string, owner: string, can_write: boolean) => ({
-  id,
-  scope,
-  owner,
-  title: owner || scope,
-  notes: 0,
-  pending: 0,
-  can_write,
-  can_propose: can_write,
-  can_promote: false,
-  management: "manual",
-  can_chat: false,
-  chat_project: "",
-});
-
-type NoteList = keyof typeof notes;
-const listOf = (path: string): NoteList | undefined =>
-  path.startsWith(`/api/v1/sessions/${SESSION}/memory`)
-    ? "session"
-    : path.startsWith("/api/v1/agents/humagen/memory")
-      ? "agent"
-      : path.startsWith("/api/v1/me/memory")
-        ? "person"
-        : path.startsWith("/api/v1/projects/Launch/memory")
-          ? "project"
-          : /^\/api\/v1\/projects\/~\/memory/.test(path)
-            ? "workspace"
-            : undefined;
-
-/** A note's own routes: read, correct, keep and delete, as each scope has them. */
-function noteRoute(method: string, path: string, body: { text?: string; ids?: string[] }) {
-  const at = listOf(path);
-  if (!at || path.endsWith("/settings") || path.endsWith("/memory-use")) return undefined;
-  const id = path.split("/memory/")[1];
-  if (method === "GET")
-    return json({ notes: notes[at], ...(at === "session" ? { can_write: true } : {}) });
-  if (id === "approve") {
-    notes[at] = notes[at].map((n) => (body.ids?.includes(n.id) ? { ...n, status: "approved" } : n));
+/** The session's own notes: read, approved and forgotten. */
+function noteRoute(method: string, path: string, body: { ids?: string[] }) {
+  const at = `/api/v1/sessions/${SESSION}/memory`;
+  if (method === "GET" && path === at) return json({ notes, can_write: true });
+  if (method === "POST" && path === `${at}/approve`) {
+    notes = notes.map((n) => (body.ids?.includes(n.id) ? { ...n, status: "approved" } : n));
     return json({ approved: 1 });
   }
-  if (method === "DELETE") {
-    notes[at] = notes[at].filter((n) => n.id !== id);
+  if (method === "DELETE" && path.startsWith(`${at}/`)) {
+    notes = notes.filter((n) => `${at}/${n.id}` !== path);
     return new Response(null, { status: 204 });
-  }
-  if (method === "PUT" && at !== "session") {
-    notes[at] = notes[at].map((n) =>
-      n.id === id ? { ...n, text: body.text ?? n.text, edited_by: "Ana", edited_at: now() } : n,
-    );
-    return json(notes[at].find((n) => n.id === id));
-  }
-  if (method === "POST") {
-    const added = note(`new${++seq}`, body.text ?? "", { at: now() });
-    notes[at] = [...notes[at], added];
-    return json(added);
   }
   return undefined;
 }
@@ -552,33 +449,6 @@ function answerTo(method: string, url: URL, body: Record<string, unknown>): Resp
         truncated: false,
       });
     }
-    case `GET ${s}/memory-use`:
-      return json({
-        isolated: true,
-        conversation: [
-          { kind: "project", project: "", dir: "/workspace", head: 1, files: 1 },
-          { kind: "project", project: "Launch", dir: "/project", head: 4, files: 2 },
-          { kind: "agent", agent: "humagen", dir: "/agent", head: 2, files: 2 },
-          { kind: "person", self: true, dir: "/me", head: 1, files: 1 },
-        ],
-        session: [],
-        runs: [],
-        hidden: 1,
-        more: false,
-      });
-    case "GET /api/v1/library/memory":
-      return json({
-        folders: [
-          folder("personal", "personal", "", true),
-          folder("workspace", "workspace", "", false),
-          folder("project:Launch", "project", "Launch", true),
-          folder("agent:humagen", "agent", "humagen", true),
-        ],
-      });
-    case "GET /api/v1/agents/humagen/memory/settings":
-      return json({ on: true, writer: "" });
-    case "GET /api/v1/projects/Launch/context":
-      return json({ layers: instructions });
     case "GET /api/v1/projects/Launch/agents":
       return json({
         version: 1,

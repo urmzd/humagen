@@ -22,7 +22,6 @@ import { loadTests } from "./testload.ts";
 GlobalRegistrator.register({ url: "http://localhost:5173/" });
 await loadTests([
   "/src/arrivals.dom.test.tsx",
-  "/src/instructions-and-memory.dom.test.tsx",
   "/src/share-skill.dom.test.tsx",
   "/src/title-card.dom.test.tsx",
   "/src/sign-in-methods.dom.test.tsx",

@@ -29,7 +29,7 @@ export function guidanceOf(trace: MessageTrace): RunGuidance[] {
   return guidance;
 }
 
-export function commitOf(repository: string, ref: string): string | undefined {
+function commitOf(repository: string, ref: string): string | undefined {
   const parts = repository.split("/");
   if (
     parts.length === 2 &&
@@ -40,7 +40,7 @@ export function commitOf(repository: string, ref: string): string | undefined {
   }
 }
 
-export function filePath(path: string): string | undefined {
+function filePath(path: string): string | undefined {
   const parts = path.split("/");
   if (parts.every((part) => part && part !== "." && part !== "..")) {
     return parts.map(encodeURIComponent).join("/");

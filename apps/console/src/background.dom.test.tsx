@@ -4,6 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SessionBackground } from "./Background.tsx";
 import { stubFetch } from "./dom.ts";
+import { SessionWorkbench } from "./Workbench.tsx";
 
 const words = defaultCopy.background;
 
@@ -324,6 +325,51 @@ test("a task whose run waits on the person says so and comes first, not that it 
       [`merge the fix${words.needsYou}`, `every test in ./pkg passes${words.working}`],
     );
   } finally {
+    restore();
+  }
+});
+
+test("Details draws Context and Background tasks once each, and still once after the session updates", async () => {
+  const { restore } = stubFetch({
+    "GET /api/v1/me/background": () => ({ items: [{ ...watch, session: "s_1" }] }),
+  });
+  const said: string[] = [];
+  const error = console.error;
+  console.error = (...args: unknown[]) => said.push(String(args[0]));
+  const run = (id: string) =>
+    ({ id, agent: "lead", status: "completed", thread: "s_1", text: "", answer: "Done." }) as never;
+  const details = (runs: never[]) => (
+    <SessionWorkbench
+      thread="s_1"
+      runs={runs}
+      view={{ panel: "details" }}
+      onView={() => {}}
+      onClose={() => {}}
+      chosen={{}}
+      loader={{ trace: async () => ({ message: "m", nodes: [], hidden: 0, truncated: false }) }}
+      files={async () => ({ files: [] })}
+    />
+  );
+  const sections = () =>
+    ["context", "background"].map(
+      (id) => document.querySelectorAll(`[data-section="${id}"]`).length,
+    );
+  try {
+    const view = render(details([run("r1")]));
+    await waitFor(() => assert.deepEqual(sections(), [1, 1]));
+    for (const runs of [
+      ["r1", "r2"],
+      ["r1", "r2", "r3"],
+    ]) {
+      view.rerender(details(runs.map(run)));
+      await waitFor(() => assert.deepEqual(sections(), [1, 1]));
+    }
+    assert.deepEqual(
+      said.filter((line) => line.includes("same key")),
+      [],
+    );
+  } finally {
+    console.error = error;
     restore();
   }
 });

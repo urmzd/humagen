@@ -979,19 +979,10 @@ const textAction =
 export function MemoryRow({
   thread,
   used = [],
-  more,
-  version = 0,
-  onChanged,
 }: {
   thread: string | undefined;
   /** The memory the session's calls read or wrote. */
   used?: readonly UsedItem[];
-  /** The way to memory kept elsewhere, under the notes. */
-  more?: ReactNode;
-  /** Goes up when the notes were changed somewhere else, to read them again. */
-  version?: number;
-  /** Told when a note was decided or removed here. */
-  onChanged?: () => void;
 }) {
   const [memory, setMemory] = useState<SessionMemory>();
   const [busy, setBusy] = useState(false);
@@ -999,7 +990,7 @@ export function MemoryRow({
   // Once something here was decided the row stays, so the last answer does not take it away.
   const [decided, setDecided] = useState(false);
   const [tick, setTick] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and version read it again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick reads it again.
   useEffect(() => {
     if (!thread) return;
     let on = true;
@@ -1010,7 +1001,7 @@ export function MemoryRow({
     return () => {
       on = false;
     };
-  }, [thread, tick, version]);
+  }, [thread, tick]);
   if (!thread || memory === undefined) return null;
   if (memory === null)
     return (
@@ -1028,7 +1019,6 @@ export function MemoryRow({
       await act();
       setDecided(true);
       setTick((t) => t + 1);
-      onChanged?.();
     } catch {
       setFailed(true);
     } finally {
@@ -1123,7 +1113,6 @@ export function MemoryRow({
             {words.memorySaveFailed}
           </li>
         )}
-        {more && <li className="pt-1">{more}</li>}
         <li className="sr-only" aria-live="polite">
           {words.memoryCount(kept)}
         </li>
@@ -1248,14 +1237,11 @@ export function SessionSections({
   background,
   outputs,
   agents,
-  kept,
   children,
   chosen,
   origin,
   context = true,
 }: {
-  /** Environment's last rows, Memory and Instructions. Without it, Memory alone. */
-  kept?: ReactNode;
   chosen?: SessionChoice;
   thread: string | undefined;
   runs: readonly Run[];
@@ -1288,7 +1274,7 @@ export function SessionSections({
             open={open}
             chosen={chosen}
           >
-            {kept ?? <MemoryRow key={thread} thread={thread} used={summary.used.memory} />}
+            <MemoryRow key={thread} thread={thread} used={summary.used.memory} />
           </EnvironmentSection>
           {context && (
             <ContextSection key={thread} runs={runs} thread={thread} responses={responses} />

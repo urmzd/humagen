@@ -22,7 +22,6 @@ import type { Run } from "./adapter.ts";
 import { SessionBackground } from "./Background.tsx";
 import { agentShown } from "./branding.ts";
 import { Reference } from "./cards.tsx";
-import { InstructionsAndMemory } from "./InstructionsAndMemory.tsx";
 import { guidanceOf, RepositoryGuidance, type RunGuidance } from "./RepositoryGuidance.tsx";
 import { AgentCallLane } from "./ResponseActivity.tsx";
 import { OriginMark } from "./refChips.tsx";
@@ -556,14 +555,6 @@ function Summary({
     </Section>
   );
   const guided = guidance && <RepositoryGuidance guidance={guidance} />;
-  const keptHere = (
-    <InstructionsAndMemory
-      key={`kept:${panel?.thread}`}
-      thread={panel?.thread}
-      used={summary.used.memory}
-      guidance={guidance}
-    />
-  );
   if (panel)
     return (
       <SessionSections
@@ -585,7 +576,6 @@ function Summary({
         }
         outputs={made}
         agents={agents}
-        kept={keptHere}
       >
         {guided}
         {drewOn}

@@ -18,7 +18,6 @@ import {
   several,
   standIn,
 } from "./sessionDemo.ts";
-import { SessionInstructionsProposal } from "./sessionProposal.tsx";
 import { button, PageChrome, setAgentHues } from "./ui.tsx";
 
 /**
@@ -70,7 +69,6 @@ function Demo() {
   const [view, setView] = useState<ConversationView>(
     params.get("panel") === "details" ? { panel: "details" } : {},
   );
-  const [proposal, setProposal] = useState(params.get("proposal") !== null);
   // A phone's page draws its header in the app's bar, so the frame has one.
   const [narrow, setNarrow] = useState(() => window.innerWidth < 768);
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
@@ -104,12 +102,6 @@ function Demo() {
         <button type="button" className={button} onClick={reset}>
           Start Over
         </button>
-        <button type="button" className={button} onClick={() => setProposal(true)}>
-          Session Instructions (Proposal)
-        </button>
-        <span className="text-aui-muted">
-          Notes show as kept here: no record says which an answer received.
-        </span>
       </nav>
       <div
         data-session-pane={view.panel === "details" || view.panel === "workspace" || undefined}
@@ -145,7 +137,6 @@ function Demo() {
         </main>
         <div id="humagen-inspector-dock" className="humagen-inspector-dock" />
       </div>
-      {proposal && <SessionInstructionsProposal onClose={() => setProposal(false)} />}
     </div>
   );
 }
