@@ -216,12 +216,22 @@ type Installed struct {
 	Mount   Mount   `json:"mount"`
 	Version int64   `json:"version"`
 	Entries []Entry `json:"entries"`
+	// Withheld are the paths of the version's files that were not installed.
+	// The run did not see them, so nothing it does changes them.
+	Withheld []string `json:"withheld,omitempty"`
 }
 
 // Install writes a tree's head into a target's directory, removing what else
 // is there, and returns the base to diff against. Content comes from the
 // host cache when it has it.
 func (s *Store) Install(ctx context.Context, tenant string, who Actor, m Mount, t Target, cache HostCache) (Installed, error) {
+	return s.InstallKept(ctx, tenant, who, m, t, cache, nil)
+}
+
+// InstallKept is Install of the files keep keeps, given each one's path and
+// content. The others are withheld: they are not written to the target, and
+// Finish neither deletes nor overwrites them. A nil keep keeps every file.
+func (s *Store) InstallKept(ctx context.Context, tenant string, who Actor, m Mount, t Target, cache HostCache, keep func(path string, data []byte) bool) (Installed, error) {
 	dir, err := CleanPath(m.Dir)
 	if err != nil {
 		return Installed{}, err
@@ -232,10 +242,39 @@ func (s *Store) Install(ctx context.Context, tenant string, who Actor, m Mount, 
 		return Installed{}, err
 	}
 	in := Installed{Tenant: tenant, Mount: m, Version: v.N, Entries: v.Entries}
+	if keep != nil {
+		in.Entries = make([]Entry, 0, len(v.Entries))
+		for _, e := range v.Entries {
+			b, err := s.contentVia(ctx, tenant, e.Hash, cache)
+			if err != nil {
+				return Installed{}, err
+			}
+			if keep(e.Path, b) {
+				in.Entries = append(in.Entries, e)
+			} else {
+				in.Withheld = append(in.Withheld, e.Path)
+			}
+		}
+	}
 	if err := s.install(ctx, in, t, cache); err != nil {
 		return Installed{}, err
 	}
 	return in, nil
+}
+
+// contentVia reads content from the host cache, or from the store and into
+// the cache.
+func (s *Store) contentVia(ctx context.Context, tenant, hash string, cache HostCache) ([]byte, error) {
+	if cache != nil {
+		if b, ok := cache.Get(tenant, hash); ok {
+			return b, nil
+		}
+	}
+	b, err := s.Content(ctx, tenant, hash)
+	if err == nil && cache != nil {
+		cache.Put(tenant, hash, b)
+	}
+	return b, err
 }
 
 func (s *Store) install(ctx context.Context, in Installed, t Target, cache HostCache) error {
@@ -267,18 +306,9 @@ func (s *Store) install(ctx context.Context, in Installed, t Target, cache HostC
 		}
 	}
 	for _, e := range in.Entries {
-		b, ok := []byte(nil), false
-		var err error
-		if cache != nil {
-			b, ok = cache.Get(in.Tenant, e.Hash)
-		}
-		if !ok {
-			if b, err = s.Content(ctx, in.Tenant, e.Hash); err != nil {
-				return err
-			}
-			if cache != nil {
-				cache.Put(in.Tenant, e.Hash, b)
-			}
+		b, err := s.contentVia(ctx, in.Tenant, e.Hash, cache)
+		if err != nil {
+			return err
 		}
 		name := path.Join(dir, e.Path)
 		if working != nil {
@@ -376,7 +406,8 @@ type Finished struct {
 	// Proposals are the proposals raised, one per changed file, for a tree
 	// the actor may only propose to.
 	Proposals []string `json:"proposals,omitempty"`
-	// Dropped are the paths changed in a read-only mount, or refused.
+	// Dropped are the paths changed in a read-only mount, refused, or written
+	// over a file that was withheld from the run.
 	Dropped []string `json:"dropped,omitempty"`
 }
 
@@ -387,8 +418,18 @@ type Finished struct {
 func (s *Store) Finish(ctx context.Context, who Actor, in Installed, t Target, by, origin string, at time.Time) (Finished, error) {
 	out := Finished{Mount: in.Mount}
 	changes, err := Diff(in, t)
-	if err != nil || len(changes) == 0 {
+	if err != nil {
 		return out, err
+	}
+	changes = slices.DeleteFunc(changes, func(c Change) bool {
+		unseen := slices.Contains(in.Withheld, c.Path)
+		if unseen {
+			out.Dropped = append(out.Dropped, c.Path)
+		}
+		return unseen
+	})
+	if len(changes) == 0 {
+		return out, nil
 	}
 	if in.Mount.ReadOnly {
 		for _, c := range changes {

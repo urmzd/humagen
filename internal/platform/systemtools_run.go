@@ -189,7 +189,9 @@ func (p *Platform) registerRunTools() error {
 		// Alerts on the run's session, and what the run remembers.
 		{Name: ToolAlertCreate, Category: other, Run: of(p.sessionAlertCreateTool)},
 		{Name: ToolAlertResolve, Category: other, Idempotent: true, Run: of(p.sessionAlertResolveTool)},
-		reads(SystemTool{Name: ToolMemorySearch, Category: other, Run: of(p.memorySearchTool)}),
+		// It reads what the read policy withholds from a turn's context, so
+		// that policy holds it as well.
+		reads(SystemTool{Name: ToolMemorySearch, Category: other, Also: read, Run: of(p.memorySearchTool)}),
 
 		// Telling the person the run acts for something now, and work that
 		// goes on without them (background.go).

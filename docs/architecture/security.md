@@ -844,6 +844,18 @@ beside it.
   `GET /api/v1/memory/search` read only the trees the caller may read, at most
   50 of them, and answer at most 100 hits. A tree the caller may not read is
   404 on every route, as if it did not exist.
+- **A run's memory follows the rule its turn's context does.** A person's own
+  notes reach a run, by `memory_search` or as files in its instance, only in
+  their own project or where they chose, and only where that person alone reads
+  the conversation (`TestARunReadsPersonalNotesOnlyWhereThePersonAloneReads`).
+  `memory_search` checks at each call. Files are installed when the run leases
+  its instance and stay until it is released. `memory_search` leaves out notes
+  past their expiry and is held by the read policy as well as by its own
+  category, whichever is tighter (`TestMemorySearchLeavesOutExpiredNotes`,
+  `TestMemorySearchFollowsTheReadPolicy`). Installed files follow both: an
+  expired note is not installed, and no memory file is where the read policy is
+  Ask or Never. A run never deletes or overwrites a file withheld from it
+  (`TestInstalledMemoryLeavesOutExpiredAndWithheldNotes`).
 - **Content stays in its tenant.** Content is kept once per tenant, by hash,
   never across tenants, so how fast a write returns says nothing about what
   another workspace holds. A tenant's content is under a hashed directory of
