@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.334.1 -->
+## 0.334.1 (2026-12-24)
+
+### Bug Fixes
+
+- **memory**: hold memory search and installed files to the turn context's rules (#1016) ([742ba7d](https://github.com/urmzd/humagen/commit/742ba7de84e1394a8e7907399ace45267d352b84))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.334.0...v0.334.1)
+
+
 <!-- sr:release 0.334.0 -->
 ## 0.334.0 (2026-12-24)
 
