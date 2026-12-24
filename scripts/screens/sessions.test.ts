@@ -63,7 +63,7 @@ test("the canonical session suite keeps 66 unique states at all five widths", ()
   const screens = sessionScreens(ids);
   assert.equal(screens.length, 66);
   assert.equal(new Set(screens.map((screen) => screen.name)).size, screens.length);
-  assert.equal(screens.length * viewports().length, 325);
+  assert.equal(screens.length * viewports().length, 330);
   for (const [name, path] of Object.entries({
     new: "/",
     "home-next-actions": "/",
