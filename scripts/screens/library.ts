@@ -456,7 +456,7 @@ export function libraryScreens(call: Call): Screen[] {
         await suggestion();
         await page.goto(new URL("/library/memory?scope=workspace", page.url()).href);
         await page.getByText(remembered, { exact: true }).waitFor();
-        await page.getByRole("button", { name: "Keep", exact: true }).first().waitFor();
+        await page.getByRole("button", { name: `Approve: ${remembered}`, exact: true }).waitFor();
       },
     },
     {
