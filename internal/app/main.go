@@ -95,6 +95,10 @@ const usage = `usage: humagenctl start [-f PATH] [flags]     run the platform he
        humagenctl deploy [-f PATH] [-o DIR]  run it where the spec's deploy says: local, compose or kubernetes
        humagenctl setup                      answer a few questions (name, sign-in, tools, Slack) and write humagen.yaml
        humagenctl install github|slack       register the GitHub or Slack app in your browser and connect it
+       humagenctl login [--server URL]       sign in to a server in your browser, for the commands below
+       humagenctl logout [--server URL]      end that sign-in
+       humagenctl token [--server URL]       print its token, for a program that calls the API itself
+       humagenctl api [METHOD] PATH [--data JSON]  send one request to the API
        humagenctl create github|slack [flags] connect a surface through the API
        humagenctl store list|install|remove  use the agent store through the API
        humagenctl import sessions|skills|agents  bring sessions, skills and agents from other assistants in, through the API
@@ -170,6 +174,14 @@ func run(o Options, args []string) error {
 		return setupCmd(o, args[1:], os.Stdin, os.Stdout)
 	case "install":
 		return installCmd(o, args[1:], os.Stdin, os.Stdout)
+	case "login":
+		return loginCmd(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	case "logout":
+		return logoutCmd(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	case "token":
+		return tokenCmd(args[1:], os.Stdout, os.Stderr)
+	case "api":
+		return apiCmd(args[1:], os.Stdin, os.Stdout)
 	case "create":
 		return createCmd(args[1:], os.Stdout)
 	case "store":

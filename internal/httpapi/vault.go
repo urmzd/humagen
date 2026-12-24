@@ -16,7 +16,7 @@ import (
 func (s *Server) vaultRoute(h handler) handler {
 	return func(w http.ResponseWriter, r *http.Request, who auth.Principal) {
 		w.Header().Set("Cache-Control", "no-store")
-		if s.Authn == nil || s.Authn.primary == nil || s.Authn.Dev != nil || who.Kind != auth.User || r.Context().Value(dispatchedKey{}) != nil {
+		if s.Authn == nil || s.Authn.primary == nil || s.Authn.Dev != nil || who.Kind != auth.User || !s.browserCall(r) {
 			fail(w, http.StatusForbidden, "primary person sign-in required")
 			return
 		}

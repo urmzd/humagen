@@ -8603,6 +8603,20 @@ export interface ListReadAuditResponse {
   records: ListReadAuditResponseRecordsItem[];
 }
 
+export interface AskCommandSignInResponse {
+  sign_in: "browser";
+}
+
+export interface TradeCommandCodeResponse {
+  token: string;
+  expires_at: string;
+}
+
+export interface TradeCommandCodeBody {
+  code: string;
+  code_verifier: string;
+}
+
 export interface CallA2aBody {
   jsonrpc: "2.0";
   id: string | number;

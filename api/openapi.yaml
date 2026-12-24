@@ -2866,11 +2866,13 @@ paths:
     post:
       operationId: logout
       tags: [auth]
-      summary: End the browser session
+      summary: End the browser session, or humagenctl's
       description: |
         Clears the cookie and forgets the session. Succeeds without a
         session too. The cookie is cleared even when the session cannot be
         forgotten; that answer is 503, and the session ends at its time.
+        A request with a `humagenctl login` token as its bearer ends that
+        token's session and no other, and leaves cookies alone.
       x-permission: public
       security: []
       responses:
@@ -2883,6 +2885,132 @@ paths:
               schema: {$ref: "#/components/schemas/Problem"}
             text/plain:
               schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/cli:
+    get:
+      operationId: askCommandSignIn
+      tags: [auth]
+      summary: Ask a person to sign humagenctl in
+      description: |
+        The page `humagenctl login` opens. It says what is asked and starts
+        nothing: the person's yes is the POST. A request that does not accept
+        `text/html` is the command checking that this server can sign it in,
+        and is answered as JSON. Under development auth, and under Tailscale
+        or IAP sign-in, there is no token to give: 400 with code
+        `cli_sign_in_unsupported`. A script has no use for this route.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
+        - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+      responses:
+        "200":
+          description: The question, or that this server can sign a command in.
+          content:
+            text/html:
+              schema: {type: string}
+            application/json:
+              schema:
+                type: object
+                required: [sign_in]
+                properties:
+                  sign_in: {type: string, enum: [browser]}
+        "400":
+          description: The address is not one `humagenctl login` makes, or this server's sign-in gives no token.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+    post:
+      operationId: approveCommandSignIn
+      tags: [auth]
+      summary: Start the sign-in a person said yes to
+      description: |
+        The form on the page `GET /auth/cli` shows. It sets the
+        `humagen_login` cookie and answers a page that goes on to the
+        identity provider. `/auth/callback` then ends on a page that sends
+        the command a code at `http://127.0.0.1:{port}/callback`, or shows
+        the code when no port was named. When the sign-in fails, the command
+        is sent `error` as `refused`, `unverified` or `unavailable`. A
+        request from another site is refused.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
+        - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+      responses:
+        "200":
+          description: A page that goes on to the identity provider.
+          content:
+            text/html:
+              schema: {type: string}
+        "400":
+          description: The address is not one `humagenctl login` makes, or this server's sign-in gives no token.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: Another site sent the request.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/cli/token:
+    post:
+      operationId: tradeCommandCode
+      tags: [auth]
+      summary: Trade a humagenctl sign-in's code for a token
+      description: |
+        A code works once, for 5 minutes, and only with the verifier whose
+        challenge started the sign-in; a wrong verifier spends it. The token
+        is opaque and names a session kept on the server, which stores only
+        its hash. It holds the roles the policy grants the person on each
+        request, and ends 8 hours after its last use, 24 hours after it was
+        given, at `POST /auth/logout`, or when the person is disabled.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, code_verifier]
+              properties:
+                code: {type: string}
+                code_verifier: {type: string}
+      responses:
+        "200":
+          description: The token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expires_at]
+                properties:
+                  token: {type: string, description: "Sent as `Authorization: Bearer <token>`. Starts with `humagen_cli_`."}
+                  expires_at: {type: string, format: date-time, description: The latest it can end.}
+        "400":
+          description: The code is wrong, expired or already used.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "503":
+          description: The session could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
 
   /api/v1/me:
     get:
@@ -14456,9 +14584,10 @@ components:
         `Authorization: Bearer <token>`. A machine uses a client-credentials
         token and is granted exactly the scopes on it that are named
         `humagen:<permission>`, for example `humagen:runs:write`. A person
-        using a CLI sends an access token too, and gets roles from its groups
-        claim. An ID token is not an API credential and is refused. There is
-        no revocation check beyond expiry.
+        sends the token `humagenctl login` gives them (`/auth/cli/token`), and
+        has the roles they have in the console. Under OIDC sign-in a person's
+        own access token from the provider is refused, and an ID token always
+        is. A provider's token has no revocation check beyond expiry.
     sessionCookie:
       type: apiKey
       in: cookie

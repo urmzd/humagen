@@ -9,7 +9,7 @@ Report vulnerabilities as described in [SECURITY.md](https://github.com/urmzd/hu
 |--------|----------------------|--------------|
 | A person in a browser | OpenID Connect authorization code flow with PKCE, run by the server. The browser holds an opaque session cookie and never a token. | Roles, from the policy's grants |
 | A local development user through Tailscale Serve | Serve identity headers from a loopback peer at the configured HTTPS host | Roles, from subject or anyone grants |
-| A person in a CLI | An access token as `Authorization: Bearer` | Roles, from the policy's grants |
+| A person using `humagenctl` | A token the server gave it after the person signed in in their browser, as `Authorization: Bearer` ([Sign-in from the command line](#sign-in-from-the-command-line)) | Roles, from the policy's grants |
 | A machine | A client-credentials access token as `Authorization: Bearer` | Exactly the scopes on the token |
 | The Slack app the server starts, under Tailscale or IAP sign-in | A token the server made for it at start, as `Authorization: Bearer`, from a loopback peer on the machine listener only | Exactly the scopes the server gives it |
 
@@ -518,11 +518,13 @@ else. It logs a warning at start and its page says what it is. See
    `<public-url>/auth/callback`. Note the client ID and secret.
 2. On the **authorization server** (for example `default`), set the audience
    to a value of your choice, such as `api://humagen`.
-3. Add a **groups claim** named `groups` to both ID and access tokens, filtered
-   to the platform's groups.
-4. Create the groups `humagen-admins`, `humagen-managers`, `humagen-operators` and
-   `humagen-viewers`, and
-   assign people.
+3. Assign the people who may sign in to the application. A sign-in alone
+   grants no role.
+4. Have each person sign in and open `/api/v1/me`, or run `humagenctl login`,
+   which prints it. Grant roles to the `person:` ID it shows, in the
+   [authorization policy](../reference/authorization.md#configure). Groups,
+   emails and raw subjects grant nothing under OIDC sign-in, and the server
+   does not start with a policy or a group flag that names one.
 5. For each machine, create an **API services application** and grant it only
    the `humagen:` scopes it needs. Add those scopes to the authorization server.
 
@@ -534,14 +536,51 @@ export HUMAGEN_OIDC_AUDIENCE="api://humagen"
 humagenctl serve -public-url https://humagen.example.com
 ```
 
-Any OpenID Connect provider works the same way. Group names, the groups claim
-and a per-caller tenant claim are flags: see `serve -h`.
+Any OpenID Connect provider works the same way. A per-caller tenant claim is a
+flag: see `serve -h`.
 
 `-auth=okta` is an alias for `-auth=oidc` and uses the same environment variables.
 Opening the console automatically starts sign-in. Humagen does not send
 `prompt=login` or `max_age`, so an existing Okta session can satisfy the flow
 without another password prompt, subject to the organization's Okta policy.
 See [Okta session cookies](https://developer.okta.com/docs/guides/session-cookie/main/).
+
+## Sign-in from the command line
+
+`humagenctl login` signs a person in through the server, not through the
+identity provider directly, and the server gives it a token of its own. The
+provider needs no second application and no redirect address for it.
+
+1. The command makes a PKCE pair, listens on this computer's loopback and
+   opens `/auth/cli` on the server in the browser. The address carries a
+   digest of its secret, a state value and a port, never an address, so an
+   answer goes to this computer or nowhere.
+2. The page names the server and asks the person whether to go on. Without
+   that step a link alone could sign a waiting program in as anyone their
+   provider remembers.
+3. The server runs its own sign-in, as for the console, and answers the
+   listener with a code. The code works once, for 5 minutes, and only with
+   the command's secret. With `--no-browser` the page shows the code for the
+   person to paste, and says to give it to nobody.
+4. The command trades the code at `POST /auth/cli/token` for an opaque token,
+   `humagen_cli_...`, which names a session on the server.
+
+The server keeps a digest of the token and not the token. Its session follows
+the console's rules: it ends after 8 hours without use and 24 hours in all,
+roles are read again on each request, a disabled person is refused at once,
+and signing out ends it. It is a person's credential, so what asks for a
+browser session asks for one still: enrolling a personal credential, such as
+adding to the vault, is done in the console.
+
+A token from the identity provider still signs no person in, so another
+application that holds one cannot use it here.
+
+What it does not protect against:
+
+- The keychain protects the token at rest and from other users. A program
+  running as the same person may read it.
+- Under Identity-Aware Proxy and Tailscale sign-in there is no command-line
+  sign-in: the server takes no `Authorization` header from people there.
 
 ## Tailscale: no application sign-in
 
@@ -1037,8 +1076,9 @@ that kind.
   from someone's reply as the agent's own, so a person who continues a
   conversation others added to, or answered, has their person-scoped tools
   read those words with their credential ([The inbox](#the-inbox)).
-- No token revocation check beyond expiry, and no refresh. A session lasts 8
-  hours.
+- No revocation check of a machine's access token beyond expiry, and no
+  refresh. A person's session, in a browser or `humagenctl`, ends when they
+  sign out, after 8 hours without use, or 24 hours after it began.
 - No rate limiting.
 - No local accounts. Hosted deployments use IAP or OIDC for primary sign-in. Local development can use Tailscale Serve identity.
 - The audit trail is the server log, not a store.

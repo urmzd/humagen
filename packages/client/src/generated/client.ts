@@ -42,6 +42,7 @@ import type {
   ArchiveThreadBody,
   Artifact,
   ArtifactSave,
+  AskCommandSignInResponse,
   AssignProjectActionItemBody,
   Assignment,
   AssignmentInput,
@@ -366,6 +367,8 @@ import type {
   ToolCredential,
   ToolCredentialInput,
   ToolCredentials,
+  TradeCommandCodeBody,
+  TradeCommandCodeResponse,
   UpdatePreferencesBody,
   VaultCiphertext,
   VaultSelector,
@@ -2807,6 +2810,8 @@ as problem details otherwise.
   /** Clears the cookie and forgets the session. Succeeds without a
 session too. The cookie is cleared even when the session cannot be
 forgotten; that answer is 503, and the session ends at its time.
+A request with a `humagenctl login` token as its bearer ends that
+token's session and no other, and leaves cookies alone.
  */
   async logout(options?: RequestOptions): Promise<void> {
     const path = "/auth/logout";
@@ -2818,6 +2823,98 @@ forgotten; that answer is 503, and the session ends at its time.
   async logoutRaw(options?: RequestOptions): Promise<ApiResponse<void>> {
     const path = "/auth/logout";
     return this.rawRequest<void>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** The page `humagenctl login` opens. It says what is asked and starts
+nothing: the person's yes is the POST. A request that does not accept
+`text/html` is the command checking that this server can sign it in,
+and is answered as JSON. Under development auth, and under Tailscale
+or IAP sign-in, there is no token to give: 400 with code
+`cli_sign_in_unsupported`. A script has no use for this route.
+ */
+  async askCommandSignIn(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<AskCommandSignInResponse> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<AskCommandSignInResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async askCommandSignInRaw(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<ApiResponse<AskCommandSignInResponse>> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<AskCommandSignInResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The form on the page `GET /auth/cli` shows. It sets the
+`humagen_login` cookie and answers a page that goes on to the
+identity provider. `/auth/callback` then ends on a page that sends
+the command a code at `http://127.0.0.1:{port}/callback`, or shows
+the code when no port was named. When the sign-in fails, the command
+is sent `error` as `refused`, `unverified` or `unavailable`. A
+request from another site is refused.
+ */
+  async approveCommandSignIn(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<string> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("POST", path, {
+      ...options,
+    });
+  }
+
+  async approveCommandSignInRaw(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** A code works once, for 5 minutes, and only with the verifier whose
+challenge started the sign-in; a wrong verifier spends it. The token
+is opaque and names a session kept on the server, which stores only
+its hash. It holds the roles the policy grants the person on each
+request, and ends 8 hours after its last use, 24 hours after it was
+given, at `POST /auth/logout`, or when the person is disabled.
+ */
+  async tradeCommandCode(body: TradeCommandCodeBody, options?: RequestOptions): Promise<TradeCommandCodeResponse> {
+    const path = "/auth/cli/token";
+    return this.request<TradeCommandCodeResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async tradeCommandCodeRaw(body: TradeCommandCodeBody, options?: RequestOptions): Promise<ApiResponse<TradeCommandCodeResponse>> {
+    const path = "/auth/cli/token";
+    return this.rawRequest<TradeCommandCodeResponse>("POST", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }

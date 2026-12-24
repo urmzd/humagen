@@ -16,6 +16,70 @@ a manifest, waits for you to install it, and creates the client through the
 API with the key and webhook secret GitHub issued. See the
 [Slack](../guides/slack.md) and [GitHub](../guides/github.md) guides.
 
+## Sign in
+
+A server that asks people to sign in needs a credential from `humagenctl`
+too. `humagenctl login` signs you in through that server's own sign-in, in your
+browser, so it works with any identity provider the server uses and needs
+nothing registered there. The commands below then act as you, with the roles
+you hold in the console.
+
+```sh
+export HUMAGEN_URL=https://humagen.example.com
+humagenctl login
+humagenctl store list
+humagenctl api /api/v1/me
+humagenctl logout
+```
+
+| Command | Behavior |
+| --- | --- |
+| `login` | Opens the server's sign-in and keeps the token it gives. Signing in again replaces the token and ends the one before |
+| `logout` | Ends the sign-in on the server and forgets the token here. When the server cannot be told, it says so and by when the token ends |
+| `token` | Prints the token kept for the server, for a program that calls the API itself |
+| `api [METHOD] PATH` | Sends one request and prints the answer as it came. `PATH` starts with `/api/`. The method is `GET`, or `POST` with `--data` |
+
+Each takes `--server URL`, which defaults to `$HUMAGEN_URL`, then
+`http://localhost:8080`. `login` does not change that default. It refuses an
+`http` address that is not this computer.
+
+| `login` flag | Behavior |
+| --- | --- |
+| `--store keychain` | The default. The macOS Keychain, or the Secret Service on Linux through `secret-tool`. It is never replaced by a file on its own: without a keychain, `login` fails before it opens a browser |
+| `--store file` | A file only you can read, under `logins/` in `$HUMAGEN_HOME`, or in `humagen` in your configuration directory. Use it on Windows, whose keychain `humagenctl` does not read |
+| `--store print` | Keeps nothing and prints the token, for a secret manager: `humagenctl login --store print \| pbcopy` |
+| `--no-browser` | Prints a link to open on any computer, then takes the code it ends with. `login` does this by itself over SSH, in CI and where there is no display |
+
+A sign-in ends after 8 hours without use and 24 hours after it began, as in
+the console. It holds no role of its own: a role taken from you, or your
+sign-in being disabled, applies to the next request.
+
+Call the API with JSON, from a file or from standard input:
+
+```sh
+humagenctl api POST /api/v1/store/packages/core/install --data '{}'
+humagenctl api PUT /api/v1/me/context --data @context.json
+curl -H "Authorization: Bearer $(humagenctl token)" "$HUMAGEN_URL/api/v1/me"
+```
+
+### Which token a command sends
+
+1. `--token REF`, when it is given. `--token ''` sends none.
+2. `HUMAGEN_TOKEN`, when it is set.
+3. The sign-in kept for the command's server.
+4. None, which a server in dev mode takes.
+
+A kept sign-in goes only to the server that gave it. One that has ended or
+cannot be read fails the command, rather than sending the request as nobody.
+
+A program that runs without a person uses a machine's access token in
+`HUMAGEN_TOKEN`, not a person's sign-in
+([Authenticate a machine](../api/index.md#authenticate-a-machine)).
+
+`humagenctl login` does not work with a server behind Identity-Aware Proxy or
+Tailscale: the proxy signs people in, and the server takes no token from them.
+See [Sign-in from the command line](../architecture/security.md#sign-in-from-the-command-line).
+
 ## Connect a surface
 
 `humagenctl create` creates a client in the running platform's store through the
@@ -69,7 +133,7 @@ client. If the principal lookup fails, the hint uses `<tenant>` as a placeholder
 | Flag | Behavior |
 | --- | --- |
 | `--server URL` | API base URL; defaults to `$HUMAGEN_URL`, then `http://localhost:8080` |
-| `--token REF` | API bearer token reference; defaults to `env:HUMAGEN_TOKEN`. An unset default sends no token for dev mode. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. |
+| `--token REF` | API bearer token reference. Unset, it is `HUMAGEN_TOKEN`, then [the sign-in kept](#which-token-a-command-sends) for the server, then none. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. |
 | `--name NAME` | Client name; defaults to `github` or `slack` |
 | `--agent NAME` | GitHub defaults to `humagen-coder`, from the Core pack in the agent store; Slack leaves the default agent empty for the workspace default |
 | `--force` | Update an existing client with the same name and surface through `PUT /api/v1/clients/{id}` |
@@ -132,7 +196,7 @@ come before or after it.
 | Flag | Behavior |
 | --- | --- |
 | `--server URL` | API base URL; defaults to `$HUMAGEN_URL`, then `http://localhost:8080` |
-| `--token REF` | API bearer token reference; defaults to `env:HUMAGEN_TOKEN`. An unset default sends no token for dev mode. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. The token is never printed |
+| `--token REF` | API bearer token reference. Unset, it is `HUMAGEN_TOKEN`, then [the sign-in kept](#which-token-a-command-sends) for the server, then none. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. The token is never printed |
 | `--json` | Print the API's response as JSON, unchanged, without human output |
 | `--force` | `remove` only: sends `force=true`, which also retires agents changed in the workspace |
 
@@ -147,7 +211,8 @@ agent), and the API does not report an installed version separate from the
 package's current `version`.
 
 Errors go to stderr with exit code 1, with the HTTP status, the server's
-response and what to do: 401 and 403 name `--token` and `HUMAGEN_TOKEN` (`list`
+response and what to do: 401 and 403 name `humagenctl login`, `--token` and
+`HUMAGEN_TOKEN` (`list`
 needs `agents:read`, `install` and `remove` need `agents:write`), 404 names the
 unknown package, 409 on `remove` names `--force`, and a server that cannot be
 reached names `--server` and `HUMAGEN_URL`.

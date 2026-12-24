@@ -1657,6 +1657,8 @@ routes too long for a table column. Each is followed by its state.
   - Built, tested against an in-process issuer
 - Okta SSO and Tailscale Serve identity
   - Okta uses OIDC without forcing reauthentication. Local development with `-auth=tailscale -development-tailscale-sign-in` trusts Serve on loopback, maps namespaced subjects through the authorization policy, and needs no application sign-in. The Slack app the server starts signs in with a token the server makes for it at start, kept in memory and taken only on loopback
+- `humagenctl login`, `logout`, `token` and `api`: a person's sign-in on the command line
+  - Built. The server signs the person in as the console does and gives the command an opaque token that names a session (`internal/httpapi/cli_signin.go`), kept in the keychain, a file only that person can read, or nowhere ([Sign-in from the command line](security.md#sign-in-from-the-command-line)). `create`, `store`, `import` and `install github` use it. Tested against the mock provider, in Chromium, and with GNOME Keyring on Linux. Not run with the macOS Keychain, a live Okta org or Google. Not available under Identity-Aware Proxy or Tailscale sign-in
 - `pkg/authz`: a policy language mapping claims to roles and roles to permissions, with Explain
   - Built. The built-in policy declares the four roles. `HUMAGEN_AUTHZ_POLICY` loads a file
 - `pkg/auth/mockidp`: a loopback-only development identity provider, `-auth=mock`

@@ -27,6 +27,9 @@ with the same status, and it does not change.
 | <a id="call_fan_out_limit"></a>`call_fan_out_limit` | `403` | The run has made as many calls as it may. |
 | <a id="call_policy_invalid"></a>`call_policy_invalid` | `400` | The call policy is not valid. `detail` says why. |
 | <a id="call_policy_limit"></a>`call_policy_limit` | `429` | The call policy is at its limit. |
+| <a id="cli_code_invalid"></a>`cli_code_invalid` | `400` | The code from `humagenctl login` is wrong, expired or already used. Run it again. |
+| <a id="cli_sign_in_invalid"></a>`cli_sign_in_invalid` | `400` | The address did not come from `humagenctl login`. Run it again. |
+| <a id="cli_sign_in_unsupported"></a>`cli_sign_in_unsupported` | `400` | This server's sign-in gives no token to `humagenctl login`: a proxy signs people in, or nobody signs in. |
 | <a id="client_invalid"></a>`client_invalid` | `400` | The client is not valid. `detail` says why. |
 | <a id="client_limit"></a>`client_limit` | `429` | The workspace has as many clients as it may. |
 | <a id="client_managed"></a>`client_managed` | `409` | The server's configuration manages this client. It cannot be changed here. |

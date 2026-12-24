@@ -34,7 +34,8 @@ const (
 //
 // A browser never holds a token. Sign-in runs the authorization code flow with
 // PKCE on the server, and the browser gets an opaque, HttpOnly session cookie.
-// Machines, and people using a CLI, send an access token as a bearer.
+// Machines send the provider's access token as a bearer. A person using
+// humagenctl sends a token this server gave it (cli_signin.go).
 type Authn struct {
 	// Dev, when set, is who every request is. It exists so the platform can
 	// be previewed before an identity provider is configured, and the server
@@ -92,11 +93,13 @@ func (a *Authn) signIns() *signIns {
 // login is one sign-in in flight, kept under its state parameter.
 type login struct {
 	Credential *credentialChallenge `json:"credential,omitempty"`
-	Started    time.Time            `json:"started"`
-	Nonce      string               `json:"nonce"`
-	Verifier   string               `json:"verifier"`
-	ReturnTo   string               `json:"return_to"`
-	Expires    time.Time            `json:"expires"`
+	// CLI, when set, is the command this sign-in is for.
+	CLI      *cliRequest `json:"cli,omitempty"`
+	Started  time.Time   `json:"started"`
+	Nonce    string      `json:"nonce"`
+	Verifier string      `json:"verifier"`
+	ReturnTo string      `json:"return_to"`
+	Expires  time.Time   `json:"expires"`
 }
 
 // NewAuthn returns an authenticator for a verified identity provider.
@@ -237,6 +240,13 @@ func (a *Authn) verified(r *http.Request) (auth.Principal, error) {
 		if a.Verifier == nil {
 			return auth.Principal{}, auth.ErrUnauthenticated
 		}
+		if secret, ours := cliSecret(r); ours {
+			s, err := a.signIns().cliSession(secret, a.clock())
+			if err != nil {
+				return auth.Principal{}, err
+			}
+			return a.Verifier.Recall(s.Who)
+		}
 		who, err := a.Verifier.Bearer(r.Context(), raw)
 		if err != nil {
 			return auth.Principal{}, err
@@ -322,6 +332,10 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 	if q.Get("error") != "" {
 		// The provider's description is not echoed: it is attacker-reachable
 		// through a crafted link.
+		if l.CLI != nil {
+			a.cliProblem(w, r, l.CLI, "refused", "the identity provider refused the sign-in", http.StatusForbidden)
+			return
+		}
 		a.signInProblem(w, r, "refused", "the identity provider refused the sign-in", http.StatusForbidden)
 		return
 	}
@@ -335,6 +349,10 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/settings/plugins?connection_signin=google", http.StatusSeeOther)
 			return
 		}
+		if l.CLI != nil {
+			a.cliProblem(w, r, l.CLI, "unverified", "sign-in could not be verified", http.StatusForbidden)
+			return
+		}
 		a.signInProblem(w, r, "unverified", "sign-in could not be verified", http.StatusForbidden)
 		return
 	}
@@ -343,7 +361,15 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := a.bindPerson(r.Context(), who); err != nil {
+		if l.CLI != nil {
+			a.cliProblem(w, r, l.CLI, "unavailable", "sign-in could not be recorded", http.StatusServiceUnavailable)
+			return
+		}
 		pageProblem(w, r, http.StatusServiceUnavailable, "sign_in_unavailable", "sign-in could not be recorded")
+		return
+	}
+	if l.CLI != nil {
+		a.finishCLI(w, r, kept, l.CLI)
 		return
 	}
 	id, err := a.signIns().start(kept, a.clock())
@@ -374,10 +400,18 @@ func (a *Authn) exchange(ctx context.Context, code string, l login) (auth.Princi
 	return a.Verifier.SignIn(ctx, raw, l.Nonce)
 }
 
-// handleLogout ends the session. The browser forgets its cookie whatever
-// the store answers; a session the store could not remove is refused with
-// 503, and ends at its time.
+// handleLogout ends the session: humagenctl's when it sends its token, else
+// the browser's. The browser forgets its cookie whatever the store answers; a
+// session the store could not remove is refused with 503, and ends at its time.
 func (a *Authn) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if secret, ours := cliSecret(r); ours {
+		if err := a.signIns().endCLI(secret); err != nil {
+			failCode(w, http.StatusServiceUnavailable, "session_not_removed", "the session could not be removed; it ends at its time")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	a.setCookie(w, "humagen_session", "", 0)
 	if c, err := r.Cookie(a.cookieName("humagen_session")); err == nil {
 		if err := a.signIns().end(c.Value); err != nil {

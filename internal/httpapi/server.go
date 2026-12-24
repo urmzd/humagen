@@ -141,6 +141,9 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /auth/login", s.Authn.handleLogin)
 	mux.HandleFunc("GET /auth/callback", s.Authn.handleCallback)
 	mux.HandleFunc("POST /auth/logout", s.Authn.handleLogout)
+	mux.HandleFunc("GET /auth/cli", s.Authn.handleCLI)
+	mux.HandleFunc("POST /auth/cli", s.Authn.handleCLIApprove)
+	mux.HandleFunc("POST /auth/cli/token", s.cliToken)
 
 	mux.HandleFunc("GET /api/v1/agent-roster", s.authed(auth.AgentsRead, s.agentRoster))
 	mux.HandleFunc("GET /api/v1/agent-control", s.authed(auth.AgentsRead, s.getOperationControl))

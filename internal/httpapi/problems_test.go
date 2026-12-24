@@ -425,7 +425,7 @@ func TestProblemCodesAreDocumented(t *testing.T) {
 	}
 	// These pass on a code or a status they were given, or choose among
 	// constants; what they choose from is checked below and by the table.
-	forwards := []string{"fail", "failCode", "writeProblem", "pageProblem", "signInProblem", "denied", "proxyLogin"}
+	forwards := []string{"fail", "failCode", "writeProblem", "pageProblem", "signInProblem", "cliProblem", "denied", "proxyLogin"}
 	for _, f := range files {
 		for _, decl := range f.Decls {
 			fn, isFunc := decl.(*ast.FuncDecl)
@@ -477,6 +477,10 @@ func TestProblemCodesAreDocumented(t *testing.T) {
 				case "signInProblem":
 					status = number(call.Args[4])
 					code, known = text(call.Args[2])
+					code = "sign_in_" + code
+				case "cliProblem":
+					status = number(call.Args[5])
+					code, known = text(call.Args[3])
 					code = "sign_in_" + code
 				default:
 					return true

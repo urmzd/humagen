@@ -72,7 +72,7 @@ func parseStore(args []string, out io.Writer) (storeOptions, error) {
 	fs := flag.NewFlagSet("store "+c.verb, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&c.server, "server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
-	fs.StringVar(&c.token, "token", "env:HUMAGEN_TOKEN", "API bearer token reference; empty disables authentication")
+	fs.StringVar(&c.token, "token", defaultToken, tokenUsage)
 	fs.BoolVar(&c.json, "json", false, "print the API response as JSON")
 	if c.verb == "remove" {
 		fs.BoolVar(&c.force, "force", false, "retire agents changed in the workspace too")
@@ -140,17 +140,9 @@ func storeCmd(args []string, out io.Writer) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	token := ""
-	if c.token != "" {
-		// An unset default token is the dev-mode path. An explicit reference
-		// must resolve, so a typo cannot silently become an anonymous request.
-		_, present := os.LookupEnv("HUMAGEN_TOKEN")
-		if c.explicitToken || c.token != "env:HUMAGEN_TOKEN" || (present && strings.TrimSpace(os.Getenv("HUMAGEN_TOKEN")) != "") {
-			token, err = credref.Default.Resolve(ctx, c.token)
-			if err != nil {
-				return fmt.Errorf("resolve --token: %w", err)
-			}
-		}
+	token, err := apiToken(ctx, c.server, c.token, c.explicitToken)
+	if err != nil {
+		return err
 	}
 	method, path := http.MethodGet, "/api/v1/store/packages"
 	switch c.verb {
@@ -259,7 +251,7 @@ func (c storeOptions) request(ctx context.Context, token, method, path string) (
 		hint := ""
 		switch resp.StatusCode {
 		case http.StatusUnauthorized:
-			hint = "; set an API token with --token REF or HUMAGEN_TOKEN"
+			hint = signInHint
 		case http.StatusForbidden:
 			need := "agents:write"
 			if c.verb == "list" {
