@@ -58,6 +58,31 @@ export const hero = {
   title: site.tagline,
   lede: "Give each agent a job. You choose how agents work together, what data they can use and where their models run.",
   status: "Open source under Apache 2.0.",
+  alt: "Humagen’s New Agent screen with a blank agent and templates for research, writing and project coordination.",
+};
+
+/** docs/architecture/security.md, from "Configure sign-in" to "Take access away". */
+export const team = {
+  heading: "Bring in your team",
+  points: [
+    {
+      title: "Use the accounts you have",
+      body: "Sign in with Okta or another OpenID Connect provider. Add Google, GitHub, Slack or a code by email beside it.",
+    },
+    {
+      title: "Name who may come in",
+      body: "List your email domains, GitHub organizations and Slack workspaces. Nobody else gets in through them.",
+    },
+    {
+      title: "Give access, and take it back",
+      body: "A new person can open nothing until they have a role. Disable them, and every way they sign in ends at once.",
+    },
+  ],
+  link: {
+    label: "How sign-in works",
+    href: doc("docs/architecture/security.md#other-ways-to-sign-in"),
+  },
+  alt: "Humagen’s sign-in screen: Continue with Okta, Google, GitHub, Slack or Email.",
 };
 
 export const ownership = {

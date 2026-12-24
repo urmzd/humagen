@@ -341,7 +341,9 @@ body:has(.landing) .site-frame, .landing {
   margin-inline: auto;
   border-inline: 0;
 }
-.landing { padding-inline: clamp(1.25rem, 4vw, 3rem); }
+/* The masthead and the footer start and end where the page does. A masthead link pads its own words. */
+.landing, body:has(.landing) .site-frame { padding-inline: clamp(1.25rem, 4vw, 3rem); }
+body:has(.landing) .site-header nav { margin-right: -0.5rem; }
 .landing section { padding-block: clamp(3rem, 6vw, 5rem); }
 .landing section + section { border-top: 1px solid var(--aui-border); }
 .landing .landing-intro {
@@ -358,8 +360,9 @@ body:has(.landing) .site-frame, .landing {
   width: 10rem;
   height: 9rem;
   mask-image: radial-gradient(ellipse closest-side, black 78%, transparent);
-  margin: -1.75rem 0 0 max(-3rem, calc(1rem - 4vw));
   --mark-intro-size: clamp(4rem, 6vw, 5rem);
+  /* The mark is drawn 5/32 in from its own edge: its first square starts where the headline does. */
+  margin: -1.75rem 0 0 calc(var(--mark-intro-size) * 11 / 32 - 5rem);
 }
 .landing h1, .landing h2, .landing h3 {
   font-weight: 600;
@@ -410,9 +413,16 @@ body:has(.landing) .site-frame, .landing {
 .landing-frame, .landing-frame img { display: block; width: 100%; height: auto; border-radius: inherit; }
 .landing-frame { border: 1px solid var(--aui-border); }
 .examples .tour-zoom { margin-top: auto; }
+#team { display: grid; align-items: center; gap: clamp(2rem, 5vw, 5rem); }
+#team ul { display: grid; gap: 1.75rem; margin-block: 2rem 1.25rem; }
+#team p { max-width: 52ch; margin-top: 0.375rem; }
+#team .landing-frame { overflow: clip; border-radius: 1rem; }
 @media (min-width: 48rem) {
   .landing-intro { grid-template-columns: 0.88fr 1.12fr; }
   .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* One height for both. The screenshot viewer shows the whole screen. */
+  .examples .landing-frame img { aspect-ratio: 1640 / 790; object-fit: cover; object-position: top; }
+  #team { grid-template-columns: 0.88fr 1.12fr; }
   .workspace-guide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 47.99rem) {
