@@ -7,7 +7,7 @@ import { Mailbox, type MailboxMark, type MailboxShow, UndoNote } from "@humagen/
 import { type ComponentProps, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { alertTitle } from "./alertWords.ts";
 import { FilterToggle } from "./FilterToggle.tsx";
-import { leaves, unreadBadge, useHeld, useInbox } from "./inbox.ts";
+import { leaves, primarySource, unreadBadge, useHeld, useInbox } from "./inbox.ts";
 import { platformParts } from "./MailParts.tsx";
 import {
   kinds,
@@ -360,14 +360,7 @@ export function MailboxView({
       renderFrame={(message, children) => {
         const edge = edgeOf(message);
         const sources = shownAbout((message as PlatformMessage).about ?? []);
-        const primary =
-          ((message as PlatformMessage).kind === "artifact"
-            ? sources.find((source) => source.kind === "artifact")
-            : undefined) ??
-          sources.find((source) => source.kind === "thread") ??
-          sources.find((source) => source.kind === "artifact") ??
-          sources.find((source) => source.kind === "run") ??
-          sources[0];
+        const primary = primarySource(message as PlatformMessage);
         if (views)
           return (
             <>
@@ -441,7 +434,7 @@ export function InboxPage({
 }: {
   /** The tabs that head the page in place of its title: Alerts > Updates shows the mailbox under Alerts' tabs. */
   tabs?: ReactNode;
-  /** The reader's view, when the address says it: the Inbox by default. */
+  /** The reader's view, when the address says it: Current by default. */
   view?: MailView;
   onView?: (view: MailView) => void;
   /** The kind shown, when the address says it: "alert" shows only what rules fired. */
@@ -533,7 +526,7 @@ export function InboxPage({
     const done = await inbox.readAll();
     if (done) setUndo({ text: vc.readAllDone(done.marked), ids: [], back: null });
   }
-  // Keep the legacy unread address as the Inbox's server-backed filter.
+  // Keep the legacy unread address as Current's server-backed filter.
   const views = [
     { id: "inbox", label: vc.inbox, count: unreadBadge(inbox.counts) },
     { id: "hidden", label: vc.hidden },

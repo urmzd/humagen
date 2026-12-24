@@ -152,7 +152,7 @@ test("navigation checks every current destination as a real link", async () => {
     calls
       .filter((call) => call.action === "wait" && call.selector.startsWith("navigation:Sections>"))
       .map((call) => call.selector),
-    ["New", "Inbox", "Projects", "Library", "Customize"].map(
+    ["New", "Projects", "Library", "Customize"].map(
       (name) => `navigation:Sections>link:/^${name}(?:[ ,]|$)/`,
     ),
   );

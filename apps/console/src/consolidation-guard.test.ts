@@ -220,13 +220,13 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "lines that set facts apart with a dot",
     /^.*(?:content-\['·'\]|"·"|>·<| · ).*$/gm,
-    24,
+    22,
     "Use a gap (DES-002, DES-176).",
   );
   atMost(
     "buttons with a shape of their own",
     /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
-    148,
+    147,
     "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
   );
 });

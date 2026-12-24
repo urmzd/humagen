@@ -129,7 +129,7 @@ test("a mark leaves the view it takes a message out of, and nothing else", () =>
   assert.equal(marked(marked(m, "delete"), "restore").deleted, false);
 });
 
-test("the Inbox alone shows the unread count, and the view is the host's to keep", async () => {
+test("Current alone shows the unread count, and the view is the host's to keep", async () => {
   net = stubFetch({});
   const box = inbox([
     message("m1", "Signups published"),
@@ -155,7 +155,7 @@ test("the Inbox alone shows the unread count, and the view is the host's to keep
   assert.match(segment(vc.inbox).textContent ?? "", /1$/);
   assert.equal(within(views()).queryByRole("button", { name: vc.unread }), null);
   assert.equal(segment(vc.hidden).textContent, vc.hidden);
-  assert.equal(row("m3"), null, "what the reader hid is not in their Inbox");
+  assert.equal(row("m3"), null, "what the reader hid is not in Current");
   // Unread rows are marked in words, beside the dot, and read rows are not.
   assert.ok(within(row("m1") as HTMLElement).getByText(defaultCopy.mailbox.unread));
   assert.equal(within(row("m2") as HTMLElement).queryByText(defaultCopy.mailbox.unread), null);
@@ -368,14 +368,14 @@ test("notification rows lead with the title and agent initials, without a kind c
   assert.equal(screen.queryByText(/j\/k/), null);
 });
 
-test("the legacy unread view is an Inbox filter and keeps a selected message readable", async () => {
+test("the legacy unread view is a filter of Current and keeps a selected message readable", async () => {
   net = stubFetch({});
   const box = inbox([message("m1", "One"), message("m2", "Two", { unread: false })]);
   render(<InboxPage signal={0} onOpen={() => {}} openId={null} via={box.via} view="unread" />);
   await waitFor(() => assert.ok(row("m1")));
   assert.equal(row("m2"), null);
   const unread = screen.getByRole("button", { name: vc.unread, pressed: true });
-  assert.ok(within(views()).getByRole("button", { name: /^Inbox/, pressed: true }));
+  assert.ok(within(views()).getByRole("button", { name: /^Current/, pressed: true }));
   fireEvent.click(row("m1")!);
   await waitFor(() => assert.deepEqual(box.reads, ["m1"]));
   assert.ok(

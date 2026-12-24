@@ -339,7 +339,7 @@ function alerts(route: Extract<Route, { page: "alerts" }>, went: Route[] = []) {
   return went;
 }
 
-test("Alerts > Updates shows the mailbox under Inbox's tabs, with its unread count on its own tab", async () => {
+test("Alerts > Updates shows the mailbox under Notifications' tabs, with its unread count on its own tab", async () => {
   net = stubFetch({});
   const went = alerts({ page: "alerts", tab: "updates" });
   assert.ok(await screen.findByText("Launch plan published"));

@@ -223,7 +223,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
  * panel's own address; every other tab is `?bench=`. All four are addresses
  * from the start, so a tab's own change adds no route.
  */
-export const WORKBENCH_TAB_IDS = ["details", "computers", "changes", "terminal"] as const;
+export const WORKBENCH_TAB_IDS = ["details", "computers", "changes", "terminal", "new"] as const;
 export type WorkbenchTabId = (typeof WORKBENCH_TAB_IDS)[number];
 /** The most characters of a workbench tab's own selection an address carries. */
 export const MAX_BENCH_REF = 512;
@@ -275,7 +275,7 @@ export const FILES_WHERE: FilesWhere[] = ["mine", "shared", "sent", "project"];
 /** The filter an older Files tab became. */
 const tabWhere = (tab: string | null | undefined): FilesWhere | undefined =>
   tab === "mine" || tab === "shared" || tab === "project" ? tab : undefined;
-/** The reader's own views of their notifications, besides the Inbox, which is the default. */
+/** The reader's own views of their notifications, besides Current, which is the default. */
 export const NOTIFICATION_VIEWS = ["unread", "hidden", "done"] as const;
 export type NotificationView = (typeof NOTIFICATION_VIEWS)[number];
 
@@ -377,7 +377,7 @@ export type Route =
       message?: string;
       alert?: string;
       kind?: string;
-      /** The reader's view; the Inbox, the default, is left out of the address. */
+      /** The reader's view; Current, the default, is left out of the address. */
       view?: NotificationView;
     }
   | { page: "audit" }
@@ -513,7 +513,7 @@ const PAGE_TITLES: Record<Page, string> = {
   message: "Message",
   item: "Item",
   sessions: "Sessions",
-  alerts: "Inbox",
+  alerts: "Notifications",
   history: defaultCopy.history.title,
   customize: "Customize",
   library: "Library",
@@ -568,8 +568,8 @@ const NAVIGATION_TITLES: Partial<Record<Page, keyof typeof defaultCopy.navigatio
   audit: "audit",
   usage: "usage",
   you: "you",
-  notifications: "notifications",
-  inbox: "notifications",
+  notifications: "inbox",
+  inbox: "inbox",
   projects: "projects",
   schedules: "schedules",
   agents: "agents",

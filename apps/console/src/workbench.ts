@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import type { HumanActivityInput, HumanActivityRecord, ResponseState } from "@humagen/core";
-import { DiffIcon, ListChecksIcon, MonitorIcon, TerminalIcon } from "@humagen/renderweb";
+import { DiffIcon, ListChecksIcon, MonitorIcon, PlusIcon, TerminalIcon } from "@humagen/renderweb";
 import { type ComponentType, createContext, type ReactNode, useContext } from "react";
 import type { Run } from "./adapter.ts";
 import { lazyView } from "./lazy.tsx";
@@ -100,13 +100,13 @@ export interface WorkbenchTab extends WorkbenchTabEntry {
   icon: ComponentType<{ size?: number }>;
 }
 
-// What every tab is called and marked with. All four are here from the start,
-// so a tab's own change touches neither this table nor copy's `workbench.tab`.
+// What every tab is marked with; what it is called is copy's `workbench.tab`.
 const icons: Record<WorkbenchTabId, ComponentType<{ size?: number }>> = {
   details: ListChecksIcon,
   computers: MonitorIcon,
   terminal: TerminalIcon,
   changes: DiffIcon,
+  new: PlusIcon,
 };
 
 /*
@@ -152,7 +152,16 @@ const entries: Record<WorkbenchTabId, WorkbenchTabEntry | undefined> = {
       () => import("./WorkbenchChanges.tsx"),
       (m) => m.WorkbenchChanges,
     ),
-    // Changes also has an empty view, reachable from the header and folded strip.
+    // Changes also has an empty view, reachable from the strip.
+  },
+  // New Tab: a search over what the session has, and a way to each view (WorkbenchNewTab.tsx).
+  new: {
+    view: lazyView(
+      () => import("./WorkbenchNewTab.tsx"),
+      (m) => m.WorkbenchNewTab,
+    ),
+    // On the strip only while it is open; the plus beside the strip opens it.
+    available: () => false,
   },
 };
 
@@ -197,8 +206,8 @@ export function activeBench(
 
 /**
  * The view with the workbench open on a tab, on a selection if one is given.
- * Whether the pane fills the page is kept; everything else of another panel
- * is dropped, as opening any panel drops it.
+ * Whether the pane fills the page is kept, from the Workspace too: they are
+ * one pane to the reader. Everything else of another panel is dropped.
  */
 export function openBench(
   view: ConversationView,
@@ -208,7 +217,7 @@ export function openBench(
   const next: ConversationView = { panel: "details" };
   if (id !== "details") next.bench = id;
   if (id !== "details" && ref) next.benchRef = ref.slice(0, MAX_BENCH_REF);
-  if (view.panel === "details" && view.expanded) next.expanded = true;
+  if (view.panel && view.expanded) next.expanded = true;
   return next;
 }
 

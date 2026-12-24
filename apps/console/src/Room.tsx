@@ -107,7 +107,7 @@ import { PaneRadioRow } from "./PaneMenu.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { mentionPicks, PlusMenu } from "./Plus.tsx";
 import { LiveVoiceView } from "./pages.ts";
-import { activeKey, openPane, parseTab } from "./pane.ts";
+import { openPane } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
 import { useRunStop } from "./RunStop.tsx";
@@ -121,7 +121,7 @@ import {
   href,
   type WorkbenchTabId,
 } from "./route.ts";
-import { SessionActions } from "./SessionActions.tsx";
+import { SessionActions, SessionTitle } from "./SessionActions.tsx";
 import {
   duplicatesInlineDecision,
   foldsIntoFailure,
@@ -136,9 +136,9 @@ import { CompactionMark } from "./SessionCompact.tsx";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { useSessionHint } from "./SessionHint.tsx";
 import { sessionFiles } from "./SessionPanel.tsx";
-import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
+import { referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
-import { type SessionView, SessionViews } from "./SessionViews.tsx";
+import { DetailsButton } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
@@ -342,12 +342,12 @@ function RoomComposer({
   type Failure = { room: string; mid: string; copy: Copy; status: string };
   const [failures, setFailures] = useState<Failure[]>([]);
   const track = async (room: string, mid: string, copy: Copy, initial?: string, retry = false) => {
-    const path = "/api/v1/sessions/" + encodeURIComponent(room);
+    const path = `/api/v1/sessions/${encodeURIComponent(room)}`;
     let status = initial;
     try {
       if (retry)
         status = (
-          await call<{ delivery?: string }>("POST", path + "/messages", {
+          await call<{ delivery?: string }>("POST", `${path}/messages`, {
             text: copy.text,
             relay: { ...copy, retry: mid },
           })
@@ -357,7 +357,7 @@ function RoomComposer({
         status = (
           await call<{ delivery?: string }>(
             "GET",
-            path + "?summary=true&delivery=" + encodeURIComponent(mid),
+            `${path}?summary=true&delivery=${encodeURIComponent(mid)}`,
           )
         ).delivery;
       }
@@ -1288,15 +1288,6 @@ export function ThreadRoom({
   useEffect(() => {
     if (forkPoint) openSide(forkPoint);
   }, [forkPoint]);
-  // The header's views: the panel, a workbench tab, the Workspace pane, the progress.
-  const openView = (v: SessionView) => {
-    if (v === "details") return openPanel("details", openBench(shownView, "details"));
-    if (v === "files" || v === "artifacts")
-      return openPanel("workspace", openPane(shownView, { kind: v }));
-    // A session carries its own background work: it is a section of its Details.
-    if (v === "background") return openPanel("details", openBench(shownView, "details"));
-    openWorkbench(v);
-  };
   // A file named in the thread opens at its changes in the workbench beside it,
   // so a changed file can be opened without leaving the session.
   const fileLinks: FileLinks = {
@@ -1393,7 +1384,7 @@ export function ThreadRoom({
     return () => {
       live = false;
     };
-  }, [id, focus]);
+  }, [id, focus, turns.some]);
 
   const [approvalSaving, setApprovalSaving] = useState<ApprovalMode>();
   const approvalSaved = (approval: ThreadPage["thread"]["approval"]) =>
@@ -1411,7 +1402,7 @@ export function ThreadRoom({
           destination: th.surface,
           url: place.url,
           label:
-            place.kind === "slack" ? "Slack · " + th.surface.channel : "GitHub · " + place.label,
+            place.kind === "slack" ? `Slack · ${th.surface.channel}` : `GitHub · ${place.label}`,
         }
       : undefined;
   // The next message is posted only: chosen under the composer, cleared once sent.
@@ -1435,7 +1426,7 @@ export function ThreadRoom({
   const shareable =
     posts && th.visibility === "private" && !th.surface && !!onSharing && (started || owner);
   const hasRuns = turns.some((t) => t.run);
-  const fixedWhy = hasRuns
+  const _fixedWhy = hasRuns
     ? defaultCopy.threads.shareProjectFixed
     : th.surface
       ? place?.kind === "github"
@@ -1574,18 +1565,8 @@ export function ThreadRoom({
     );
   };
 
-  // The Workspace's Artifacts, or one of them, is a view of its own; Files stands for the rest.
-  const workspaceKind = parseTab(activeKey(shownView))?.kind;
-  const activeView: SessionView | undefined =
-    shownView.panel === "details"
-      ? shownView.bench === "terminal"
-        ? "details"
-        : (shownView.bench ?? "details")
-      : shownView.panel === "workspace"
-        ? workspaceKind === "artifacts" || workspaceKind === "artifact"
-          ? "artifacts"
-          : "files"
-        : undefined;
+  // Details and the Workspace are one pane to the reader, with one strip of tabs.
+  const paneOpen = shownView.panel === "details" || shownView.panel === "workspace";
   const runs = turns.flatMap((turn) => (turn.run ? [turn.run] : []));
   const [connections, setConnections] = useState<{ subject: string; names: string[] }>();
   useEffect(() => {
@@ -1665,9 +1646,6 @@ export function ThreadRoom({
         ]
       : []),
   ];
-  const hiddenViews: SessionView[] = [];
-  if (!background.items.length) hiddenViews.push("background");
-  if (!posts || !th.session) hiddenViews.push("computers");
   const sessionActions = {
     thread: th,
     canManage:
@@ -1679,7 +1657,14 @@ export function ThreadRoom({
         )),
     onChanged,
     onUpdated: (thread: Thread) => setPage((p) => ({ ...p, thread })),
-    onShare: shareable ? () => onSharing?.(!sharing) : undefined,
+    onShare: shareable
+      ? () => {
+          // The menu has given focus back to its button, where closing Share returns it.
+          if (document.activeElement instanceof HTMLButtonElement)
+            shareButton.current = document.activeElement;
+          onSharing?.(!sharing);
+        }
+      : undefined,
     projects,
     personalProject,
     stop:
@@ -2041,13 +2026,13 @@ export function ThreadRoom({
           >
             <section className="flex min-h-0 min-w-0 flex-1">
               <ConversationPage
-                views={
-                  <SessionViews
-                    active={activeView}
+                details={
+                  <DetailsButton
                     progress={active.progress}
-                    onOpen={openView}
-                    onClose={() => openPanel()}
-                    hidden={hiddenViews}
+                    aria-pressed={paneOpen}
+                    onClick={() =>
+                      paneOpen ? openPanel() : openPanel("details", openBench(shownView, "details"))
+                    }
                     mark={
                       phone ? (
                         <SessionUsageRing
@@ -2059,56 +2044,38 @@ export function ThreadRoom({
                         />
                       ) : undefined
                     }
-                    phoneMenu={
-                      phone
-                        ? (views) => (
-                            <SessionActions
-                              {...sessionActions}
-                              phone={{
-                                canStart: canRun,
-                                manageEnvironments,
-                                pin: sessionPin,
-                                views,
-                              }}
-                            />
-                          )
-                        : undefined
-                    }
                   />
                 }
+                menu={(rows) => (
+                  <SessionActions
+                    {...sessionActions}
+                    pin={sessionPin}
+                    canStart={phone && canRun}
+                    manageEnvironments={phone && manageEnvironments}
+                    rows={
+                      waiting > 0
+                        ? [
+                            {
+                              id: "open-alert",
+                              label: defaultCopy.attention.jump(waiting),
+                              icon: BellIcon,
+                              onSelect: () => jumpToOpenAlert(),
+                            },
+                            ...rows,
+                          ]
+                        : rows
+                    }
+                  />
+                )}
                 titleControl={
-                  phone ? undefined : <SessionActions {...sessionActions} shownTitle={title} />
+                  <SessionTitle
+                    thread={th}
+                    title={title}
+                    canManage={sessionActions.canManage}
+                    onUpdated={sessionActions.onUpdated}
+                  />
                 }
                 title={title}
-                phoneActions={
-                  waiting > 0
-                    ? [
-                        {
-                          id: "open-alert",
-                          label: defaultCopy.attention.jump(waiting),
-                          icon: BellIcon,
-                          onSelect: () => jumpToOpenAlert(),
-                          phoneOnly: true,
-                        },
-                      ]
-                    : undefined
-                }
-                actions={
-                  waiting > 0 ? (
-                    <button
-                      type="button"
-                      data-alert-jump=""
-                      className="max-md:hidden inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-                      aria-label={defaultCopy.attention.jump(waiting)}
-                      title={defaultCopy.attention.jump(waiting)}
-                      onClick={() => jumpToOpenAlert()}
-                    >
-                      {/* The count says there are some, so no dot repeats it. */}
-                      <BellIcon size={18} aria-hidden />
-                      <span className="text-aui-xs tabular-nums">{waiting}</span>
-                    </button>
-                  ) : undefined
-                }
                 // The reader's own Personal project is not named: a session is there unless it was filed elsewhere.
                 project={
                   th.project === personalProject
@@ -2119,8 +2086,6 @@ export function ThreadRoom({
                 private={th.visibility === "private"}
                 agents={answering}
                 people={th.participants.filter((p) => p.kind === "person").map((p) => p.name)}
-                origin={<OriginButton place={place} />}
-                progress={active.progress}
                 location={
                   <>
                     {th.visibility !== "private" && !id.startsWith("s_") && (
@@ -2131,14 +2096,12 @@ export function ThreadRoom({
                           th.channel,
                         )}
                         onClick={() => onOpenChannel(th.project, th.channel)}
-                        className="min-h-6 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                        className="min-h-6 min-w-0 truncate rounded-aui max-md:hidden hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
                       >
                         {words.channel(th.channel)}
                       </button>
                     )}
-                    {place && (
-                      <SessionPlace place={place} sender={rootMessage?.name || rootMessage?.by} />
-                    )}
+                    <SessionPlace place={place} sender={rootMessage?.name || rootMessage?.by} />
                   </>
                 }
                 projectRef={shareButton}
@@ -2254,7 +2217,8 @@ export function ThreadRoom({
                 thread={id}
                 open={shownView.panel === "workspace"}
                 view={shownView}
-                onView={(next) => openPanel("workspace", next)}
+                onView={(next) => openPanel(next.panel ?? "workspace", next)}
+                computer={works ? defaultCopy.workbench.tab.computers : undefined}
                 onClose={() => openPanel()}
                 onRequest={
                   posts
@@ -2323,7 +2287,7 @@ export function ThreadRoom({
                     origin={referenceOfPlace(place)}
                     canPost={posts}
                     view={shownView}
-                    onView={(next) => openPanel("details", next)}
+                    onView={(next) => openPanel(next.panel ?? "details", next)}
                     files={sessionFiles}
                     leaving={leaving}
                     onClose={() => openPanel()}

@@ -303,31 +303,30 @@ async function paneTabsReady(page: Page): Promise<void> {
       return {
         pane: width(".humagen-inspector-dock > .humagen-inspector[open]"),
         conversation: width("[data-docked]"),
-        switcher: document
-          .querySelector("[data-session-switcher]")
-          ?.getAttribute("data-session-switcher"),
+        strip: [...document.querySelectorAll("[data-pane-tab]")]
+          .slice(0, 5)
+          .map((tab) => tab.getAttribute("data-pane-tab"))
+          .join(" "),
       };
     });
   };
   const first = await measure();
-  assert.equal(first.switcher, "wide", "Details leaves the header its view buttons");
+  assert.match(first.strip, /^details files changes artifacts/, "the pane's strip starts the same");
   assert.ok(first.pane >= 320, "the pane is docked beside the conversation");
-  for (const view of ["files", "terminal", "browser", "changes"]) {
-    // A view the session cannot open yet (no sandbox) says why instead; it is skipped.
-    const button = page.locator(
-      `[data-session-switcher] > button[data-session-view="${view}"]:not([aria-disabled="true"])`,
-    );
-    if (!(await button.count())) continue;
-    await button.click();
+  for (const view of ["files", "artifacts", "changes", "computers", "new"]) {
+    // The computer is there only for a session whose reader may use one.
+    const tab = page.locator(`[data-pane-tab="${view}"]`);
+    if (!(await tab.count())) continue;
+    await tab.first().click();
     await page.waitForURL((url) =>
-      view === "files"
+      view === "files" || view === "artifacts"
         ? url.searchParams.get("panel") === "files"
         : url.searchParams.get("bench") === view,
     );
     assert.deepEqual(
       await measure(),
       first,
-      `${view} keeps the pane, the conversation and the header`,
+      `${view} keeps the pane, the conversation and the strip`,
     );
   }
 }
@@ -402,11 +401,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: `/messages/${ids.shared.id}`,
       act: async (page) => {
         await readySession(page);
-        const phone = (page.viewportSize()?.width ?? 0) < 768;
-        await (phone
-          ? page.getByRole("button", { name: "Session actions", exact: true })
-          : page.locator('h1 button[aria-haspopup="menu"]')
-        ).click();
+        await page.getByRole("button", { name: "Session actions", exact: true }).click();
         await page.getByRole("menu", { name: "Session actions" }).waitFor();
       },
     },
@@ -716,7 +711,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           await drawer.waitFor();
         }
         // Settings opens from the account row, not from Sections.
-        for (const name of ["New", "Inbox", "Projects", "Library", "Customize"])
+        for (const name of ["New", "Projects", "Library", "Customize"])
           await sections.getByRole("link", { name: new RegExp(`^${name}(?:[ ,]|$)`) }).waitFor();
       },
     },
@@ -852,7 +847,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       name: "alerts",
       path: "/alerts",
       act: async (page) => {
-        await page.getByRole("heading", { name: "Inbox", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Notifications", exact: true }).waitFor();
         await page.getByText(ALERT_TITLE, { exact: true }).waitFor();
         const alerts = page.getByRole("list", { name: "Alerts", exact: true });
         const review = alerts.getByRole("button", {
@@ -1611,14 +1606,8 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page
           .getByRole("region", { name: defaultCopy.workbench.coordination.title })
           .waitFor();
-        // The header and pane share one switcher, even when a wide window
-        // leaves a narrow conversation. Wait for the dock resize to settle.
-        await page.waitForFunction(() => {
-          const count = document.querySelectorAll(
-            'button[data-session-view="changes"]:not([role=menuitem]), [role=tab][data-bench="changes"]',
-          );
-          return [...count].filter((node) => node.getClientRects().length).length === 1;
-        });
+        // The pane's one strip leads to its other views (DES-188). Wait for the dock to settle.
+        await page.locator('[role=tab][data-pane-tab="changes"]').waitFor({ state: "attached" });
         if ((page.viewportSize()?.width ?? 0) >= 1024) {
           const conversation = page.locator("[data-docked]").first();
           const bounds = await conversation.boundingBox();
@@ -1706,10 +1695,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await readySession(page);
         const phone = (page.viewportSize()?.width ?? 0) < 768;
-        await (phone
-          ? page.getByRole("button", { name: "Session actions", exact: true })
-          : page.locator('h1 button[aria-haspopup="menu"]')
-        ).click();
+        await page.getByRole("button", { name: "Session actions", exact: true }).click();
         const menu = page.getByRole("menu", { name: "Session actions", exact: true });
         await menu.getByRole("menuitem", { name: "Rename", exact: true }).waitFor();
         await menu.getByRole("menuitem", { name: "Archive", exact: true }).waitFor();
@@ -1727,7 +1713,6 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           await menu.waitFor({ state: "hidden" });
           await trigger.click();
           await menu.getByRole("menuitem", { name: "Copy Session ID", exact: true }).waitFor();
-          await menu.getByRole("menuitem", { name: "Files", exact: true }).waitFor();
         }
       },
     },

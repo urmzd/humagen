@@ -82,6 +82,7 @@ import {
   MessageFocus,
   Monitor,
   NotificationsPage,
+  NotificationsPanel,
   PersonalPreferences,
   ProjectPage,
   ProjectsPage,
@@ -154,7 +155,7 @@ import {
 import { defaultUsageView } from "./usageView.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { useWaitingApprovals } from "./waitingApprovals.ts";
-import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
+import { hubTabs, placeOf, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
 // Every agent mark draws the look its agent chose.
@@ -445,7 +446,7 @@ function Console({
   const [inboxTick, setInboxTick] = useState(0);
   // Read again whenever the inbox changes, as the Approvals page is.
   const approvalsWaiting = useWaitingApprovals(can("runs:read"), inboxTick);
-  // One count for Inbox. A held call usually raises an alert too, so the two
+  // One count for Notifications. A held call usually raises an alert too, so the two
   // are not added: the larger is the least that surely waits.
   const badge = Math.max(alertsWaiting, approvalsWaiting);
   useBrandingStyle(branding.style);
@@ -588,6 +589,12 @@ function Console({
   const hub = workspaceHub(route);
   const tabs = hub ? hubTabs(hub, route, can) : [];
   const drawer = open && narrow;
+  // The notifications open beside the sidebar: in a column of their own where
+  // the page keeps its width, else over it. Its own pages need none.
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const wide = useMedia("(min-width: 1280px)");
+  const canNotice = can("runs:read") && !narrow && placeOf(route) !== "inbox";
+  const notices = noticesOpen && canNotice;
   // Back, Forward and shortcuts can change pages while the phone menu is open.
   useEffect(() => {
     if (!drawer) return;
@@ -1082,6 +1089,8 @@ function Console({
           onPin={pin}
           onPinProject={pinProject}
           inboxCount={badge}
+          notifications={notices}
+          onNotifications={canNotice ? () => setNoticesOpen((was) => !was) : undefined}
           live={live}
           onSearch={() => {
             setSearchOpen(true);
@@ -1101,6 +1110,18 @@ function Console({
               : undefined
           }
         />
+        {notices && (
+          <NotificationsPanel
+            signal={inboxTick}
+            docked={wide && !sessionPane}
+            onOpen={openSource}
+            onGo={navigate}
+            onClose={() => {
+              setNoticesOpen(false);
+              document.querySelector<HTMLElement>("[data-notifications-toggle]")?.focus();
+            }}
+          />
+        )}
         <Presence when={searchOpen}>
           {(leaving) => (
             <QuickSwitcher

@@ -481,7 +481,7 @@ test("old hubs resolve to the current information architecture", () => {
   for (const [url, route] of links) assert.deepEqual(at(url), route, url);
   assert.equal(href({ page: "directory", tab: "people" }), "/settings/people");
   assert.equal(documentTitle({ page: "sessions" }), "Sessions - Humagen");
-  assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Inbox - Humagen");
+  assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Notifications - Humagen");
 });
 
 test("an old integrations address opens the app's own page, or the source's", () => {
@@ -559,7 +559,11 @@ test("Settings opens on Profile, and each section of You and Workspace keeps its
   // You: what is the person's own.
   for (const [url, route, title] of [
     ["/settings/profile", profile, "Profile"],
-    ["/settings/notifications", { page: "settings", section: "notifications" }, "Notifications"],
+    [
+      "/settings/notifications",
+      { page: "settings", section: "notifications" },
+      "Notification Settings",
+    ],
     ["/settings/appearance", { page: "settings", section: "appearance" }, "Appearance"],
     ["/settings/memory", { page: "settings", section: "memory" }, "Memory"],
     ["/settings/plugins", { page: "connections" }, "Plugins"],
@@ -672,7 +676,7 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle(at("/settings/people")), "People - Humagen");
   assert.equal(documentTitle(at("/settings/apps")), "Apps - Humagen");
   assert.equal(documentTitle(at("/settings/plugins")), "Plugins - Humagen");
-  assert.equal(documentTitle(at("/settings/notifications")), "Notifications - Humagen");
+  assert.equal(documentTitle(at("/settings/notifications")), "Notification Settings - Humagen");
   assert.equal(documentTitle(at("/settings/images")), "Environments - Humagen");
   assert.equal(documentTitle({ page: "files" }), "Library - Humagen");
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");

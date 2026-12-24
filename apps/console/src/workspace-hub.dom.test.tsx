@@ -123,28 +123,31 @@ test("the Files drawer has one fixed row of sections, no tab per thing opened, a
   setup();
   const views: ConversationView[] = [];
   render(<Harness initial={{ panel: "workspace" }} opened={[]} views={views} />);
-  // A bare address opens Files, among the drawer's sections, always the same.
+  // A bare address opens Files, among the pane's tabs, always the same.
   const first = await screen.findAllByRole("tab");
+  const always = [
+    defaultCopy.workbench.tab.details,
+    pane.kind.files,
+    defaultCopy.workbench.tab.changes,
+    pane.kind.artifacts,
+  ];
   assert.deepEqual(
     first.map((t) => t.textContent),
-    (["files", "scratchpads", "artifacts", "sandboxes", "memories"] as const).map(
-      (k) => pane.kind[k],
-    ),
+    always,
   );
   assert.equal(screen.getByRole("tab", { selected: true }).textContent, pane.kind.files);
   // The strip is the one the pane's width fits (styles.css drops each mark, which is
   // decoration), framed with the chevrons that mark an edge with tabs past it.
-  const strip = screen.getByRole("tablist", { name: pane.tabs });
-  assert.match(strip.className, /humagen-workspace-strip/);
+  const strip = screen.getByRole("tablist", { name: defaultCopy.workbench.tabs });
+  assert.match(strip.className, /humagen-pane-strip/);
   for (const tab of first)
     assert.equal(tab.querySelector("svg")?.closest("[aria-hidden]") != null, true);
   assert.equal(strip.parentElement?.querySelectorAll(":scope > [data-strip-edge]").length, 2);
-  // There is no + and no close on a section: the drawer is closed once, by its own button.
-  assert.equal(screen.queryByRole("button", { name: pane.open }), null);
+  // No tab has a close: the pane is closed once, by its own button.
   assert.equal(screen.queryByRole("button", { name: pane.close(pane.kind.files) }), null);
-  fireEvent.click(screen.getByRole("tab", { name: pane.kind.sandboxes }));
-  assert.equal(activeKey(views.at(-1) ?? {}), "sandboxes");
-  assert.ok(await screen.findByText(words.sessionSandbox));
+  // New Tab lists everything else the pane can show.
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.workbench.tab.new }));
+  assert.equal(views.at(-1)?.bench, "new");
   fireEvent.click(screen.getByRole("tab", { name: pane.kind.files }));
   assert.equal(views.at(-1)?.active, "files");
   // Expand and split are toggles in the address.

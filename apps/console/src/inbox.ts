@@ -6,6 +6,8 @@ import {
   type MailView,
   type PlatformMessage,
   transport as platform,
+  type Source,
+  shownAbout,
   type Transport,
   toRequest,
 } from "./mail.ts";
@@ -67,6 +69,19 @@ export function useHeld(
   }, []);
   const messages = held && held.id === selected && !listed ? [held, ...list] : list;
   return { messages, missing, keep };
+}
+
+/** The one thing a message opens: the file it hands over, else its session, else what else it is about. */
+export function primarySource(message: PlatformMessage): Source | undefined {
+  const sources = shownAbout(message.about ?? []);
+  const of = (kind: Source["kind"]) => sources.find((source) => source.kind === kind);
+  return (
+    (message.kind === "artifact" ? of("artifact") : undefined) ??
+    of("thread") ??
+    of("artifact") ??
+    of("run") ??
+    sources[0]
+  );
 }
 
 /**

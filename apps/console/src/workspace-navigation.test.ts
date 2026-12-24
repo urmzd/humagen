@@ -219,7 +219,7 @@ test("a phone's tab bar is sessions and the sidebar's places, and an address mar
     assert.equal(placeOf(parse(path, "")), place, path);
 });
 
-test("Inbox opens on Approvals for a reader without alerts", () => {
+test("Notifications opens on Approvals for a reader without alerts", () => {
   const inbox = sidebarPlaces((p) => p === "runs:read").find((place) => place.id === "inbox");
   assert.equal(inbox && href(inbox.route), "/approvals");
 });
