@@ -22,17 +22,22 @@ func TestTheRulesLabelARunFailureByItsError(t *testing.T) {
 		{"durable: orchestration.turn.agent.v2 (orchestration): max iterations reached", "ran out of steps"},
 		{"tool github_read_file failed: not found", "tool"},
 		{"boom", "boom"},
+		// A nested error's cause is its last line, not the runtime's wrapping.
+		{"durable: runtime: run r1: " + strings.Repeat("native: ", 60) + "\nprovider openai (status 400): prompt is too long", "lead failed: provider openai (status 400): prompt is too long"},
 		// Digits inside an id are not a status code.
 		{"durable: orchestration.turn r-4021a9: the model stopped", "the model stopped"},
 	}
 	for _, c := range cases {
-		a := Alert{ID: "al-1", Kind: RunFailed, Severity: Warning, Agent: "lead", Title: "lead failed", At: t0}
-		got := Suggest(a, c.err, nil, nil)
-		if got.Source != TriageRules || got.Pending || !strings.Contains(strings.ToLower(got.Cause), c.cause) {
-			t.Fatalf("%q: cause = %q, want it to name %q (%+v)", c.err, got.Cause, c.cause, got)
-		}
-		if got.NextStep == "" || got.Severity != SuggestWarning || !got.At.Equal(t0) {
-			t.Fatalf("%q: triage = %+v", c.err, got)
+		// By a rule, and from the message about a run no rule spoke for.
+		for _, k := range []Kind{RunFailed, "failure"} {
+			a := Alert{ID: "al-1", Kind: k, Severity: Warning, Agent: "lead", Title: "lead failed", At: t0}
+			got := Suggest(a, c.err, nil, nil)
+			if got.Source != TriageRules || got.Pending || !strings.Contains(strings.ToLower(got.Cause), c.cause) {
+				t.Fatalf("%s %q: cause = %q, want it to name %q (%+v)", k, c.err, got.Cause, c.cause, got)
+			}
+			if got.NextStep == "" || got.Severity != SuggestWarning || !got.At.Equal(t0) {
+				t.Fatalf("%s %q: triage = %+v", k, c.err, got)
+			}
 		}
 	}
 }

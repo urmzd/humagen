@@ -1,5 +1,11 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, ClockIcon, ListChecksIcon, smallButton } from "@humagen/renderweb";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  ListChecksIcon,
+  smallButton,
+} from "@humagen/renderweb";
 import { cn } from "@humagen/renderweb/lib/utils";
 import { Button } from "@humagen/renderweb/ui/button";
 import {
@@ -15,7 +21,8 @@ import {
   useSelection,
 } from "@humagen/web";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { TriageDetail } from "./AlertTriage.tsx";
+import { AlertDetail, type RelatedAlert } from "./AlertTriage.tsx";
+import { sessionName, useAlertSessions, useFailedRuns, useRelatedAlerts } from "./alertDetails.ts";
 import { alertCause, alertSource, alertTitle } from "./alertWords.ts";
 import { type AlertRuleConfig, api } from "./api.ts";
 import { FilterSelect, follow } from "./cards.tsx";
@@ -48,6 +55,7 @@ import {
   MoreMenu,
   Page,
   Problem,
+  primary,
   Segmented,
   SkeletonRows,
   textAction,
@@ -69,15 +77,30 @@ const failure = (error: unknown) =>
  * stacked, its actions open under it from the chevron (DES-176).
  */
 const alertTable =
-  "@3xl:pointer-fine:grid-cols-[minmax(0,1fr)_6.5rem_4.25rem_5.5rem_10rem_2rem] @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-x-3 @3xl:pointer-fine:relative";
+  "@3xl:pointer-fine:grid-cols-[minmax(0,1fr)_6.5rem_4.25rem_5.5rem_11.75rem_2rem] @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-x-3 @3xl:pointer-fine:relative";
 const alertRowAction = cn(button, smallButton, "min-w-0");
 /** Under the pointer the row's fill goes past its words on both sides, and round its box. */
 const alertLit =
   "@3xl:pointer-fine:hover:bg-aui-hover @3xl:pointer-fine:hover:shadow-[-1.75rem_0_0_var(--aui-hover),0.75rem_0_0_var(--aui-hover)]";
-/** What to do about it: one width in the table, so every row's ends in line. */
-const alertAct = cn(button, smallButton, "min-w-0 @3xl:pointer-fine:w-[7.25rem]");
+/** What to do about it: one width in the table, so every row's ends in line, and wide enough for Review Failed Answer. */
+const alertAct = cn(button, smallButton, "min-w-0 @3xl:pointer-fine:w-36");
+/** Stacked, the two are one size, but on the narrowest phones the first keeps its words whole. */
+const cardSize =
+  "min-w-0 gap-1.5 @3xl:pointer-fine:h-9 @3xl:pointer-fine:px-3 @3xl:pointer-fine:text-aui-sm";
+const cardAct = cn(button, smallButton, cardSize);
+/** The one thing most people press, filled as a primary action is. */
+const cardMain = cn(primary, smallButton, cardSize);
+/** It leads somewhere: said by a chevron where the bar has room for one. */
+const cardGoes = <ChevronRightIcon size={16} className="hidden @3xl:pointer-fine:block" />;
+/**
+ * An open alert is a card: its line, what happened, then a bar of its own for
+ * what to do. It is as wide as the fill a row takes under the pointer, so its
+ * words stay under the table's headings.
+ */
+const alertCard =
+  "z-[1] -mx-3 my-2 rounded-aui-lg bg-aui-surface px-3 pb-3 shadow-aui-sm ring-1 ring-aui-border @3xl:pointer-fine:-mr-3 @3xl:pointer-fine:-ml-7 @3xl:pointer-fine:pr-3 @3xl:pointer-fine:pl-7";
 const alertActions =
-  "grid min-w-0 flex-1 grid-cols-2 items-center gap-2 sm:max-w-xs @3xl:pointer-fine:flex @3xl:pointer-fine:max-w-none @3xl:pointer-fine:justify-end";
+  "grid min-w-0 flex-1 grid-cols-[minmax(8.9rem,1fr)_minmax(0,1fr)] items-center gap-2 sm:max-w-xs @3xl:pointer-fine:flex @3xl:pointer-fine:max-w-none @3xl:pointer-fine:justify-end";
 /**
  * A row's second action. In the table it is its icon, named by a label that
  * shows on hover and on keyboard focus. In a stacked row it is a button in
@@ -86,14 +109,24 @@ const alertActions =
 function RowAction({
   label,
   icon,
+  worded = false,
   disabled,
   onClick,
 }: {
   label: string;
   icon: ReactNode;
+  /** In a card's action bar: its icon and its words, at every size. */
+  worded?: boolean;
   disabled?: boolean;
   onClick: () => void;
 }) {
+  if (worded)
+    return (
+      <button type="button" disabled={disabled} onClick={onClick} className={cardAct}>
+        {icon}
+        <span className="min-w-0 truncate">{label}</span>
+      </button>
+    );
   return (
     <button
       type="button"
@@ -126,8 +159,8 @@ const alertTitleLines = (open: boolean) =>
  * selecting, as wide as the chevron they stand in for, so a title keeps its
  * width and no row changes height.
  */
-const alertCheck = (selecting: boolean) =>
-  `relative z-10 size-7 items-center justify-center pointer-coarse:size-11 @3xl:pointer-fine:absolute @3xl:pointer-fine:top-0 @3xl:pointer-fine:-left-7 @3xl:pointer-fine:h-14 @3xl:pointer-fine:w-7 ${selecting ? "inline-flex" : "hidden @3xl:pointer-fine:inline-flex @3xl:pointer-fine:opacity-0 @3xl:pointer-fine:group-hover/alert:opacity-100 @3xl:pointer-fine:focus-within:opacity-100"}`;
+const alertCheck = (selecting: boolean, card = false) =>
+  `relative z-10 size-7 items-center justify-center pointer-coarse:size-11 @3xl:pointer-fine:absolute @3xl:pointer-fine:top-0 ${card ? "@3xl:pointer-fine:left-0 @3xl:pointer-fine:h-12" : "@3xl:pointer-fine:-left-7 @3xl:pointer-fine:h-14"} @3xl:pointer-fine:w-7 ${selecting ? "inline-flex" : "hidden @3xl:pointer-fine:inline-flex @3xl:pointer-fine:opacity-0 @3xl:pointer-fine:group-hover/alert:opacity-100 @3xl:pointer-fine:focus-within:opacity-100"}`;
 
 /**
  * How many alerts are drawn at once; Load More draws as many again. A busy
@@ -232,6 +265,36 @@ export function AlertsPage({
   // The rows drawn: a page at a time, and always as far as the alert an address opens.
   const shown = kept.slice(0, Math.max(drawn, kept.findIndex((a) => a.id === route.alert) + 1));
   const list = useGlide<HTMLUListElement>(shown.map((a) => a.id));
+  // What the rows and the open one name but do not say: sessions, the failed run, related alerts.
+  const opened = shown.find((a) => a.id === route.alert);
+  const runOf = useFailedRuns(opened);
+  const known = useRelatedAlerts(opened, kept);
+  const sessions = useAlertSessions(
+    [...shown, ...(opened?.triage?.related ?? []).flatMap((r) => known.get(r.id) ?? [])].flatMap(
+      (a) => a.session || [],
+    ),
+    rows,
+  );
+  /** A related alert opens in the list that holds it: this one, or its own state's. */
+  const relatedTo = ({ id, title }: { id: string; title: string }): RelatedAlert => {
+    const alert = known.get(id);
+    if (!alert) return { id, title };
+    const here = kept.some((a) => a.id === id);
+    return {
+      id,
+      title: alertTitle(alert),
+      alert,
+      where: sessionName(sessions.get(alert.session ?? ""), alert),
+      to: here
+        ? { ...route, alert: id }
+        : {
+            page: "alerts",
+            alert: id,
+            mine: false,
+            ...(alert.state === "open" ? {} : { state: alert.state }),
+          },
+    };
+  };
   const selection = useSelection(
     canWrite ? shown.map((a) => a.id) : [],
     JSON.stringify([key, route.tab]),
@@ -534,23 +597,28 @@ export function AlertsPage({
                   const label = alertActionLabel(a);
                   // The agent it is about by the name people see, not its handle.
                   const said = alertTitle(a);
+                  // Where it happened tells apart the alerts that share a title.
+                  const where = sessionName(sessions.get(a.session ?? ""), { title: said });
+                  const named = where ? `alert-${a.id} alert-where-${a.id}` : `alert-${a.id}`;
                   // A suggestion: its button is named by its kind, its check mark
                   // dismisses it, its ⋯ snoozes it a week, and it has no triage.
                   const suggestion = isSuggestion(a);
                   const cause = !!a.triage && !suggestion;
                   const open = !selecting && route.alert === a.id;
+                  const card = open && cause;
                   const title = "min-w-0 max-w-full font-medium text-aui-sm text-aui-fg";
                   return (
                     <li
                       key={a.id}
                       data-selecting={selecting || undefined}
-                      className={`group/alert relative grid items-center gap-x-2 border-b border-aui-border py-1.5 transition-[background-color,box-shadow] @3xl:pointer-fine:py-2.5 ${alertLit} ${selecting ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto_auto]"} ${alertTable} ${selection.has(a.id) ? "bg-aui-hover shadow-[-0.625rem_0_0_var(--aui-hover),0.625rem_0_0_var(--aui-hover)] @3xl:pointer-fine:shadow-[-1.75rem_0_0_var(--aui-hover),0.75rem_0_0_var(--aui-hover)]" : ""}`}
+                      className={`group/alert relative grid items-center gap-x-2 py-1.5 @3xl:pointer-fine:py-2.5 ${card ? alertCard : `border-b border-aui-border transition-[background-color,box-shadow] ${alertLit}`} ${selecting ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto_auto]"} ${alertTable} ${selection.has(a.id) ? "bg-aui-hover shadow-[-0.625rem_0_0_var(--aui-hover),0.625rem_0_0_var(--aui-hover)] @3xl:pointer-fine:shadow-[-1.75rem_0_0_var(--aui-hover),0.75rem_0_0_var(--aui-hover)]" : ""}`}
                     >
-                      <label className={alertCheck(selecting)}>
+                      <label className={alertCheck(selecting, card)}>
                         {canWrite && (
                           <input
                             type="checkbox"
                             aria-label={`Select ${said}`}
+                            aria-describedby={where ? `alert-where-${a.id}` : undefined}
                             checked={selection.has(a.id)}
                             disabled={busy}
                             className="size-4 accent-aui-accent"
@@ -578,10 +646,28 @@ export function AlertsPage({
                             }}
                             // The title is as tall as a pointer needs, and on a touch screen as a finger does.
                             className={`${title} group/title inline-flex min-h-6 items-center rounded-aui-sm underline-offset-4 focus-visible:outline-2 focus-visible:outline-aui-accent ${selecting ? "static @max-3xl:after:absolute @max-3xl:after:inset-0 pointer-coarse:after:absolute pointer-coarse:after:inset-0" : "relative hover:underline pointer-coarse:min-h-11"}`}
-                            title={said}
+                            title={where ? `${said}, ${where}` : said}
                           >
-                            <span id={`alert-${a.id}`} className={alertTitleLines(open)}>
-                              {said}
+                            {/* One line: where goes, not to a sliver but whole, when the title leaves it no room. */}
+                            <span
+                              className={`flex min-w-0 flex-1 flex-wrap gap-x-2 ${open ? "" : "h-[1lh] overflow-hidden group-focus-visible/title:h-auto"}`}
+                            >
+                              <span
+                                id={`alert-${a.id}`}
+                                className={`max-w-full ${alertTitleLines(open)}`}
+                              >
+                                {said}
+                              </span>
+                              {where && (
+                                // The card says it again, as a fact with a link.
+                                <span
+                                  id={`alert-where-${a.id}`}
+                                  hidden={card}
+                                  className="min-w-0 flex-1 basis-20 truncate font-normal text-aui-muted"
+                                >
+                                  {where}
+                                </span>
+                              )}
                             </span>
                           </a>
                         ) : (
@@ -598,6 +684,7 @@ export function AlertsPage({
                             open={open}
                             controls={cause ? `triage-${a.id}` : `alert-more-${a.id}`}
                             label={words.triage.more(said)}
+                            aria-describedby={where ? `alert-where-${a.id}` : undefined}
                             onClick={() => go({ ...route, alert: open ? undefined : a.id })}
                             // In the table a row with nothing to add has none: its actions are in view.
                             className={`order-1 @3xl:pointer-fine:order-none ${cause ? "" : "@3xl:pointer-fine:hidden"}`}
@@ -622,11 +709,14 @@ export function AlertsPage({
                       {cause && (
                         <div className="order-2 col-span-full min-w-0 @3xl:pointer-fine:order-3">
                           <Expand open={open}>
-                            <TriageDetail
-                              id={a.id}
-                              title={a.title}
+                            <AlertDetail
+                              alert={a}
+                              title={said}
                               triage={{ ...a.triage!, cause: alertCause(a) }}
-                              priority={a.priority}
+                              session={sessions.get(a.session ?? "")}
+                              run={runOf(a)}
+                              related={a.triage?.related?.map(relatedTo)}
+                              go={go}
                               onJudge={
                                 canWrite
                                   ? (verdict) =>
@@ -636,10 +726,6 @@ export function AlertsPage({
                                       })
                                   : undefined
                               }
-                              related={(id) => {
-                                const to: Route = { ...route, alert: id };
-                                return { href: href(to), open: () => go(to) };
-                              }}
                             />
                           </Expand>
                         </div>
@@ -647,18 +733,24 @@ export function AlertsPage({
                       <span
                         id={`alert-more-${a.id}`}
                         // Stacked, its height eases open under the line. In the table they are cells.
-                        className={`order-2 col-span-full grid transition-[grid-template-rows,visibility] duration-(--aui-dur-row) motion-reduce:transition-none @3xl:pointer-fine:visible @3xl:pointer-fine:contents ${open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"}`}
+                        className={`order-2 col-span-full grid transition-[grid-template-rows,visibility] duration-(--aui-dur-row) motion-reduce:transition-none ${card ? "@3xl:pointer-fine:order-4" : "@3xl:pointer-fine:visible @3xl:pointer-fine:contents"} ${open ? "grid-rows-[1fr]" : "invisible grid-rows-[0fr]"}`}
                       >
                         <span
                           // Clipped only while its height moves: open, its menu reaches past it.
-                          className={`flex min-h-0 items-center gap-2 @3xl:pointer-fine:contents ${open ? "aui-unclip px-0.5 pt-1.5 pb-1" : "overflow-hidden"}`}
+                          className={`flex min-h-0 items-center gap-2 ${card ? "aui-unclip pt-3" : `@3xl:pointer-fine:contents ${open ? "aui-unclip px-0.5 pt-1.5 pb-1" : "overflow-hidden"}`}`}
                         >
-                          <span className={alertActions}>
+                          <span
+                            className={
+                              card
+                                ? "grid min-w-0 flex-1 grid-cols-[minmax(8.9rem,1fr)_minmax(0,1fr)] items-center gap-2 @3xl:pointer-fine:flex"
+                                : alertActions
+                            }
+                          >
                             {/* The title views where it came from; the button asks the agent about it. */}
                             {canWrite && reviewable(a) ? (
                               <button
                                 type="button"
-                                className={alertAct}
+                                className={card ? cardMain : alertAct}
                                 disabled={!!reviewing}
                                 onClick={() => void review(a)}
                               >
@@ -669,12 +761,17 @@ export function AlertsPage({
                                       ? words.openReview
                                       : words.review}
                                 </span>
+                                {card && cardGoes}
                               </button>
                             ) : (
                               <button
                                 type="button"
                                 // In the table the title already opens it, so Open stands back.
-                                className={`${alertAct} ${label === "Open" ? "@3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none" : ""}`}
+                                className={
+                                  card
+                                    ? cardMain
+                                    : `${alertAct} ${label === "Open" ? "@3xl:pointer-fine:border-transparent @3xl:pointer-fine:bg-transparent @3xl:pointer-fine:text-aui-muted @3xl:pointer-fine:shadow-none" : ""}`
+                                }
                                 title={label}
                                 onClick={() => {
                                   const page = alertPage(a) ?? to;
@@ -682,6 +779,7 @@ export function AlertsPage({
                                 }}
                               >
                                 <span className="min-w-0 truncate">{label}</span>
+                                {card && cardGoes}
                               </button>
                             )}
                             {canWrite && (
@@ -690,6 +788,7 @@ export function AlertsPage({
                                   suggestion ? defaultCopy.suggestions.dismiss : words.markDone
                                 }
                                 icon={<CheckIcon size={16} />}
+                                worded={card}
                                 disabled={busy}
                                 onClick={() => void change([a], "resolved")}
                               />
@@ -698,7 +797,7 @@ export function AlertsPage({
                           {canWrite && (
                             <MoreMenu
                               label={words.more}
-                              describedBy={`alert-${a.id}`}
+                              describedBy={named}
                               items={[
                                 {
                                   label: defaultCopy.selection.start,

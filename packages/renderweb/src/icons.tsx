@@ -468,6 +468,14 @@ export const BringBackIcon = icon(
   "BringBackIcon",
 );
 export const RedirectIcon = icon(<path d="m15 4 5 5-5 5M20 9H9a5 5 0 0 0-5 5v6" />, "RedirectIcon");
+export const LightbulbIcon = icon(
+  <>
+    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+    <path d="M9 18h6" />
+    <path d="M10 22h4" />
+  </>,
+  "LightbulbIcon",
+);
 export const WrenchIcon = icon(
   <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8l-3.8 3.8Z" />,
   "WrenchIcon",

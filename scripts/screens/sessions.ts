@@ -985,8 +985,16 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           exact: true,
         });
         await toggle.click();
-        const panel = page.getByRole("region", { name: "Suggested triage", exact: true });
+        const detail = defaultCopy.attention.detail;
+        const panel = page.getByRole("region", {
+          name: defaultCopy.attention.triage.label,
+          exact: true,
+        });
         await panel.waitFor();
+        // Where it came from: a labelled link to its session, and its id.
+        const where = panel.getByRole("region", { name: detail.where, exact: true });
+        await where.getByRole("link").first().waitFor();
+        await where.getByText(/^al-\d+$/).waitFor();
         await panel.getByText(/^Review the draft and confirm its owner/).waitFor();
         assert.equal(await toggle.getAttribute("aria-expanded"), "true");
         assert.match(page.url(), /[?&]alert=al-/, "the open triage has an address");
@@ -1011,7 +1019,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         );
         await page.keyboard.press("Escape");
         await snooze.waitFor({ state: "detached" });
-        // A person who may change the alert says whether the triage is right (slice 6).
+        // A person who may change the alert says whether the suggestion is wrong (slice 6).
         await panel
           .getByRole("button", { name: defaultCopy.attention.triage.notRight, exact: true })
           .waitFor();

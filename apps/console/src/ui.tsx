@@ -1470,13 +1470,17 @@ export function MoreMenu({
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   const shift = useInsideGutter(list, root, open);
-  // At the foot of the screen, as in a phone's selection bar, it opens upwards.
+  // At the foot of the screen, as in a phone's selection bar or just over its
+  // tab bar, it opens upwards.
   const [up, setUp] = useState(false);
   useLayoutEffect(() => {
     if (!open) return setUp(false);
     const at = root.current?.getBoundingClientRect();
     const tall = (list.current?.offsetHeight ?? 0) + 16;
-    if (at) setUp(at.bottom + tall > window.innerHeight && at.top > tall);
+    // The tab bar covers the page's foot, and has no height where it is not shown.
+    const bar = document.querySelector("[data-phone-tabs]")?.getBoundingClientRect();
+    const foot = bar?.height ? bar.top : window.innerHeight;
+    if (at) setUp(at.bottom + tall > foot && at.top > tall);
   }, [open]);
   const everyday = items.filter((i) => !i.destructive);
   const destructive = items.filter((i) => i.destructive);
