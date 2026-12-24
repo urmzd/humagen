@@ -83,7 +83,7 @@ test("Ask or update answers from the notes it used and files changes as proposal
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: `Keep: ${words.proposal.change} Deploys run from the pipeline.`,
+        name: `Approve: ${words.proposal.change} Deploys run from the pipeline.`,
       }),
     );
     await waitFor(() => assert.ok(screen.getByDisplayValue("Deploys run from the pipeline.")));
@@ -95,7 +95,7 @@ test("Ask or update answers from the notes it used and files changes as proposal
   }
 });
 
-test("a proposal that is discarded leaves at once and comes back if the discard fails", async () => {
+test("a proposal that is declined leaves at once and comes back if that fails", async () => {
   const notes = [note({ id: "m_9", text: "Releases happen on Tuesdays.", status: "pending" })];
   const { restore } = stubFetch({
     [`GET ${path}/settings`]: () => ({ on: true, writer: "housekeeper" }),
@@ -104,11 +104,11 @@ test("a proposal that is discarded leaves at once and comes back if the discard 
   });
   try {
     renderAgentMemory(() => notes);
-    const discard = await screen.findByRole("button", {
-      name: "Discard: Releases happen on Tuesdays.",
+    const decline = await screen.findByRole("button", {
+      name: "Decline: Releases happen on Tuesdays.",
     });
-    fireEvent.click(discard);
-    const row = discard.closest("li") as HTMLElement;
+    fireEvent.click(decline);
+    const row = decline.closest("li") as HTMLElement;
     assert.equal(row.dataset.leaving, "true", "the row starts to leave at once");
     await screen.findByText("the note could not be removed");
     await waitFor(() => assert.equal(row.dataset.leaving, undefined, "it comes back"));

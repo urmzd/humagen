@@ -387,6 +387,68 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+const SUGGESTED =
+  "The launch is Tuesday, November 12. Marketing has booked the press slot, so the date holds.";
+
+/**
+ * Suggested memories in a list, each with its Decline and Approve (DES-177).
+ * Only the memory agent makes one, so the notes are answered in the browser.
+ * The words are read whole and keep their width: where the answers do not fit
+ * beside them, they stand under them, at the end.
+ */
+async function suggestedMemoriesReady(page: Page, notes: RegExp): Promise<void> {
+  const note = (id: string, text: string, status: string, kind: string) => ({
+    id,
+    text,
+    status,
+    kind,
+    source: "consolidated",
+    source_name: "Launch planning",
+    at: new Date(Date.now() - 86_400_000).toISOString(),
+  });
+  await page.route(notes, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          json: {
+            notes: [
+              note("m_screens_1", SUGGESTED, "pending", "decision"),
+              note("m_screens_2", "Prefers short answers.", "pending", "preference"),
+              note(
+                "m_screens_3",
+                "Lena reviews every draft before it goes out.",
+                "approved",
+                "fact",
+              ),
+            ],
+          },
+        })
+      : route.continue(),
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const approve = page.getByRole("button", { name: `Approve: ${SUGGESTED}`, exact: true });
+  await approve.waitFor();
+  await approve.scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  const words = page.getByText(SUGGESTED, { exact: true }).first();
+  const row = page.locator("li").filter({ has: approve });
+  const [text, line, yes] = await Promise.all([
+    words.boundingBox(),
+    row.boundingBox(),
+    approve.boundingBox(),
+  ]);
+  assert.ok(text && line && yes);
+  assert.ok(
+    text.width >= Math.min(260, line.width * 0.7),
+    `A suggested memory has ${Math.round(text.width)}px of a ${Math.round(line.width)}px row`,
+  );
+  assert.equal(
+    await words.evaluate((el) => el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0),
+    false,
+    "A suggested memory is not cut short",
+  );
+  assert.ok(line.x + line.width - yes.x - yes.width <= 16, "Approve stands at the end of the row");
+}
+
 export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
   const session = `/messages/${ids.work.id}`;
   return [
@@ -1756,6 +1818,16 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       name: "session-details-memory",
       path: `${session}?panel=details`,
       act: (page) => memoryReady(page, session),
+    },
+    {
+      name: "memory-suggested",
+      path: "/library/memory",
+      act: (page) => suggestedMemoriesReady(page, /\/api\/v1\/me\/memory$/),
+    },
+    {
+      name: "agent-memory-suggested",
+      path: "/agents/screens-writer/memory",
+      act: (page) => suggestedMemoriesReady(page, /\/api\/v1\/agents\/screens-writer\/memory$/),
     },
     {
       name: "session-approval",

@@ -10,7 +10,7 @@ entries, Home's strip of recent artifacts (answered in the browser, since nothin
 publishes one offline), the Audit page over generated records (changes and break-glass
 reads, answered in the browser, since nothing seeds a read), coordinator recommendations
 on Home, scoped skill discovery on Home, approval for one reply, the composer with attachments, retained uploads in a reloaded
-session, composer and session menus, feedback, all four Details sections, a session's Memory in Details (`session-details-memory`), the session's pane walked from Details through each view the header opens, checking from 1024px that neither the pane nor the conversation moves and the header keeps its view buttons (`session-pane-tabs`), an
+session, composer and session menus, feedback, all four Details sections, a session's Memory in Details (`session-details-memory`), suggested memories on the Memory page and an agent's own (`memory-suggested`, `agent-memory-suggested`), checking that the words keep their width and Approve ends the row, the session's pane walked from Details through each view the header opens, checking from 1024px that neither the pane nor the conversation moves and the header keeps its view buttons (`session-pane-tabs`), an
 actual parked approval, a review v2 answer, a session's handoff asking about its previous
 coordinator (`session-handoff`) and one whose send failed (`session-handoff-failed`), and an answer given at the agent's
 step limit (`session-step-limit`) a run that failed there (`session-step-limit-failed`), and Usage with that

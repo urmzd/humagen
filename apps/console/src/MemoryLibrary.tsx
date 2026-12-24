@@ -7,6 +7,7 @@ import {
   ProjectIcon,
   SearchIcon,
   smallButton,
+  XIcon,
 } from "@humagen/renderweb";
 import { Badge } from "@humagen/renderweb/ui/badge";
 import { Button, buttonVariants } from "@humagen/renderweb/ui/button";
@@ -269,6 +270,33 @@ export function MemoryLibrary({
     setExpires(note.expires_at ? localDate(note.expires_at) : "");
     setEditorOpen(true);
   };
+  /** Yes or no to a suggested memory: Decline, then Approve (DES-177). */
+  const decide = (note: Note) => (
+    <DecisionPair
+      about={note.text}
+      busy={busy}
+      onDecline={() => void forget(note)}
+      onApprove={() => void approve(note)}
+    />
+  );
+  /** At a row's end: what a suggested memory waits for, or the way to forget a kept one. */
+  const rowEnd = (note: Note) =>
+    note.status === "pending" ? (
+      decide(note)
+    ) : (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground"
+        disabled={busy}
+        aria-label={`${copy.forget}: ${note.text}`}
+        title={copy.forget}
+        onClick={() => void forget(note)}
+      >
+        <XIcon aria-hidden />
+      </Button>
+    );
+  /** On an opened memory, which is also where it is corrected. */
   const actions = (note: Note) =>
     canWrite && (
       <div className="flex flex-wrap items-center gap-1.5">
@@ -282,12 +310,7 @@ export function MemoryLibrary({
           {copy.edit}
         </Button>
         {note.status === "pending" ? (
-          <DecisionPair
-            about={note.text}
-            busy={busy}
-            onDecline={() => void forget(note)}
-            onApprove={() => void approve(note)}
-          />
+          decide(note)
         ) : (
           <Button
             variant="ghost"
@@ -623,15 +646,26 @@ export function MemoryLibrary({
                   ) : (
                     <ul className="divide-y divide-border">
                       {visible.map((note) => (
-                        <li key={note.id} className="flex flex-wrap items-center gap-x-3 px-2 py-3">
+                        // The words come first. Where a phone has no room for them beside the two
+                        // answers, the answers take the next line, still at the end.
+                        <li
+                          key={note.id}
+                          data-status={note.status}
+                          className={`flex items-center gap-x-3 px-2 py-3 ${note.status === "pending" ? "flex-wrap" : ""}`}
+                        >
                           <button
                             type="button"
                             onClick={() => select(note)}
-                            className="flex min-h-12 min-w-0 flex-1 items-start gap-3 rounded-md py-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                            className={`flex min-h-12 min-w-0 flex-1 items-start gap-3 rounded-md py-2 text-left hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring ${note.status === "pending" ? "basis-80" : ""}`}
                           >
                             <FileIcon className="mt-1" />
                             <span className="min-w-0 flex-1">
-                              <span className="line-clamp-2 text-sm leading-6">{note.text}</span>
+                              {/* A suggested memory is read whole before it is approved. */}
+                              <span
+                                className={`text-sm leading-6 ${note.status === "pending" ? "block wrap-anywhere" : "line-clamp-2"}`}
+                              >
+                                {note.text}
+                              </span>
                               <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                                 <span>{status(note)}</span>
                                 <span>{copy[note.kind ?? "fact"]}</span>
@@ -641,7 +675,7 @@ export function MemoryLibrary({
                               </span>
                             </span>
                           </button>
-                          {actions(note)}
+                          {canWrite && <span className="ml-auto shrink-0">{rowEnd(note)}</span>}
                         </li>
                       ))}
                     </ul>

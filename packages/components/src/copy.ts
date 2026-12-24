@@ -3570,7 +3570,7 @@ export const defaultCopy = {
         `On, ${agent} is sent these notes in each conversation, and new ones are proposed after a turn.`,
       offHint: "Off, the notes are kept but not sent, and nothing new is proposed.",
       writer: "Written by",
-      writerHint: "Proposes notes after each turn. Each one waits for a person to keep it.",
+      writerHint: "Proposes notes after each turn. Each one waits for a person to approve it.",
       noWriter: "No agent",
       changeWriter: "Change",
       deleteAll: "Delete all memory",
@@ -3579,7 +3579,7 @@ export const defaultCopy = {
     personal: {
       remember: "Remember things about you",
       rememberHint:
-        "Humagen proposes notes from your private conversations. Each one waits for you to keep it.",
+        "Humagen proposes notes from your private conversations. Each one waits for you to approve it.",
       summary: "What Humagen remembers",
       summaryHint: (n: number, updated: string) =>
         n === 0 ? "Nothing yet." : `${n} ${n === 1 ? "note" : "notes"}, updated ${updated}`,
