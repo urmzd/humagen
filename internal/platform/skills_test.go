@@ -214,7 +214,7 @@ func TestASlackCommandNamedForASkillUsesIt(t *testing.T) {
 	p, machine := slackRoom(t, func(in *platform.ClientInput) {
 		in.Slack.Commands = []clients.Command{{Name: "review", Description: "Review it."}, {Name: "deploy", Description: "Ship it."}}
 	})
-	declare(t, p, "Field", "review", "deploy-notes")
+	declare(t, p, projects.Root, "review", "deploy-notes")
 	dm, err := p.StartThread(t.Context(), machine, fromSlack("D0ANA", "1700000000.000100", "", "/review the renewal"))
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +222,7 @@ func TestASlackCommandNamedForASkillUsesIt(t *testing.T) {
 	if dm.Rule != threads.RuleDefault || len(dm.Runs) != 1 || dm.Runs[0].Agent != "helper" {
 		t.Fatalf("a command started %+v (%s)", dm.Runs, dm.Rule)
 	}
-	if got := pinned(t, await(t, p, dm.Runs[0].ID, runs.Completed)); len(got) != 1 || got[0] != "review<Field" {
+	if got := pinned(t, await(t, p, dm.Runs[0].ID, runs.Completed)); len(got) != 1 || got[0] != "review<" {
 		t.Fatalf("the command's run was pinned %v", got)
 	}
 	// A command that is no skill's, or a skill the client offers no
@@ -360,7 +360,7 @@ func TestARoleIsNotToldInAPrivateThread(t *testing.T) {
 // lists its agents may not route to @auto.
 func TestOnASurfaceASkillIsAnsweredByTheDefault(t *testing.T) {
 	p, machine := slackRoom(t, func(in *platform.ClientInput) { in.Agents = []string{"helper"} })
-	declare(t, p, "Field", "review")
+	declare(t, p, projects.Root, "review")
 	dm, err := p.StartThread(t.Context(), machine, fromSlack("D0ANA", "1700000000.000100", "", "$review the renewal"))
 	if err != nil {
 		t.Fatal(err)
@@ -455,7 +455,7 @@ func TestARetryKeepsACommandsSkill(t *testing.T) {
 	p, machine := slackRoom(t, func(in *platform.ClientInput) {
 		in.Slack.Commands = []clients.Command{{Name: "review", Description: "Review it."}}
 	})
-	declare(t, p, "Field", "review")
+	declare(t, p, projects.Root, "review")
 	dm, err := p.StartThread(t.Context(), machine, fromSlack("D0ANA", "1700000000.000100", "", "/review the renewal"))
 	if err != nil {
 		t.Fatal(err)

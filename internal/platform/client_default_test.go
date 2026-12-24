@@ -171,6 +171,10 @@ func TestAnInheritedDefaultIsHeldToWhereTheMessageIs(t *testing.T) {
 	if run := sessionRun(t, v); run.Agent != "lead" || run.Project != "Field" {
 		t.Fatalf("the answer is %s's in %q, want lead's in Field", run.Agent, run.Project)
 	}
+	// A direct message is in its sender's Personal project, which allows lead.
+	if v, _, err = p.StartSurfaceSession(t.Context(), machine, slackSession("D0ANA", "1700000000.000300", "", "what changed?")); err != nil || v.Agent != "lead" {
+		t.Fatalf("a direct message is answered by %q, %v; want lead", v.Agent, err)
+	}
 	if v, _, err = p.StartSurfaceSession(t.Context(), machine, slackSession("C0FREE", "1700000000.000200", "", "what changed?")); !errors.Is(err, platform.ErrNoDefault) {
 		t.Fatalf("its home is answered by %q, %v; want nobody", v.Agent, err)
 	}

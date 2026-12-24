@@ -539,9 +539,9 @@ func (p *Platform) sendToNewConsoleRoot(ctx context.Context, who auth.Principal,
 
 // rootAt is the root session of place, found, or started for who and owned
 // by the entry agent (with no built-in agents, the client's default),
-// filed where the origin's client files it: a Slack channel where it is
-// bound, else the client's home; with no client, who's own project. Its
-// audience follows the origin.
+// filed where the origin's client files it: a Slack direct message in who's
+// Personal project, a Slack channel where it is bound, else the client's
+// home; with no client, who's own project. Its audience follows the origin.
 //
 // A root that is already there is who's to post to only when who reads it;
 // otherwise it is not found and nothing is kept. Its people and its audience
@@ -574,7 +574,7 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 	project, channel := "", ""
 	switch {
 	case c != nil && origin.Type == RefSlack:
-		at, err := p.filedAt(who.Tenant, *c, origin.Channel)
+		at, err := p.filedAt(who, *c, origin.Channel)
 		if err != nil {
 			return threads.Thread{}, false, err
 		}

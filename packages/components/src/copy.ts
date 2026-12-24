@@ -2925,7 +2925,8 @@ export const defaultCopy = {
       title: "Where its sessions go",
       project: "Project",
       projectHint: {
-        slack: "For direct messages and channels that are not linked to a project.",
+        slack:
+          "For channels that are not linked to a project. Direct messages go to each person's Personal project.",
         github: "For repositories that are not linked to a project.",
       },
       channel: "Channel",

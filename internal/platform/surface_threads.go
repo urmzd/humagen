@@ -21,11 +21,12 @@ import (
 // A thread on a client's surface, such as a Slack thread, is one thread here.
 // The client's machine posts each person's message there with the surface it
 // came from, and the platform finds the thread by that surface or starts it.
-// Where it is filed is the platform's to decide, never the request's: in the
-// channel the Slack channel is bound to, shared; or, outside a bound channel,
-// in the client's home, private for a direct message or the assistant pane
-// and shared otherwise. The message is Slack's own text, which the platform
-// reads in the one grammar (slackText).
+// Where it is filed is the platform's to decide, never the request's: a
+// direct message, the assistant pane among them, in its sender's Personal
+// project, private to them; a message in a Slack channel bound to one, in
+// that channel, shared; and any other in the client's home, shared. The
+// message is Slack's own text, which the platform reads in the one grammar
+// (slackText).
 //
 // A Slack thread under an announcement the client posted is that
 // announcement's while the Slack channel stays bound to the announcement's
@@ -125,8 +126,13 @@ type filing struct {
 	bound            bool
 }
 
-// filedAt is where a thread a client starts on its surface is filed.
-func (p *Platform) filedAt(tenant string, c clients.Client, channel string) (filing, error) {
+// filedAt is where a thread a client starts on its surface for person is
+// filed.
+func (p *Platform) filedAt(person auth.Principal, c clients.Client, channel string) (filing, error) {
+	if c.Surface == clients.Slack && directMessage(channel) {
+		return p.filedDirect(person)
+	}
+	tenant := person.Tenant
 	if ch, bound := p.Projects.BoundTo(tenant, c.ID, channel); bound {
 		return filing{project: ch.Project, channel: ch.Name, vis: threads.Shared, bound: true}, nil
 	}
@@ -136,10 +142,6 @@ func (p *Platform) filedAt(tenant string, c clients.Client, channel string) (fil
 		}
 	}
 	h := c.HomeOf()
-	vis := threads.Shared
-	if directMessage(channel) {
-		vis = threads.Private
-	}
 	if _, err := p.Projects.Channel(tenant, h.Project, h.Channel); err != nil {
 		where := h.Project
 		if where == projects.Root {
@@ -147,7 +149,21 @@ func (p *Platform) filedAt(tenant string, c clients.Client, channel string) (fil
 		}
 		return filing{}, fmt.Errorf("%w: %s's home, #%s in %s, is gone; give it another", projects.ErrNotFound, c.ID, h.Channel, where)
 	}
-	return filing{project: h.Project, channel: h.Channel, vis: vis}, nil
+	return filing{project: h.Project, channel: h.Channel, vis: threads.Shared}, nil
+}
+
+// filedDirect is where a direct message to a client's app is filed: in the
+// Personal project of the person who sent it, private to them, whatever the
+// client's home is. The project is made on their first one, so the caller
+// checks first that they may start a run. One who cannot be given a project
+// is refused: what they wrote to the app alone is never filed where others
+// read.
+func (p *Platform) filedDirect(person auth.Principal) (filing, error) {
+	own, err := p.PersonalProject(person)
+	if err != nil {
+		return filing{}, fmt.Errorf("filing a direct message in its sender's personal project: %w", err)
+	}
+	return filing{project: own.Name, channel: projects.General, vis: threads.Private}, nil
 }
 
 // surfaceText reads a Slack message in the one grammar, and says which of
@@ -231,7 +247,18 @@ func (p *Platform) startFromSurface(ctx context.Context, who auth.Principal, in 
 	if err := p.observeSlackChannel(c, ref.Channel); err != nil {
 		return Posted{}, err
 	}
-	at, err := p.filedAt(who.Tenant, c, ref.Channel)
+	// Who may post is checked before a direct message is filed, so one that
+	// is not taken makes nobody a project (filedDirect).
+	if directMessage(ref.Channel) {
+		if _, _, _, _, err := p.author(who, in.ActAs); err != nil {
+			return Posted{}, err
+		}
+	}
+	person, err := p.poster(who, in.ActAs)
+	if err != nil {
+		return Posted{}, err
+	}
+	at, err := p.filedAt(person, c, ref.Channel)
 	if err != nil {
 		return Posted{}, err
 	}

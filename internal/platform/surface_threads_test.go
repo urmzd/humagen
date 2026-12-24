@@ -103,16 +103,16 @@ func TestASlackThreadInABoundChannelIsSharedThere(t *testing.T) {
 	}
 }
 
-// A direct message, or the assistant pane, is a private thread in the
-// client's home, which its default answers; a message in an unbound channel
-// is shared there.
-func TestADirectMessageIsPrivateInTheClientsHome(t *testing.T) {
+// A direct message, or the assistant pane, is a private thread in its
+// sender's Personal project, which the client's default answers; a message
+// in an unbound channel is shared in the client's home.
+func TestADirectMessageIsPrivateAndAnUnboundChannelIsTheClientsHome(t *testing.T) {
 	p, machine := slackRoom(t, nil)
 	dm, err := p.StartThread(t.Context(), machine, fromSlack("D0ANA", "1700000000.000100", "", "what changed?"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if th := dm.Thread; th.Project != "Initech" || th.Channel != projects.General || th.Visibility != threads.Private {
+	if th := dm.Thread; th.Project != personalOf(p, "ana") || th.Channel != projects.General || th.Visibility != threads.Private {
 		t.Fatalf("a direct message is filed at %s #%s, %s", th.Project, th.Channel, th.Visibility)
 	}
 	if dm.Rule != threads.RuleDefault || len(dm.Runs) != 1 || dm.Runs[0].Agent != "helper" {

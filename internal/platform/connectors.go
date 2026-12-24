@@ -242,8 +242,9 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 // from another surface is dropped, and an event for an agent the client may
 // not route to goes no further.
 //
-// stamp also files the run: in the channel its Slack channel is bound to, or
-// in the client's home, written over whatever the connector said.
+// stamp also files the run: a Slack direct message in its sender's Personal
+// project, and any other in the channel its Slack channel is bound to, or in
+// the client's home, written over whatever the connector said.
 //
 // A message that named no agent is untagged, and the place it is filed in
 // decides who answers it (untaggedFor). With no default there, or an open
@@ -338,6 +339,20 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 			project, channel, bound = target, targetChannel, true
 		}
 	}
+	if c.Surface == clients.Slack && directMessage(from.SlackChannel) {
+		// Whether they may ask at all comes first: filing a direct message
+		// makes a project for someone who has none.
+		var at filing
+		err := s.p.mayRaise(c, person, projects.Root, false)
+		if err == nil {
+			at, err = s.p.filedDirect(s.p.byPolicy(c.Tenant, person))
+		}
+		if err != nil {
+			s.p.log.Warn("platform: a client's message was refused", "surface", s.name, "tenant", c.Tenant, "client", c.ID, "person", person, "event", tag.ID, "why", err.Error())
+			return nil
+		}
+		project, channel, bound = at.project, at.channel, false
+	}
 
 	if err := s.p.mayRaise(c, person, project, bound); err != nil {
 		s.p.log.Warn("platform: a client's message was refused", "surface", s.name, "tenant", c.Tenant, "client", c.ID, "project", project, "person", person, "event", tag.ID, "why", err.Error())
@@ -422,9 +437,10 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 			wire.SetText(&t, wire.TextOf(t)+"\n\n"+read)
 		}
 		wire.SetMeta(&t, runs.MetaClient, c.ID)
-		// Where the run is filed is the binding's: the channel a Slack
-		// channel is bound to, or else the client's home. What the connector
-		// said is overwritten, and runs.ProjectOf believes only this.
+		// Where the run is filed is the platform's: its sender's Personal
+		// project for a direct message, the channel a Slack channel is bound
+		// to, or else the client's home. What the connector said is
+		// overwritten, and runs.ProjectOf believes only this.
 		wire.SetMeta(&t, runs.MetaProject, project)
 		wire.SetMeta(&t, runs.MetaChannel, channel)
 		if a.picked != "" {
@@ -522,9 +538,9 @@ func (p *Platform) clientPlace(c clients.Client, project, channel, slackChannel 
 	return p.placeIn(c.Tenant, threads.Thread{Project: project, Channel: channel}, clientDefault)
 }
 
-// filedFor is where a client's in-process connector files a run: the
-// channel its Slack channel is bound to, or the client's home. bound says
-// which.
+// filedFor is where a client's in-process connector files a run that is not
+// a direct message (filedDirect): the channel its Slack channel is bound to,
+// or the client's home. bound says which.
 func (p *Platform) filedFor(tenant string, c clients.Client, slackChannel string) (project, channel string, bound bool) {
 	if c.Surface == clients.Slack && slackChannel != "" {
 		if ch, ok := p.Projects.BoundTo(tenant, c.ID, slackChannel); ok {

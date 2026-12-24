@@ -30,7 +30,7 @@ func (p *Platform) publicSlackReply(ctx context.Context, who auth.Principal, c c
 	}
 	// The workspace root has no guard placement. Use a real project owned by
 	// this installation, never a personal project or an arbitrary existing name.
-	at, err := p.filedAt(who.Tenant, c, ref.Channel)
+	at, err := p.filedAt(who, c, ref.Channel)
 	if err != nil || at.bound || at.project != projects.Root {
 		return SessionView{}, false, ErrForbidden
 	}
@@ -53,7 +53,7 @@ func (p *Platform) publicSlackReply(ctx context.Context, who auth.Principal, c c
 		if !ok || live.Subject != link.Subject || !live.At.Equal(link.At) || !principalOf(who, p.mapped(who, live.Subject)).Can(auth.RunsWrite) {
 			return egressscope.Scope{}
 		}
-		at, err := p.filedAt(who.Tenant, current, ref.Channel)
+		at, err := p.filedAt(who, current, ref.Channel)
 		if err != nil || at.bound || at.project != projects.Root {
 			return egressscope.Scope{}
 		}
