@@ -2814,7 +2814,7 @@ export const defaultCopy = {
     fallback: {
       title: "Workspace default",
       label: "Answers when nobody is named",
-      hint: "Every app and project that names no default of its own follows this.",
+      hint: "Every app that names no default of its own follows this.",
       entry: (agent: string) => `${agent} (built in)`,
       saved: "Workspace default saved",
     },
