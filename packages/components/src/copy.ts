@@ -7184,17 +7184,15 @@ export const defaultCopy = {
       checking: "Checking the session runtime…",
       unknown: "Isolation could not be verified.",
     },
-    /** Memory: what this session keeps for every agent answering in it. */
+    /** Instructions: what the agents answering here are told. The row opens their window. */
+    instructions: "Instructions",
+    /** Memory: the row counts what this session keeps for every agent answering in it. */
     memory: "Memory",
-    memoryEmpty: "Nothing kept",
     memoryToReview: (n: number) => `${n} to review`,
     /** The same count, for someone who may not decide them. */
     memoryProposals: (n: number) => `${n} proposed`,
-    memoryProposed: "Proposed",
-    memoryRemove: "Remove",
-    memoryFailed: "Memory could not be read.",
-    memorySaveFailed: "That change was not kept. Try again.",
     memoryCount: (n: number) => `${n} kept`,
+    memoryRemove: "Remove",
     /** Over the usage each agent reported for itself. */
     contextByAgent: "Each agent’s own calls",
     /** Connectors. */
@@ -7235,6 +7233,80 @@ export const defaultCopy = {
     /** Expanding a section. */
     expand: (what: string) => `Show ${what}`,
     collapse: (what: string) => `Hide ${what}`,
+  },
+  /**
+   * The two windows a session's Details opens (SplitWindow.tsx): what the
+   * agents answering in it remember, and what they are told, each by the level
+   * it is kept at.
+   */
+  sessionWindows: {
+    back: "Back",
+    close: "Close",
+    cancel: "Cancel",
+    save: "Save",
+    leaveDraft: "Leave and discard your unsaved changes?",
+    failed: "Not everything could be read.",
+    level: {
+      session: "This session",
+      workspace: "Workspace",
+      you: "Only you",
+      /** What an agent keeps for one project: "Release Agent in Launch". */
+      agentIn: (agent: string, project: string) => `${agent} in ${project}`,
+    },
+    memory: {
+      title: "Memory",
+      list: "Memories",
+      review: "To review",
+      proposed: "Proposed",
+      /** The files of memory the session's own calls read and wrote. */
+      used: "Used here",
+      edit: "Edit",
+      editing: "Memory",
+      forget: "Forget",
+      saveFailed: "That change was not kept. Try again.",
+      empty: "Nothing kept yet",
+      emptyHint: "Agents propose memories as they work, and you decide here.",
+      noAgent: "No memory agent is set, so nothing is proposed.",
+      setAgent: "Choose a Memory Agent",
+      /** Who is sent a memory, under its words. */
+      reach: {
+        session: "Every agent in this session",
+        project: (title: string) => `Every session in ${title}`,
+        workspace: "Every session in the workspace",
+        agent: (agent: string) => `${agent}, in every session`,
+        agentIn: (agent: string, project: string) => `${agent}, in ${project}`,
+        agentOff: (agent: string) => `Not sent while ${agent}’s memory is off`,
+        you: "You, where nobody else reads the answer",
+        youNotHere: "You, outside projects",
+      },
+      /** What a proposal would do, over its words. */
+      proposal: { add: "New memory", change: "Change", forget: "Forget" },
+      was: "Was",
+      now: "Now",
+      /** What happened to a memory, newest first. */
+      history: "History",
+      event: { added: "Added", proposed: "Proposed", approved: "Approved", changed: "Changed" },
+      by: (name: string) => `by ${name}`,
+      from: (source: string) => `from ${source}`,
+      expires: (when: string) => `Expires ${when}`,
+      done: { approved: "Approved", declined: "Declined", forgotten: "Forgotten", saved: "Saved" },
+    },
+    instructions: {
+      title: "Instructions",
+      list: "Levels",
+      none: "None",
+      placeholder: "What agents should know or do",
+      count: (n: number, most: number) => `${n.toLocaleString()} / ${most.toLocaleString()}`,
+      saved: "Saved",
+      saveFailed: "The instructions could not be saved. Try again.",
+      openAgent: "Open Agent",
+      reach: {
+        project: (title: string) => `Every agent answering in ${title}`,
+        workspace: "Every agent in the workspace",
+        agent: (agent: string) => `${agent}, everywhere it answers`,
+        you: "Agents answering you, where nobody else reads the answer",
+      },
+    },
   },
   /**
    * A new session's setup in the composer's plus menu (SettingsMenu.tsx):

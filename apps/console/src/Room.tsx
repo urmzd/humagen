@@ -2328,6 +2328,7 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    project={th.project}
                     active={
                       active.rows.length > 0 && (
                         <ActiveRuns active={active} canStop={posts} onLeave={() => openPanel()} />

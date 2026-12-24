@@ -325,49 +325,13 @@ async function paneTabsReady(page: Page): Promise<void> {
   }
 }
 
-/** A bounded acceptance set. Every state is captured at each configured width and theme. */
-/**
- * A session's Details with its Memory row open. Two notes are kept
- * through the session's real memory route; a proposal, which only the memory
- * agent makes, is added in the browser.
- */
-async function memoryReady(page: Page, session: string): Promise<void> {
-  await readySession(page);
-  const row = page.getByTestId("panel-memory");
-  const details = page.getByTestId("session-panel").first();
-  await details.waitFor();
-  await page.locator('[data-section="environment"]').first().waitFor();
-  const id = session.split("/").pop() ?? "";
-  const origin = new URL(page.url()).origin;
-  const path = `/api/sessions/${id}/memory`;
-  const held = await page.request.get(`${origin}${path}`);
-  const notes = ((await held.json()) as { notes: { text: string }[] }).notes;
-  for (const text of [
-    "We keep the launch on November 12; marketing has booked the press slot.",
-    "The developer owns the briefing; review the draft with Lena on Monday.",
-  ])
-    if (!notes.some((n) => n.text === text)) {
-      const r = await page.request.post(`${origin}${path}`, {
-        data: { text },
-        headers: { origin },
-      });
-      assert.equal(r.status(), 201, await r.text());
-    }
-  // The console reads the notes at their v1 path.
-  await page.route(new RegExp(`/api/v1/sessions/${id}/memory$`), async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    body.notes.push({
-      id: "m_screens_proposal",
-      text: "Open question: does the press kit need the pricing page?",
-      source: "consolidated",
-      status: "pending",
-      at: new Date().toISOString(),
-    });
-    await route.fulfill({ response, json: body });
-  });
+/** The window open over the page. Details, which is a dialog too on a phone, stays under it. */
+const windowOf = (page: Page): Locator => page.locator("dialog[data-layer='search'][open]");
+
+/** Reloads a session with its Details open, and presses one of its rows. */
+async function openWindow(page: Page, row: string): Promise<Locator> {
   // Beside the sidebar and the docked Details at 1024, the session's header
-  // has no room left for its title (a fault of the header, not of Memory):
+  // has no room left for its title (a fault of the header, not of Details):
   // the sidebar is folded there, as a person reading Details would.
   const width = page.viewportSize()?.width ?? 0;
   if (width >= 1024 && width < 1280)
@@ -375,11 +339,78 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.reload();
   await readySession(page);
   await page.evaluate(() => localStorage.removeItem("humagen.sidebar"));
-  // One closed row, which opens to a yes or a no for the proposed memory.
-  await row.click();
-  const section = page.getByTestId("panel-memory-notes");
-  await section.getByRole("button", { name: /^Approve/ }).waitFor();
-  await section.scrollIntoViewIfNeeded();
+  await page.getByTestId(row).click();
+  await windowOf(page).waitFor();
+  return windowOf(page);
+}
+
+/**
+ * A session's Memory window (DES-093), opened from its row in Details. What
+ * the session and its project keep is added through their real routes; a
+ * proposal, which only the memory agent makes, is added in the browser. The
+ * change it proposes is shown beside the list, and on a phone once picked.
+ */
+async function memoryReady(page: Page, session: string): Promise<void> {
+  await readySession(page);
+  await page.getByTestId("panel-memory").waitFor();
+  const id = session.split("/").pop() ?? "";
+  const origin = new URL(page.url()).origin;
+  const keep = async (path: string, texts: string[]) => {
+    const held = await page.request.get(`${origin}${path}`);
+    const { notes } = (await held.json()) as { notes: { id: string; text: string }[] };
+    for (const text of texts)
+      if (!notes.some((n) => n.text === text)) {
+        const r = await page.request.post(`${origin}${path}`, {
+          data: { text },
+          headers: { origin },
+        });
+        assert.equal(r.status(), 201, await r.text());
+      }
+  };
+  await keep(`/api/v1/sessions/${id}/memory`, [
+    "We keep the launch on November 12; marketing has booked the press slot.",
+    "The developer owns the briefing; review the draft with Lena on Monday.",
+  ]);
+  const kept = "The press kit goes out a week before the launch.";
+  const now = "The press kit goes out two weeks before the launch, with the pricing page.";
+  await keep("/api/v1/projects/Launch/memory", [kept]);
+  await page.route(/\/api\/v1\/projects\/Launch\/memory$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.notes.push({
+      id: "m_screens_proposal",
+      text: now,
+      replaces: body.notes.find((n: { text: string }) => n.text === kept)?.id,
+      source: "consolidated",
+      source_name: "Launch planning",
+      status: "pending",
+      at: new Date().toISOString(),
+    });
+    await route.fulfill({ response, json: body });
+  });
+  const dialog = await openWindow(page, "panel-memory");
+  await dialog.getByTestId("memory-to-review").first().click();
+  await dialog.getByRole("button", { name: `Approve: ${now}` }).waitFor();
+  assert.equal(await dialog.locator("del").textContent(), kept);
+  assert.equal(await dialog.getByRole("textbox").count(), 0, "nobody writes a memory here");
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** The same window as it opens: beside its first memory, or on a phone the list alone. */
+async function memoryListReady(page: Page, session: string): Promise<void> {
+  await memoryReady(page, session);
+  const back = windowOf(page).getByRole("button", { name: "Back", exact: true });
+  if (await back.isVisible()) await back.click();
+  else await page.getByTestId("memory-note").first().click();
+}
+
+/** A session's Instructions window, its project's level open to be written (DES-093). */
+async function instructionsReady(page: Page): Promise<void> {
+  await readySession(page);
+  await page.getByTestId("panel-instructions").waitFor();
+  const dialog = await openWindow(page, "panel-instructions");
+  await dialog.getByTestId("instruction-level").filter({ hasText: "Launch" }).click();
+  await dialog.getByRole("textbox", { name: "Launch", exact: true }).waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -445,6 +476,7 @@ async function suggestedMemoriesReady(page: Page, notes: RegExp): Promise<void> 
   assert.ok(line.x + line.width - yes.x - yes.width <= 16, "Approve stands at the end of the row");
 }
 
+/** A bounded acceptance set. Every state is captured at each configured width and theme. */
 export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
   const session = `/messages/${ids.work.id}`;
   return [
@@ -1833,10 +1865,20 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: paneTabsReady,
     },
     {
-      // DES-093: a session's own memory, in its Details.
+      // DES-093: a change proposed to a memory that reaches the session.
       name: "session-details-memory",
       path: `${session}?panel=details`,
       act: (page) => memoryReady(page, session),
+    },
+    {
+      name: "session-details-memory-list",
+      path: `${session}?panel=details`,
+      act: (page) => memoryListReady(page, session),
+    },
+    {
+      name: "session-details-instructions",
+      path: `${session}?panel=details`,
+      act: instructionsReady,
     },
     {
       name: "memory-suggested",

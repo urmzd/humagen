@@ -11,18 +11,19 @@ import {
   GitHubIcon,
   LayersIcon,
   PlugIcon,
+  ScrollTextIcon,
   ServerIcon,
   SettingsIcon,
   WrenchIcon,
-  XIcon,
 } from "@humagen/renderweb";
-import { DecisionPair, WordsRow } from "@humagen/web";
+import { Presence } from "@humagen/web";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { RunRepoCheckout } from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
 import { api, type Note, type ThreadUsage, type ToolCredential } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
+import { lazyPage } from "./lazy.tsx";
 import type { PaneTab } from "./pane.ts";
 import { OriginMark } from "./refChips.tsx";
 import { href, type WorkbenchTabId } from "./route.ts";
@@ -41,7 +42,7 @@ import {
   type SandboxState,
   sandboxState,
 } from "./sessionContext.ts";
-import { sessionMemory } from "./sessionMemory.ts";
+import { expired, sessionMemory } from "./sessionMemory.ts";
 import { type SessionOptions, useSessionOptions } from "./sessionOptions.ts";
 import type { SessionSummary, UsedItem } from "./sessionSummary.ts";
 import type { Reference as Ref } from "./trace.ts";
@@ -74,6 +75,7 @@ export function Row({
   testId,
   expanded,
   controls,
+  opensWindow,
 }: {
   mark: ReactNode;
   label: ReactNode;
@@ -87,6 +89,8 @@ export function Row({
   expanded?: boolean;
   /** The part it opens. */
   controls?: string;
+  /** The row opens a window over the page. */
+  opensWindow?: boolean;
 }) {
   const toggles = expanded !== undefined;
   const leaves = !!link && /^https?:/.test(link);
@@ -153,6 +157,7 @@ export function Row({
         onClick={onOpen}
         aria-expanded={toggles ? expanded : undefined}
         aria-controls={toggles ? controls : undefined}
+        aria-haspopup={opensWindow ? "dialog" : undefined}
         className={`${row} ${tall}`}
         data-testid={testId}
       >
@@ -330,7 +335,7 @@ export function EnvironmentSection({
   open: PanelOpen;
   /** What the session was set up with before its first message. */
   chosen?: SessionChoice;
-  /** Rows after Working files: Memory. */
+  /** Rows after Working files: Instructions and Memory. */
   children?: ReactNode;
 }) {
   const { boxes, state, retry } = useSandboxes(thread);
@@ -963,161 +968,85 @@ function ConnectorMark({ name }: { name: string }) {
   );
 }
 
-/** A session's own memory as the panel holds it: undefined while read, null when it could not be. */
-type SessionMemory = { notes: Note[]; canWrite: boolean } | null | undefined;
-
 const textAction =
   "inline-flex min-h-7 pointer-coarse:min-h-11 items-center rounded-aui px-1 text-aui-xs text-aui-muted underline-offset-4 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-50";
 
+// The two windows, read when opened. Declared here, not in pages.ts, so Home does not load them.
+const SessionInstructionsWindow = lazyPage(
+  () => import("./SessionInstructionsWindow.tsx"),
+  (m) => m.SessionInstructionsWindow,
+  { frame: "none" },
+);
+const SessionMemoryWindow = lazyPage(
+  () => import("./SessionMemoryWindow.tsx"),
+  (m) => m.SessionMemoryWindow,
+  { frame: "none" },
+);
+
+/** The windows Details opens over the page: what the session's agents are told, and what they remember. */
+type SessionWindow = "instructions" | "memory";
+
 /**
- * Memory, in one row: how much this session keeps for every agent answering
- * in it, and how much waits on the reader. It opens to the notes, then to the
- * memory the session's calls read and wrote. Proposals from the memory agent
- * are sent to no agent until someone approves them. Nobody writes a note
- * here, and a session with none has no row.
+ * Memory, in one row that opens its window: how much this session keeps for
+ * every agent answering in it, and how much waits on the reader. What reaches
+ * it from its project, the agents and the reader is in the window, which
+ * reads it.
  */
 export function MemoryRow({
   thread,
   used = [],
+  version = 0,
+  onOpen,
 }: {
-  thread: string | undefined;
+  thread: string;
   /** The memory the session's calls read or wrote. */
   used?: readonly UsedItem[];
+  /** Read the count again when it changes. */
+  version?: number;
+  onOpen: () => void;
 }) {
-  const [memory, setMemory] = useState<SessionMemory>();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // Once something here was decided the row stays, so the last answer does not take it away.
-  const [decided, setDecided] = useState(false);
-  const [tick, setTick] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick reads it again.
+  const [memory, setMemory] = useState<{ notes: Note[]; canWrite: boolean }>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: version reads it again.
   useEffect(() => {
-    if (!thread) return;
     let on = true;
     sessionMemory
       .read(thread)
-      .then((m) => on && setMemory({ notes: m.notes, canWrite: m.can_write }))
-      .catch(() => on && setMemory(null));
+      .then(
+        (m) =>
+          on && setMemory({ notes: m.notes.filter((n) => !expired(n)), canWrite: m.can_write }),
+      )
+      // The window says what could not be read; the row still opens it.
+      .catch(() => on && setMemory(undefined));
     return () => {
       on = false;
     };
-  }, [thread, tick]);
-  if (!thread || memory === undefined) return null;
-  if (memory === null)
-    return (
-      <li className="flex min-h-9 items-center justify-between gap-2 px-(--row-x) text-aui-sm">
-        <span className="text-aui-muted">{words.memoryFailed}</span>
-        <button type="button" className={textAction} onClick={() => setTick((t) => t + 1)}>
-          {words.retry}
-        </button>
-      </li>
-    );
-  const change = async (act: () => Promise<unknown>) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await act();
-      setDecided(true);
-      setTick((t) => t + 1);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  // Proposals wait on a decision, so they come first and every one is shown:
-  // Show More folds only kept notes, past the first three rows. Each group
-  // keeps the order the server gave.
-  const notes = [...memory.notes].sort(
-    (a, b) => Number(b.status === "pending") - Number(a.status === "pending"),
-  );
-  const kept = notes.filter((n) => n.status === "approved").length;
-  const proposed = notes.filter((n) => n.status === "pending").length;
-  if (notes.length === 0 && used.length === 0 && !decided) return null;
+  }, [thread, version]);
+  const kept = memory?.notes.filter((n) => n.status === "approved").length ?? 0;
+  const proposed = memory?.notes.filter((n) => n.status === "pending").length ?? 0;
   return (
-    <OpensInPlace
+    <Row
       testId="panel-memory"
       mark={<BrainIcon size={16} />}
       label={words.memory}
       value={
-        notes.length === 0 ? (
-          used.length > 0 ? (
-            words.connectorUsed
-          ) : (
-            words.memoryEmpty
-          )
-        ) : (
+        kept + proposed > 0 ? (
           <>
             {kept > 0 && words.memoryCount(kept)}
             {kept > 0 && proposed > 0 && ", "}
             {proposed > 0 &&
-              (memory.canWrite ? (
+              (memory?.canWrite ? (
                 <span className="text-aui-warn">{words.memoryToReview(proposed)}</span>
               ) : (
                 words.memoryProposals(proposed)
               ))}
           </>
-        )
+        ) : used.length > 0 ? (
+          words.connectorUsed
+        ) : undefined
       }
-    >
-      {/* The list stands under the row's words, so its own rows add no edge. */}
-      <ul className="flex flex-col [--row-x:0px]" data-testid="panel-memory-notes">
-        <ShowMoreList items={notes} shown={Math.max(3, proposed)}>
-          {(n) => (
-            <WordsRow
-              key={n.id}
-              data-testid="memory-note"
-              data-status={n.status}
-              end={
-                !memory.canWrite ? (
-                  n.status === "pending" && (
-                    <span className="text-aui-muted text-aui-xs">{words.memoryProposed}</span>
-                  )
-                ) : n.status === "pending" ? (
-                  <DecisionPair
-                    about={n.text}
-                    busy={busy}
-                    onDecline={() => void change(() => sessionMemory.forget(thread, n.id))}
-                    onApprove={() => void change(() => sessionMemory.approve(thread, [n.id]))}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={words.memoryRemove}
-                    title={words.memoryRemove}
-                    className={rowAction}
-                    disabled={busy}
-                    onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                  >
-                    <XIcon size={16} aria-hidden />
-                  </button>
-                )
-              }
-            >
-              {n.text}
-            </WordsRow>
-          )}
-        </ShowMoreList>
-        {used.map((u) => (
-          <li
-            key={`${u.detail}:${u.label}`}
-            data-testid="memory-used"
-            className="flex gap-2 py-1 text-aui-muted text-aui-xs"
-          >
-            {u.detail && <span className="shrink-0">{u.detail}</span>}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{u.label}</span>
-          </li>
-        ))}
-        {failed && (
-          <li role="alert" className="pt-1 text-aui-bad text-aui-xs">
-            {words.memorySaveFailed}
-          </li>
-        )}
-        <li className="sr-only" aria-live="polite">
-          {words.memoryCount(kept)}
-        </li>
-      </ul>
-    </OpensInPlace>
+      onOpen={onOpen}
+      opensWindow
+    />
   );
 }
 
@@ -1230,6 +1159,8 @@ function PullMark({ state }: { state: PullFacts["checks"]["state"] | undefined }
  */
 export function SessionSections({
   thread,
+  project,
+  answering = [],
   runs,
   responses,
   summary,
@@ -1244,6 +1175,10 @@ export function SessionSections({
 }: {
   chosen?: SessionChoice;
   thread: string | undefined;
+  /** The project the session is filed in, "" for the workspace. */
+  project?: string;
+  /** The agents that answer in it, the one that coordinates first. */
+  answering?: readonly string[];
   runs: readonly Run[];
   responses: readonly ResponseState[] | undefined;
   summary: SessionSummary;
@@ -1263,6 +1198,9 @@ export function SessionSections({
 }) {
   const pulls = pullsOf(summary);
   const facts = usePulls(pulls);
+  const [shown, setShown] = useState<SessionWindow>();
+  const [decided, setDecided] = useState(0);
+  const close = () => setShown(undefined);
   return (
     <div className="@container">
       <div className="grid min-w-0 @min-[42rem]:grid-cols-2 @min-[42rem]:gap-x-8">
@@ -1274,7 +1212,24 @@ export function SessionSections({
             open={open}
             chosen={chosen}
           >
-            <MemoryRow key={thread} thread={thread} used={summary.used.memory} />
+            {project !== undefined && (
+              <Row
+                testId="panel-instructions"
+                mark={<ScrollTextIcon size={16} />}
+                label={words.instructions}
+                onOpen={() => setShown("instructions")}
+                opensWindow
+              />
+            )}
+            {thread && project !== undefined && (
+              <MemoryRow
+                key={thread}
+                thread={thread}
+                used={summary.used.memory}
+                version={decided}
+                onOpen={() => setShown("memory")}
+              />
+            )}
           </EnvironmentSection>
           {context && (
             <ContextSection key={thread} runs={runs} thread={thread} responses={responses} />
@@ -1294,6 +1249,35 @@ export function SessionSections({
           {children}
         </div>
       </div>
+      {project !== undefined && (
+        <Presence when={shown === "instructions"}>
+          {(leaving) => (
+            <SessionInstructionsWindow
+              open={!leaving}
+              project={project}
+              agent={answering[0]}
+              onClose={close}
+              onUnavailable={close}
+            />
+          )}
+        </Presence>
+      )}
+      {thread && project !== undefined && (
+        <Presence when={shown === "memory"}>
+          {(leaving) => (
+            <SessionMemoryWindow
+              open={!leaving}
+              session={thread}
+              project={project}
+              agents={answering}
+              used={summary.used.memory}
+              onChanged={() => setDecided((n) => n + 1)}
+              onClose={close}
+              onUnavailable={close}
+            />
+          )}
+        </Presence>
+      )}
     </div>
   );
 }

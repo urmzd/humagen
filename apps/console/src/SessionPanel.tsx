@@ -251,6 +251,7 @@ export function DetailsTab({
   openWorkspace,
   runs,
   thread,
+  project,
   chosen,
   limits,
   active,
@@ -287,6 +288,7 @@ export function DetailsTab({
         onOpenFile={openFile}
         panel={{
           thread,
+          project,
           runs,
           chosen,
           open: { tab: openTab, workspace: openWorkspace },
@@ -317,6 +319,8 @@ function laneOf(
 /** What the workbench gives Details that a session read on its own does not have. */
 interface PanelSession {
   thread: string;
+  /** The project the session is filed in, "" for the workspace. */
+  project?: string;
   runs: Run[];
   open: PanelOpen;
   chosen?: SessionChoice;
@@ -329,6 +333,12 @@ interface PanelSession {
   coordinator?: { agent: string; from: string };
   /** The agents with a thread of their own in the session. */
   specialists?: readonly { id: string; agent: string }[];
+}
+
+/** The agents that answer in a session: who coordinates it, then those with a thread of their own. */
+function answeringIn({ coordinator, specialists = [], runs }: PanelSession): string[] {
+  const lead = coordinator?.agent ?? runs.findLast((r) => !r.parent)?.agent;
+  return [...new Set([...(lead ? [lead] : []), ...specialists.map((s) => s.agent)])];
 }
 
 /** The body of Details, in a view the caller holds: the summary, or what one of its rows opened. */
@@ -559,6 +569,8 @@ function Summary({
     return (
       <SessionSections
         thread={panel.thread}
+        project={panel.project}
+        answering={answeringIn(panel)}
         runs={panel.runs}
         responses={responses}
         summary={summary}

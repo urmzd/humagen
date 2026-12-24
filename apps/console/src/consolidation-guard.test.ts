@@ -232,7 +232,7 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "buttons with a shape of their own",
     /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
-    148,
+    147,
     "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
   );
 });

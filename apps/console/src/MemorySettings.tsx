@@ -1,5 +1,4 @@
 import { defaultCopy } from "@humagen/components";
-import { XIcon } from "@humagen/renderweb";
 import { Switch } from "@humagen/renderweb/ui/switch";
 import { Modal } from "@humagen/web";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +9,7 @@ import { MemoryAsk } from "./MemoryAsk.tsx";
 import { type MemoryAccess, MemoryDocument } from "./MemoryDocument.tsx";
 import { href } from "./route.ts";
 import { SettingRow, SettingsGroup } from "./SettingsParts.tsx";
+import { WindowBar } from "./SplitWindow.tsx";
 import { boxedRows, button, FlashNote, Problem, pageTitle, SkeletonRows, useFlash } from "./ui.tsx";
 
 const words = defaultCopy.memoryKeeping;
@@ -384,24 +384,11 @@ export function MemoryModal({
   const updated = updatedAt(notes);
   return (
     <Modal fullScreenOnPhone open={open} title={personal.title} onClose={onClose}>
-      <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-aui-border border-b py-2 pr-3 pl-5">
-        {/* The dialog is named by its own hidden heading; this one is what is seen. */}
-        <p aria-hidden className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-          <span className="font-medium text-aui-base text-aui-fg">{personal.title}</span>
-          {updated && (
-            <span className="text-aui-xs text-aui-muted">{personal.updated(ago(updated))}</span>
-          )}
-        </p>
-        <button
-          type="button"
-          aria-label={words.close}
-          title={words.close}
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
-          onClick={onClose}
-        >
-          <XIcon size={16} />
-        </button>
-      </div>
+      <WindowBar
+        title={personal.title}
+        note={updated && personal.updated(ago(updated))}
+        onClose={onClose}
+      />
       <div className="aui-scroll min-h-0 flex-1 overflow-y-auto px-5 py-5">
         {open && (
           <MemoryDocument notes={notes} canWrite access={personalAccess} onChanged={onChanged} />

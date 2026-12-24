@@ -88,6 +88,12 @@ export function usePreferences(): {
   useEffect(() => {
     read().catch(() => {});
   }, [read]);
+  // Preferences saved away from Settings (sessionInstructions.ts) are held here too.
+  useEffect(() => {
+    const saved = (event: Event) => setPrefs((event as CustomEvent<Preferences>).detail);
+    window.addEventListener("humagen:preferences", saved);
+    return () => window.removeEventListener("humagen:preferences", saved);
+  }, [setPrefs]);
 
   // Persist list mutations in order. Removing a failed mutation and replaying
   // the rest rolls back only that change, keeping later pins and unpins intact.

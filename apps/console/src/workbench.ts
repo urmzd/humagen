@@ -40,6 +40,8 @@ export interface WorkbenchSession {
   /** Whether the reader may post in the conversation. A tab that acts for them needs it. */
   canPost: boolean;
   isSession?: boolean;
+  /** The project the session is filed in, "" for the workspace. */
+  project?: string;
 }
 
 /** What a tab's view is given. */
