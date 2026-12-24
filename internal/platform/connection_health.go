@@ -92,6 +92,15 @@ func (p *Platform) CheckClientConnection(ctx context.Context, who auth.Principal
 	if err != nil {
 		return ConnectionHealth{}, err
 	}
+	if c.Managed == clients.ManagedApp {
+		// The app the server starts holds its tokens itself, so it is checked
+		// with the bot token it runs with.
+		token, err := p.slackAppBotToken(ctx, c)
+		if err == nil {
+			err = connectionauth.ProbeNative(ctx, string(c.Surface), token, c.Identity.Team, p.cfg.ConnectionCheckHTTP)
+		}
+		return p.healthResult(err), nil
+	}
 	_, secrets, err := p.credentials(who.Tenant, id, c.Credentials, ClientInput{})
 	if err != nil {
 		return p.healthResult(err), nil

@@ -128,7 +128,7 @@ export function TokenField({
               <button
                 type="button"
                 aria-label={`Remove ${labelOf(v)}`}
-                className="inline-flex size-5 items-center justify-center rounded-aui-sm text-aui-muted hover:bg-aui-bg hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-8"
+                className="-my-0.5 inline-flex size-6 items-center justify-center rounded-aui-sm text-aui-muted hover:bg-aui-bg hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-8"
                 onClick={(e) => {
                   e.stopPropagation();
                   onChange(value.filter((x) => x !== v));

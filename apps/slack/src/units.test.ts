@@ -189,8 +189,21 @@ test("choose: a client's list is default deny", () => {
   assert.equal(
     choose("hi", agents, { client: client({ agents: ["helper"] }) }).agent,
     null,
-    "the platform's default could be outside the list",
+    "a list that inherits nobody it may reach is answered by nobody",
   );
+  // The workspace's default answers for a client that names none.
+  const workspace = { agent: "lead", from: "project:~" };
+  assert.deepEqual(choose("hi", agents, { client: client({ default_resolved: workspace }) }), {
+    agent: "lead",
+    text: "hi",
+    how: "default",
+  });
+  assert.equal(mayRoute({ client: client({ default_resolved: workspace }) }, "lead"), true);
+  assert.equal(mayRoute({ client: client({ default_resolved: workspace }) }, "helper"), false);
+  // Its own default comes first, and what it would inherit is then not reached.
+  const own = { client: client({ default_agent: "docs-bot", default_resolved: workspace }) };
+  assert.equal(choose("hi", agents, own).agent, "docs-bot");
+  assert.equal(mayRoute(own, "lead"), false);
   assert.equal(choose("hi", agents, { client: client({ agents: ["*"] }) }).how, "inherited");
   assert.equal(
     choose("@helper hi", agents, { client: client({ enabled: false, agents: ["*"] }) }).agent,

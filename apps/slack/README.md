@@ -283,10 +283,11 @@ events.
    for anyone else the app remembers it, for its last 5000 threads, until
    it restarts.
 3. The client's default agent, or `HUMAGEN_DEFAULT_AGENT`.
-4. When the app may reach any agent, nobody is named: the app sends no agent,
-   and the default the workspace's projects set answers. With none set, Humagen
-   answers 409 and the app asks the person to tag an agent, naming one it may
-   reach.
+4. The workspace's default, and Humagen where the workspace names none. An app
+   that may reach any agent sends no agent, and the platform decides. One that
+   lists its agents asks the default the platform resolved for it
+   (`default_resolved` on the client). When its list leaves that agent out,
+   nobody answers and the app asks the person to name one it may reach.
 
 `HUMAGEN_CLIENT` is the id of the client record this app is. An app that
 `humagenctl serve` starts is given it by the server, and only when the Platform
@@ -299,9 +300,7 @@ made through the API. See
 
 Nothing is picked in the app. With `HUMAGEN_CLIENT` set, the client record's
 default agent and `agents` list apply, read again every 30 seconds. A client
-that lists agents and names no default answers nothing: the default Humagen would
-use is not known here, so it could be one the list leaves out. For the same
-reason such a client never sends `auto`, as a tag or as its default, since
+that lists agents never sends `auto`, as a tag or as its default, since
 `@auto` picks among every agent available where the run lands.
 
 ## Asking Humagen

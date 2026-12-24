@@ -187,6 +187,10 @@ type Config struct {
 	// ConnectionAuth configures encrypted, person-scoped service authorizations.
 	ConnectionAuth *connectionauth.Config
 	GitHubInstall  *githubinstall.Config
+	// SlackAppToken reads the bot token a Platform document names for the
+	// Slack app this server starts in a team, for checking the app's access.
+	// Nil, only a token an administrator gave the app can be checked.
+	SlackAppToken func(ctx context.Context, tenant, team string) (string, error)
 	// ConnectionCheckHTTP overrides native credential verification transport.
 	// Nil uses public HTTPS with redirects refused; supplied clients are trusted.
 	ConnectionCheckHTTP *http.Client

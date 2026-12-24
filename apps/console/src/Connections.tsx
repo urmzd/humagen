@@ -7,14 +7,12 @@ import type { LibrarySkill } from "../../../packages/client/src/generated/types.
 import {
   ApiError,
   api,
-  type Client,
   type PersonContext,
   type PersonToolServer,
   type ToolCredential,
   type ToolCredentials,
 } from "./api.ts";
-import { ClientConnect } from "./ClientConnect.tsx";
-import { ConnectedAccounts, LinkedPeople } from "./ConnectedAccounts.tsx";
+import { ConnectedAccounts } from "./ConnectedAccounts.tsx";
 import { ConnectionDetail } from "./ConnectionDetail.tsx";
 import { ConnectionHealth } from "./ConnectionHealth.tsx";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
@@ -32,9 +30,8 @@ import {
   whereReferences,
 } from "./connections.ts";
 import { consentReturn } from "./consentReturn.ts";
+import { startConsent } from "./consentStart.ts";
 import { rowFill } from "./DataTable.tsx";
-import { GitHubRules } from "./GitHubRules.tsx";
-import { InstalledClientSetup } from "./InstalledClientSetup.tsx";
 import { href, type Route } from "./route.ts";
 import { AddToolServer, ToolList, YourToolServers } from "./ToolServers.tsx";
 import { credentialWords, hostOf, withoutToolServer } from "./toolServers.ts";
@@ -314,7 +311,7 @@ export function ConnectForm({
 }
 
 /** The groups a connection belongs to. */
-type Group = "apps" | "mcps" | "skills";
+type Group = "mcps" | "skills";
 const words = defaultCopy.plugins;
 
 /** The shelves of the catalog, in the order the page shows them. */
@@ -356,32 +353,36 @@ function unavailable(reason?: string): { text: string; tone: Tone } {
     : { text: "Not enabled", tone: "neutral" };
 }
 
+/** The apps installed for the whole workspace, which are under Settings, Apps and not here. */
+const appOf = (id?: string) => {
+  const surface = id?.split(":")[0];
+  return surface === "slack" || surface === "github" ? surface : undefined;
+};
+
 /**
- * Connections: apps installed for the workspace and MCPs, each item once. A
- * row shows where it stands and the one thing to do next; its menu and side
- * sheet hold the rest. Data sources are added inside a corpus, not here.
+ * Plugins: a person's MCPs and skills, each item once. A row shows where it
+ * stands and the one thing to do next; its menu and side sheet hold the rest.
+ * The workspace's apps are Settings, Apps (Apps.tsx), and data sources are
+ * added inside a corpus. Every service's sign-in comes back here, and one that
+ * installed an app goes on to that app.
  */
 export function Connections({
   provider,
-  scope,
   canConnect = true,
   canWrite = false,
   onOpen,
   onNavigate,
 }: {
   provider?: string;
-  /** "apps" is the workspace's Apps page; without it this is a person's Plugins. */
-  scope?: "apps";
   canConnect?: boolean;
   canWrite?: boolean;
-  onOpen?: (id?: string, scope?: "apps") => void;
+  onOpen?: (id?: string) => void;
   /** Goes to another page of the console, for links in the sheet. */
-  onNavigate?: (route: Route) => void;
+  onNavigate?: (route: Route, options?: { replace?: boolean }) => void;
 }) {
   const [presets, setPresets] = useState<ConnectionPreset[]>([]);
   const [creds, setCreds] = useState<ToolCredentials | null>(null);
   const [context, setContext] = useState<PersonContext | null>(null);
-  const [clients, setClients] = useState<Client[]>([]);
   const [skills, setSkills] = useState<LibrarySkill[]>([]);
   const [tab, setTab] = useState<"catalog" | "installed">("catalog");
   const [query, setQuery] = useState("");
@@ -438,18 +439,12 @@ export function Connections({
       .personContext()
       .then(setContext)
       .catch(() => setContext(null));
-    // What the workspace installed; a person who may not read it sees the available apps alone.
-    api
-      .clients()
-      .then((r) => setClients(r.clients))
-      .catch(() => setClients([]));
     // A person's own skills, which are theirs alone: an agent's are set on the agent.
-    if (scope !== "apps")
-      api
-        .librarySkills({ kind: "personal" })
-        .then(setSkills)
-        .catch(() => setSkills([]));
-  }, [scope]);
+    api
+      .librarySkills({ kind: "personal" })
+      .then(setSkills)
+      .catch(() => setSkills([]));
+  }, []);
   useEffect(reload, [reload]);
   // An old address named a credential tool by its provider alone.
   const resolve = useCallback(
@@ -468,6 +463,17 @@ export function Connections({
     routed.current = target;
     selectConnection(target);
   }, [provider, resolve, selectConnection]);
+  // An app has a page of its own: an old address of one here, or its sign-in coming back, goes there.
+  const toApp = useRef<(id: string) => boolean>(() => false);
+  toApp.current = (id) => {
+    const surface = appOf(id);
+    if (!surface || !onNavigate) return false;
+    onNavigate({ page: "connections", scope: "apps", provider: surface }, { replace: true });
+    return true;
+  };
+  useEffect(() => {
+    if (provider) toApp.current(provider);
+  }, [provider]);
   const callbackStarted = useRef(false);
   useEffect(() => {
     if (callbackStarted.current) return;
@@ -495,9 +501,10 @@ export function Connections({
     connectionApi
       .complete(provider, nonce, code, installation)
       .then(() => {
+        toast.success("Connected");
+        if (toApp.current(provider)) return;
         reload();
         selectConnection(provider);
-        toast.success("Connected");
       })
       .catch((e: unknown) =>
         setProblem(e instanceof Error ? e.message : "Connection could not be completed."),
@@ -506,11 +513,11 @@ export function Connections({
   }, [reload, selectConnection]);
   const open = (id: string) => {
     selectConnection(id);
-    onOpen?.(id, scope);
+    onOpen?.(id);
   };
   const close = () => {
     selectConnection(undefined);
-    onOpen?.(undefined, scope);
+    onOpen?.(undefined);
   };
   const act = async (fn: () => Promise<unknown>) => {
     if (busy) return;
@@ -533,24 +540,12 @@ export function Connections({
     setRevision((v) => v + 1);
   };
   const connect = (preset: ConnectionPreset, scope: "person" | "workspace", posting = false) =>
-    void act(async () => {
-      const auth = await connectionApi.authorize(preset.id, {
-        ...(posting ? { posting: true } : {}),
-        scope,
-        ...(preset.endpoint ? { endpoint: preset.endpoint } : {}),
-      });
-      sessionStorage.setItem("humagen.connection.provider", auth.provider ?? preset.id);
-      window.location.assign(auth.url);
-    });
+    void act(() => startConsent(preset, scope, posting));
   const disconnect = (preset: ConnectionPreset) =>
     void act(async () => {
       await connectionApi.disconnect(preset.id);
       changed();
-      toast.success(
-        preset.kind === "github_install"
-          ? `${preset.name} installations disabled`
-          : `${preset.name} disconnected`,
-      );
+      toast.success(`${preset.name} disconnected`);
     });
   /** Asks a server for its tools, to approve before an agent may use them. */
   const startReview = (id: string, server: PersonToolServer) => {
@@ -596,37 +591,8 @@ export function Connections({
     const off = !preset.available;
     const live = preset.connected && !preset.reconnect_required;
     const enable = canWrite && off ? { label: "Enable", run: () => open(preset.id) } : undefined;
-    if (preset.kind === "client_oauth" || preset.kind === "github_install") {
-      const installed =
-        preset.connected || clients.some((c) => c.surface === preset.id && c.enabled);
-      items.push({
-        id: preset.id,
-        group: "apps",
-        name: preset.name,
-        logo: preset.id,
-        pill: installed ? { text: "Installed", tone: "ok" } : off ? unavailable() : undefined,
-        action: !canWrite
-          ? undefined
-          : installed
-            ? { label: "Manage", run: () => open(preset.id) }
-            : (enable ?? {
-                label: "Install",
-                disabled: busy,
-                run: () => connect(preset, "workspace"),
-              }),
-        menu: [
-          ...(installed && canWrite && preset.connected
-            ? [
-                {
-                  label: preset.kind === "github_install" ? "Disable Installations" : "Disconnect",
-                  run: () => disconnect(preset),
-                  destructive: true,
-                },
-              ]
-            : []),
-        ],
-      });
-    } else if (preset.kind === "oauth") {
+    // Slack and GitHub are installed for the workspace, under Settings, Apps.
+    if (preset.kind === "oauth") {
       items.push({
         id: preset.id,
         group: "mcps",
@@ -739,37 +705,31 @@ export function Connections({
     });
   }
   const other = presets.find((p) => p.id === "other");
-  if (scope !== "apps")
-    for (const skill of skills)
-      items.push({
-        id: `skill:${skill.id}`,
-        group: "skills",
-        name: skill.name,
-        logo: "skill",
-        note: skill.description,
-        installed: true,
-        pill: skill.published_at
-          ? { text: defaultCopy.skillsLibrary.published, tone: "ok" }
-          : { text: defaultCopy.skillsLibrary.draft, tone: "neutral" },
-        go: () =>
-          onNavigate?.({
-            page: "customize",
-            section: "skills",
-            scope: "personal",
-            skill: skill.id,
-          }),
-        menu: [],
-      });
+  for (const skill of skills)
+    items.push({
+      id: `skill:${skill.id}`,
+      group: "skills",
+      name: skill.name,
+      logo: "skill",
+      note: skill.description,
+      installed: true,
+      pill: skill.published_at
+        ? { text: defaultCopy.skillsLibrary.published, tone: "ok" }
+        : { text: defaultCopy.skillsLibrary.draft, tone: "neutral" },
+      go: () =>
+        onNavigate?.({
+          page: "customize",
+          section: "skills",
+          scope: "personal",
+          skill: skill.id,
+        }),
+      menu: [],
+    });
   const mayAdd = canConnect && context !== null;
 
   const current = items.find((it) => it.id === selected);
   const currentPreset = presets.find((p) => p.id === selected);
   const adding = selected === "other";
-  // An old address may name an app under Plugins, or a plugin under Apps: it moves to its own page.
-  const home = current ? (current.group === "apps" ? "apps" : undefined) : scope;
-  useEffect(() => {
-    if (current && home !== scope) onOpen?.(current.id, home);
-  }, [current, home, scope, onOpen]);
   const sheetOpen = !!current || adding;
   const link = (route: Route, label: string) => (
     <a
@@ -841,10 +801,7 @@ export function Connections({
   };
 
   const rows = (label: string, shown: Item[]) => (
-    <ul
-      aria-label={label}
-      className={`grid min-w-0 grid-cols-1 gap-x-8 gap-y-1.5 ${scope === "apps" ? "" : "@3xl:grid-cols-2"}`}
-    >
+    <ul aria-label={label} className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-1.5 @3xl:grid-cols-2">
       {shown.map((it) => (
         <li
           key={it.id}
@@ -868,8 +825,7 @@ export function Connections({
             type="button"
             aria-label={it.name}
             onClick={() => (it.go ? it.go() : open(it.id))}
-            // Apps keep their actions as words, so the name gives up more room to stay on their line.
-            className={`flex min-h-6 ${scope === "apps" ? "min-w-16" : "min-w-28"} flex-1 flex-col justify-center text-left outline-none after:absolute after:inset-0 after:rounded-aui-lg focus-visible:after:outline-2 focus-visible:after:outline-aui-accent pointer-coarse:min-h-11`}
+            className={`flex min-h-6 min-w-28 flex-1 flex-col justify-center text-left outline-none after:absolute after:inset-0 after:rounded-aui-lg focus-visible:after:outline-2 focus-visible:after:outline-aui-accent pointer-coarse:min-h-11`}
           >
             <span className="w-full min-w-0 truncate font-medium text-aui-sm text-aui-fg">
               {it.name}
@@ -879,7 +835,7 @@ export function Connections({
             )}
           </button>
           {/*
-            An app's status and controls wrap as one, to the row's end, so its menu never
+            A row's status and controls wrap as one, to the row's end, so its menu never
             drops alone under the logo. The group takes no clicks: its gaps still open the row.
             In a column narrower than the group it wraps inside the row, the status first, so the
             menu still ends the row beside its action.
@@ -902,155 +858,142 @@ export function Connections({
       ))}
     </ul>
   );
-  const apps = items.filter((it) => it.group === "apps");
-
   return (
     <Page
-      title={scope === "apps" ? words.apps.title : words.title}
+      title={words.title}
       tabs={
-        scope === "apps" ? undefined : (
-          <Tabs
-            label={words.kinds}
-            value={kind}
-            tabs={[
-              { id: "mcps", label: words.mcps },
-              { id: "skills", label: words.skills },
-            ]}
-            onChange={(next) => setKind(next === "skills" ? "skills" : "mcps")}
-          />
-        )
+        <Tabs
+          label={words.kinds}
+          value={kind}
+          tabs={[
+            { id: "mcps", label: words.mcps },
+            { id: "skills", label: words.skills },
+          ]}
+          onChange={(next) => setKind(next === "skills" ? "skills" : "mcps")}
+        />
       }
     >
       <Problem message={sheetOpen ? null : problem} />
       {busy && <output>Connecting…</output>}
-      {scope === "apps" && apps.length > 0 && rows(words.apps.title, apps)}
-      {scope !== "apps" && (
-        <>
-          {kind === "mcps" && (
-            <ConnectedAccounts
-              presets={presets}
-              busy={busy}
-              canConnect={canConnect}
-              onConnect={(preset, posting) => connect(preset, "person", posting)}
-              onDisconnect={disconnect}
-            />
-          )}
-          <div className={kind === "mcps" ? "flex min-w-0 flex-wrap items-center gap-3" : "hidden"}>
-            <label className="flex h-9 min-w-0 flex-1 basis-56 items-center gap-2 rounded-aui border border-aui-border bg-aui-bg px-3 text-aui-muted transition-colors focus-within:border-aui-fg pointer-coarse:h-11">
-              <SearchIcon size={14} />
-              <input
-                type="search"
-                aria-label={words.search}
-                placeholder={words.search}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="min-w-0 flex-1 bg-transparent text-aui-sm text-aui-fg outline-none placeholder:text-aui-muted"
-              />
-            </label>
-            <Segmented<"catalog" | "installed">
-              label={words.view}
-              value={tab}
-              options={[
-                { id: "catalog", label: words.catalog },
-                { id: "installed", label: words.installed },
-              ]}
-              onChange={setTab}
-            />
-          </div>
-          {(() => {
-            const q = query.trim().toLowerCase();
-            const fits = (it: Item) =>
-              (tab === "catalog" || it.installed) &&
-              (!q || `${it.name} ${it.note ?? ""}`.toLowerCase().includes(q));
-            const mcps =
-              kind === "mcps" ? items.filter((it) => it.group === "mcps" && fits(it)) : [];
-            // Skills are all yours already, so their tab has no catalog to search.
-            const mine = kind === "skills" ? items.filter((it) => it.group === "skills") : [];
-            const manage = !!onNavigate;
-            return (
-              <>
-                {kind === "mcps" && (mcps.length > 0 || (mayAdd && !q && tab === "catalog")) && (
-                  <section
-                    aria-labelledby="connections-mcps"
-                    className="@container flex min-w-0 flex-col gap-5"
-                  >
-                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <h2 id="connections-mcps" className="text-aui-base font-medium text-aui-fg">
-                        {words.mcps}
-                      </h2>
-                      {mayAdd && (
-                        <button type="button" className={button} onClick={() => open("other")}>
-                          Add MCP
-                        </button>
-                      )}
-                    </div>
-                    {(["google", "work", "yours"] as const).map((family) => {
-                      const shown = mcps.filter((it) => it.family === family);
-                      if (shown.length === 0) return null;
-                      return (
-                        <div key={family} className="flex min-w-0 flex-col gap-1">
-                          <h3 className="font-medium text-aui-sm text-aui-fg">
-                            {words.families[family].title}
-                          </h3>
-                          <span className="pb-1 text-aui-muted text-aui-xs">
-                            {words.families[family].lede}
-                          </span>
-                          {rows(words.families[family].title, shown)}
-                        </div>
-                      );
-                    })}
-                  </section>
-                )}
-                {kind === "skills" && (
-                  <section
-                    aria-labelledby="connections-skills"
-                    className="@container flex min-w-0 flex-col gap-3"
-                  >
-                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <div className="min-w-0">
-                        <h2
-                          id="connections-skills"
-                          className="text-aui-base font-medium text-aui-fg"
-                        >
-                          {words.skills}
-                        </h2>
-                        <span className="text-aui-muted text-aui-xs">{words.skillsLede}</span>
-                      </div>
-                      {manage && (
-                        <button
-                          type="button"
-                          className={button}
-                          onClick={() =>
-                            onNavigate?.({
-                              page: "customize",
-                              section: "skills",
-                              scope: "personal",
-                            })
-                          }
-                        >
-                          {words.manageSkills}
-                        </button>
-                      )}
-                    </div>
-                    {mine.length === 0 ? (
-                      <div className="humagen-glass rounded-aui-lg px-5">
-                        <Empty title={words.noSkills}>{words.noSkillsHint}</Empty>
-                      </div>
-                    ) : (
-                      rows(words.skills, mine)
-                    )}
-                  </section>
-                )}
-                {kind === "mcps" && mcps.length === 0 && (q || tab === "installed") && (
-                  <span role="status" className="text-aui-muted text-aui-sm">
-                    {q ? words.noMatch : words.noneInstalled}
-                  </span>
-                )}
-              </>
-            );
-          })()}
-        </>
+      {kind === "mcps" && (
+        <ConnectedAccounts
+          presets={presets}
+          busy={busy}
+          canConnect={canConnect}
+          onConnect={(preset, posting) => connect(preset, "person", posting)}
+          onDisconnect={disconnect}
+        />
       )}
+      <div className={kind === "mcps" ? "flex min-w-0 flex-wrap items-center gap-3" : "hidden"}>
+        <label className="flex h-9 min-w-0 flex-1 basis-56 items-center gap-2 rounded-aui border border-aui-border bg-aui-bg px-3 text-aui-muted transition-colors focus-within:border-aui-fg pointer-coarse:h-11">
+          <SearchIcon size={14} />
+          <input
+            type="search"
+            aria-label={words.search}
+            placeholder={words.search}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="min-w-0 flex-1 bg-transparent text-aui-sm text-aui-fg outline-none placeholder:text-aui-muted"
+          />
+        </label>
+        <Segmented<"catalog" | "installed">
+          label={words.view}
+          value={tab}
+          options={[
+            { id: "catalog", label: words.catalog },
+            { id: "installed", label: words.installed },
+          ]}
+          onChange={setTab}
+        />
+      </div>
+      {(() => {
+        const q = query.trim().toLowerCase();
+        const fits = (it: Item) =>
+          (tab === "catalog" || it.installed) &&
+          (!q || `${it.name} ${it.note ?? ""}`.toLowerCase().includes(q));
+        const mcps = kind === "mcps" ? items.filter((it) => it.group === "mcps" && fits(it)) : [];
+        // Skills are all yours already, so their tab has no catalog to search.
+        const mine = kind === "skills" ? items.filter((it) => it.group === "skills") : [];
+        const manage = !!onNavigate;
+        return (
+          <>
+            {kind === "mcps" && (mcps.length > 0 || (mayAdd && !q && tab === "catalog")) && (
+              <section
+                aria-labelledby="connections-mcps"
+                className="@container flex min-w-0 flex-col gap-5"
+              >
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <h2 id="connections-mcps" className="text-aui-base font-medium text-aui-fg">
+                    {words.mcps}
+                  </h2>
+                  {mayAdd && (
+                    <button type="button" className={button} onClick={() => open("other")}>
+                      Add MCP
+                    </button>
+                  )}
+                </div>
+                {(["google", "work", "yours"] as const).map((family) => {
+                  const shown = mcps.filter((it) => it.family === family);
+                  if (shown.length === 0) return null;
+                  return (
+                    <div key={family} className="flex min-w-0 flex-col gap-1">
+                      <h3 className="font-medium text-aui-sm text-aui-fg">
+                        {words.families[family].title}
+                      </h3>
+                      <span className="pb-1 text-aui-muted text-aui-xs">
+                        {words.families[family].lede}
+                      </span>
+                      {rows(words.families[family].title, shown)}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+            {kind === "skills" && (
+              <section
+                aria-labelledby="connections-skills"
+                className="@container flex min-w-0 flex-col gap-3"
+              >
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-0">
+                    <h2 id="connections-skills" className="text-aui-base font-medium text-aui-fg">
+                      {words.skills}
+                    </h2>
+                    <span className="text-aui-muted text-aui-xs">{words.skillsLede}</span>
+                  </div>
+                  {manage && (
+                    <button
+                      type="button"
+                      className={button}
+                      onClick={() =>
+                        onNavigate?.({
+                          page: "customize",
+                          section: "skills",
+                          scope: "personal",
+                        })
+                      }
+                    >
+                      {words.manageSkills}
+                    </button>
+                  )}
+                </div>
+                {mine.length === 0 ? (
+                  <div className="humagen-glass rounded-aui-lg px-5">
+                    <Empty title={words.noSkills}>{words.noSkillsHint}</Empty>
+                  </div>
+                ) : (
+                  rows(words.skills, mine)
+                )}
+              </section>
+            )}
+            {kind === "mcps" && mcps.length === 0 && (q || tab === "installed") && (
+              <span role="status" className="text-aui-muted text-aui-sm">
+                {q ? words.noMatch : words.noneInstalled}
+              </span>
+            )}
+          </>
+        );
+      })()}
       <Drawer
         open={sheetOpen}
         title={adding ? "Add MCP" : (current?.name ?? "Connection")}
@@ -1063,9 +1006,7 @@ export function Connections({
               ? other?.available
                 ? "By URL, or by signing in to it."
                 : "By URL."
-              : current?.group === "apps"
-                ? "Installed once for the workspace."
-                : (current?.note ?? "MCP")}
+              : (current?.note ?? "MCP")}
           </p>
           <Problem message={problem} />
           {/* Add MCP offers sign-in only when it is on, and says nothing about it otherwise. */}
@@ -1094,75 +1035,6 @@ export function Connections({
               </div>
             </section>
           )}
-          {current?.group === "apps" &&
-            (canWrite ? (
-              <>
-                {clients
-                  .filter((c) => c.surface === selected)
-                  .map((c) => (
-                    <section
-                      key={c.id}
-                      className={`${card} flex flex-col gap-2`}
-                      aria-label={c.name}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-medium">{c.name}</h3>
-                        <Pill tone={c.enabled ? "ok" : "neutral"}>
-                          {c.enabled ? "Enabled" : "Disabled"}
-                        </Pill>
-                      </div>
-                      {c.managed === "installation" && (
-                        <InstalledClientSetup
-                          key={`${c.id}:${c.version}`}
-                          client={c}
-                          onChanged={changed}
-                        />
-                      )}
-                      {c.surface === "github" &&
-                        link({ page: "repositories", client: c.id }, defaultCopy.githubRepos.open)}
-                      {c.surface === "github" && (
-                        <GitHubRules
-                          key={`${c.id}:rules:${c.version}`}
-                          client={c}
-                          canWrite={c.managed !== "file"}
-                          onChanged={changed}
-                        />
-                      )}
-                      {(c.surface === "github" || c.surface === "slack") && (
-                        <LinkedPeople client={c.id} canUnlink={canWrite} />
-                      )}
-                      {link(
-                        {
-                          page: "operations",
-                          section: "integrations",
-                          selected: `client:${c.id}`,
-                        },
-                        "Events, links and actions",
-                      )}
-                    </section>
-                  ))}
-                {(selected === "slack" || selected === "github") && (
-                  <details className="text-aui-sm">
-                    <summary className="-mx-1.5 w-fit cursor-pointer rounded-aui px-1.5 py-0.5 text-aui-muted focus-visible:outline-2 focus-visible:outline-aui-accent">
-                      Set up by hand
-                    </summary>
-                    <div className="pt-3">
-                      <ClientConnect
-                        key={selected}
-                        initialSurface={selected}
-                        onCancel={close}
-                        onCreated={() => {
-                          close();
-                          changed();
-                        }}
-                      />
-                    </div>
-                  </details>
-                )}
-              </>
-            ) : (
-              <p className="text-aui-sm">A workspace administrator installs workspace apps.</p>
-            ))}
           {selected?.startsWith("cred:") && !canConnect && (
             <p className="text-aui-sm text-aui-muted">{cannotConnect}</p>
           )}

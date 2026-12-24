@@ -15,7 +15,6 @@ import {
 } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
 import { BrandingSettings } from "./BrandingSettings.tsx";
-import { ClientSettings } from "./Clients.tsx";
 import { DeletionQueue } from "./DeletionQueue.tsx";
 import { EventSettings } from "./EventSettings.tsx";
 import { ImageSettings } from "./ImageSettings.tsx";
@@ -467,10 +466,6 @@ export function Settings({
               canWrite={me.permissions.includes("billing:write")}
               draft={limitDraft}
             />
-          )}
-
-          {section === "connections" && (
-            <ClientSettings canWrite={me.permissions.includes("clients:write")} />
           )}
         </div>
       </div>

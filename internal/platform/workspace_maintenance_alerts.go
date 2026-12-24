@@ -592,6 +592,7 @@ func (p *Platform) missingReviewers(ctx context.Context, tenant string) (map[str
 		return nil, err
 	}
 	for _, c := range list {
+		c = p.withDefault(c)
 		reviewers := []string{}
 		if c.GitHub != nil && c.GitHub.AutoReview != nil {
 			on := c.GitHub.AutoReview.Enabled != nil && *c.GitHub.AutoReview.Enabled

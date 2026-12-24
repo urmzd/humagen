@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -250,7 +251,8 @@ func TestAClientRoutesOnlyToTheAgentsItIsAllowed(t *testing.T) {
 	if _, ran := runOf(p, tenant, "secret"); ran {
 		t.Fatal("a client raised a run of an agent outside its allow-list")
 	}
-	// A client with no default and no allow-list routes to nothing.
+	// A client with no default and no allow-list, where the workspace has no
+	// default either, routes to nothing.
 	bare := slackClient("bare", "A0BARE", team, "")
 	create(t, p, tenant, bare)
 	before := len(p.Runs.List(tenant, 50))
@@ -460,6 +462,32 @@ func TestADisabledClientIsNotFound(t *testing.T) {
 		t.Fatalf("an enabled client answered %d", code)
 	}
 	eventually(t, "the run answered", func() bool { return said(f.slackFor("token-acme-app"), "Back.") })
+}
+
+// Nobody is asked for a client's id, so one made without it is given a free
+// one from its name: two apps may share a name, and a name with no letter an
+// id may hold is still an app. An id that is given is never changed.
+func TestAClientGivenNoIDIsGivenAFreeOne(t *testing.T) {
+	f := &fakes{}
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": nil}}, f.config())
+	if _, err := p.Policies.Put(tenant, policy.Policy{Scope: policy.Scope{Kind: policy.Tenant}, Period: policy.Day, Action: policy.Block, MaxClientsPerSurface: 8}, "ada", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("a", 40)
+	for i, c := range []struct{ name, want string }{
+		{"Acme Slack", "acme-slack"}, {"Acme Slack", "acme-slack-2"}, {"Acme  slack!", "acme-slack-3"},
+		{"会社", "slack"}, {long, long}, {long, long[:38] + "-2"},
+	} {
+		in := slackClient("", fmt.Sprintf("A0APP%d", i), fmt.Sprintf("T0TEAM%d", i), "lead")
+		in.Name = c.name
+		got, err := p.CreateClient(t.Context(), tenant, "test", in)
+		if err != nil || got.ID != c.want {
+			t.Fatalf("%q was given the id %q, want %q: %v", c.name, got.ID, c.want, err)
+		}
+	}
+	if _, err := p.CreateClient(t.Context(), tenant, "test", slackClient("acme-slack", "A0OTHER", "T0OTHER", "lead")); !errors.Is(err, clients.ErrExists) {
+		t.Fatalf("an id that is taken was given again: %v", err)
+	}
 }
 
 // The number of clients a workspace may have is a limit like any other: a

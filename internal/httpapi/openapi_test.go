@@ -1202,7 +1202,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixtureWith(t, platform.Config{Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
+	f := newFixtureWith(t, platform.Config{ConnectionCheckHTTP: &http.Client{Transport: slackSays{team: "T0SERVED", bot: "xoxb-1", app: "xapp-1"}}, Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
 		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
 			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
@@ -2596,6 +2596,15 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "GET", "/api/v1/projects", "/api/v1/projects?act_as_user=U01ANA", "", http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/projects", "/api/v1/projects?act_as_client=support&act_as_user=U01ANA", "", http.StatusNotFound)
 	c.call(acme, "PUT", "/api/v1/clients/{id}", "/api/v1/clients/support", `{"name":"Support","surface":"slack","identity":{"app_id":"A01CONTRACT","team":"T01ABCDEF"},"default_agent":"helper","agents":["*"],"slack":{"sessions":true},"enabled":false}`, http.StatusOK)
+	// Only the Slack app the server starts has tokens of its own to replace:
+	// any other client's are on its record.
+	c.call(acme, "PUT", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/support/app-tokens", `{"bot_token":{"value":"xoxb-1"}}`, http.StatusBadRequest)
+	c.call(acme, "DELETE", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/support/app-tokens", "", http.StatusBadRequest)
+	if _, err := f.p.ApplySlackApp(t.Context(), "acme", "file", platform.SlackApp{Team: "T0SERVED", Machine: "slack-app:T0SERVED"}); err != nil {
+		t.Fatal(err)
+	}
+	c.call(acme, "PUT", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/slack-app-t0served/app-tokens", `{"bot_token":{"value":"xoxb-1"},"app_token":{"value":"xapp-1"}}`, http.StatusOK)
+	c.call(acme, "DELETE", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/slack-app-t0served/app-tokens", "", http.StatusOK)
 
 	// Channels, experts and shared threads. A person posts; a credential
 	// posts only for a person it acts for. From here Ana signs in as a
@@ -3485,6 +3494,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/catalog/connectors/{name}/login": `{"ref":"op://People/svc-globex/x"}`,
 		"/api/graph/nodes/{id}/owner":          `{"action":"confirm"}`,
 		"/api/images/{id}":                     `{"warm":true}`,
+		"/api/v1/clients/{id}/app-tokens":      `{"bot_token":{"value":"xoxb-1"}}`,
 		"/api/library/proposals/{id}/approve":  `{}`, "/api/library/proposals/{id}/decline": `{"reason":"No"}`,
 		"/api/library/skills/{id}/versions/{version}/propose": `{}`,
 		"/api/v1/me/background/{id}/lifetime":                 `{"lifetime":"detached"}`,

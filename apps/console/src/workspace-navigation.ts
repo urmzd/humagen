@@ -30,7 +30,7 @@ export function settingsPageLabel(route: Route): string | undefined {
   const nav = defaultCopy.navigation;
   if (route.page === "directory" && route.tab === "people") return nav.people;
   if (route.page === "connections") return route.scope === "apps" ? nav.apps : nav.plugins;
-  if (route.page === "repositories") return nav.apps;
+  if (route.page === "app" || route.page === "repositories") return nav.apps;
   if (route.page === "usage") return nav.usage;
   if (route.page === "monitor" && route.tab === "health") return nav.health;
   if (route.page === "action-policy") return nav.policies;
@@ -216,12 +216,6 @@ export function hubTabs(
               route: { page: "operations", section: "context" },
               active: route.page === "operations" && route.section === "context",
               visible: can("knowledge:read"),
-            },
-            {
-              label: nav.integrations,
-              route: { page: "operations", section: "integrations" },
-              active: route.page === "operations" && route.section === "integrations",
-              visible: can("clients:read") || can("knowledge:read"),
             },
             {
               label: nav.policies,

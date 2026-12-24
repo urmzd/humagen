@@ -132,6 +132,10 @@ type slackApp struct {
 	// token is the credential the server made for this app at start. It lives in memory and in
 	// the app's environment only: never in a file, a log line or an error.
 	token string
+	// given reads the tokens an administrator gave this app in the console,
+	// in place of the ones the choices name (platform.SlackAppTokens). It is
+	// read before each start and watched while the app runs. Nil is none.
+	given func() platform.SlackAppTokens
 	// client is the id of the client record the server keeps for this app,
 	// set once that record is in place (applySlackClients). Empty, the app is
 	// told of no client and acts for nobody.
@@ -248,27 +252,61 @@ var slackPassEnv = []string{
 	"SLACK_BRANDING", "SLACK_SOCKET_IDLE_MS", "SLACK_SOCKET_MAX_ATTEMPTS",
 }
 
+// tokenFile is the file a rotating bot token is projected to for this app's
+// team, or "". A projected Secret belongs to exactly one workspace, so the
+// variable names the team and another team's path is never read.
+func (s *slackApp) tokenFile(lookup func(string) (string, bool)) string {
+	path, _ := lookup("SLACK_BOT_TOKEN_FILE_" + s.choice.Team)
+	return path
+}
+
+// botToken is the bot token the choices name, as the app reads it: from its
+// rotating file when there is one, else from its reference.
+func (s *slackApp) botToken(ctx context.Context, lookup func(string) (string, bool)) (string, error) {
+	if path := s.tokenFile(lookup); path != "" {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return "", errors.New("bot token: its file could not be read")
+		}
+		return strings.TrimSpace(string(b)), nil
+	}
+	return s.keys.Resolve(ctx, s.choice.BotToken.Ref)
+}
+
+// tokens are what an administrator gave this app, or the zero value.
+func (s *slackApp) tokens() platform.SlackAppTokens {
+	if s.given == nil {
+		return platform.SlackAppTokens{}
+	}
+	return s.given()
+}
+
 // env is the Slack app's environment: the variables in slackPassEnv that
 // lookup has, and its own, read from where the choices say they are kept.
-func (s *slackApp) env(ctx context.Context, url, publicURL string, lookup func(string) (string, bool)) ([]string, error) {
+// A token in given stands in for the one the choices name.
+func (s *slackApp) env(ctx context.Context, url, publicURL string, lookup func(string) (string, bool), given platform.SlackAppTokens) ([]string, error) {
 	var env []string
 	for _, k := range slackPassEnv {
 		if v, ok := lookup(k); ok {
 			env = append(env, k+"="+v)
 		}
 	}
-	// A projected Secret belongs to exactly one workspace. Never forward
-	// another team's path into a second Slack process.
-	if path, ok := lookup("SLACK_BOT_TOKEN_FILE_" + s.choice.Team); ok && path != "" {
-		env = append(env, "SLACK_BOT_TOKEN_FILE="+path)
+	bot, app := given.Bot, given.App
+	var err error
+	if bot == "" {
+		// The app reads the file before its variable, so a bot token an
+		// administrator gave is passed without it.
+		if path := s.tokenFile(lookup); path != "" {
+			env = append(env, "SLACK_BOT_TOKEN_FILE="+path)
+		}
+		if bot, err = s.keys.Resolve(ctx, s.choice.BotToken.Ref); err != nil {
+			return nil, fmt.Errorf("bot token: %w", err)
+		}
 	}
-	bot, err := s.keys.Resolve(ctx, s.choice.BotToken.Ref)
-	if err != nil {
-		return nil, fmt.Errorf("bot token: %w", err)
-	}
-	app, err := s.keys.Resolve(ctx, s.choice.AppToken.Ref)
-	if err != nil {
-		return nil, fmt.Errorf("app token: %w", err)
+	if app == "" {
+		if app, err = s.keys.Resolve(ctx, s.choice.AppToken.Ref); err != nil {
+			return nil, fmt.Errorf("app token: %w", err)
+		}
 	}
 	env = append(env,
 		"SLACK_BOT_TOKEN="+bot, "SLACK_APP_TOKEN="+app, "SLACK_TEAM_ID="+s.choice.Team,
@@ -339,11 +377,38 @@ func runLeased(ctx context.Context, lease leader.Elector, held *atomic.Int32, lo
 	return err
 }
 
+// slackTokenPoll is how often a running app's tokens are read again, so ones
+// an administrator changed on any replica reach the one that runs the app.
+const slackTokenPoll = 3 * time.Second
+
+// changed waits until the tokens an administrator gave this app are no longer
+// had, or ctx ends, and reports whether they changed.
+func (s *slackApp) changed(ctx context.Context, had platform.SlackAppTokens, every time.Duration) bool {
+	if s.given == nil {
+		<-ctx.Done()
+		return false
+	}
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+			if s.tokens() != had {
+				return true
+			}
+		}
+	}
+}
+
 // run keeps the Slack app running until ctx ends, restarting it with a
-// growing pause when it exits. It returns an error only when the app cannot
-// be started at all: no Slack app, no Node.js, no dependencies, or a token
-// that cannot be read. The caller logs it and leaves the surface off; the
-// server it is a client of keeps running.
+// growing pause when it exits, and at once when an administrator changes its
+// tokens. It returns an error only when the app cannot be started at all: no
+// Slack app, no Node.js, no dependencies, or a token that cannot be read
+// where nobody can give another. The caller logs it and leaves the surface
+// off; the server it is a client of keeps running. Where an administrator can
+// give one, it says so and waits for it instead.
 func (s *slackApp) run(ctx context.Context, url, publicURL string, log *slog.Logger) error {
 	if s.dir == "" {
 		return errors.New("the Slack app was not found; use a release binary, run from a checkout, or set HUMAGEN_SLACK_APP_DIR")
@@ -363,11 +428,29 @@ func (s *slackApp) run(ctx context.Context, url, publicURL string, log *slog.Log
 	}
 	pause := time.Second
 	for ctx.Err() == nil {
-		env, err := s.env(ctx, url, publicURL, os.LookupEnv)
+		given := s.tokens()
+		env, err := s.env(ctx, url, publicURL, os.LookupEnv, given)
 		if err != nil {
-			return err
+			if s.given == nil {
+				return err
+			}
+			log.Error("slack app is off until its tokens are given", "team", s.choice.Team, "error", err)
+			if !s.changed(ctx, given, slackTokenPoll) {
+				return nil
+			}
+			continue
 		}
-		cmd := exec.CommandContext(ctx, node, args...)
+		running, stop := context.WithCancel(ctx)
+		var replaced atomic.Bool
+		watched := make(chan struct{})
+		go func() {
+			defer close(watched)
+			if s.changed(running, given, slackTokenPoll) {
+				replaced.Store(true)
+				stop()
+			}
+		}()
+		cmd := exec.CommandContext(running, node, args...)
 		cmd.Dir, cmd.Env = s.dir, env
 		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 		cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
@@ -375,8 +458,15 @@ func (s *slackApp) run(ctx context.Context, url, publicURL string, log *slog.Log
 		began := time.Now()
 		log.Info("slack app starting", "team", s.choice.Team)
 		err = cmd.Run()
+		stop()
+		<-watched
 		if ctx.Err() != nil {
 			return nil
+		}
+		if replaced.Load() {
+			log.Info("slack app restarting with the tokens an administrator gave it", "team", s.choice.Team)
+			pause = time.Second
+			continue
 		}
 		if time.Since(began) > time.Minute {
 			pause = time.Second

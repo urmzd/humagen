@@ -1,5 +1,30 @@
 # Upgrading
 
+## Apps follow the workspace's default agent
+
+A Slack or GitHub app that names no default agent now uses the workspace's,
+then Humagen. Before, such an app answered nothing where it listed agents, and
+reviewed nothing.
+
+- **Automatic review may start.** A GitHub app with automatic review on and no
+  default agent used to skip every pull request. It now reviews them with the
+  agent it inherits, which spends on your model provider. To keep it off, turn
+  Automatic review off on the app's page.
+- An app whose list of agents leaves the inherited one out still answers
+  nothing that names no agent. Nothing is added to a list.
+- Settings, Apps replaces the Integrations page under Operations. Old links
+  open the new pages.
+- If you set any of these in `branding.copy`, remove them: the pages they were
+  on are gone, and the server does not start on a key it does not know.
+  Everything under `clientConnect`, and under `sourceOperations`:
+  `connectHint`, `connectionType`, `deliverOutcomes`, `directionHint`,
+  `emptyEvents`, `eventHint`, `eventsHint`, `externalSource`, `integrations`,
+  `integrationsHint`, `legacyCapabilities`, `managedCapabilities`,
+  `messaging`, `neverAction`, `noBindings`, `noPolicy`, `noRegisteredActions`,
+  `noSelection`, `policyUnavailable`, `refreshCapabilities`,
+  `registeredActions`, `ruleDraftHint`, `saveCapabilities`, `saveDirection`
+  and `workspaceEvents`.
+
 ## Direct messages go to your Personal project
 
 A direct message to a Slack app is now filed in the Personal project of the

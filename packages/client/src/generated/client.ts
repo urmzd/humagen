@@ -67,6 +67,7 @@ import type {
   ChannelInput,
   ChannelUpdate,
   ChannelView,
+  ClientAppTokens,
   ClientBridgeDeliveryResponse,
   ClientCapabilityPolicy,
   ClientInput,
@@ -11274,7 +11275,11 @@ owns cannot be changed here and answers 409.
     });
   }
 
-  /** Delete a client */
+  /** Removes the client, its secrets, its limits and its repositories'
+settings. One installation of an app several share is removed alone,
+and the grant Humagen holds for it is forgotten. A client the server's
+configuration owns, the Slack app it starts among them, answers 409.
+ */
   async deleteClient(id: string, options?: RequestOptions): Promise<void> {
     let path = "/api/v1/clients/{id}";
     path = path.replace("{id}", encodeURIComponent(String(id)));
@@ -11287,6 +11292,51 @@ owns cannot be changed here and answers 409.
     let path = "/api/v1/clients/{id}";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** For the client whose `managed` is `app`. Each token is checked with
+Slack before it is kept, and the bot token must answer for the app's
+own team: one Slack refuses answers 400 and changes nothing. A token
+is a value the workspace keeps, or an `env:HUMAGEN_*` reference the
+workspace was given. One left out stays as it is. The app restarts with the new ones within a
+few seconds. Neither token is ever returned: `credentials` says which
+are set.
+ */
+  async setClientAppTokens(id: string, body: ClientAppTokens, options?: RequestOptions): Promise<ClientView> {
+    let path = "/api/v1/clients/{id}/app-tokens";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<ClientView>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async setClientAppTokensRaw(id: string, body: ClientAppTokens, options?: RequestOptions): Promise<ApiResponse<ClientView>> {
+    let path = "/api/v1/clients/{id}/app-tokens";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<ClientView>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Return that app to the server's own tokens */
+  async resetClientAppTokens(id: string, options?: RequestOptions): Promise<ClientView> {
+    let path = "/api/v1/clients/{id}/app-tokens";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.request<ClientView>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async resetClientAppTokensRaw(id: string, options?: RequestOptions): Promise<ApiResponse<ClientView>> {
+    let path = "/api/v1/clients/{id}/app-tokens";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    return this.rawRequest<ClientView>("DELETE", path, {
       ...options,
     });
   }

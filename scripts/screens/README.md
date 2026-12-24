@@ -42,10 +42,11 @@ the open triage, and `home-next-actions` checks the step's ⋯ (RFC 0019 slice 6
 `sessions-agent-alignment` shows known and legacy agent names in the Sessions table.
 
 The canonical artifact state is `artifacts` at `/files?tab=deliverables`.
-Connections is Apps and MCPs with no tabs, so
-`connections-mcps` replaces `connections-knowledge` (data sources moved into a corpus). The
-`connections` state then shows GitHub, in the browser only, as installed from the page, so one
-app's row has its More menu, which must share the Manage button's line at every width. Session
+`connections` is Settings, Apps: a row for every app the workspace answers through, whose
+switch must share its name's line at every width. `app-setup` is the drawer that adds
+one, before anything is typed. `app` is one app's page, a single column
+with no tabs, and `app-capabilities` one of the pages its rows open. `connections-mcps` is
+Plugins. Session
 rows must remain native links so modified clicks and opening another tab work.
 `settings-accounts`, `settings-accounts-needs-grant` and
 `settings-accounts-linked-needs-grant` dress Connected accounts in the browser

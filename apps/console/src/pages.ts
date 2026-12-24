@@ -104,10 +104,15 @@ export const Connections = lazyPage(
     title: () => "Plugins",
   },
 );
-export const GitHubRepositories = lazyPage(
-  () => import("./GitHubRepositories.tsx"),
-  (m) => m.GitHubRepositories,
-  { title: () => defaultCopy.githubRepos.title },
+export const Apps = lazyPage(
+  () => import("./Apps.tsx"),
+  (m) => m.Apps,
+  { title: () => nav.apps },
+);
+export const AppPage = lazyPage(
+  () => import("./AppPage.tsx"),
+  (m) => m.AppPage,
+  { title: () => nav.apps },
 );
 export const YourConnections = lazyPage(
   () => import("./Connections.tsx"),
@@ -153,11 +158,6 @@ export const Health = lazyPage(
   {
     frame: "rows",
   },
-);
-export const Integrations = lazyPage(
-  () => import("./Integrations.tsx"),
-  (m) => m.Integrations,
-  { title: () => nav.integrations },
 );
 export const ItemPage = lazyPage(
   () => import("./ItemPage.tsx"),
@@ -342,9 +342,10 @@ function viewsOf(route: Route): Preloads {
     case "you":
       return [PersonalPreferences];
     case "connections":
-      return [Connections];
+      return [route.scope === "apps" ? Apps : Connections, SettingsFrame];
+    case "app":
     case "repositories":
-      return [GitHubRepositories, SettingsFrame];
+      return [AppPage, SettingsFrame];
     case "knowledge":
     case "corpus":
       return [KnowledgePage];
@@ -374,7 +375,7 @@ function viewsOf(route: Route): Preloads {
     case "approvals":
       return [Approvals];
     case "operations":
-      return [Integrations, ContextHealth];
+      return [ContextHealth];
     case "library":
       return [SkillsLibrary, MemoryLibrary, Catalog, Knowledge];
     case "customize":

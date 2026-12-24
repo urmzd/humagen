@@ -27,6 +27,8 @@ func (s *Server) clientRoutes(mux *routes) {
 	mux.HandleFunc("DELETE /api/v1/clients/{id}/accounts/{account}", s.authed(auth.ClientsWrite, s.unlinkClientAccount))
 	mux.HandleFunc("PUT /api/v1/clients/{id}", s.authed(auth.ClientsWrite, s.updateClient))
 	mux.HandleFunc("DELETE /api/v1/clients/{id}", s.authed(auth.ClientsWrite, s.deleteClient))
+	mux.HandleFunc("PUT /api/v1/clients/{id}/app-tokens", s.authed(auth.ClientsWrite, s.putClientAppTokens))
+	mux.HandleFunc("DELETE /api/v1/clients/{id}/app-tokens", s.authed(auth.ClientsWrite, s.deleteClientAppTokens))
 }
 
 // clientBody is a client as a caller writes it. It has no field for the
@@ -71,6 +73,10 @@ type clientView struct {
 	// AccountLinking says people may link their own account on the
 	// client's surface now.
 	AccountLinking bool `json:"account_linking"`
+	// DefaultResolved is who answers what names no agent, and where that is
+	// set: the client's own default, the workspace's, or the entry agent.
+	// Left out when nobody the caller may read does.
+	DefaultResolved *platform.Nearer `json:"default_resolved,omitempty"`
 }
 
 // view is a client as seer's reader reads it (platform.Seer.Client): a home
@@ -78,7 +84,7 @@ type clientView struct {
 // is, and so is every agent it names that lives in one. The client reads as
 // one with no home of its own and without those agents.
 func (s *Server) view(seer *platform.Seer, tenant string, c clients.Client) (clientView, error) {
-	v := clientView{Client: seer.Client(c), AccountLinking: s.P.AccountLinking(c)}
+	v := clientView{Client: seer.Client(c), AccountLinking: s.P.AccountLinking(c), DefaultResolved: seer.ClientDefault(c)}
 	if c.Managed == clients.ManagedInstall {
 		v.Credentials.Token.Ref = ""
 		v.Credentials.SigningSecret.Ref = ""
@@ -198,7 +204,7 @@ func (s *Server) updateClient(w http.ResponseWriter, r *http.Request, who auth.P
 		return
 	}
 	seer := s.P.Seer(who)
-	if old, err := s.P.Clients.Get(who.Tenant, r.PathValue("id")); err == nil && (old.Managed == "" || old.Managed == clients.ManagedApp) {
+	if old, err := s.P.Clients.Get(who.Tenant, r.PathValue("id")); err == nil && (old.Managed == "" || old.Managed == clients.ManagedApp || old.Managed == clients.ManagedInstall) {
 		if in.Home == nil && old.Home != nil && !seer.Project(old.HomeOf().Project) {
 			in.Home = old.Home
 		}
@@ -228,6 +234,46 @@ func (s *Server) deleteClient(w http.ResponseWriter, r *http.Request, who auth.P
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// appTokensBody is the tokens an administrator gives the Slack app the server
+// starts. One left out stays as it is. Neither is ever returned.
+type appTokensBody struct {
+	BotToken clients.SecretInput `json:"bot_token"`
+	AppToken clients.SecretInput `json:"app_token"`
+}
+
+// putClientAppTokens replaces the tokens of the Slack app the server starts,
+// once Slack accepts them. The answer is the client, which says that they are
+// set and never what they are.
+func (s *Server) putClientAppTokens(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var body appTokensBody
+	if !decode(w, r, &body) {
+		return
+	}
+	c, err := s.P.SetSlackAppTokens(r.Context(), who, r.PathValue("id"), platform.SlackAppSecrets{Bot: body.BotToken, App: body.AppToken})
+	s.changedClient(w, who, c, err)
+}
+
+// deleteClientAppTokens returns that app to the tokens the server's own
+// configuration names.
+func (s *Server) deleteClientAppTokens(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	c, err := s.P.ResetSlackAppTokens(r.Context(), who, r.PathValue("id"))
+	s.changedClient(w, who, c, err)
+}
+
+// changedClient answers with a client as it is after a change to it.
+func (s *Server) changedClient(w http.ResponseWriter, who auth.Principal, c clients.Client, err error) {
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	v, err := s.view(s.P.Seer(who), who.Tenant, c)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	ok(w, http.StatusOK, v)
 }
 
 // clientLinkedAccounts lists who linked an account on a client's surface.

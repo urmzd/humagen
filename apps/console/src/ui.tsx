@@ -704,7 +704,10 @@ export function Section({
   const id = useId();
   return (
     <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 ${box ? card : ""}`}>
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+      {/* A title alone shares its actions' middle; one over a hint ends with them. */}
+      <div
+        className={`flex flex-wrap justify-between gap-x-4 gap-y-2 ${hint ? "items-end" : "items-center"}`}
+      >
         <div className="min-w-0">
           <h2 id={id} className="flex items-center gap-2 text-aui-base font-medium text-aui-fg">
             {title}

@@ -929,7 +929,14 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 					}
 					if review {
 						for _, raised := range s.stamp(r.Context(), st, autoReviewTag(inRepoClient, kind, req, from), githubAdmission{kind: admittedAutoReview, repo: req.Repository}) {
-							if _, err := s.p.Invoke(r.Context(), raised); err != nil {
+							_, err := s.p.Invoke(r.Context(), raised)
+							if errors.Is(err, ErrNotAvailable) {
+								// A reviewer the project does not allow reviews
+								// nothing there; the delivery is still taken.
+								s.p.log.Info("platform: automatic review skipped", "tenant", current.Tenant, "client", current.ID, "repository", req.Repository, "pull", req.Number, "why", err.Error())
+								continue
+							}
+							if err != nil {
 								http.Error(w, "automatic review admission failed", http.StatusServiceUnavailable)
 								return
 							}
@@ -1016,7 +1023,7 @@ func (s *surface) carrier(to address.Address, e event.Envelope) (*seat, error) {
 	var found *seat
 	for _, st := range s.all() {
 		c := st.client
-		if c.Tenant != e.Tenant || !c.Routes(e.Agent) || (c.Managed != clients.ManagedStatic && !c.Serves(to.Workspace)) {
+		if c.Tenant != e.Tenant || !s.p.clientRoutes(c, e.Agent) || (c.Managed != clients.ManagedStatic && !c.Serves(to.Workspace)) {
 			continue
 		}
 		if found != nil {
@@ -1050,7 +1057,7 @@ func (s *surface) actor(tenant, client, agent string) *seat {
 		}
 	}
 	for _, st := range s.all() {
-		if st.client.Tenant == tenant && st.client.Routes(agent) {
+		if st.client.Tenant == tenant && s.p.clientRoutes(st.client, agent) {
 			return st
 		}
 	}

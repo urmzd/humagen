@@ -93,6 +93,50 @@ func TestNativeSlackInstallationStartsDisabledAndPinsIdentity(t *testing.T) {
 	}
 }
 
+// One Slack app added to two workspaces is two installations, each its own
+// record. Removing one ends its own access and leaves the other's.
+func TestOneSlackInstallationIsRemovedAndTheOtherStays(t *testing.T) {
+	cfg, team := nativeConfig("slack"), "T11111"
+	cfg.HTTP = &http.Client{Transport: nativeHTTP(func(*http.Request) (*http.Response, error) {
+		return nativeResponse(`{"ok":true,"access_token":"token-` + team + `","refresh_token":"refresh-` + team + `","expires_in":3600,"token_type":"bot","team":{"id":"` + team + `"},"app_id":"A12345"}`), nil
+	})}
+	p, err := New(Config{Workspace: t.TempDir(), ConnectionAuth: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	who := auth.Principal{Tenant: "tenant", Subject: "admin", Kind: auth.User, Scopes: []auth.Permission{auth.ClientsWrite}}
+	authorizeNative(t, p, who, "slack", "workspace")
+	team = "T22222"
+	authorizeNative(t, p, who, "slack", "workspace")
+	first, err := p.Clients.Get(who.Tenant, "slack-t11111")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := p.Clients.Get(who.Tenant, "slack-t22222")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := func(c clients.Client) (string, error) {
+		return p.ConnectionAuth.BoundToken(t.Context(), who.Tenant, connectionauth.WorkspaceOwner, "client:"+c.ID, slackProvider(c))
+	}
+	if got, err := token(first); err != nil || got != "token-T11111" {
+		t.Fatalf("the first installation posts with %q, %v", got, err)
+	}
+	if err := p.DeleteClient(t.Context(), who.Tenant, first.ID, who.Subject); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Clients.Get(who.Tenant, first.ID); !errors.Is(err, clients.ErrNotFound) {
+		t.Fatalf("the removed installation is still there: %v", err)
+	}
+	if got, err := token(first); err == nil {
+		t.Fatalf("the removed installation's access still works: %q", got)
+	}
+	if got, err := token(second); err != nil || got != "token-T22222" {
+		t.Fatalf("the other installation posts with %q, %v", got, err)
+	}
+}
+
 func TestNativeDriveSourceRequiresExactConsentAndRevocationDropsResults(t *testing.T) {
 	provider := &selectedQueryProvider{docs: []knowledge.ImportDocument{{ID: "selected", Title: "Selected", Text: "release source"}}}
 	f := newSourceQueryFixture(t, knowledge.Hybrid, provider)

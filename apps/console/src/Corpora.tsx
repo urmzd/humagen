@@ -30,6 +30,7 @@ import {
 } from "./api.ts";
 import { BigQueryConnection } from "./BigQueryConnection.tsx";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
+import { ConnectSource } from "./ConnectSource.tsx";
 import { CorpusEvals } from "./CorpusEvals.tsx";
 import { ItemCard, itemGrid, Pill, Reference, type ReferenceKind, Tag } from "./cards.tsx";
 import { connectionApi } from "./connectionApi.ts";
@@ -61,7 +62,6 @@ import {
   memberFreshness,
 } from "./freshness.ts";
 import { GraphNodeCards, graphHealthParts } from "./GraphNodes.tsx";
-import { ConnectSource } from "./Integrations.tsx";
 import { reachOf } from "./materials.ts";
 import { type CorpusTab, href } from "./route.ts";
 import { addTextFiles } from "./sourceUpload.ts";

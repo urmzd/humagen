@@ -266,7 +266,7 @@ func (p *Platform) entryMayCall(tenant string, parent wire.Revision, run runs.Ru
 		return fmt.Errorf("%w: @%s is not available where this conversation is", ErrForbidden, agent)
 	}
 	if run.Client != "" {
-		if c, err := p.Clients.Get(tenant, run.Client); err != nil || !c.Routes(agent) {
+		if c, err := p.Clients.Get(tenant, run.Client); err != nil || !p.clientRoutes(c, agent) {
 			return fmt.Errorf("%w: the app this conversation came through may not reach @%s", ErrForbidden, agent)
 		}
 	}

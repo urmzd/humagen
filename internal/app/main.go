@@ -38,6 +38,7 @@ import (
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/call"
+	"github.com/urmzd/humagen/pkg/connectionauth"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/knowledge"
 	"github.com/urmzd/humagen/pkg/metrics"
@@ -728,6 +729,14 @@ func serve(o Options, args []string, d serveDefaults) error {
 	cfg.RequirePrimaryPerson = cfg.RequirePrimaryPerson || primarySignIn
 	cfg.BlockVoiceEgress = cfg.BlockVoiceEgress || blockVoice
 	cfg.GuardConsolePolicy = cfg.GuardConsolePolicy || getenv("HUMAGEN_DATA_GUARD_CONSOLE_POLICY") == "true"
+	cfg.SlackAppToken = func(ctx context.Context, tenant, team string) (string, error) {
+		for _, app := range slack {
+			if app.tenant == tenant && app.choice.Team == team {
+				return app.botToken(ctx, os.LookupEnv)
+			}
+		}
+		return "", connectionauth.ErrReconnect
+	}
 	p, err := platform.New(cfg)
 	if err != nil {
 		return err
@@ -776,6 +785,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	for _, app := range slack {
 		app.client = slackClients[app.tenant]
+		if app.client != "" {
+			app.given = func() platform.SlackAppTokens { return p.SlackAppTokens(app.tenant, app.choice.Team) }
+		}
 	}
 	noteSlackPeople(p, o.notes)
 	postReleaseNotes(p, file.cfg, release.Running(o.Version.Version), o.Changelog, log)

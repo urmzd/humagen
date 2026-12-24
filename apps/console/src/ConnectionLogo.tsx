@@ -73,3 +73,22 @@ export function ConnectionLogo({ id, name }: { id: string; name: string }) {
     </svg>
   );
 }
+
+/** The mark on a tile of its own: before a page's title, and in a row of a list. */
+export function LogoTile({
+  id,
+  name,
+  size = "size-8",
+}: {
+  id: string;
+  name: string;
+  size?: "size-8" | "size-11";
+}) {
+  return (
+    <span
+      className={`flex ${size} shrink-0 items-center justify-center rounded-aui border border-aui-border bg-aui-surface`}
+    >
+      <ConnectionLogo id={id} name={name} />
+    </span>
+  );
+}

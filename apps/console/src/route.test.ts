@@ -474,7 +474,7 @@ test("old hubs resolve to the current information architecture", () => {
     ["/customize/agents", { page: "agents" }],
     ["/customize/tools", { page: "connections", provider: "other" }],
     ["/library/sources", { page: "connections" }],
-    ["/operations/integrations", { page: "connections" }],
+    ["/operations/integrations", { page: "connections", scope: "apps" }],
     ["/you/profile", { page: "settings", section: "profile" }],
     ["/directory", { page: "directory", tab: "people" }],
   ];
@@ -484,15 +484,29 @@ test("old hubs resolve to the current information architecture", () => {
   assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Inbox - Humagen");
 });
 
-test("an installation keeps its selected actions tab in its address", () => {
-  const route = {
-    page: "operations",
-    section: "integrations",
-    selected: "client:github-app",
-    tab: "actions",
-  } as const;
-  assert.equal(href(route), "/operations/integrations/client%3Agithub-app/actions");
-  assert.deepEqual(at(href(route)), route);
+test("an old integrations address opens the app's own page, or the source's", () => {
+  const app = (section?: string) => ({
+    page: "app",
+    app: "slack-app-t048d06cu04",
+    ...(section ? { section } : {}),
+  });
+  const old = "/operations/integrations/client%3Aslack-app-t048d06cu04";
+  const links: [string, unknown][] = [
+    [old, app()],
+    [`${old}/connect`, app()],
+    [`${old}/resources`, app("channels")],
+    [`${old}/access`, app("channels")],
+    [`${old}/links`, app("links")],
+    [`${old}/events`, app("capabilities")],
+    [`${old}/actions`, app("capabilities")],
+    ["/operations/integrations", { page: "connections", scope: "apps" }],
+  ];
+  // Compared as JSON: a section left out and one not said are the same place.
+  for (const [url, route] of links)
+    assert.deepEqual(JSON.parse(JSON.stringify(parse(url))), route, url);
+  const source = parse("/operations/integrations/source%3Ahandbook/links");
+  assert.equal(source.page, "context");
+  assert.equal("source" in source && source.source, "handbook");
 });
 
 test("agent health filters have a bounded canonical address", () => {
@@ -680,8 +694,25 @@ test("models are chosen per agent: old shared-chain addresses land on the agents
   assert.deepEqual(parse("/settings/models"), { page: "agents" });
 });
 
+test("an installed app has a page under its surface, and each part of it an address", () => {
+  const app: Route = { page: "app", surface: "slack", app: "slack-app" };
+  assert.equal(href(app), "/settings/apps/slack/slack-app");
+  assert.equal(href({ ...app, section: "general" }), "/settings/apps/slack/slack-app");
+  assert.equal(href({ ...app, section: "channels" }), "/settings/apps/slack/slack-app/channels");
+  for (const section of ["channels", "people", "links", "capabilities", "activity"] as const) {
+    const route: Route = { ...app, section };
+    assert.deepEqual(parse(href(route)), route);
+  }
+  // A part that is not one opens the app itself.
+  assert.equal(href(parse("/settings/apps/slack/slack-app/nothing")), href(app));
+  // An app whose surface is not known yet still has an address.
+  const unknown: Route = { page: "app", app: "slack-app-t048d06cu04" };
+  assert.equal(href(unknown), "/settings/apps/any/slack-app-t048d06cu04");
+  assert.equal(href(parse(href(unknown))), href(unknown));
+});
+
 test("a GitHub app's repositories, and one repository's settings, have addresses under Apps", () => {
-  const list: Route = { page: "repositories", client: "gh" };
+  const list: Route = { page: "app", surface: "github", app: "gh", section: "repositories" };
   const one: Route = { page: "repositories", client: "gh", repo: "acme/site" };
   assert.equal(href(list), "/settings/apps/github/gh/repositories");
   assert.equal(href(one), "/settings/apps/github/gh/repositories/acme/site");
@@ -691,14 +722,8 @@ test("a GitHub app's repositories, and one repository's settings, have addresses
     href({ page: "repositories", client: "a b", repo: "acme/my.site" }),
     "/settings/apps/github/a%20b/repositories/acme/my.site",
   );
-  // A half repository name opens the list, and the app's sheet keeps its address.
+  // A half repository name opens the list.
   assert.deepEqual(parse("/settings/apps/github/gh/repositories/acme"), list);
-  assert.deepEqual(parse("/settings/apps/github/gh"), {
-    page: "connections",
-    provider: "github",
-    scope: "apps",
-  });
-  assert.match(documentTitle(list), /^Repositories - /);
 });
 
 test("Plugins is a section of your settings and Apps one of the workspace's; old Connections links still open", () => {

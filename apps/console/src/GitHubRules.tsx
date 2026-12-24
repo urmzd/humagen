@@ -11,6 +11,7 @@ import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-s
 import { type FormEvent, useEffect, useState } from "react";
 import type { GitHubAutomation } from "../../../packages/client/src/generated/types.ts";
 import { api, type Client } from "./api.ts";
+import { reachable } from "./appFacts.ts";
 import { Pill } from "./cards.tsx";
 import { button, field, Label, Problem, primary, rows } from "./ui.tsx";
 import { preferredWorker, readWorkers, workers } from "./workers.ts";
@@ -49,12 +50,6 @@ export function ruleWords(r: GitHubAutomation): string {
   ]
     .filter(Boolean)
     .join(", ");
-}
-
-/** The agents a client may send a rule's session to: its default and the ones it routes to. */
-function routable(client: Client, all: string[]): string[] {
-  if (client.agents?.includes("*")) return all;
-  return [...new Set([client.default_agent ?? "", ...(client.agents ?? [])])].filter(Boolean);
 }
 
 /**
@@ -103,7 +98,7 @@ export function GitHubRules({
       setBusy(false);
     }
   };
-  const choices = workers(routable(client, agents));
+  const choices = workers(reachable(client, agents));
   return (
     <section aria-label="Start a session when" className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
