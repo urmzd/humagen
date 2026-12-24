@@ -122,6 +122,7 @@ export function CardFrame({
 /** Read what Sign Out ends at, ahead of it: the card, and the intro where one plays. */
 export function preloadSignOut(branding?: Branding | null) {
   void SignedOut.preload();
+  import("./signOut.ts").catch(() => {});
   if (
     !branding?.logo &&
     !servedBranding().logo &&

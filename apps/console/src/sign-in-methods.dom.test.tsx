@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { OwnSignIn } from "./api.ts";
+import type { OwnSignIn } from "../../../packages/client/src/generated/types.ts";
 import { stubFetch } from "./dom.ts";
 import { SignInMethods } from "./SignInMethods.tsx";
 import { signInAdded } from "./signInProblem.ts";

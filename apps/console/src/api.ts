@@ -41,7 +41,6 @@ import type {
   MentionKind,
   NativeNotification,
   NoteInput,
-  OwnSignIn,
   Person,
   PersonalPreferences,
   PersonContext,
@@ -70,7 +69,6 @@ import type {
   RoomPage,
   SessionCompaction,
   SessionPostInput,
-  SignInProvider,
   SkillUsage,
   SourceDependencies,
   StoreInstall,
@@ -105,7 +103,6 @@ export type {
   ContextLayer,
   DefaultResolved,
   EventSetting,
-  OwnSignIn,
   Person,
   PersonContext,
   PersonContextInput,
@@ -134,7 +131,6 @@ export type {
   ProjectTemplate,
   ProjectUpdate,
   ProjectView,
-  SignInProvider,
   SourceDependencies,
   StoreAgent,
   StorePackage,
@@ -1420,8 +1416,6 @@ export const api = {
   readAudit: () =>
     call<{ records: ReadAuditRecord[] }>("GET", "/api/v1/read-audit").then((r) => r.records),
   me: () => call<Me>("GET", "/api/v1/me"),
-  signInProviders: () =>
-    call<{ providers: SignInProvider[] }>("GET", "/auth/providers").then((r) => r.providers ?? []),
   agents: () => opening<{ agents: Revision[] }>("/api/v1/agents").then((r) => r.agents),
   /** Every agent, and the names of those the platform provides, which cannot be edited. */
   agentHues: (names: string[], path = "/api/v1/agent-hues") =>

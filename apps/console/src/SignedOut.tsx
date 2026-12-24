@@ -1,11 +1,23 @@
 import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
-import type { Branding, SignInProvider } from "./api.ts";
+import type { SignInProvider } from "../../../packages/client/src/generated/types.ts";
+import type { Branding } from "./api.ts";
 import { keepLastSignIn, lastSignIn } from "./lastSignIn.ts";
 import { TitleIntro } from "./pages.ts";
 import { providerIcon } from "./providerIcon.tsx";
 import { TitleCard } from "./TitleCard.tsx";
 import { button, primary } from "./ui.tsx";
+
+export type SignedOutCard = {
+  /** The ways to sign in, when there are several; the first is the server's own. */
+  providers?: SignInProvider[];
+  /** What went wrong, said at once. */
+  line?: string;
+  /** They signed out just now, so the card says so. */
+  out?: boolean;
+  /** The workspace had a logo of its own that cannot be drawn signed out. */
+  markless?: boolean;
+};
 
 /** What to say to someone who just signed out: here, but perhaps not at the provider. */
 function signedOutLine(providers: SignInProvider[], last: string | null): string {
@@ -26,17 +38,7 @@ export function SignedOut({
   line,
   out = false,
   markless = false,
-}: {
-  branding: Branding;
-  signIn: string;
-  /** The ways to sign in, when there are several; the first is the server's own. */
-  providers?: SignInProvider[];
-  /** What went wrong, said at once. */
-  line?: string;
-  /** They signed out just now, so the card says so. */
-  out?: boolean;
-  markless?: boolean;
-}) {
+}: { branding: Branding; signIn: string } & SignedOutCard) {
   const words = defaultCopy.splash;
   // A late read must not replace the focused link on the still card.
   const [intro] = useState(TitleIntro.loaded);

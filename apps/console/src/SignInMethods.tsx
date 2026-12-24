@@ -1,6 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, call, type OwnSignIn } from "./api.ts";
+import type { OwnSignIn } from "../../../packages/client/src/generated/types.ts";
+import { ApiError, call } from "./api.ts";
 import { providerIcon } from "./providerIcon.tsx";
 import { SettingRow } from "./SettingsParts.tsx";
 import { signInAdded } from "./signInProblem.ts";
