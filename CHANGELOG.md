@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.334.0 -->
+## 0.334.0 (2026-12-24)
+
+### Breaking
+
+- apps follow the workspace's default, and one page runs each app (#1010) ([71b8ff7](https://github.com/urmzd/humagen/commit/71b8ff7756907d9d6b587a7ed9e2ec4a26ec8f9c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.333.0...v0.334.0)
+
+
 <!-- sr:release 0.332.0 -->
 ## 0.332.0 (2026-12-24)
 
