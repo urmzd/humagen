@@ -45,6 +45,8 @@ type approvalCase struct {
 	// atWrapUp submits the review in a tool call made at the turn's
 	// wrap-up step, the last step before its step limit.
 	atWrapUp bool
+	// parkReview holds the submit_review call for a person before replay.
+	parkReview bool
 }
 
 // githubID is the GitHub user ID of each login in these tests. A renamed
@@ -194,7 +196,9 @@ func postedReviewAndRefusal(t *testing.T, c approvalCase) (transport.Review, str
 	submitIn := func(ctx context.Context) {
 		refusal, err = submitAsTheModelIn(ctx, p, peer, run, report)
 	}
-	if c.atWrapUp {
+	if c.parkReview {
+		reviewAtStep(t, c.atWrapUp, true, submitIn)
+	} else if c.atWrapUp {
 		atWrapUpStep(t, submitIn)
 	} else {
 		submitIn(context.Background())

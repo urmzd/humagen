@@ -1,0 +1,18 @@
+---
+import type { ImageMetadata } from "astro";
+
+// A console screen in the reader's theme, taken once for a phone and once for
+// anything wider, so its words stay readable at both.
+
+type Take = { wide: ImageMetadata; phone: ImageMetadata };
+type Props = { light: Take; dark: Take; alt: string };
+const { light, dark, alt } = Astro.props;
+const size = ({ src, width, height }: ImageMetadata) => ({ srcset: src, width, height });
+---
+<picture class="landing-frame">
+  <source media="(min-width: 48rem) and (prefers-color-scheme: dark)" {...size(dark.wide)} />
+  <source media="(min-width: 48rem)" {...size(light.wide)} />
+  <source media="(prefers-color-scheme: dark)" {...size(dark.phone)} />
+  <img src={light.phone.src} width={light.phone.width} height={light.phone.height} alt={alt}
+    decoding="async" loading="lazy" />
+</picture>

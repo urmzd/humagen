@@ -1,5 +1,30 @@
 # Upgrading
 
+## Apps follow the workspace's default agent
+
+A Slack or GitHub app that names no default agent now uses the workspace's,
+then Humagen. Before, such an app answered nothing where it listed agents, and
+reviewed nothing.
+
+- **Automatic review may start.** A GitHub app with automatic review on and no
+  default agent used to skip every pull request. It now reviews them with the
+  agent it inherits, which spends on your model provider. To keep it off, turn
+  Automatic review off on the app's page.
+- An app whose list of agents leaves the inherited one out still answers
+  nothing that names no agent. Nothing is added to a list.
+- Settings, Apps replaces the Integrations page under Operations. Old links
+  open the new pages.
+- If you set any of these in `branding.copy`, remove them: the pages they were
+  on are gone, and the server does not start on a key it does not know.
+  Everything under `clientConnect`, and under `sourceOperations`:
+  `connectHint`, `connectionType`, `deliverOutcomes`, `directionHint`,
+  `emptyEvents`, `eventHint`, `eventsHint`, `externalSource`, `integrations`,
+  `integrationsHint`, `legacyCapabilities`, `managedCapabilities`,
+  `messaging`, `neverAction`, `noBindings`, `noPolicy`, `noRegisteredActions`,
+  `noSelection`, `policyUnavailable`, `refreshCapabilities`,
+  `registeredActions`, `ruleDraftHint`, `saveCapabilities`, `saveDirection`
+  and `workspaceEvents`.
+
 ## Direct messages go to your Personal project
 
 A direct message to a Slack app is now filed in the Personal project of the
@@ -22,6 +47,85 @@ in the client's `home`.
 - Direct messages from before the upgrade stay where they are, and replies in
   their threads stay with them. The next message that starts a thread is filed in
   the Personal project.
+
+### Check older Slack direct messages
+
+First review **project-readable webhook runs**. A Slack DM can look private
+in Slack while its question and answer are available to other people in
+Humagen. An older private thread in the same project can still be limited to
+its participants. The current app home and the sign-in mode alone cannot tell
+you who can read either record.
+
+Run the inventory on a **restricted, already upgraded Postgres snapshot**.
+Use a role with only schema usage and SELECT on `humagen_state`. Set
+`HUMAGEN_POSTGRES_URL` through your secret manager. From a checkout with
+Python 3.11+ and Psycopg 3 installed, substitute your tenant and the instant
+the last old writer stopped. The merge time may differ from your upgrade.
+
+```sh
+umask 077
+python3 scripts/slack-dm-inventory/inventory.py \
+  --tenant acme --before 2026-12-24T08:00:00Z > dm-inventory.jsonl
+```
+
+The command uses one read-only, repeatable-read transaction and pages through
+250 records at a time. It never starts Humagen, makes a Personal project,
+contacts Slack or changes placement. The database parses stored JSON and
+returns only metadata. Restrict the report like the snapshot. It contains
+internal IDs, project and channel names and creation times. Discard partial
+output on failure. Check the final `complete` line, counts and tenant before
+using it. Zero scanned records can mean the wrong tenant.
+
+- The cutoff is exclusive and uses creation time. A later reply does not
+  change an older thread's inclusion. Each Slack D-channel thread or root
+  session counts once, including the assistant pane and roots identified
+  only by their Slack parent. The second pass checks top-level Slack webhook
+  runs, including older trigger formats. One Slack discussion may have
+  multiple independent webhook runs. Counts measure records, not people.
+  Check `slack_runs_without_channel` for inconclusive origins. Records that
+  never kept Slack metadata cannot be identified reliably.
+- `placement` compares the stored project's Personal owner with the creator
+  or mapped webhook actor. An empty project is the workspace root. Expected
+  sender-owned Personal records are counted separately. Review mismatches,
+  moves, missing projects and other anomalies individually. The inventory
+  shows current placement. It cannot reconstruct prior membership or prove
+  anyone read a message.
+- `ordinary_audience` gives the widest ordinary human audience consistent
+  with the stored placement. `project_readers` includes inherited viewers.
+  With no thread head the run follows project access even if its accounting
+  channel is restricted. With a head, a restricted channel further narrows
+  the readers. Private threads also require human participation.
+  `people` counts distinct human participants, not readers. A deleted
+  thread is inaccessible. Archiving alone does not revoke access.
+- Treat `reported_audience` as the last session report used for knowledge
+  checks. It cannot grant read access. `host_machine` describes a configured
+  surface host. Environment-only clients can be unknown. Verify effective
+  project roles, channel membership, session and agent restrictions, fork
+  and ancestor gates, and exceptional `projects:govern` access separately.
+  In a Personal project a non-primary host can read only its eligible DM.
+  With primary sign-in the app can deliver only the runs it started there.
+
+**Options after review**
+
+1. Leave correctly confined history in place. Start a fresh DM thread for
+   new private work. A reply on the old thread keeps its old placement.
+2. For broader or uncertain audiences, pause sensitive replies and have the
+   workspace owner review access and delivery records by ID. Follow your
+   incident and retention procedures. Narrowing project membership affects
+   other work and cannot recall copies already delivered.
+3. If relocation is required, review a separate plan with the verified
+   owner, a backup, a rehearsal and a rollback check. The existing
+   `humagenctl migrate private-placement` considers only isolated qualifying
+   private conversations at the workspace root, including eligible Slack
+   sessions and console conversations. Even its preview takes locks and
+   attempts writes before rollback. It cannot relocate a named project's
+   old thread or a webhook-only run. Avoid direct row edits and raw
+   republication. Preserve the original and use an owner-reviewed summary
+   in a new private thread when continuity is needed.
+
+To test on a disposable database, set `HUMAGEN_E2E_POSTGRES_URL` and run
+`python3 -m unittest discover -s scripts/slack-dm-inventory -v`. The fixtures
+use a connection-local temporary table.
 
 ## The Store's packs are one, Core
 

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deployment, journey, pages, site } from "../src/content/site.ts";
+import { deployment, journey, pages, site, team } from "../src/content/site.ts";
 import { terms, termsDate } from "../src/content/terms.ts";
 
 const dist = new URL("../dist", import.meta.url).pathname;
@@ -138,7 +138,17 @@ test("the intro, headline and builder appear together with a direct video fallba
   assert.ok(intro.includes(site.tagline));
   assert.match(intro, /Explore the demo\s*<span>0:32/);
   assert.equal(intro.match(/href="\/demo\/shift-lead.mp4"/g)?.length, 2);
-  assert.match(intro, /<img src="\/demo\/shift-lead.png"/);
+  // The preview is the console in the reader's own theme.
+  const preview =
+    intro.match(
+      /media="\(prefers-color-scheme: dark\)" srcset="([^"]+)"[\s\S]*?<img src="([^"]+)"/,
+    ) ?? [];
+  assert.equal(preview.length, 3);
+  assert.notEqual(preview[1], preview[2]);
+  for (const src of preview.slice(1)) {
+    const file = readFileSync(join(dist, src));
+    assert.deepEqual(pngSize(file), { width: 1640, height: 1440 });
+  }
   assert.match(home, /<header[\s\S]*?href="#steps">How it works<[\s\S]*?>Docs<\/a>/);
   assert.match(home, /id="steps"/);
   const header = home.match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
@@ -154,6 +164,27 @@ test("the intro, headline and builder appear together with a direct video fallba
     assert.ok(home.includes(`"/${path}"`));
     assert.ok(existsSync(join(dist, path)));
   }
+});
+
+test("the page says how a team gets in, beside the sign-in screen, and where that is written down", () => {
+  const home = readFileSync(join(dist, "index.html"), "utf8");
+  const section = home.match(/<section id="team"[\s\S]*?<\/section>/)?.[0] ?? "";
+  for (const { title, body } of team.points) {
+    assert.ok(section.includes(escaped(title)), title);
+    assert.ok(section.includes(escaped(body)), body);
+  }
+  assert.equal(section.match(/<a /g)?.length, 1);
+  assert.ok(section.includes(`href="${team.link.href}"`));
+  // A phone and a wide take in each theme, each a file that was built.
+  const shots = [...section.matchAll(/(?:srcset|src)="([^"]+)"/g)].map((m) => m[1] ?? "");
+  assert.equal(new Set(shots).size, 4);
+  for (const src of shots) assert.ok(existsSync(join(dist, src)), src);
+});
+
+test("one action on the page is filled: the demo", () => {
+  const home = readFileSync(join(dist, "index.html"), "utf8");
+  assert.equal(home.match(/ bg-primary text-primary-foreground /g)?.length, 1);
+  assert.match(home, / bg-primary text-primary-foreground [^"]*" href="[^"]*" id="explore"/);
 });
 
 test("workspace choices lead to one setup action and a two-link footer", () => {

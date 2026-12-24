@@ -111,7 +111,7 @@ preview_workspace_prompt | runs | other |  | policy
 apply_workspace_prompt | runs | other |  | always role:admin self=false expires=0s
 alert_create | runs | other |  | policy
 alert_resolve | runs | other | idempotent | policy
-memory_search | runs | other | idempotent,parallel,read-only | policy
+memory_search | runs | other+read_context | idempotent,parallel,read-only | policy
 notify | runs | other |  | policy
 watch_start | runs | other |  | policy
 goal_start | runs | other |  | policy

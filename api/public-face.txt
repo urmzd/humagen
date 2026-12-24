@@ -172,6 +172,7 @@ type pkg/clients.Command struct
 type pkg/clients.Credentials struct
 	pkg/clients.Credentials.Token pkg/clients.SecretRef
 	pkg/clients.Credentials.SigningSecret pkg/clients.SecretRef
+	pkg/clients.Credentials.AppToken pkg/clients.SecretRef
 
 type pkg/clients.GitHubAutomation struct
 	pkg/clients.GitHubAutomation.Name string

@@ -23,6 +23,7 @@ import (
 	"github.com/urmzd/humagen/internal/repoguidance"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/connectionauth"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/integrations/slack"
 	"github.com/urmzd/humagen/pkg/policy"
@@ -71,11 +72,31 @@ func (p *Platform) CreateClient(_ context.Context, tenant, by string, in ClientI
 	return p.create(tenant, by, in)
 }
 
+// freeClientID makes an id for a client whose caller gave none, from its name,
+// or from its surface when the name has no letter or digit an id may hold. A
+// number is added while another client has it, so two apps may share a name.
+// clientsMu is held.
+func (p *Platform) freeClientID(tenant string, c clients.Client) string {
+	base := clients.Slug(c.Name)
+	if base == "" {
+		base = string(c.Surface)
+	}
+	id := base
+	for n := 2; ; n++ {
+		// A store that cannot be read is reported where the client is kept.
+		if _, err := p.Clients.Get(tenant, id); err != nil {
+			return id
+		}
+		end := fmt.Sprintf("-%d", n)
+		id = strings.TrimRight(base[:min(len(base), 40-len(end))], "-") + end
+	}
+}
+
 // create is CreateClient, with clientsMu held.
 func (p *Platform) create(tenant, by string, in ClientInput) (clients.Client, error) {
 	c := in.Client
 	if c.ID == "" {
-		c.ID = clients.Slug(c.Name)
+		c.ID = p.freeClientID(tenant, c)
 	}
 	c.Tenant, c.CreatedBy, c.Version = tenant, by, 0
 	if c.Managed == clients.ManagedStatic {
@@ -230,11 +251,12 @@ func (p *Platform) TurnOffClient(_ context.Context, tenant, id, by string) error
 }
 
 // connect settles a client's secrets onto its record and builds its
-// connector. The Slack app a server starts has neither: it holds no secret
-// and nothing reaches it here.
+// connector. The Slack app a server starts has no connector, as nothing
+// reaches it here, and keeps what it says of its tokens, which only
+// SetSlackAppTokens writes.
 func (p *Platform) connect(c *clients.Client, had clients.Credentials, in ClientInput) (*seat, error) {
 	if c.Managed == clients.ManagedApp {
-		c.Credentials = clients.Credentials{}
+		c.Credentials = had
 		return nil, nil
 	}
 	creds, secrets, err := p.credentials(c.Tenant, c.ID, had, in)
@@ -295,7 +317,10 @@ func (p *Platform) replace(old, c clients.Client, by string, in ClientInput) (cl
 }
 
 // DeleteClient removes a client, its secrets and its limits. Runs it raised
-// keep their record of it.
+// keep their record of it. One installation of an app several share is
+// removed alone, with the grant it was given; the app stays installed on the
+// surface until it is removed there, and connecting it again makes a new
+// record. A client the server's own configuration keeps is not removed here.
 func (p *Platform) DeleteClient(_ context.Context, tenant, id, by string) error {
 	p.clientsMu.Lock()
 	defer p.clientsMu.Unlock()
@@ -304,8 +329,18 @@ func (p *Platform) DeleteClient(_ context.Context, tenant, id, by string) error 
 	if err != nil {
 		return err
 	}
-	if old.Managed != "" {
+	if old.Managed != "" && old.Managed != clients.ManagedInstall {
 		return clients.ErrManaged
+	}
+	if old.Managed == clients.ManagedInstall && old.Credentials.Token.Ref == slackOAuthRef {
+		// The grant goes first: a record whose grant is gone answers nothing,
+		// while a grant whose record is gone would be held for nobody.
+		if err := p.ConnectionAuth.Disconnect(tenant, connectionauth.WorkspaceOwner, slackProvider(old)); err != nil {
+			return err
+		}
+		if err := p.ConnectionAuth.Unbind(tenant, connectionauth.WorkspaceOwner, "client:"+id); err != nil {
+			return err
+		}
 	}
 	if err := p.Clients.Delete(tenant, id); err != nil {
 		return err
@@ -485,7 +520,7 @@ func (p *Platform) bind(s *surface, st *seat) {
 
 // dial builds the connector for a client. Nothing is started.
 func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
-	agents := clientAgents{store: p.Agents, client: c}
+	agents := clientAgents{store: p.Agents, client: c, routes: func(a string) bool { return p.clientRoutes(c, a) }}
 	refused := func(err error) error { return fmt.Errorf("%w: %v", clients.ErrInvalid, err) }
 	switch c.Surface {
 	case clients.Slack:
@@ -687,6 +722,8 @@ func clientDeliveryScope(c clients.Client) string {
 type clientAgents struct {
 	store  wire.AgentStore
 	client clients.Client
+	// routes is whether the client may route to an agent now.
+	routes func(string) bool
 }
 
 func (a clientAgents) Lookup(token string) (string, bool) {
@@ -694,7 +731,7 @@ func (a clientAgents) Lookup(token string) (string, bool) {
 		return "", false
 	}
 	rev, err := a.store.Get(context.Background(), a.client.Tenant, token, 0)
-	if err != nil || !a.client.Routes(rev.Spec.Name) {
+	if err != nil || !a.routes(rev.Spec.Name) {
 		return "", false
 	}
 	return rev.Spec.Name, true

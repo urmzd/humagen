@@ -101,7 +101,8 @@ type GitHubRepositories struct {
 const MaxGitHubRepositories = github.MaxInstallationRepos
 
 // githubClient is the tenant's GitHub client by id, or clients.ErrNotFound
-// for another tenant's, a missing one, or one on another surface.
+// for another tenant's, a missing one, or one on another surface. It reads
+// with the default it inherits, as its repositories follow it.
 func (p *Platform) githubClient(tenant, id string) (clients.Client, error) {
 	c, err := p.Clients.Get(tenant, id)
 	if err != nil {
@@ -110,7 +111,7 @@ func (p *Platform) githubClient(tenant, id string) (clients.Client, error) {
 	if c.Surface != clients.GitHub {
 		return clients.Client{}, clients.ErrNotFound
 	}
-	return c, nil
+	return p.withDefault(c), nil
 }
 
 // clientDefaults is what a repository with no settings follows in c.

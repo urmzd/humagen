@@ -57,7 +57,7 @@ func TestTheSlackAppIsGivenOnlyWhatItNeeds(t *testing.T) {
 			},
 		},
 	}
-	env, err := app.env(context.Background(), "http://127.0.0.1:8080", "https://humagen.example.com", lookup)
+	env, err := app.env(context.Background(), "http://127.0.0.1:8080", "https://humagen.example.com", lookup, platform.SlackAppTokens{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestTheSlackAppIsGivenOnlyWhatItNeeds(t *testing.T) {
 
 	// Code channels are off unless the surface turns them on.
 	app.choice.CodeChannels = true
-	env, err = app.env(context.Background(), "http://127.0.0.1:8080", "", lookup)
+	env, err = app.env(context.Background(), "http://127.0.0.1:8080", "", lookup, platform.SlackAppTokens{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestTheSlackAppIsGivenOnlyWhatItNeeds(t *testing.T) {
 
 	// A token is given as it is.
 	app.choice.HumagenClient, app.choice.HumagenToken = nil, &spec.Ref{Ref: "env:API_TOKEN"}
-	env, err = app.env(context.Background(), "http://127.0.0.1:8080", "", lookup)
+	env, err = app.env(context.Background(), "http://127.0.0.1:8080", "", lookup, platform.SlackAppTokens{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func TestTheServerMintsOneCredentialForEachSlackApp(t *testing.T) {
 		t.Fatal("the apps do not each have a token of their own")
 	}
 	for _, app := range two {
-		env, err := app.env(context.Background(), "http://127.0.0.1:8080", "https://humagen.example.ts.net", lookup)
+		env, err := app.env(context.Background(), "http://127.0.0.1:8080", "https://humagen.example.ts.net", lookup, platform.SlackAppTokens{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -411,7 +411,7 @@ func TestTheSlackAppIsToldItsClientOnlyWhenTheServerKeepsOne(t *testing.T) {
 			People: map[string]string{"U0123ANA": "tailscale:ana@github"}}}
 	names := func() []string {
 		t.Helper()
-		env, err := app.env(context.Background(), "http://127.0.0.1:8080", "", lookup)
+		env, err := app.env(context.Background(), "http://127.0.0.1:8080", "", lookup, platform.SlackAppTokens{})
 		if err != nil {
 			t.Fatal(err)
 		}

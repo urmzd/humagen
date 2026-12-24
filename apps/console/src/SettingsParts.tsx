@@ -1,6 +1,7 @@
-import { ChevronDownIcon } from "@humagen/renderweb";
+import { ChevronDownIcon, ChevronRightIcon } from "@humagen/renderweb";
 import { Drawer } from "@humagen/web";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { follow } from "./cards.tsx";
 import { settingHint, settingName } from "./SettingsFormRow.tsx";
 import { boxedRow, boxedRows, dropPointerFocus, Section } from "./ui.tsx";
 
@@ -242,6 +243,38 @@ export function SettingRow({
 }
 
 /**
+ * A setting with a page of its own: its name, what it is set to now, and the
+ * way in. The whole row opens it. It takes the place of a second menu beside
+ * a page that already has one (DES-091).
+ */
+export function SettingLink({
+  label,
+  now,
+  to,
+  onOpen,
+}: {
+  label: string;
+  /** What it is set to, in a few words. Nothing while that is not known. */
+  now?: ReactNode;
+  to: string;
+  onOpen: () => void;
+}) {
+  return (
+    <a
+      href={to}
+      onClick={(e) => follow(e, onOpen)}
+      className={`${boxedRow} transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent`}
+    >
+      <span className={`${settingName} min-w-0 flex-1`}>{label}</span>
+      <span className="flex min-w-0 items-center gap-2 text-aui-sm text-aui-muted">
+        {now}
+        <ChevronRightIcon aria-hidden className="size-4 shrink-0" />
+      </span>
+    </a>
+  );
+}
+
+/**
  * One entry of a history, as a row: a mark on the timeline, its title and
  * tags, who and when at the right, its ⋯, and what it holds folded under it.
  */
@@ -297,5 +330,32 @@ export function HistoryRow({
         <span className="flex w-8 shrink-0 justify-end self-start">{menu}</span>
       </div>
     </div>
+  );
+}
+
+/**
+ * A setting's on and off at the end of its row. Its label is as large as a
+ * thumb needs on a touch screen, and is drawn no larger than the switch.
+ */
+export function Switch({
+  onChange,
+  ...input
+}: {
+  id?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (on: boolean) => void;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+}) {
+  return (
+    <label className="inline-flex min-h-6 items-center justify-end pointer-coarse:-my-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+      <input
+        {...input}
+        type="checkbox"
+        className="humagen-switch"
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
   );
 }

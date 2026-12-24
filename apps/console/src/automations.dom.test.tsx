@@ -277,7 +277,17 @@ test("a schedule is a session, and picking Slack also posts its answer through t
     // No Send to field: a schedule is a session unless Slack or GitHub is picked.
     assert.equal(screen.queryByRole("button", { name: /^Send to:/ }), null);
     fireEvent.click(await screen.findByRole("button", { name: "Slack" }));
-    fireEvent.change(screen.getByLabelText("Slack channel id"), { target: { value: "c0alerts1" } });
+    // An address copied from Slack becomes its channel's id; a direct message's is refused.
+    const channel = screen.getByLabelText(/^Slack channel/) as HTMLInputElement;
+    fireEvent.change(channel, { target: { value: "https://acme.slack.com/archives/D0ANA" } });
+    const refused = "That link is to a direct message. A schedule posts in channels only.";
+    assert.ok(screen.getByText(refused));
+    fireEvent.change(channel, {
+      target: { value: "https://acme.slack.com/archives/C0LAUNCH/p1700000000000100" },
+    });
+    assert.equal(channel.value, "C0LAUNCH");
+    assert.equal(screen.queryByText(refused), null);
+    fireEvent.change(channel, { target: { value: "c0alerts1" } });
     fireEvent.click(screen.getByRole("button", { name: "Create Schedule" }));
     await waitFor(() => assert.ok(saved));
     assert.equal(saved?.deliver, "slack");

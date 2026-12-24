@@ -76,3 +76,23 @@ test("the approval fixture emits a real file-write call", () => {
   assert.equal(call.function.name, "file_write");
   assert.equal(JSON.parse(call.function.arguments).path, "plan.md");
 });
+
+test("launch chats answer without requesting the native presentation tools", () => {
+  for (const content of [
+    "@lead draft the launch checklist with me",
+    "@helper what would you check first?",
+    "@helper When does packaging arrive, and what are the November press embargo and retail availability dates?",
+    "What should we check before the launch?",
+    "Summarize the launch plan",
+  ]) {
+    const reply = fixtureResponse({ messages: [{ role: "user", content }] });
+    assert.equal(reply.finish, "stop", content);
+    assert.ok("content" in reply.delta && reply.delta.content);
+  }
+  const deck = fixtureResponse({
+    messages: [{ role: "user", content: "@native-writer Create the native launch briefing." }],
+  });
+  assert.equal(deck.finish, "tool_calls");
+  assert.ok("tool_calls" in deck.delta);
+  assert.equal(deck.delta.tool_calls?.[0]?.function.name, "file_write");
+});

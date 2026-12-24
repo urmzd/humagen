@@ -391,6 +391,18 @@ client's. A client's `home` (a project and one of its channels) is where
 every other channel is filed. A direct message to the app is filed in the
 Personal project of the person who sent it.
 
+In the console, a channel is linked from **External references** on the
+project's page. Paste a link copied from Slack, or the channel's ID:
+
+- A message's link stands for the channel it is in. A direct message's is
+  refused.
+- An address from the browser (`app.slack.com/client/T.../C...`) names the
+  workspace, so it picks the Slack app there. A link from Slack's **Copy link**
+  does not: with apps in several workspaces, choose the app.
+
+A schedule that posts to Slack takes its channel the same way. The API and the
+Platform document take the channel's ID only.
+
 #### When the app listens
 
 The Slack app listens on a mention, and after one. Nothing else is heard.
@@ -446,7 +458,7 @@ the agent's name right after it, after `ask`, with `:` or `,` after it, or as
 
 | Message | Who answers |
 |---|---|
-| `@Humagen what changed?` | The default: the thread's agent, the client's, the bound channel's, else the entry agent |
+| `@Humagen what changed?` | Humagen, the entry agent, which calls the default when it fits. Where the client may not route to it, the default itself: the thread's agent, the client's or the one it [inherits](clients.md#the-default-a-client-inherits), or the bound channel's |
 | `@Humagen ask research-bot why is the cache cold?` | research-bot, which reads `why is the cache cold?` |
 | `@Humagen research-bot: why is the cache cold?` | research-bot |
 | `@Humagen @research-bot why is the cache cold?` | research-bot |

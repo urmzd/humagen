@@ -232,7 +232,7 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "buttons with a shape of their own",
     /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
-    150,
+    148,
     "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
   );
 });
@@ -245,7 +245,6 @@ const EMPTY_ALLOWED: Record<string, { n: number; why: string }> = {
   "AgentCreate.tsx": { n: 1, why: "a hint naming the model a new agent starts on" },
   "BangCommand.tsx": { n: 1, why: "a command that printed nothing, a result line" },
   "WorkbenchTerminal.tsx": { n: 1, why: "a command that printed nothing, a result line" },
-  "Integrations.tsx": { n: 1, why: "a hint beside the catalog until one is chosen" },
   "OutcomeActions.tsx": { n: 2, why: "notes on what saving needs, not a list" },
   "RunUsage.tsx": { n: 1, why: "a run whose usage is not reported yet, a status" },
   "Assignments.tsx": { n: 1, why: followUp },

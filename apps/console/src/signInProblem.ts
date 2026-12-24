@@ -10,6 +10,9 @@ import { defaultCopy } from "@humagen/components/copy";
 
 const param = "signin";
 
+/** How adding a way to sign in ended, for Settings to say once (SignInMethods.tsx). The router drops it from the address. */
+export const signInAdded: { end?: string | null } = {};
+
 /** Take the reason out of the address, and say what it means; undefined when there is none. */
 export function takeSignInProblem(w: Window = window): string | undefined {
   const url = new URL(w.location.href);

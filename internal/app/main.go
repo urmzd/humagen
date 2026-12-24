@@ -38,6 +38,7 @@ import (
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/blob"
 	"github.com/urmzd/humagen/pkg/call"
+	"github.com/urmzd/humagen/pkg/connectionauth"
 	"github.com/urmzd/humagen/pkg/credref"
 	"github.com/urmzd/humagen/pkg/knowledge"
 	"github.com/urmzd/humagen/pkg/metrics"
@@ -95,6 +96,10 @@ const usage = `usage: humagenctl start [-f PATH] [flags]     run the platform he
        humagenctl deploy [-f PATH] [-o DIR]  run it where the spec's deploy says: local, compose or kubernetes
        humagenctl setup                      answer a few questions (name, sign-in, tools, Slack) and write humagen.yaml
        humagenctl install github|slack       register the GitHub or Slack app in your browser and connect it
+       humagenctl login [--server URL]       sign in to a server in your browser, for the commands below
+       humagenctl logout [--server URL]      end that sign-in
+       humagenctl token [--server URL]       print its token, for a program that calls the API itself
+       humagenctl api [METHOD] PATH [--data JSON]  send one request to the API
        humagenctl create github|slack [flags] connect a surface through the API
        humagenctl store list|install|remove  use the agent store through the API
        humagenctl import sessions|skills|agents  bring sessions, skills and agents from other assistants in, through the API
@@ -170,6 +175,14 @@ func run(o Options, args []string) error {
 		return setupCmd(o, args[1:], os.Stdin, os.Stdout)
 	case "install":
 		return installCmd(o, args[1:], os.Stdin, os.Stdout)
+	case "login":
+		return loginCmd(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	case "logout":
+		return logoutCmd(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	case "token":
+		return tokenCmd(args[1:], os.Stdout, os.Stderr)
+	case "api":
+		return apiCmd(args[1:], os.Stdin, os.Stdout)
 	case "create":
 		return createCmd(args[1:], os.Stdout)
 	case "store":
@@ -428,7 +441,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		policy: pol, groupRoles: groupRoles,
 		mockAddr: *mockAddr, mockPersonas: *mockPersonas,
 		iapAudience: *iapAudience, iapDomain: *iapDomain,
-		getenv: getenv, log: log,
+		getenv: getenv, mail: mailRelay(file.cfg.System, keys), log: log,
 	}
 	// Sign-in is for callers of the API, which a worker does not serve.
 	var authn *httpapi.Authn
@@ -728,6 +741,14 @@ func serve(o Options, args []string, d serveDefaults) error {
 	cfg.RequirePrimaryPerson = cfg.RequirePrimaryPerson || primarySignIn
 	cfg.BlockVoiceEgress = cfg.BlockVoiceEgress || blockVoice
 	cfg.GuardConsolePolicy = cfg.GuardConsolePolicy || getenv("HUMAGEN_DATA_GUARD_CONSOLE_POLICY") == "true"
+	cfg.SlackAppToken = func(ctx context.Context, tenant, team string) (string, error) {
+		for _, app := range slack {
+			if app.tenant == tenant && app.choice.Team == team {
+				return app.botToken(ctx, os.LookupEnv)
+			}
+		}
+		return "", connectionauth.ErrReconnect
+	}
 	p, err := platform.New(cfg)
 	if err != nil {
 		return err
@@ -776,6 +797,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	for _, app := range slack {
 		app.client = slackClients[app.tenant]
+		if app.client != "" {
+			app.given = func() platform.SlackAppTokens { return p.SlackAppTokens(app.tenant, app.choice.Team) }
+		}
 	}
 	noteSlackPeople(p, o.notes)
 	postReleaseNotes(p, file.cfg, release.Running(o.Version.Version), o.Changelog, log)

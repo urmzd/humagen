@@ -69,6 +69,12 @@ type signIns struct {
 	st       state.Store
 	sessions *state.Table[keptSession]
 	logins   *state.Table[login]
+	// commands are humagenctl's sessions, and codes the sign-ins it has yet
+	// to collect (cli_signin.go).
+	commands *state.Table[keptSession]
+	codes    *state.Table[cliGrant]
+	// mailed counts the codes sent by email (signin_email.go).
+	mailed *state.Table[int]
 	// swept is when this process last started a sweep, in Unix seconds.
 	swept atomic.Int64
 }
@@ -78,6 +84,9 @@ func newSignIns(st state.Store) *signIns {
 		st:       st,
 		sessions: state.NewTable[keptSession](st, sessionsNamespace),
 		logins:   state.NewTable[login](st, loginsNamespace),
+		commands: state.NewTable[keptSession](st, cliSessionsNamespace),
+		codes:    state.NewTable[cliGrant](st, cliCodesNamespace),
+		mailed:   state.NewTable[int](st, mailedNamespace),
 	}
 }
 
@@ -104,9 +113,13 @@ func keyOf(secret string) (string, bool) {
 // start records a session for a person a sign-in verified, and returns its
 // cookie.
 func (s *signIns) start(who auth.Kept, now time.Time) (string, error) {
+	return s.startIn(s.sessions, who, now)
+}
+
+func (s *signIns) startIn(in *state.Table[keptSession], who auth.Kept, now time.Time) (string, error) {
 	id := newSecret(now)
 	key, _ := keyOf(id)
-	b := s.sessions.Batch()
+	b := in.Batch()
 	b.Create(signInTenant, key, keptSession{Who: who, Started: now, Seen: now})
 	if err := b.Commit(); err != nil {
 		return "", err
@@ -119,12 +132,16 @@ func (s *signIns) start(who auth.Kept, now time.Time) (string, error) {
 // after the last one written is written, which keeps the session alive for
 // sessionIdle more; a write that loses to another request's is not needed.
 func (s *signIns) session(id string, now time.Time) (keptSession, error) {
+	return s.sessionIn(s.sessions, id, now)
+}
+
+func (s *signIns) sessionIn(in *state.Table[keptSession], id string, now time.Time) (keptSession, error) {
 	key, ok := keyOf(id)
 	if !ok {
 		return keptSession{}, errNoSession
 	}
 	s.maybeSweep(now)
-	it, err := s.sessions.Lookup(signInTenant, key)
+	it, err := in.Lookup(signInTenant, key)
 	if errors.Is(err, state.ErrNotFound) {
 		return keptSession{}, errNoSession
 	}
@@ -132,7 +149,7 @@ func (s *signIns) session(id string, now time.Time) (keptSession, error) {
 		return keptSession{}, err
 	}
 	if !it.Value.live(now) {
-		b := s.sessions.Batch()
+		b := in.Batch()
 		b.DeleteAt(signInTenant, key, it.Version)
 		_ = b.Commit()
 		return keptSession{}, errNoSession
@@ -140,7 +157,7 @@ func (s *signIns) session(id string, now time.Time) (keptSession, error) {
 	if now.Sub(it.Value.Seen) >= sessionRenew {
 		seen := it.Value
 		seen.Seen = now
-		b := s.sessions.Batch()
+		b := in.Batch()
 		b.PutAt(signInTenant, key, seen, it.Version)
 		_ = b.Commit()
 	}
@@ -148,12 +165,14 @@ func (s *signIns) session(id string, now time.Time) (keptSession, error) {
 }
 
 // end removes the session a cookie names.
-func (s *signIns) end(id string) error {
+func (s *signIns) end(id string) error { return s.endIn(s.sessions, id) }
+
+func (s *signIns) endIn(in *state.Table[keptSession], id string) error {
 	key, ok := keyOf(id)
 	if !ok {
 		return nil
 	}
-	return s.sessions.Delete(signInTenant, key)
+	return in.Delete(signInTenant, key)
 }
 
 // grant gives a live session a credential consent for one provider.
@@ -258,7 +277,11 @@ func (s *signIns) maybeSweep(now time.Time) {
 func (s *signIns) sweep(now time.Time) {
 	ctx, cancel := context.WithTimeout(context.Background(), sweepTime)
 	defer cancel()
-	for ns, most := range map[string]time.Duration{sessionsNamespace: sessionMost, loginsNamespace: loginTTL} {
+	for ns, most := range map[string]time.Duration{
+		sessionsNamespace: sessionMost, loginsNamespace: loginTTL,
+		cliSessionsNamespace: sessionMost, cliCodesNamespace: cliCodeTTL,
+		mailedNamespace: mailedWindow,
+	} {
 		page, _, err := s.st.List(ctx, ns, signInTenant, state.Query{Limit: sweepPage})
 		if err != nil {
 			continue

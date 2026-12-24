@@ -25,6 +25,7 @@ await loadTests([
   "/src/instructions-and-memory.dom.test.tsx",
   "/src/share-skill.dom.test.tsx",
   "/src/title-card.dom.test.tsx",
+  "/src/sign-in-methods.dom.test.tsx",
   "/src/system-events.dom.test.tsx",
   "/src/composer-overlay.dom.test.tsx",
   "/src/active-runs.dom.test.tsx",

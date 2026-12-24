@@ -80,6 +80,7 @@ import { ScheduleForm } from "./Schedules.tsx";
 import { rowAction } from "./SessionSections.tsx";
 import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
 import { type AgentSessionSummary, isRootSession, sessionCenter } from "./sessionCenter.ts";
+import { slackChannel, slackRef } from "./slack-ref.ts";
 import {
   ago,
   barHeader,
@@ -1198,12 +1199,10 @@ function MemorySheet({
   );
 }
 
-/** A Slack channel's id as Slack writes it: C for a public channel, G for a private one. */
-const SLACK_CHANNEL = /^[CG][A-Z0-9]{2,}$/;
-
 /**
  * Links a Slack channel to the project: a project channel bound to it, named
- * for it, so a session started there is filed here.
+ * for it, so a session started there is filed here. The channel is its id, or
+ * an address copied from Slack, which becomes the id as it is pasted.
  */
 function SlackForm({
   project,
@@ -1236,23 +1235,32 @@ function SlackForm({
   const link = (e: FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    const id = channel.trim().toUpperCase();
-    if (!SLACK_CHANNEL.test(id)) {
-      setProblem(words.invalid);
+    const read = slackChannel(channel, clients, client);
+    if ("problem" in read) {
+      setProblem(words[read.problem]);
       return;
     }
     setSaving(true);
     setProblem(null);
     coworking
       .createChannel(project, {
-        name: `slack-${id.toLowerCase()}`,
-        slack: { client, channel: id },
+        name: `slack-${read.channel.toLowerCase()}`,
+        slack: { client: read.client ?? client, channel: read.channel },
       })
       .then(onLinked)
       .catch((err: unknown) => {
         fail(setProblem, words.failed)(err);
         setSaving(false);
       });
+  };
+  const enter = (text: string) => {
+    setChannel(text);
+    if (!slackRef(text)) return;
+    const read = slackChannel(text, clients, client);
+    setProblem("problem" in read ? words[read.problem] : null);
+    if ("problem" in read) return;
+    setChannel(read.channel);
+    setClient(read.client ?? client);
   };
   return (
     <form onSubmit={link} className="flex min-w-0 flex-col gap-4">
@@ -1272,11 +1280,10 @@ function SlackForm({
           className={`${field} font-aui-mono`}
           value={channel}
           required
-          maxLength={32}
           autoComplete="off"
           spellCheck={false}
           disabled={saving}
-          onChange={(e) => setChannel(e.target.value)}
+          onChange={(e) => enter(e.target.value)}
         />
       </Label>
       <Problem message={problem} />

@@ -115,7 +115,7 @@ func parseImport(args []string, out io.Writer) (importOptions, error) {
 	fs := flag.NewFlagSet("import "+c.verb, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&c.server, "server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
-	fs.StringVar(&c.token, "token", "env:HUMAGEN_TOKEN", "API bearer token reference; empty disables authentication")
+	fs.StringVar(&c.token, "token", defaultToken, tokenUsage)
 	fs.BoolVar(&c.dryRun, "dry-run", false, "say what would be sent, and send nothing")
 	fs.BoolVar(&c.json, "json", false, "print the result as JSON")
 	switch c.verb {
@@ -249,7 +249,7 @@ func (e *apiError) Error() string {
 	hint := ""
 	switch e.status {
 	case http.StatusUnauthorized:
-		hint = "; set an API token with --token REF or HUMAGEN_TOKEN"
+		hint = signInHint
 	case http.StatusForbidden:
 		hint = "; this token may not do that, use one that may with --token REF or HUMAGEN_TOKEN"
 	}
@@ -346,21 +346,16 @@ func importCmd(args []string, out io.Writer) error {
 	// A dry run of skills reads the library to say what it would do, so it
 	// needs the token; a dry run of anything else sends nothing.
 	if c.token != "" && (!c.dryRun || c.verb == "skills") {
-		// An unset default token is the dev-mode path. An explicit reference
-		// must resolve, so a typo cannot silently become an anonymous request.
-		_, present := os.LookupEnv("HUMAGEN_TOKEN")
-		if c.explicitToken || c.token != "env:HUMAGEN_TOKEN" || (present && strings.TrimSpace(os.Getenv("HUMAGEN_TOKEN")) != "") {
-			rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			api.token, err = credref.Default.Resolve(rctx, c.token)
-			cancel()
-			if err != nil && c.dryRun {
-				// A dry run that cannot read the library says so and still
-				// checks the folders.
-				api.token, err = "", nil
-			}
-			if err != nil {
-				return fmt.Errorf("resolve --token: %w", err)
-			}
+		rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		api.token, err = apiToken(rctx, c.server, c.token, c.explicitToken)
+		cancel()
+		if err != nil && c.dryRun {
+			// A dry run that cannot read the library says so and still
+			// checks the folders.
+			api.token, err = "", nil
+		}
+		if err != nil {
+			return err
 		}
 	}
 	switch c.verb {

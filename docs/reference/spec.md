@@ -115,6 +115,24 @@ spec:
       client_id: humagen
       client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}
       audience: humagen
+      name: ""                               # what the sign-in card calls the issuer when it offers others. Left out: Google, Okta or Microsoft by its address, else SSO
+    google:                                  # Sign in with Google beside another issuer; needs kind oidc and a fixed tenant
+      client_id: 1234567890-abc.apps.googleusercontent.com
+      client_secret: {ref: env:HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET}
+      domains: [acme.com]                    # the Google Workspace domains whose accounts may sign in
+      addresses: [contractor@gmail.com]      # and these accounts. One of the two is required
+    github:                                  # Sign in with GitHub, on the same terms
+      client_id: Iv1.0123456789abcdef
+      client_secret: {ref: env:HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET}
+      organizations: [acme]                  # required: only their members may sign in
+      url: ""                                # a GitHub Enterprise Server. Left out: https://github.com
+    slack:                                   # Sign in with Slack, on the same terms
+      client_id: "1234567890.1234567890"
+      client_secret: {ref: env:HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET}
+      teams: [T0123ABCD]                     # required: the IDs of the workspaces whose members may sign in
+    email:                                   # a code sent by email, on the same terms; needs notifications.email
+      domains: [acme.com]                    # whose mailboxes may sign in; never one like gmail.com
+      addresses: [contractor@example.net]    # and these. One of the two is required
     tenant: {fixed: default}                 # or {claim: org}
     groups: {claim: groups, roles: {admin: [platform-admins], operator: [staff]}}   # admin, manager, operator, viewer
     policy_file: ""                          # an authorization policy (docs/architecture/security.md)
@@ -276,7 +294,7 @@ spec:
     email: {subject: "{name} updates", multiple: "{count} updates wait for you in {name}."}
     terms_url: https://acme.example/terms   # the Terms link under the composer. Left out: no link
 
-  notifications:            # optional outbound delivery; people must also opt in
+  notifications:            # optional outbound delivery; people must also opt in. auth.email sends its codes through email here
     email:
       address: smtp.example.test:587
       from: Humagen <notifications@example.test>
@@ -2136,11 +2154,11 @@ people, the link wins and the server logs it. Once everyone has linked,
 | `machine` | under `tailscale`, `slack-app:<team>`, the subject of the credential the server makes | The subject the app's own credential signs in as, the only credential that may act for linked people and `people`. Under `tailscale` it is refused, since the server knows it. Under every other sign-in it is required with `people`, and without `people` it is what lets the app answer linked people: the subject is the identity provider's to choose, so the server cannot know it. Left out with no `people`, there is no client record and no `HUMAGEN_CLIENT`, and the app answers nobody |
 
 The record is `slack-app-<team id in lowercase>`, such as `slack-app-t0123456`,
-in the workspace the document names. It holds no secret and has no connector:
+in the workspace the document names. It has no connector:
 Slack reaches the app over Socket Mode, never through the server, so the
-record is offered no webhook and `bot_token` is not on it. A client's secrets
-are `env:HUMAGEN_*` references given to its workspace, with a signing secret
-beside the token, and a Socket Mode app has neither to give. So files a person
+record is offered no webhook and has no signing secret. The app runs on this
+document's `bot_token` and `app_token` until an administrator
+[replaces them](clients.md#the-tokens-of-the-slack-app-a-server-starts). So files a person
 attaches in Slack are still not read: the server reads them through a client's
 own connector, which this record does not have, and a message with a file is
 refused as it is with no client.
@@ -2150,10 +2168,10 @@ every start they are made what the file says, people added and removed, and a
 change to them through the API is not kept. Everything else is an
 administrator's, set through [the clients API](clients.md#api) and left alone
 at a start: `default_agent`, `agents`, `home`, `enabled` and the options under
-`slack`. The record starts with `agents: ["*"]` and no default agent, which is
-what the app does with no client: a message that names no agent is answered by
-the default where it lands (the workspace's entry agent, unless a project or a
-channel sets another), and a person may name any agent they may use. The record
+`slack`. The record starts with `agents: ["*"]` and no default agent, so it
+follows the workspace's default
+([the default a client inherits](clients.md#the-default-a-client-inherits)),
+and a person may name any agent they may use. The record
 cannot be deleted through the API.
 
 A file that stops mapping people, or turns the surface off, takes the machine

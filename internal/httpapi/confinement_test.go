@@ -699,7 +699,7 @@ func (h hidden) unplaced(path, param string) bool {
 	case param == "variant", param == "client", param == "handle", param == "provider":
 		// A tool provider is the workspace's: everyone in it may connect to it.
 		return true
-	case strings.HasPrefix(path, "/api/knowledge/"), strings.HasPrefix(path, "/api/clients/"), strings.HasPrefix(path, "/api/model-providers/"):
+	case strings.HasPrefix(path, "/api/knowledge/"), strings.HasPrefix(path, "/api/clients/"), strings.HasPrefix(path, "/api/v1/clients/"), strings.HasPrefix(path, "/api/model-providers/"):
 		return true
 	case strings.HasPrefix(path, "/api/branding/"):
 		// Branding is the workspace's: everyone in it reads its fonts.
@@ -791,7 +791,7 @@ func (h hidden) value(path, param string) (string, bool) {
 			return h.message, true
 		case prefix("/api/artifacts/"):
 			return h.artifact, true
-		case prefix("/api/clients/"):
+		case prefix("/api/clients/"), prefix("/api/v1/clients/"):
 			return h.client, true
 		case prefix("/api/alerts/"):
 			return h.alert, true

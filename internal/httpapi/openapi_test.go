@@ -1202,7 +1202,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixtureWith(t, platform.Config{Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
+	f := newFixtureWith(t, platform.Config{ConnectionCheckHTTP: &http.Client{Transport: slackSays{team: "T0SERVED", bot: "xoxb-1", app: "xapp-1"}}, Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
 		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
 			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
@@ -1254,6 +1254,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	exerciseDataGuardContract(t, c)
 	exerciseMemoryAskContract(t, c)
 	exerciseReadinessContract(t, c)
+	exerciseSignInContract(t, c)
 	sessionContract := exerciseSessionContract(t, c)
 	exerciseBrowserContract(t, c, sessionContract["token"])
 	contractSource(t, f, c, sourceFake)
@@ -2596,6 +2597,15 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "GET", "/api/v1/projects", "/api/v1/projects?act_as_user=U01ANA", "", http.StatusBadRequest)
 	c.call(acme, "GET", "/api/v1/projects", "/api/v1/projects?act_as_client=support&act_as_user=U01ANA", "", http.StatusNotFound)
 	c.call(acme, "PUT", "/api/v1/clients/{id}", "/api/v1/clients/support", `{"name":"Support","surface":"slack","identity":{"app_id":"A01CONTRACT","team":"T01ABCDEF"},"default_agent":"helper","agents":["*"],"slack":{"sessions":true},"enabled":false}`, http.StatusOK)
+	// Only the Slack app the server starts has tokens of its own to replace:
+	// any other client's are on its record.
+	c.call(acme, "PUT", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/support/app-tokens", `{"bot_token":{"value":"xoxb-1"}}`, http.StatusBadRequest)
+	c.call(acme, "DELETE", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/support/app-tokens", "", http.StatusBadRequest)
+	if _, err := f.p.ApplySlackApp(t.Context(), "acme", "file", platform.SlackApp{Team: "T0SERVED", Machine: "slack-app:T0SERVED"}); err != nil {
+		t.Fatal(err)
+	}
+	c.call(acme, "PUT", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/slack-app-t0served/app-tokens", `{"bot_token":{"value":"xoxb-1"},"app_token":{"value":"xapp-1"}}`, http.StatusOK)
+	c.call(acme, "DELETE", "/api/v1/clients/{id}/app-tokens", "/api/v1/clients/slack-app-t0served/app-tokens", "", http.StatusOK)
 
 	// Channels, experts and shared threads. A person posts; a credential
 	// posts only for a person it acts for. From here Ana signs in as a
@@ -3485,6 +3495,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/catalog/connectors/{name}/login": `{"ref":"op://People/svc-globex/x"}`,
 		"/api/graph/nodes/{id}/owner":          `{"action":"confirm"}`,
 		"/api/images/{id}":                     `{"warm":true}`,
+		"/api/v1/clients/{id}/app-tokens":      `{"bot_token":{"value":"xoxb-1"}}`,
 		"/api/library/proposals/{id}/approve":  `{}`, "/api/library/proposals/{id}/decline": `{"reason":"No"}`,
 		"/api/library/skills/{id}/versions/{version}/propose": `{}`,
 		"/api/v1/me/background/{id}/lifetime":                 `{"lifetime":"detached"}`,
@@ -3666,6 +3677,7 @@ var unexercised = map[string]string{
 	"PUT /api/v1/me/app-state 429":                                    "a new key in a group of 1000 records, covered by TestAProgramsAppStateIsBounded",
 	"POST /api/v1/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
 	"POST /api/v1/files/shares 409":                                   "an opaque share ID collided during its atomic creation",
+	"POST /api/v1/me/sign-ins/{provider} 503":                         "the sign-in could not be recorded, the same loginURL failure /auth/login is tested with in session_test.go",
 	"DELETE /api/v1/files/shares/{id} 409":                            "concurrent revocation lost the write after reading the grant",
 	"PUT /api/v1/clients/{id}/repositories/{owner}/{repo} 429":        "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
 	"POST /api/v1/agents/{name}/slack-app 404":                        "an agent that does not exist, the same seenAgent and catalog read the GET covers",

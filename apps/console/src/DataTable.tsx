@@ -203,7 +203,7 @@ export function DataTable<T>({
                 {control && (
                   <TableCell className={`${cell} relative z-10 w-10 !px-2 !py-0 ${controlHidden}`}>
                     {/* No taller than its row, so a row with a menu is as tall as one without. */}
-                    {control(row)}
+                    <div className="flex items-center justify-end">{control(row)}</div>
                   </TableCell>
                 )}
               </TableRow>

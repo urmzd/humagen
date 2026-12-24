@@ -29,10 +29,20 @@ func (s configuredEmail) Send(ctx context.Context, message notifications.EmailMe
 	}
 	return sender.Send(ctx, message)
 }
+
+// mailRelay is the relay the System document names, for notifications and
+// sign-in codes alike, or nil.
+func mailRelay(system spec.System, keys credref.Resolver) notifications.EmailSender {
+	if email := system.Spec.Notifications.Email; email != nil {
+		return configuredEmail{spec: *email, keys: keys}
+	}
+	return nil
+}
+
 func emailConfiguration(system spec.System, publicURL string, keys credref.Resolver) *platform.EmailConfig {
 	email := system.Spec.Notifications.Email
 	if email == nil {
 		return nil
 	}
-	return &platform.EmailConfig{Sender: configuredEmail{spec: *email, keys: keys}, PublicURL: publicURL, Recipients: email.Recipients, Workers: email.Workers}
+	return &platform.EmailConfig{Sender: mailRelay(system, keys), PublicURL: publicURL, Recipients: email.Recipients, Workers: email.Workers}
 }

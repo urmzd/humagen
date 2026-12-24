@@ -1503,9 +1503,6 @@ export const defaultCopy = {
       "Import the selected copy, then attach it to the context below after the provider import succeeds.",
     health: "Context Health",
     healthHint: "Where readable sources come from, how fresh they are and who depends on them.",
-    integrations: "Integrations",
-    integrationsHint:
-      "Connect systems, choose resources, link projects and review access, events and actions.",
     connect: "Connect",
     resources: "Resources",
     links: "Links",
@@ -1514,32 +1511,28 @@ export const defaultCopy = {
     actions: "Actions",
     capabilities: "Connection Capabilities",
     subscriptions: "Event Subscriptions",
-    registeredActions: "Registered Actions",
     capabilitiesHint:
       "These limits only tighten this installed connection. Agent grants, project policies and external permissions still apply.",
-    noRegisteredActions: "No outbound actions are registered for this connection.",
-    managedCapabilities: "The server configuration manages this connection.",
-    legacyCapabilities:
-      "Existing default behavior is active. Saving records an explicit allow-list; clearing all choices denies all.",
-    deliverOutcomes: "Deliver Outcomes",
-    saveCapabilities: "Save Connection Limits",
     direction: "Bridge Direction",
     directions: { two_way: "Two Way", inbound: "Inbound Only", outcomes: "Outcomes Only" },
-    directionHint:
-      "Changing a bridge requires project ownership and connection permissions. Private sources and activity never cross it.",
-    saveDirection: "Save Direction",
     bindingChanged: "The channel binding changed. Reload before changing its direction.",
     eventNames: {
-      app_mention: "App Mentions",
+      app_mention: "App mentions",
       message: "Messages",
-      slash_command: "Slash Commands",
-      issue_comment: "Issue Comments",
-      pull_request_review_comment: "Pull Request Review Comments",
-      pull_request_review: "Pull Request Reviews",
+      slash_command: "Slash commands",
+      reaction_added: "Reactions added",
+      reaction_removed: "Reactions removed",
+      issue_comment: "Issue comments",
+      pull_request_review_comment: "Pull request review comments",
+      pull_request_review: "Pull request reviews",
+      pull_request_review_thread: "Resolved review threads",
+      reaction: "Reactions",
       issues: "Issues",
-      pull_request: "Pull Requests",
+      pull_request: "Pull requests",
+      check_run: "Check results",
+      workflow_run: "Workflow results",
+      push: "Pushes",
     },
-    refreshCapabilities: "Reload Connection Limits",
     bridgeSemantics:
       "Inbound Only mirrors human messages passively without waking agents or sending output. Outcomes Only ignores incoming human messages and delivers permitted outcomes and decisions.",
 
@@ -1556,21 +1549,11 @@ export const defaultCopy = {
     noSuggestions: "No pending readable suggestions.",
     matchedRules: "Matched Rules",
     verifiedResource: "Verified Resource",
-    ruleDraftHint:
-      "A suggested rule is a draft. Preview it and save explicitly; linking this resource remains a separate decision.",
     saveAccess: "Save Access Mode",
-    connectionType: "Connection Type",
     connectSystem: "Connect a System",
-    messaging: "Slack or GitHub App",
-    externalSource: "Drive or Notion Source",
     cancel: "Cancel",
     close: "Close",
     saved: "Saved",
-    emptyEvents: "No readable events in the last 24 hours.",
-    eventsHint:
-      "Recorded events in the past 24 hours. Receipt does not prove an outbound reply was delivered.",
-    connectHint:
-      "Configure an installed app, or connect your own source reference. No connection is labelled live until provider work succeeds.",
     allSystems: "All Systems",
     systems: "Connected Systems",
     sources: "Context Sources",
@@ -1622,7 +1605,6 @@ export const defaultCopy = {
     stop: "Stop After Stale Hours",
     save: "Save",
     sourceDetail: "Open Source",
-    noSelection: "Select a system or source.",
     importing: "Importing",
     indexing: "Indexing",
     live: "Live / In Sync",
@@ -1639,8 +1621,6 @@ export const defaultCopy = {
     edit: "Edit Rule",
     previewCandidate: "Unsaved Rule",
     previewBeforeSave: "Preview matching resource metadata before saving an enabled rule.",
-    workspaceEvents:
-      "This activity covers the whole workspace for this system. It does not identify a particular installed app.",
     ruleTitle: "Auto-link Rules",
     ruleHint:
       "Rules match existing resource attributes. Conflicting destinations always become suggestions. Matching never grants source access.",
@@ -1668,7 +1648,6 @@ export const defaultCopy = {
     link: "Link",
     ignore: "Ignore",
     turnRule: "Turn Into Rule",
-    noBindings: "No readable channel bindings.",
     bindings: "Slack Channel Bindings",
     routing: "Routing",
     defaultAgent: "Default Agent",
@@ -1676,17 +1655,12 @@ export const defaultCopy = {
     allowed: "Allowed Agents",
     enabled: "Enabled",
     disabled: "Disabled",
-    eventHint:
-      "Only enabled clients receive signed events. The server enforces the configured agent allow-list and channel bindings.",
     noEventEditor: "This server does not expose editable event subscriptions for this connection.",
     policy: "Workspace Action Policy",
     policyHint:
       "These are workspace restrictions. Project policy, agent policy, tool grants and external credentials can tighten them further.",
-    noPolicy: "No workspace override is recorded; inherited restrictions still apply.",
-    policyUnavailable: "Action policy could not be read with your permissions.",
     allow: "Allow",
     ask: "Ask",
-    neverAction: "Never",
     policies: "Open Policies",
     reconnectRequired:
       "Your access needs reconnecting. Save your own credential reference, then retry.",
@@ -2828,69 +2802,230 @@ export const defaultCopy = {
     askAdmin: "Ask a workspace admin to connect one.",
     failed: "The Slack app could not be read or connected.",
   },
-  clientConnect: {
-    heading: "Connect a system",
-    open: "Connect a System",
-    intro:
-      "Install your Slack app or GitHub App first, then provide its credentials here. Saving configures the connection; a real reply verifies it works.",
-    invalidDefaultAgent:
-      "The default must name one agent. Use letters, digits, underscores or dashes, starting with a letter or digit.",
-    invalidAgents:
-      "List individual agent names, separated by commas. This form does not grant access to every agent.",
-    invalidGithubLogin:
-      "Give the GitHub App's own login, such as your-app[bot], so mentioning it can reach the default agent.",
-    credentialsRequired: "Give both a token and a signing secret.",
-    failed: "The connection could not be created. Try again.",
-    system: "System",
-    slack: "Slack",
-    github: "GitHub",
-    id: "Connection ID",
-    idHint: "A unique name of up to 40 lowercase letters, digits and dashes.",
-    name: "Name",
-    slackTeam: "Slack team ID",
-    slackTeamPlaceholder: "T0123ABC",
-    githubAccounts: "GitHub accounts",
-    githubAccountsHint: "Account or organization names, separated by commas.",
-    installation: "Installation ID (optional)",
-    botLogin: "GitHub bot login",
-    botLoginHint:
-      "The app's own GitHub login, such as your-app[bot]. Required with a default agent so native @mentions can reach it.",
-    botLoginPlaceholder: "your-app[bot]",
-    app: "App ID (optional)",
-    defaultAgent: "Default agent (optional)",
-    defaultAgentHint:
-      "Answers messages that name no agent. With no default and no allowed agents, nothing can run.",
-    allowedAgents: "Other allowed agents (optional)",
-    allowedAgentsHint:
-      "Individual agent names, separated by commas. No access is granted by default.",
-    credentialHint:
-      "Credential values are stored by the server and never shown again. An environment reference must be permitted by your workspace operator. For GitHub, give an installation token, or the GitHub App's private key with its App ID and Installation ID so the server mints and refreshes installation tokens.",
-    people: "People mapping (optional)",
-    peopleHint: (surface: "slack" | "github") =>
-      surface === "slack"
-        ? "Map Slack member IDs to Humagen subjects, such as U0123ABCDEF=alice, one per line or separated by commas."
-        : "Map GitHub logins to Humagen subjects, such as octocat=alice, one per line or separated by commas.",
-    peoplePlaceholder: (surface: "slack" | "github") =>
-      surface === "slack" ? "U0123ABCDEF=alice" : "octocat=alice",
-    peopleLabel: "People",
-    peopleMapped: (count: number) => `${count} mapped`,
-    tokenSource: "Token source",
-    signingSource: "Signing secret source",
-    value: "Value",
-    reference: "Environment reference",
-    token: "Token",
-    tokenReference: "Token reference",
-    tokenPlaceholder: "env:HUMAGEN_SLACK_TOKEN",
-    signing: "Signing secret",
-    signingReference: "Signing secret reference",
-    signingPlaceholder: "env:HUMAGEN_SLACK_SIGNING_SECRET",
-    connecting: "Connecting…",
-    connect: "Connect",
-    emptyAdmin:
-      "Connect an installed Slack app or GitHub installation. Its secrets are written once and never shown again.",
-    emptyReader: "An administrator can connect a Slack app or GitHub installation.",
-    webhook: (surface: "slack" | "github") =>
-      `Your app must send signed events to the server's integration listener at /connectors/${surface}. Your workspace operator provides its public address.`,
+  /** Settings, Apps: the Slack and GitHub apps the workspace answers through, and one app's own page. */
+  installedApps: {
+    title: "Apps",
+    surfaces: { slack: "Slack", github: "GitHub" },
+    failed: "The apps could not be read.",
+    retry: "Try Again",
+    missing: "That app is not installed here.",
+    seeAll: "See Apps",
+    /** The workspace's own default, which an app that names none inherits. */
+    fallback: {
+      title: "Workspace default",
+      label: "Answers when nobody is named",
+      hint: "Every app that names no default of its own follows this.",
+      entry: (agent: string) => `${agent} (built in)`,
+      saved: "Workspace default saved",
+    },
+    /** The one word for adding an app, and for a setting an app cannot work without. */
+    setUp: "Set Up",
+    setUpNamed: (surface: string) => `Set Up ${surface}`,
+    setup: {
+      title: (surface: string) => `Set up ${surface}`,
+      way: "How to add it",
+      signIn: "Sign In",
+      tokens: "Tokens",
+      signInHint: {
+        slack: "Slack asks which workspace to add Humagen to. Each one gets settings of its own.",
+        github: "GitHub asks which account and repositories to give Humagen.",
+      },
+      go: (surface: string) => `Continue to ${surface}`,
+      team: "Slack team ID",
+      accounts: "GitHub accounts",
+      accountsHint: "Accounts or organizations, separated by commas.",
+      app: "App ID (optional)",
+      appHint: "Needed for a second app in the same Slack workspace.",
+      installation: "Installation ID (optional)",
+      events: {
+        slack: "Point the app's events at /connectors/slack on this server.",
+        github: "Point the app's webhook at /connectors/github on this server.",
+      },
+      done: (name: string) => `${name} is set up`,
+    },
+    disconnectAll: "Disconnect All",
+    disconnectAllAsk: (surface: string) =>
+      `Turn off every ${surface} installation and forget its access?`,
+    more: (name: string) => `More for ${name}`,
+    none: { slack: "Not in Slack yet", github: "Not on GitHub yet" },
+    adminInstalls: "A workspace administrator installs apps.",
+    columns: { app: "App", answers: "Answers" },
+    on: "On",
+    off: "Off",
+    nobody: "Nobody answers",
+    /** Beside a default the app does not name itself. */
+    inherited: "from the workspace",
+    team: (id: string) => `Workspace ${id}`,
+    installation: (id: string) => `Installation ${id}`,
+    app: (id: string) => `App ${id}`,
+    /** Beside an app the platform configures, which is only read here. */
+    platform: "Platform",
+    /** Who owns the record, where the console cannot change it. */
+    managed: {
+      env: "The platform configures this app, in its environment.",
+      file: "The platform configures this app, in its workspace file.",
+      static: "The platform configures this app, in its code.",
+    } as Record<string, string>,
+    sections: {
+      general: "General",
+      channels: "Channels",
+      repositories: "Repositories",
+      rules: "Rules",
+      people: "People",
+      links: "Links",
+      capabilities: "Events and Actions",
+      activity: "Activity",
+    },
+    /** The rows that open a page of their own, each with how it stands now. */
+    places: {
+      title: {
+        slack: "Channels, people and access",
+        github: "Repositories, people and access",
+      },
+      linked: (n: number) => (n === 0 ? "None linked" : `${n} linked`),
+      named: (n: number) => (n === 0 ? "None named" : `${n} named`),
+      rules: (n: number) => (n === 0 ? "No rules" : n === 1 ? "1 rule" : `${n} rules`),
+      everything: "Everything on",
+      limited: (events: number, actions: number) =>
+        `${events} ${events === 1 ? "event" : "events"}, ${actions} ${actions === 1 ? "action" : "actions"}`,
+      nothing: "Takes nothing in yet",
+      nothingHint: "Turn on the events it takes in and what it may do.",
+      silent: "May not reply yet",
+      silentHint: "It takes messages in. Turn on Post results and decisions to let it answer.",
+    },
+    state: {
+      title: "State",
+      enabled: "Answers here",
+      enabledHint: "When off, it takes nothing in and sends nothing.",
+      name: "Name",
+      access: "Access",
+    },
+    answers: {
+      title: "Who answers",
+      agent: "Default agent",
+      own: "Answers a message that names no agent.",
+      follow: (agent: string) => `Workspace default (${agent})`,
+      followNone: "Workspace default (none)",
+      follows: (agent: string) => `Follows the workspace, whose default is ${agent}.`,
+      followsEntry: (agent: string) => `The workspace names no default, so ${agent} answers.`,
+      nobody:
+        "Nobody answers a message that names no agent: the workspace's default is not one this app may reach.",
+      /** The entry agent takes a chat first wherever the app may reach it. */
+      entryFirst: (entry: string, agent: string) =>
+        `${entry} takes each chat first and calls ${agent} when it fits. To have ${agent} answer directly, limit this app to it.`,
+      only: "Limit",
+      reach: "Agents it may reach",
+      any: "Any Agent",
+      some: "Only These",
+      someLabel: "Which agents",
+      add: "Add an agent",
+      someEmpty: "Only its default agent",
+    },
+    home: {
+      title: "Where its sessions go",
+      project: "Project",
+      projectHint: {
+        slack:
+          "For channels that are not linked to a project. Direct messages go to each person's Personal project.",
+        github: "For repositories that are not linked to a project.",
+      },
+      channel: "Channel",
+      workspace: "Workspace",
+    },
+    github: {
+      title: "On GitHub",
+      login: "App login",
+      loginHint:
+        "Such as humagen[bot]. People can mention the app by it, and it reacts to what it is working on.",
+      review: "Review pull requests automatically",
+      reviewHint: "The default for repositories with no setting of their own.",
+      write: "Repositories other surfaces may change",
+      writeHint: "A run started in Slack or here may write only to these.",
+      writeEmpty: "None",
+      writeAdd: "owner/repository",
+      push: "Push fixes to a pull request's branch",
+      pushHint: "For someone who may write to that repository.",
+      fix: "Open draft pull requests with fixes",
+    },
+    credentials: {
+      title: "Credentials",
+      bot: "Bot token",
+      appToken: "App-level token",
+      signing: "Signing secret",
+      key: "Token or private key",
+      keyHint: "An installation token, or the app's private key with its app and installation IDs.",
+      webhook: "Webhook secret",
+      missing: "Not set",
+      stored: "Stored here",
+      source: "Where credentials come from",
+      sources: { platform: "Platform", stored: "Stored Here", reference: "Reference" },
+      sourceHint: {
+        platform: "The tokens the platform starts this app with.",
+        stored: "Kept by this workspace and never shown again.",
+        reference: "A name in the server's environment that the platform gave this workspace.",
+      },
+      change: "Change",
+      changeTitle: "Change credentials",
+      save: "Save",
+      keep: "Leave empty to keep the one in use",
+      saved: "Credentials saved",
+      restarting: "Credentials saved. The app restarts in a few seconds.",
+      oneNeeded: "Give at least one.",
+      bothNeeded: "Give both.",
+      checked: "Slack checks each token before it replaces the one in use.",
+      consent: {
+        slack: "Slack gave Humagen this access when the app was added.",
+        github: "GitHub gives Humagen a short-lived key for this account each time.",
+      },
+      granted: "Granted by sign-in",
+      reconnect: "Reconnect",
+    },
+    people: {
+      title: "Who people are",
+      hint: {
+        slack: "One per line: a Slack member ID, then the person, as in U0123ABCDEF=ana.",
+        github: "One per line: a GitHub login, then the person, as in octocat=ana.",
+      },
+      label: "People",
+      fromFile: "The server's workspace file names these people.",
+      none: "Nobody is mapped",
+      badLine: (line: string) => `"${line}" is not an ID, an equals sign and a person.`,
+    },
+    channels: {
+      title: "Linked channels",
+      none: "No Slack channel is linked to a project yet",
+      hint: "Link one from the project it belongs to.",
+      direction: (channel: string) => `Direction of ${channel}`,
+    },
+    capabilities: {
+      events: "Takes in",
+      actions: "May do",
+      outcomes: "Post results and decisions",
+      noActions: "This app offers no actions",
+      policies: "Action Policies",
+      all: "Turn On All",
+      defaults: "Nothing is limited yet. Changing one of these keeps the rest as they are.",
+    },
+    activity: {
+      title: "Last 24 hours",
+      hint: (surface: string) => `Everything recorded from ${surface}, across its apps.`,
+      none: "Nothing in the last 24 hours",
+    },
+    limits: {
+      title: "Limits",
+      label: "Runs this app starts",
+      none: "The workspace's limits",
+      atOnce: (n: number) => `${n} at once`,
+      per: (n: number, period: string) => `${n} a ${period}`,
+    },
+    remove: "Remove",
+    removeAsk: (name: string) => `Remove ${name} and its credentials?`,
+    disconnectAsk: (name: string) => `Remove only ${name} and its settings?`,
+    removed: (name: string) => `${name} removed`,
+    save: "Save",
+    cancel: "Cancel",
+    saved: "Saved",
+    saveFailed: "The change could not be saved.",
   },
   notifications: {
     title: "Notifications",
@@ -4184,6 +4319,21 @@ export const defaultCopy = {
     soon: "You’re signed in. A workspace admin needs to grant you access.",
     signOut: "Sign Out",
     signIn: "Sign In",
+    /** After Sign Out, on the sign-in card. */
+    signedOut: "You’re signed out.",
+    /** The same, for someone who may still be signed in to the provider that let them in. */
+    signedOutHere: (provider = "your identity provider") =>
+      `You’re signed out. On a shared computer, sign out of ${provider} too.`,
+    /** The browser is signed out, and the server still holds the session. */
+    sessionKept:
+      "This browser is signed out, but the server could not end the session. It ends within 24 hours.",
+    /** Sign Out did not reach the server. */
+    signOutFailed:
+      "Sign-out did not finish, so you may still be signed in here. Check your connection, then try again.",
+    /** Beside the way to sign in this browser chose last. */
+    lastUsed: "Last used",
+    /** Each way to sign in, when the server offers several. */
+    continueWith: (provider: string) => `Continue with ${provider}`,
     /** In place of the console when the server cannot be reached, with a way to try again. */
     unreachable: "The platform is not reachable. Check your connection, then try again.",
     tryAgain: "Try Again",
@@ -4193,10 +4343,38 @@ export const defaultCopy = {
       expired: "This sign-in took too long and expired. Sign in again.",
       refused: "Your identity provider did not sign you in.",
       unverified: "This sign-in could not be verified. Sign in again.",
+      outsider: "That account may not sign in here. Use another, or ask an admin.",
       tailnet: "Open this page from your own device on the tailnet.",
       iap: "Open this page at its own address, where Google signs you in.",
       unavailable: "Sign-in is unavailable right now. Try again in a moment.",
       unknown: "This sign-in did not finish. Sign in again.",
+    },
+  },
+  /** Settings > Profile: the ways a person signs in, when the server offers several. */
+  signInMethods: {
+    title: "Sign-in methods",
+    current: "You are signed in with it now",
+    add: "Add",
+    addNamed: (provider: string) => `Add ${provider}`,
+    remove: "Remove",
+    removeNamed: (provider: string) => `Remove ${provider}`,
+    /** Why Add is off, for a person who came in another way. */
+    needsMain: (main: string) => `Sign in with ${main} to add it`,
+    unread: "Your sign-in methods could not be read.",
+    addFailed: "That sign-in could not be added.",
+    removeFailed: "That sign-in could not be removed.",
+    /** Why one was not added, by the reason the server gives. */
+    problems: {
+      refused: "The provider did not sign you in, so nothing was added.",
+      unverified: "That sign-in could not be verified, so nothing was added.",
+      stale:
+        "Google did not verify a fresh sign-in. Sign out of Google in this browser. Then choose Add and sign in to the same Google account.",
+      outsider: "That account may not sign in here. Use another, or ask an admin.",
+      taken: "That account signs in somebody else here, or you added another one.",
+      elsewhere: "Your session ended before the sign-in was added. Add it again.",
+      account: "You signed in as somebody else, so nothing was added.",
+      unavailable: "Sign-in is unavailable right now. Try again in a moment.",
+      unknown: "That sign-in was not added. Try again.",
     },
   },
   /** A page of the console whose code could not be read, as after an update or without a network. */
@@ -4325,7 +4503,8 @@ export const defaultCopy = {
      * shown on its row and opened under it. A suggestion only; it settles nothing.
      */
     triage: {
-      label: "Suggested triage",
+      /** The panel a row opens: the facts, then the suggestion. */
+      label: "Alert details",
       /** An alert's chevron: its suggested triage, and on a phone its actions. */
       more: (title: string) => `More about ${title}`,
       severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
@@ -4336,8 +4515,10 @@ export const defaultCopy = {
       pending: (agent: string) =>
         `${agent} is looking at it. The rules' suggestion shows until then.`,
       cause: "Probable cause",
-      next: "Next step",
+      next: "Suggested next step",
       related: "Related alerts",
+      /** Why these are listed: how the rules find them, and what a triage agent picks from. */
+      relatedWhy: "Same agent, 7 days before",
       /** The workspace setting that chooses the triage agent. */
       setting: "Triage agent",
       settingDescription:
@@ -4345,11 +4526,62 @@ export const defaultCopy = {
       none: "None, the rules suggest",
       /** Sets the alert's priority to the one the triage's severity suggests. */
       usePriority: "Use This Priority",
-      /** Says the triage is wrong; an agent's waits in its Evals review. */
-      notRight: "Not Right",
+      /** Says the triage is wrong; an agent's waits in its Evals review. It names what it is about, since the alert's own actions are near. */
+      notRight: "Mark Suggestion Wrong",
+      /** Describes that button: what it leaves alone. */
+      notRightHint: "Rates the suggestion only. The alert stays as it is.",
       applied: (priority: string) => `Its priority is in use: ${priority}.`,
-      wrong: "Marked not right.",
+      wrong: "Marked wrong",
       judgeFailed: "That could not be saved. Try again.",
+    },
+    /**
+     * What an alert's row opens, as a card: what happened in a few words, one
+     * thing to do about it, and its facts. What is not known is said, never
+     * guessed.
+     */
+    detail: {
+      where: "Details",
+      session: "Session",
+      /** The session's link where its name could not be read. */
+      openSession: "Open session",
+      run: "Run",
+      copyRun: "Copy run ID",
+      project: "Project",
+      id: "Alert",
+      /** The last tool the run called, which is as near to a stage as its record comes. */
+      lastStep: "Last step",
+      stepFailed: "Failed",
+      noStep: "None",
+      stepsGone: "Not recorded",
+      tries: (n: number) => `${n} tries`,
+      reading: "Reading the run",
+      runUnread: "The run could not be read.",
+      runNone: "No run recorded.",
+      /** Why a run failed, as a headline. The error's own words go under it only where they say more. */
+      causes: {
+        no_model_provider: "No model provider",
+        credential: "Key refused",
+        provider_credential: "Model key refused",
+        budget: "Spending limit reached",
+        rate_limited: "Service busy",
+        provider_rate_limited: "Model provider busy",
+        permission_denied: "Permission denied",
+        timeout: "Ran out of time",
+        unavailable: "Service did not answer",
+        failed_steps: "Several steps failed",
+        max_iterations: "Ran out of steps",
+        output_limit: "Answer too long",
+        undeliverable: "Answer not delivered",
+        max_attempts: "Failed on every try",
+        unknown: "Stopped on an error",
+        data_guard: "Held by the data guard",
+        provider_error: "Model provider error",
+        provider_timeout: "Model did not answer",
+        sandbox: "Sandbox failed",
+        checkout: "Repository checkout failed",
+        refused_tool: "Tool call refused",
+        missing_connection: "Connection missing",
+      },
     },
   },
   /** A text file attached to a message, shown as a card that opens it. */
@@ -6033,7 +6265,14 @@ export const defaultCopy = {
     /** The toggle for a schedule that posts its answer in its project, as a Weekly Update does. */
     sendProject: "Its Project",
     connection: "Connection",
-    slackChannel: "Slack channel id",
+    slackChannel: "Slack channel",
+    slackChannelHint: "Paste its link from Slack, or its ID",
+    /** Why what was entered names no channel to post in. */
+    slackProblem: {
+      invalid: "Paste a link to a Slack channel, or an ID that starts with C or G.",
+      direct: "That link is to a direct message. A schedule posts in channels only.",
+      workspace: "No connected Slack app is in that link's workspace.",
+    },
     githubIssue: "Issue",
     sentTo: (deliver: string | undefined, to: string | undefined) =>
       deliver === "slack"
@@ -6622,9 +6861,12 @@ export const defaultCopy = {
         addLabel: "Add External Reference",
         viewLabel: "View External References",
         client: "Slack app",
-        channel: "Slack channel ID",
-        channelHint: "Starts with C, or G for a private channel",
-        invalid: "Use a Slack channel ID that starts with C or G.",
+        channel: "Slack channel",
+        channelHint: "Paste its link from Slack, or its ID",
+        /** What was entered names no channel. */
+        invalid: "Paste a link to a Slack channel, or an ID that starts with C or G.",
+        direct: "That link is to a direct message. Only a channel can be linked to a project.",
+        workspace: "No connected Slack app is in that link's workspace.",
         noClients: "No Slack app is connected",
         /** Under No Slack app is connected: it opens Slack in Apps. */
         connect: "Connect Slack",

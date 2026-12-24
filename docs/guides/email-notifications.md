@@ -50,6 +50,11 @@ account cannot opt in through a direct API call. Email consent has a separate
 read version: stale changes return 409, and the console refreshes the current
 email choice while preserving the person's edited briefing.
 
+The same relay sends the codes of
+[sign-in by email](../architecture/security.md#sign-in-with-a-code-by-email),
+when `auth.email` is set. Those need no entry in `recipients` and no opt-in. A
+relay that is there for them alone leaves `recipients` out.
+
 Delivery runs without an open browser, on the leader. It sends to the people
 who have email due, not to every mapped account in turn. A person is due when
 an inbox change may concern them (the inbox's change notices), when a digest

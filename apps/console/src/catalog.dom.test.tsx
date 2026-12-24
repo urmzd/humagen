@@ -107,7 +107,7 @@ test("an empty catalog leads to the canonical connection setup", async () => {
 
 test("New Source groups storage capability and configures indexed collection", async () => {
   const { SourceCatalog } = await import("./SourceCatalog.tsx");
-  const { ConnectSource } = await import("./Integrations.tsx");
+  const { ConnectSource } = await import("./ConnectSource.tsx");
   let provider = "";
   const picker = render(
     <SourceCatalog

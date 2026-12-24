@@ -11,19 +11,24 @@ import {
   type Source,
   type SuiteView,
 } from "./api.ts";
+import { ConnectSource } from "./ConnectSource.tsx";
 import { Evals } from "./Evals.tsx";
-import { ConnectSource } from "./Integrations.tsx";
+import { LinkRules } from "./LinkRules.tsx";
 import type { SourceTab } from "./route.ts";
+import { SettingsGroup } from "./SettingsParts.tsx";
 import { SourceCatalog, SourceCatalogLead, type SourceChoice } from "./SourceCatalog.tsx";
 import {
+  SourceAccessMode,
   SourceAttachments,
   SourceLifecycle,
   SourceResources,
   SourceSyncSettings,
+  sourceProblem,
 } from "./SourceLifecycle.tsx";
 import { addTextFiles } from "./sourceUpload.ts";
 import {
   ago,
+  boxedRow,
   button,
   Chip,
   Confirm,
@@ -113,6 +118,7 @@ export function Knowledge({
   tab = "documents",
   onSelect,
   canWrite,
+  canLink = false,
   canEval,
   canRun = false,
   onChanged,
@@ -129,6 +135,8 @@ export function Knowledge({
   tab?: SourceTab;
   onSelect: (source: string | null, tab?: SourceTab) => void;
   canWrite: boolean;
+  /** The reader may set what links a source to projects, which the server holds to clients:write. */
+  canLink?: boolean;
   canEval: boolean;
   /** The reader may start runs, so may continue an imported conversation. */
   canRun?: boolean;
@@ -163,6 +171,7 @@ export function Knowledge({
         usedBy={readers(current.name)}
         suites={suites}
         canWrite={canWrite}
+        canLink={canLink}
         canEval={canEval}
         canRun={canRun && !!onOpenThread}
         onChanged={onChanged}
@@ -329,6 +338,7 @@ function SourceDetail({
   usedBy,
   suites,
   canWrite,
+  canLink,
   canEval,
   canRun,
   onChanged,
@@ -344,6 +354,7 @@ function SourceDetail({
   usedBy: string[];
   suites: SuiteView[];
   canWrite: boolean;
+  canLink: boolean;
   canEval: boolean;
   canRun: boolean;
   onChanged: () => void;
@@ -454,6 +465,12 @@ function SourceDetail({
             ? [{ id: "variants", label: "Variants", count: source.variants.length }]
             : []),
           { id: "evals", label: "Evals", count: mine.length },
+          ...(upstream
+            ? [
+                { id: "links", label: defaultCopy.sourceOperations.links },
+                { id: "access", label: defaultCopy.sourceOperations.access },
+              ]
+            : []),
         ],
       }}
       back={back}
@@ -859,6 +876,50 @@ function SourceDetail({
           onChanged={onSuitesChanged}
         />
       )}
+      {tab === "links" && (
+        <LinkRules
+          source={source.name}
+          provider={source.lifecycle?.provider ?? ""}
+          canWrite={canLink}
+        />
+      )}
+      {tab === "access" && upstream && (
+        <>
+          <SourceAccessMode
+            key={`${source.name}:${source.updated_at}:access`}
+            source={source}
+            canWrite={canWrite}
+            onChanged={onChanged}
+          />
+          <SourceAttempts source={source} />
+        </>
+      )}
     </Page>
+  );
+}
+
+/** The provider's last answers to this source, newest first. */
+function SourceAttempts({ source }: { source: Source }) {
+  const words = defaultCopy.sourceOperations;
+  const attempts = [...(source.lifecycle?.attempts ?? [])].reverse();
+  return (
+    <SettingsGroup title={words.attempts} list>
+      {attempts.length === 0 && (
+        <li className={boxedRow}>
+          <Empty inline title={words.noAttempts} />
+        </li>
+      )}
+      {attempts.map((attempt) => (
+        <li key={attempt.id} className={boxedRow}>
+          <span className="min-w-0 break-words text-aui-sm">
+            {defaultCopy.sourceLifecycle.attemptStatus[attempt.status]}
+            {attempt.cause ? `: ${sourceProblem(new Error(attempt.cause))}` : ""}
+          </span>
+          <span className="text-aui-xs text-aui-muted">
+            {ago(attempt.finished_at ?? attempt.started_at)}
+          </span>
+        </li>
+      ))}
+    </SettingsGroup>
   );
 }

@@ -268,7 +268,8 @@ func Suggest(a Alert, runError string, all []Alert, seen func(Alert) bool) Triag
 		who = "The agent"
 	}
 	switch a.Kind {
-	case RunFailed:
+	// A run no rule spoke for is raised as a "failure", from its inbox message.
+	case RunFailed, "failure":
 		t.Cause, t.NextStep = failureCause(who, runError)
 	case FailureRate:
 		t.Cause = "Several runs failed, so the cause is likely shared: a provider, a key or a tool."
@@ -306,7 +307,7 @@ func Suggest(a Alert, runError string, all []Alert, seen func(Alert) bool) Triag
 		default:
 			t.Cause = "Raised for a person to act on."
 		}
-		t.NextStep = "Open the session the alert sits on and do what it asks."
+		t.NextStep = "Open the session and do what it asks."
 	}
 	if n := repeated; n >= repeats {
 		t.Cause = clipText(fmt.Sprintf("%s It happened %d times in the 7 days before.", t.Cause, n), MaxTriageText)
@@ -334,7 +335,7 @@ func failureCause(who, runError string) (string, string) {
 	}
 	switch {
 	case has("deadline exceeded", "timeout", "timed out"):
-		return who + " reached its time limit.", "Open the run's trace and find the step that was still working when it stopped."
+		return who + " reached its time limit.", "Find the step that was still working."
 	case code("429") || has("rate limit", "too many requests", "overloaded"):
 		return "The model provider is at its rate limit.", "Raise the provider's limit, or give the agent a fallback model."
 	case code("401", "403") || has("api key", "api-key", "unauthorized", "forbidden", "credential"):
@@ -344,11 +345,13 @@ func failureCause(who, runError string) (string, string) {
 	case has("max iterations", "maximum iterations"):
 		return who + " ran out of steps.", "Ask for less at once, or raise the agent's step limit."
 	case has("tool"):
-		return who + " failed in a tool call.", "Open the run's trace and read the failing tool's error."
+		return who + " failed in a tool call.", "Read the failing tool's error."
 	case strings.TrimSpace(runError) != "":
-		return clipText(who+" failed: "+firstSentence(runError), MaxTriageText), "Open the run and read its error and the steps before it."
+		// Runtime errors nest: the line that names the cause is the last.
+		lines := strings.Split(strings.TrimSpace(runError), "\n")
+		return clipText(who+" failed: "+firstSentence(lines[len(lines)-1]), MaxTriageText), "Check the run's last steps."
 	}
-	return who + " failed.", "Open the run and read its error and the steps before it."
+	return who + " failed.", "Check the run's last steps."
 }
 
 // firstSentence is text's first line, its first sentence, on one line.

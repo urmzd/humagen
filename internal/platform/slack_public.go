@@ -70,7 +70,7 @@ func (p *Platform) publicSlackReply(ctx context.Context, who auth.Principal, c c
 	defer cancel()
 	ctx = context.WithValue(ctx, publicSlackKey{}, true)
 	agent := p.entryFor(ctx, who.Tenant, project.Name, nil)
-	if agent == "" || !c.Routes(agent) || p.housekeepingHeld(who.Tenant, project.Name, agent, "slack-public") != "" {
+	if agent == "" || !p.clientRoutes(c, agent) || p.housekeepingHeld(who.Tenant, project.Name, agent, "slack-public") != "" {
 		return SessionView{}, false, ErrForbidden
 	}
 	chain, ok := p.titler(ctx, who.Tenant, agent).(modelTitler)

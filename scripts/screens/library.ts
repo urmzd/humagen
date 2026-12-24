@@ -445,6 +445,7 @@ export function libraryScreens(call: Call): Screen[] {
         await memory();
         await page.reload();
         await page.getByText(remembered, { exact: true }).waitFor();
+        await page.getByText(remembered, { exact: true }).click();
         await page.getByRole("button", { name: "Edit", exact: true }).first().click();
         await page.getByRole("button", { name: "Save Correction", exact: true }).waitFor();
       },
@@ -456,7 +457,7 @@ export function libraryScreens(call: Call): Screen[] {
         await suggestion();
         await page.goto(new URL("/library/memory?scope=workspace", page.url()).href);
         await page.getByText(remembered, { exact: true }).waitFor();
-        await page.getByRole("button", { name: "Keep", exact: true }).first().waitFor();
+        await page.getByRole("button", { name: `Approve: ${remembered}`, exact: true }).waitFor();
       },
     },
     {

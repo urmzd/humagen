@@ -4,8 +4,8 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Source } from "./api.ts";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
+import { ConnectSource } from "./ConnectSource.tsx";
 import { stubFetch } from "./dom.ts";
-import { ConnectSource } from "./Integrations.tsx";
 import { SourceCatalog, type SourceChoice } from "./SourceCatalog.tsx";
 import { SourceLifecycle } from "./SourceLifecycle.tsx";
 

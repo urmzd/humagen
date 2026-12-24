@@ -13,12 +13,13 @@ import type { Agent, ClientRecord } from "./humagen.ts";
  *    `*` asks every agent available where the message lands whether to take
  *    it, where this surface may reach any agent.
  * 3. Nobody, when the surface may reach any agent: the app sends no agent,
- *    and the default the platform's projects set decides. With none set, the
- *    platform refuses, and the person is asked to tag an agent.
+ *    and the default the workspace sets decides, or its entry agent.
+ * 4. The default the client inherits from the workspace, where it lists its
+ *    agents and names none (`default_resolved`). The platform has already
+ *    held it to the client's list.
  *
- * Nothing is picked here. With a client that lists its agents and names no
- * default, nothing is chosen: the platform's default is not known here, so it
- * could be one the list leaves out. For the same reason a client that lists
+ * Nothing is picked here. With a client that lists its agents and inherits
+ * none it may reach, nothing is chosen. A client that lists
  * its agents never sends `*` as its default: the platform asks every agent
  * available where the run lands, and the API does not tell it the client's
  * list, so one that joins could be one the list leaves out.
@@ -58,7 +59,18 @@ export function mayRoute(routing: Routing, name: string): boolean {
   if (!client.enabled) return false;
   const any = (client.agents ?? []).includes("*");
   if (name === AUTO) return any;
-  return client.default_agent === name || any || (client.agents ?? []).includes(name);
+  return (
+    client.default_agent === name ||
+    any ||
+    (client.agents ?? []).includes(name) ||
+    inherited(client) === name
+  );
+}
+
+/** The default a client that names none inherits, when it is one agent it may reach. */
+function inherited(client: ClientRecord): string | undefined {
+  const agent = client.default_agent ? undefined : client.default_resolved?.agent;
+  return agent === AUTO ? undefined : agent;
 }
 
 const NAMED = /(^|\s)@([A-Za-z0-9][A-Za-z0-9_-]*)(?=$|[\s,.:;!?])/g;
@@ -126,8 +138,8 @@ export function choose(
   const fallback = routing.client?.default_agent || routing.defaultAgent;
   if (fallback && mayRoute(routing, fallback))
     return { agent: fallback, text: said, how: "default" };
-  const any = !routing.client || (routing.client.agents ?? []).includes("*");
-  return any
-    ? { agent: "", text: said, how: "inherited" }
-    : { agent: null, text: said, how: "none" };
+  if (!routing.client || (routing.client.agents ?? []).includes("*"))
+    return { agent: "", text: said, how: "inherited" };
+  const agent = inherited(routing.client);
+  return agent ? { agent, text: said, how: "default" } : { agent: null, text: said, how: "none" };
 }

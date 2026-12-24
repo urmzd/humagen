@@ -30,14 +30,28 @@ type InstallationCapabilities struct {
 	DeliverOutcomes bool                 `json:"deliver_outcomes"`
 }
 
+// capabilitiesEditable reports whether an administrator chooses a client's
+// events and actions: any client but one the server's own configuration keeps
+// (its environment, its spec file, or a program built on it).
+func capabilitiesEditable(c clients.Client) bool {
+	return c.Managed == "" || c.Managed == clients.ManagedInstall || c.Managed == clients.ManagedApp
+}
+
 func (p *Platform) ClientCapabilities(tenant, id string) (InstallationCapabilities, error) {
 	c, err := p.Clients.Get(tenant, id)
 	if err != nil {
 		return InstallationCapabilities{}, err
 	}
-	out := InstallationCapabilities{Version: c.Version, Managed: c.Managed != "" && c.Managed != clients.ManagedInstall, Legacy: c.Capabilities == nil, Events: []InstallationEvent{}, Actions: []InstallationAction{}, DeliverOutcomes: c.AllowsOutcomes()}
+	out := InstallationCapabilities{Version: c.Version, Managed: !capabilitiesEditable(c), Legacy: c.Capabilities == nil, Events: []InstallationEvent{}, Actions: []InstallationAction{}, DeliverOutcomes: c.AllowsOutcomes()}
 	for _, id := range clients.EventIDs(c.Surface) {
 		out.Events = append(out.Events, InstallationEvent{ID: id, Enabled: c.AllowsEvent(id)})
+	}
+	if c.Managed == clients.ManagedApp {
+		// The app the server starts has no connector here to list actions.
+		// It carries one: what someone says in the console, to the channels
+		// it may post to (relayConsole).
+		out.Actions = append(out.Actions, InstallationAction{ID: "slack_post_message", Description: "Post what someone sends from the console to the Slack channels this app may post to", Enabled: c.AllowsAction("slack_post_message"), Category: string(p.categoryOf("slack_post_message"))})
+		return out, nil
 	}
 	st := p.surfaces[string(c.Surface)].seat(tenant, id)
 	if st == nil && c.Managed == clients.ManagedInstall {
@@ -82,7 +96,7 @@ func (p *Platform) SetClientCapabilities(_ context.Context, who auth.Principal, 
 	if err != nil {
 		return InstallationCapabilities{}, err
 	}
-	if c.Managed != "" && c.Managed != clients.ManagedInstall {
+	if !capabilitiesEditable(c) {
 		return InstallationCapabilities{}, clients.ErrManaged
 	}
 	if c.Version != version {

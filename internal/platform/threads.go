@@ -1811,7 +1811,7 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 // now routes to nothing.
 func (p *Platform) mayRoute(tenant string, th threads.Thread, via, agent string) error {
 	if th.Surface != nil {
-		if c, err := p.Clients.Get(tenant, th.Surface.Client); err == nil && !c.Routes(agent) {
+		if c, err := p.Clients.Get(tenant, th.Surface.Client); err == nil && !p.clientRoutes(c, agent) {
 			return fmt.Errorf("%w: %s may not route to @%s", ErrNotAvailable, c.ID, agent)
 		}
 	}
@@ -1822,7 +1822,7 @@ func (p *Platform) mayRoute(tenant string, th threads.Thread, via, agent string)
 	if err != nil {
 		return fmt.Errorf("%w: the client this was posted through is gone", ErrNotAvailable)
 	}
-	if !c.Routes(agent) {
+	if !p.clientRoutes(c, agent) {
 		return fmt.Errorf("%w: %s may not route to @%s", ErrNotAvailable, c.ID, agent)
 	}
 	return nil

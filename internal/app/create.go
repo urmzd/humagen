@@ -66,7 +66,7 @@ func parseCreate(args []string, out io.Writer) (createOptions, error) {
 	}
 	fs.StringVar(&c.agent, "agent", defaultAgent, "agent to answer messages; empty uses the workspace default")
 	fs.StringVar(&c.server, "server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
-	fs.StringVar(&c.token, "token", "env:HUMAGEN_TOKEN", "API bearer token reference; empty disables authentication")
+	fs.StringVar(&c.token, "token", defaultToken, tokenUsage)
 	fs.BoolVar(&c.force, "force", false, "update the client with this name and surface")
 	fs.BoolVar(&c.json, "json", false, "print the API response as JSON")
 	fs.StringVar(&c.appID, "app-id", "", "app id")
@@ -190,7 +190,11 @@ type createAPIError struct {
 }
 
 func (e *createAPIError) Error() string {
-	return fmt.Sprintf("%s %s: HTTP %d: %s", e.method, e.path, e.status, problemText(e.body))
+	hint := ""
+	if e.status == http.StatusUnauthorized {
+		hint = signInHint
+	}
+	return fmt.Sprintf("%s %s: HTTP %d: %s%s", e.method, e.path, e.status, problemText(e.body), hint)
 }
 
 // secretRefHint uses only names supplied by the caller. The server intentionally
@@ -216,20 +220,11 @@ func (c createOptions) secretRefHint(tenant string) error {
 // names: one JSON request, its answer, and an error for anything but success.
 // A redirect is not followed, so a token is sent to the server named and no other.
 func apiCaller(ctx context.Context, server, tokenRef string, explicit bool) (func(method, path string, body any) (json.RawMessage, error), error) {
-	var err error
-	token := ""
-	if tokenRef != "" {
-		// An unset default token is the dev-mode path. An explicit reference
-		// must resolve, so a typo cannot silently become an anonymous request.
-		_, present := os.LookupEnv("HUMAGEN_TOKEN")
-		if explicit || tokenRef != "env:HUMAGEN_TOKEN" || (present && strings.TrimSpace(os.Getenv("HUMAGEN_TOKEN")) != "") {
-			token, err = credref.Default.Resolve(ctx, tokenRef)
-			if err != nil {
-				return nil, fmt.Errorf("resolve --token: %w", err)
-			}
-		}
+	token, err := apiToken(ctx, server, tokenRef, explicit)
+	if err != nil {
+		return nil, err
 	}
-	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{CheckRedirect: noRedirect}
 	request := func(method, path string, body any) (json.RawMessage, error) {
 		var data []byte
 		if body != nil {

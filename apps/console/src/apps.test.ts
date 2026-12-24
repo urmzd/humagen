@@ -2,4 +2,4 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { loadTests } from "./testload.ts";
 
 GlobalRegistrator.register({ url: "http://localhost:5173/" });
-await loadTests(["/src/integrations.dom.test.tsx"]);
+await loadTests(["/src/apps.dom.test.tsx", "/src/github-rules.dom.test.tsx"]);

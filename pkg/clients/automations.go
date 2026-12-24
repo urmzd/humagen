@@ -216,7 +216,8 @@ type AutoReviewRequest struct {
 // opens or reopens ready for review, leaves draft, or gets a push, in a
 // repository this connection reviews. Drafts and closed pull requests wait.
 // The connection's default agent reviews, so a connection without one
-// reviews nothing.
+// reviews nothing. The platform asks with the default the connection
+// inherits from the workspace where it names none.
 func (c Client) MatchAutoReview(kind string, body []byte) (AutoReviewRequest, bool) {
 	if kind != "pull_request" || c.Surface != GitHub || !c.Enabled || c.GitHub == nil || !c.AllowsEvent(kind) || c.DefaultAgent == "" || !c.Routes(c.DefaultAgent) {
 		return AutoReviewRequest{}, false

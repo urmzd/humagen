@@ -293,6 +293,15 @@ func (m *Memory) Create(tenant string, c Client, caps Caps, at time.Time) (Clien
 	return c.clone(), nil
 }
 
+// taken refuses a client because other answers for the account it names.
+func taken(other Client) error {
+	where := "Slack workspace"
+	if other.Surface == GitHub {
+		where = "GitHub account"
+	}
+	return fmt.Errorf("%w: %q already answers for that %s", ErrExists, other.Name, where)
+}
+
 // admit checks that c may join a tenant's clients under caps.
 func admit(have []Client, c Client, caps Caps) error {
 	total, onSurface := 0, 0
@@ -306,7 +315,7 @@ func admit(have []Client, c Client, caps Caps) error {
 		if other.Surface == c.Surface {
 			onSurface++
 			if other.overlaps(c) {
-				return fmt.Errorf("%w: %q already answers for that %s identity", ErrExists, other.ID, c.Surface)
+				return taken(other)
 			}
 		}
 	}
@@ -327,7 +336,7 @@ func revise(have []Client, old Client, c Client, at time.Time) (Client, error) {
 	}
 	for _, other := range have {
 		if other.ID != c.ID && other.overlaps(c) {
-			return Client{}, fmt.Errorf("%w: %q already answers for that %s identity", ErrExists, other.ID, c.Surface)
+			return Client{}, taken(other)
 		}
 	}
 	c.Managed, c.CreatedBy, c.CreatedAt = old.Managed, old.CreatedBy, old.CreatedAt

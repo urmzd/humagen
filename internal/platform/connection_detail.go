@@ -148,7 +148,7 @@ func (p *Platform) GetConnection(ctx context.Context, who auth.Principal, name s
 				return out, err
 			}
 			for _, a := range agents {
-				if c.Routes(a.Name) {
+				if p.clientRoutes(held, a.Name) {
 					m.Agents = append(m.Agents, a.Name)
 				}
 			}

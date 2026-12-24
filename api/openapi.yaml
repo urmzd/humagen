@@ -2785,7 +2785,9 @@ paths:
         or `/?signin=iap`, never back to `return_to`, and the console says
         why. Anything else is answered 401 with code `sign_in_tailnet` or
         `sign_in_iap`: in plain text to a browser, as problem details
-        otherwise. A browser navigates here; a script has no use for it.
+        otherwise. On a server that offers several ways to sign in
+        (`GET /auth/providers`), a browser that names none gets a page that
+        asks which. A browser navigates here; a script has no use for it.
       x-permission: public
       security: []
       parameters:
@@ -2793,9 +2795,25 @@ paths:
           in: query
           description: A local path to land on after sign-in. Anything else becomes `/`, as does a path longer than 2048 bytes, a path with a control character, a backslash, or an encoded slash or backslash that would start it with two.
           schema: {type: string}
+        - name: provider
+          in: query
+          description: The way to sign in, an `id` from `GET /auth/providers`. `sso`, or none, is the server's own identity provider.
+          schema: {type: string}
       responses:
+        "200":
+          description: A page that asks which way to sign in.
+          content:
+            text/html:
+              schema: {type: string}
         "302":
           description: Redirect to the identity provider.
+        "400":
+          description: The server does not offer that way to sign in.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
         "303":
           description: Under Tailscale or IAP sign-in, a browser the proxy did not vouch for, to `/?signin=tailnet` or `/?signin=iap`. When the sign-in cannot be recorded, a browser on a server that serves the console, to `/?signin=unavailable`.
         "401":
@@ -2829,7 +2847,9 @@ paths:
         `refused`, `unverified` or `unavailable`, which the console shows on
         its sign-in card. Anything else gets the reason with code `sign_in_`
         and the reason, such as `sign_in_expired`: in plain text to a browser,
-        as problem details otherwise.
+        as problem details otherwise. A sign-in that began at
+        `POST /api/v1/me/sign-ins/{provider}` makes no session: it ends on a
+        page that goes on to that provider.
       x-permission: public
       security: []
       parameters:
@@ -2837,6 +2857,11 @@ paths:
         - {name: code, in: query, schema: {type: string}}
         - {name: error, in: query, schema: {type: string}}
       responses:
+        "200":
+          description: A page that goes on to the provider a person is adding.
+          content:
+            text/html:
+              schema: {type: string}
         "302":
           description: Signed in. Redirect to where sign-in started.
         "303":
@@ -2862,15 +2887,243 @@ paths:
               schema: {$ref: "#/components/schemas/Problem"}
             text/plain:
               schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/callback/{provider}:
+    get:
+      operationId: finishProviderLogin
+      tags: [auth]
+      summary: Finish a browser sign-in with Google, GitHub or Slack
+      description: |
+        Each provider redirects to its own address here, and a sign-in
+        started with one is not finished at another's. It ends as
+        `GET /auth/callback` does, with one more reason: `outsider`, for an
+        account the server does not let sign in: by its organization,
+        workspace, domain or address.
+        A sign-in that adds the provider to a person's own
+        (`POST /api/v1/me/sign-ins/{provider}`) makes no session. A browser
+        on a server that serves the console then goes to
+        `/settings/profile?sign_in=` and `added`, `refused`, `unverified`,
+        `stale`, `outsider`, `taken`, `elsewhere`, `account` or
+        `unavailable`.
+        Anything else gets 204, or code `sign_in_not_added`.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: provider, in: path, required: true, description: "An `id` from `GET /auth/providers`, other than `sso`.", schema: {type: string}}
+        - {name: state, in: query, schema: {type: string}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
+      responses:
+        "204":
+          description: The provider was added to the person's sign-in.
+        "302":
+          description: Signed in. Redirect to where sign-in started.
+        "303":
+          description: A browser goes to the console, which says how the sign-in or adding it ended.
+        "400":
+          description: The sign-in was not started from this browser, or expired.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: The provider refused, the account may not sign in here, or the sign-in could not be verified or added.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/email:
+    get:
+      operationId: askEmailSignIn
+      tags: [auth]
+      summary: The form a sign-in by email is at
+      description: |
+        Where `/auth/login?provider=email` sends a browser on a server that
+        offers sign-in by email. It asks for an address, or for the code sent
+        to one. The `humagen_login` cookie names the sign-in. A script has no
+        use for this route.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: another, in: query, description: "Present, it asks for another address when a code was sent.", schema: {type: string}}
+      responses:
+        "200":
+          description: The form.
+          content:
+            text/html:
+              schema: {type: string}
+        "303":
+          description: A browser whose sign-in is over goes to the console, which says so.
+        "400":
+          description: The server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+    post:
+      operationId: sendSignInCode
+      tags: [auth]
+      summary: Send a sign-in code to an address
+      description: |
+        The answer is the same whether the address may sign in or not; only
+        one that may is sent a code. It has 8 digits and is good for 10
+        minutes, once, with the `humagen_login` cookie this answer sets. A
+        new code ends the one before. One address is sent at most 5 an hour,
+        and the server sends at most 300. A request from another site is
+        refused.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: {type: string, maxLength: 254}
+      responses:
+        "200":
+          description: The form that asks for the code.
+          content:
+            text/html:
+              schema: {type: string}
+        "303":
+          description: A browser whose sign-in is over goes to the console, which says so.
+        "400":
+          description: That is no address, the server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: Posted by another site.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "429":
+          description: Too many codes were asked for, code `sign_in_code_limit`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/email/code:
+    post:
+      operationId: finishEmailSignIn
+      tags: [auth]
+      summary: Sign in with the code sent to an address
+      description: |
+        A code may be typed wrong 4 times. The fifth ends it. It ends as
+        `GET /auth/callback/{provider}` does: with a session, a page that
+        returns to `humagenctl login`, or the address added to a person's own
+        ways to sign in. A request from another site is refused.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: "The digits. Anything between them is ignored.", maxLength: 64}
+      responses:
+        "200":
+          description: A page that goes back to `humagenctl login`, or shows the code to paste there.
+          content:
+            text/html:
+              schema: {type: string}
+        "204":
+          description: The address was added to the person's sign-in.
+        "303":
+          description: Signed in. Redirect to where sign-in started, or to the console, which says how it ended.
+        "400":
+          description: No code was sent, the server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: That is not the code, or it was typed wrong too often, code `sign_in_code_wrong`; or the address could not be added.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/providers:
+    get:
+      operationId: listSignInProviders
+      tags: [auth]
+      summary: The ways to sign in
+      description: |
+        What the sign-in card offers, the server's own identity provider
+        first. The list is empty when there is nothing to choose: one way to
+        sign in, development auth, or a proxy that signs people in.
+      x-permission: public
+      security: []
+      responses:
+        "200":
+          description: The ways to sign in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items: {$ref: "#/components/schemas/SignInProvider"}
   /auth/logout:
     post:
       operationId: logout
       tags: [auth]
-      summary: End the browser session
+      summary: End the browser session, or humagenctl's
       description: |
         Clears the cookie and forgets the session. Succeeds without a
         session too. The cookie is cleared even when the session cannot be
         forgotten; that answer is 503, and the session ends at its time.
+        A request with a `humagenctl login` token as its bearer ends that
+        token's session and no other, and leaves cookies alone.
       x-permission: public
       security: []
       responses:
@@ -2883,6 +3136,141 @@ paths:
               schema: {$ref: "#/components/schemas/Problem"}
             text/plain:
               schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/cli:
+    get:
+      operationId: askCommandSignIn
+      tags: [auth]
+      summary: Ask a person to sign humagenctl in
+      description: |
+        The page `humagenctl login` opens. It says what is asked and starts
+        nothing: the person's yes is the POST. A request that does not accept
+        `text/html` is the command checking that this server can sign it in,
+        and is answered as JSON. Under development auth, and under Tailscale
+        or IAP sign-in, there is no token to give: 400 with code
+        `cli_sign_in_unsupported`. A script has no use for this route.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
+        - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+      responses:
+        "200":
+          description: The question, or that this server can sign a command in.
+          content:
+            text/html:
+              schema: {type: string}
+            application/json:
+              schema:
+                type: object
+                required: [sign_in]
+                properties:
+                  sign_in: {type: string, enum: [browser]}
+        "400":
+          description: The address is not one `humagenctl login` makes, or this server's sign-in gives no token.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+    post:
+      operationId: approveCommandSignIn
+      tags: [auth]
+      summary: Start the sign-in a person said yes to
+      description: |
+        The form on the page `GET /auth/cli` shows. It sets the
+        `humagen_login` cookie and answers a page that goes on to the
+        identity provider. `/auth/callback` then ends on a page that sends
+        the command a code at `http://127.0.0.1:{port}/callback`, or shows
+        the code when no port was named. When the sign-in fails, the command
+        is sent `error` as `refused`, `unverified`, `outsider` or
+        `unavailable`. A request from another site is refused.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
+        - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+      requestBody:
+        description: Which way to sign in, when the server offers several.
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                provider: {type: string, description: "An `id` from `GET /auth/providers`. None is the server's own identity provider."}
+      responses:
+        "200":
+          description: A page that goes on to the identity provider.
+          content:
+            text/html:
+              schema: {type: string}
+        "400":
+          description: The address is not one `humagenctl login` makes, this server's sign-in gives no token, or it does not offer that way to sign in.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: Another site sent the request.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/cli/token:
+    post:
+      operationId: tradeCommandCode
+      tags: [auth]
+      summary: Trade a humagenctl sign-in's code for a token
+      description: |
+        A code works once, for 5 minutes, and only with the verifier whose
+        challenge started the sign-in; a wrong verifier spends it. The token
+        is opaque and names a session kept on the server, which stores only
+        its hash. It holds the roles the policy grants the person on each
+        request, and ends 8 hours after its last use, 24 hours after it was
+        given, at `POST /auth/logout`, or when the person is disabled.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, code_verifier]
+              properties:
+                code: {type: string}
+                code_verifier: {type: string}
+      responses:
+        "200":
+          description: The token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expires_at]
+                properties:
+                  token: {type: string, description: "Sent as `Authorization: Bearer <token>`. Starts with `humagen_cli_`."}
+                  expires_at: {type: string, format: date-time, description: The latest it can end.}
+        "400":
+          description: The code is wrong, expired or already used.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "503":
+          description: The session could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
 
   /api/v1/me:
     get:
@@ -3021,6 +3409,89 @@ paths:
               schema: {$ref: "#/components/schemas/AccessDecision"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/v1/me/sign-ins:
+    get:
+      operationId: listOwnSignIns
+      tags: [session]
+      summary: The caller's ways to sign in
+      description: |
+        Every way this server offers, the server's own identity provider
+        first, and which of them sign the caller in. Empty when the server
+        offers one way, and for a caller that is not a person in a browser.
+      x-permission: authenticated
+      responses:
+        "200":
+          description: The ways to sign in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sign_ins]
+                properties:
+                  sign_ins:
+                    type: array
+                    items: {$ref: "#/components/schemas/OwnSignIn"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/me/sign-ins/{provider}:
+    post:
+      operationId: addOwnSignIn
+      tags: [session]
+      summary: Start adding a way to sign in
+      description: |
+        Answers where the browser goes: a fresh sign-in with the server's own
+        identity provider as the same person, then one with the provider to
+        add. After that the provider signs in this person, with their roles.
+        An account that signs in somebody else is refused. Two accounts are
+        never joined because they share an email address. Only a browser
+        signed in with the server's own identity provider may ask: 403 with
+        code `main_sign_in_required` otherwise.
+      x-permission: authenticated
+      parameters:
+        - {name: provider, in: path, required: true, description: "An `id` from `GET /auth/providers`, other than `sso`.", schema: {type: string}}
+      responses:
+        "200":
+          description: Where the browser goes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: {type: string, format: uri}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+    delete:
+      operationId: removeOwnSignIn
+      tags: [session]
+      summary: Remove a way to sign in
+      description: |
+        The provider then signs in nobody the caller is, and its sessions
+        stop being theirs at once. The server's own identity provider cannot
+        be removed.
+      x-permission: authenticated
+      parameters:
+        - {name: provider, in: path, required: true, description: "An `id` from `GET /auth/providers`, other than `sso`.", schema: {type: string}}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The browser is signed in with it, code `sign_in_in_use`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
         "500": {$ref: "#/components/responses/ServerError"}
 
   /api/v1/me/tool-servers/review:
@@ -13248,6 +13719,11 @@ paths:
       operationId: deleteClient
       tags: [clients]
       summary: Delete a client
+      description: |
+        Removes the client, its secrets, its limits and its repositories'
+        settings. One installation of an app several share is removed alone,
+        and the grant Humagen holds for it is forgotten. A client the server's
+        configuration owns, the Slack app it starts among them, answers 409.
       x-permission: clients:write
       parameters:
         - {$ref: "#/components/parameters/ClientID"}
@@ -13258,6 +13734,58 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/v1/clients/{id}/app-tokens:
+    put:
+      operationId: setClientAppTokens
+      tags: [clients]
+      summary: Replace the tokens of the Slack app the server starts
+      description: |
+        For the client whose `managed` is `app`. Each token is checked with
+        Slack before it is kept, and the bot token must answer for the app's
+        own team: one Slack refuses answers 400 and changes nothing. A token
+        is a value the workspace keeps, or an `env:HUMAGEN_*` reference the
+        workspace was given. One left out stays as it is. The app restarts with the new ones within a
+        few seconds. Neither token is ever returned: `credentials` says which
+        are set.
+      x-permission: clients:write
+      parameters:
+        - {$ref: "#/components/parameters/ClientID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ClientAppTokens"}
+      responses:
+        "200":
+          description: The client.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ClientView"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    delete:
+      operationId: resetClientAppTokens
+      tags: [clients]
+      summary: Return that app to the server's own tokens
+      x-permission: clients:write
+      parameters:
+        - {$ref: "#/components/parameters/ClientID"}
+      responses:
+        "200":
+          description: The client.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ClientView"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
 
   "/api/v1/agent-control":
@@ -14456,9 +14984,10 @@ components:
         `Authorization: Bearer <token>`. A machine uses a client-credentials
         token and is granted exactly the scopes on it that are named
         `humagen:<permission>`, for example `humagen:runs:write`. A person
-        using a CLI sends an access token too, and gets roles from its groups
-        claim. An ID token is not an API credential and is refused. There is
-        no revocation check beyond expiry.
+        sends the token `humagenctl login` gives them (`/auth/cli/token`), and
+        has the roles they have in the console. Under OIDC sign-in a person's
+        own access token from the provider is refused, and an ID token always
+        is. A provider's token has no revocation check beyond expiry.
     sessionCookie:
       type: apiKey
       in: cookie
@@ -15887,6 +16416,25 @@ components:
           description: A machine's permissions, from its token.
           type: array
           items: {$ref: "#/components/schemas/Permission"}
+    SignInProvider:
+      description: One way to sign in.
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, description: "What `/auth/login` takes as `provider`: `sso` is the server's own identity provider."}
+        name: {type: string, description: "What a person reads, such as Okta or GitHub."}
+    OwnSignIn:
+      description: One way to sign in, as the caller has it.
+      type: object
+      required: [id, name, main, current, added]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        main: {type: boolean, description: "The server's own identity provider, which is neither added nor removed here."}
+        current: {type: boolean, description: This browser is signed in with it.}
+        added: {type: boolean, description: It signs in the caller.}
+        account: {type: string, description: "What the caller is called there, such as a GitHub login."}
+        added_at: {type: string, format: date-time}
     AccessDecision:
       description: Why the caller may or may not do one thing.
       type: object
@@ -20513,7 +21061,7 @@ components:
           description: An agent, or `*`.
           type: string
         from:
-          description: "`project:<name>`, or `project:~` for the workspace."
+          description: "`project:<name>`, or `project:~` for the workspace. On a client, also `client` for its own default, and `entry` for the entry agent where no default is set."
           type: string
     ProjectAgentsView:
       description: A project's agents as a person reads them.
@@ -24018,7 +24566,9 @@ components:
       description: A client as a caller writes it. The tenant, who manages it and its version are the server's to say.
       type: object
       properties:
-        id: {type: string}
+        id:
+          description: Left out when creating one, the server makes it from the name, with a number after it where another client has that id.
+          type: string
         name: {type: string}
         surface: {$ref: "#/components/schemas/ClientSurface"}
         identity: {$ref: "#/components/schemas/ClientIdentity"}
@@ -24067,6 +24617,18 @@ components:
           description: A channel of that project. Absent is `general`.
           type: string
           pattern: "^[a-z0-9][a-z0-9-]{0,39}$"
+    ClientAppTokens:
+      description: The tokens to run the server's own Slack app with. At least one is given.
+      type: object
+      properties:
+        bot_token:
+          description: The bot user token, `xoxb-...`.
+          allOf:
+            - {$ref: "#/components/schemas/SecretInput"}
+        app_token:
+          description: The app-level token, `xapp-...`, with the `connections:write` scope.
+          allOf:
+            - {$ref: "#/components/schemas/SecretInput"}
     ClientView:
       description: A Slack app or GitHub installation the workspace answers through, and the limits on the runs it raises.
       type: object
@@ -24090,9 +24652,29 @@ components:
           properties:
             token: {$ref: "#/components/schemas/SecretRef"}
             signing_secret: {$ref: "#/components/schemas/SecretRef"}
+            app_token:
+              description: |
+                On the Slack app the server starts (`managed: app`): set when
+                an administrator gave it an app-level token in place of the
+                server's own. `token` says the same of its bot token. Absent
+                otherwise.
+              allOf:
+                - {$ref: "#/components/schemas/SecretRef"}
         default_agent:
-          description: Absent when the client has none, and when it lives in a project the caller may not read.
+          description: |
+            Absent when the client names none, so it inherits the workspace's
+            (see `default_resolved`), and when it lives in a project the
+            caller may not read.
           type: string
+        default_resolved:
+          description: |
+            Who answers what the client raises that names no agent: its own
+            default (`from: client`), else the workspace's (`project:~`), else
+            the entry agent (`entry`). An inherited default is held to
+            `agents` as the client's own is. Absent when nobody answers, and
+            when it is an agent the caller may not read.
+          allOf:
+            - {$ref: "#/components/schemas/DefaultResolved"}
         agents:
           description: |
             The agents it may route to besides its default, leaving out every

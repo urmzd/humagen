@@ -71,13 +71,16 @@ the calls to each alias in `humagen_http_legacy_requests_total`.
 |--------|------------|
 | A local server with development sign-in (`make dev`, `-auth=dev`) | None. Every request is the same admin. The server refuses this mode off loopback. |
 | A browser | The `humagen_session` cookie that sign-in at `/auth/login` sets. |
-| A person on the command line | An OIDC access token from your identity provider: `Authorization: Bearer <token>`. With primary sign-in, roles come from grants to the verified person ID. |
+| A person on the command line | The token [`humagenctl login`](../reference/cli.md#sign-in) gets from the server: `Authorization: Bearer <token>`. It acts as the person, with the roles they hold, until they sign out. |
 | A machine | An OIDC client-credentials access token. It may do exactly what its `humagen:<permission>` scopes allow. |
 
-Humagen issues no API keys of its own. Get the access token from the identity
-provider that `auth.oidc` names. Its audience must be `auth.oidc.audience`.
-An ID token is refused. The `humagenctl` command line reads its token from
-`HUMAGEN_TOKEN`.
+Humagen issues no lasting API keys. A person's token comes from signing in,
+and ends after 8 hours without use or 24 hours in all. An access token the
+identity provider gave a person is refused.
+
+A machine's token comes from the identity provider that `auth.oidc` names. Its
+audience must be `auth.oidc.audience`. An ID token is refused. `humagenctl`
+reads a machine's token from `HUMAGEN_TOKEN`.
 
 To try sign-in on your machine, run `make dev-signin`. It starts a loopback
 identity provider with test people. See

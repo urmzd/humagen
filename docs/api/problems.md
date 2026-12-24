@@ -27,6 +27,9 @@ with the same status, and it does not change.
 | <a id="call_fan_out_limit"></a>`call_fan_out_limit` | `403` | The run has made as many calls as it may. |
 | <a id="call_policy_invalid"></a>`call_policy_invalid` | `400` | The call policy is not valid. `detail` says why. |
 | <a id="call_policy_limit"></a>`call_policy_limit` | `429` | The call policy is at its limit. |
+| <a id="cli_code_invalid"></a>`cli_code_invalid` | `400` | The code from `humagenctl login` is wrong, expired or already used. Run it again. |
+| <a id="cli_sign_in_invalid"></a>`cli_sign_in_invalid` | `400` | The address did not come from `humagenctl login`. Run it again. |
+| <a id="cli_sign_in_unsupported"></a>`cli_sign_in_unsupported` | `400` | This server's sign-in gives no token to `humagenctl login`: a proxy signs people in, or nobody signs in. |
 | <a id="client_invalid"></a>`client_invalid` | `400` | The client is not valid. `detail` says why. |
 | <a id="client_limit"></a>`client_limit` | `429` | The workspace has as many clients as it may. |
 | <a id="client_managed"></a>`client_managed` | `409` | The server's configuration manages this client. It cannot be changed here. |
@@ -62,6 +65,7 @@ with the same status, and it does not change.
 | <a id="invalid_request"></a>`invalid_request` | `400` | The request is not valid. `detail` says why. |
 | <a id="library_invalid"></a>`library_invalid` | `400` | The library change is not valid. `detail` says why. |
 | <a id="library_limit"></a>`library_limit` | `429` | The library is at a limit. `detail` names it. |
+| <a id="main_sign_in_required"></a>`main_sign_in_required` | `403` | This needs a sign-in with the server's own identity provider, and the caller signed in another way. |
 | <a id="memory_ask_unavailable"></a>`memory_ask_unavailable` | `409` | Memory cannot be asked now. `detail` says why. |
 | <a id="memory_sensitive"></a>`memory_sensitive` | `400` | The note carries personal data, such as an email address or a card number, so it was not stored. |
 | <a id="method_not_allowed"></a>`method_not_allowed` | `405` | The path does not take that method. `Allow` lists the ones it takes. |
@@ -117,9 +121,16 @@ with the same status, and it does not change.
 | <a id="session_call_invalid"></a>`session_call_invalid` | `400` | The session call is not valid. `detail` says why. |
 | <a id="session_not_removed"></a>`session_not_removed` | `503` | The browser is signed out, but its session could not be removed. The session ends at its time. |
 | <a id="settings_invalid"></a>`settings_invalid` | `400` | The settings are not valid. `detail` says why. |
+| <a id="sign_in_address_required"></a>`sign_in_address_required` | `400` | A code is sent to an email address, and none was given. |
+| <a id="sign_in_code_limit"></a>`sign_in_code_limit` | `429` | Too many sign-in codes were asked for: at most 5 an hour for one address, and 300 in all. Sign in another way, or wait. |
+| <a id="sign_in_code_wrong"></a>`sign_in_code_wrong` | `403` | The code is not the one sent for this sign-in, or was typed wrong 5 times. Ask for another. |
 | <a id="sign_in_elsewhere"></a>`sign_in_elsewhere` | `400` | The sign-in was not started from this browser. |
 | <a id="sign_in_expired"></a>`sign_in_expired` | `400` | The sign-in expired. Start again. |
 | <a id="sign_in_iap"></a>`sign_in_iap` | `401` | Under Identity-Aware Proxy sign-in, the proxy did not vouch for the caller. |
+| <a id="sign_in_in_use"></a>`sign_in_in_use` | `409` | The browser is signed in the way it would remove. Sign in another way first. |
+| <a id="sign_in_not_added"></a>`sign_in_not_added` | `403` | The other way to sign in was not added. `detail` says why. |
+| <a id="sign_in_outsider"></a>`sign_in_outsider` | `403` | The account is not one of those the server lets sign in: by its organization, workspace, domain or address. |
+| <a id="sign_in_provider_unknown"></a>`sign_in_provider_unknown` | `400` | The server does not offer that way to sign in. |
 | <a id="sign_in_refused"></a>`sign_in_refused` | `403` | The identity provider refused the sign-in. |
 | <a id="sign_in_tailnet"></a>`sign_in_tailnet` | `401` | Under Tailscale sign-in, the tailnet did not vouch for the caller. |
 | <a id="sign_in_unavailable"></a>`sign_in_unavailable` | `503` | Sign-in is not available now. Try again. |

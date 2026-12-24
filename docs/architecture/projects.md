@@ -666,8 +666,8 @@ could list or remove them. They are
 read by whoever reads the conversation and kept, approved or removed by
 whoever may post in it, as a person (`GET`, `POST /api/v1/sessions/{id}/memory`,
 `POST /api/v1/sessions/{id}/memory/approve`, `DELETE
-/api/v1/sessions/{id}/memory/{note}`; the console's Details shows them in a
-Memory section). Every agent answering in the conversation is sent them,
+/api/v1/sessions/{id}/memory/{note}`; the console's Details shows them in its
+Memory row and only decides on them). Every agent answering in the conversation is sent them,
 the session's own and one a message mentions alike. When the workspace has a
 memory agent, it proposes what each turn settled, in a private session as in
 a shared one, unless the turn, or one before it on its branch, acted with a
@@ -1359,8 +1359,10 @@ ask refuses the message.
 A client's `DefaultAgent` follows the same rule, as one more layer. It is the
 default for the threads the client files outside a bound channel: DMs, the
 assistant pane, an unbound channel, a GitHub issue. The order there is the
-thread, then the client, then the client's home channel and its chain (for a
-DM, its sender's Personal project and its chain). In a
+thread, then the client, then the workspace, held to the agents allowed where
+the thread is filed (for a DM, its sender's Personal project).
+`Platform.ClientDefaultIn` settles that order in one place for ingress,
+reviews, actions, the API's `default_resolved` and the console. In a
 bound Slack channel the bound Humagen channel's chain decides. The client's
 allow-list (`client.Routes`) still filters the result: a default the client
 may not route to is refused, never swapped. A GitHub label starts nothing:

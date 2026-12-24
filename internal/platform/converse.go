@@ -614,7 +614,7 @@ func (p *Platform) Converse(ctx context.Context, tenant string, t Turn) (runs.Ru
 		if err != nil {
 			return runs.Run{}, fmt.Errorf("%w: this credential does not answer for people of that client", ErrForbidden)
 		}
-		routes, clientDefault = c.Routes, c.DefaultAgent
+		routes, clientDefault = p.withDefault(c).Routes, c.DefaultAgent
 		// The run is the client's, so its budget counts it and its calls are
 		// held to the agents the client may reach.
 		meta[runs.MetaClient] = c.ID

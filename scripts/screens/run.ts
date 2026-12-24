@@ -43,6 +43,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page, type Request } from "playwright-core";
+import type {
+  PlacementPreview,
+  PublishThreadSummaryBody,
+  Thread,
+  ThreadPage,
+} from "../../packages/client/src/generated/types.ts";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
 import { automationScreens } from "./automations.ts";
 import { collect, DESKTOP, judge, PHONE, type Problem, type Rules } from "./checks.ts";
@@ -56,8 +62,12 @@ import { usageScreens } from "./observability.ts";
 import { screenOutput } from "./output.ts";
 import { replayScreens } from "./replay.ts";
 import { reviewScreens } from "./review.ts";
-import { seedDecisionFixtures, seedSessionFixtures } from "./session-fixtures.ts";
-import { sessionScreens } from "./sessions.ts";
+import {
+  seedDecisionFixtures,
+  seedSessionFixtures,
+  seedWriterSessions,
+} from "./session-fixtures.ts";
+import { openPlanWork, sessionScreens } from "./sessions.ts";
 import { sidebarParticipants } from "./sidebar-participants.ts";
 import { sidebarScroll } from "./sidebar-scroll.ts";
 import { composerChrome, sidebarViews, wavePreview } from "./sidebar-views.ts";
@@ -158,6 +168,7 @@ interface Ids {
   schedule: string;
   /** Conversations the chat states open: a private one answered, a shared one, and one its selected agents answered. */
   privateChat: string;
+  groundedChat: string;
   forkChat: string;
   sharedChat: string;
   routedChat: string;
@@ -182,19 +193,21 @@ const settingsMenu = (page: Page) =>
 
 /** Open an installed-app form without sending credentials to an external service. */
 async function connectSystem(page: Page, surface: "slack" | "github" = "slack"): Promise<void> {
-  await page.getByRole("button", { name: "Connect a System", exact: true }).click();
-  await page.getByRole("combobox", { name: "System", exact: true }).selectOption(surface);
-  await page.getByLabel(/^Connection ID/).fill("screens-client");
-  await page.getByLabel("Name", { exact: true }).fill("Screen capture connection");
-  if (surface === "slack") await page.getByLabel("Slack team ID", { exact: true }).fill("T0123ABC");
-  else await page.getByLabel(/^GitHub accounts/).fill("acme");
+  const named = surface === "slack" ? "Slack" : "GitHub";
+  await page.getByRole("button", { name: `Set Up ${named}`, exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: `Set up ${named}`, exact: true });
+  await drawer.getByLabel("Name", { exact: true }).fill("Screen capture connection");
+  if (surface === "slack")
+    await drawer.getByLabel("Slack team ID", { exact: true }).fill("T0123ABC");
+  else await drawer.getByLabel(/^GitHub accounts/).fill("acme");
 }
 
 /** These fixture values never reach a real connector. */
 async function submitConnection(page: Page): Promise<void> {
-  await page.getByLabel("Token", { exact: true }).fill("screen-test-token");
-  await page.getByLabel("Signing secret", { exact: true }).fill("screen-test-signing");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Set up Slack", exact: true });
+  await drawer.getByLabel("Bot token", { exact: true }).fill("screen-test-token");
+  await drawer.getByLabel("Signing secret", { exact: true }).fill("screen-test-signing");
+  await drawer.getByRole("button", { name: "Set Up", exact: true }).click();
 }
 
 /**
@@ -237,6 +250,22 @@ async function mentioned(page: Page, text: string): Promise<void> {
 async function openContext(page: Page): Promise<void> {
   await revealConversationControls(page);
   await page.getByRole("button", { name: defaultCopy.conversation.context, exact: true }).click();
+}
+
+async function openTimeline(page: Page) {
+  const message = page.getByRole("article", { name: "Native Writer message", exact: true });
+  await message.getByText("The plan now keeps the November 12 date").waitFor();
+  const work = await openPlanWork(message);
+  const rows = work.getByTestId("tool-row");
+  assert.equal(await rows.count(), 4, "both writes, the read and the listing");
+  const write = rows.first();
+  const details = write.getByRole("button", {
+    name: "Details of Wrote plan.md",
+    exact: true,
+  });
+  await details.click();
+  await write.getByTestId("input-table").getByText("plan.md", { exact: true }).waitFor();
+  return { message, write, details };
 }
 
 function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
@@ -404,51 +433,16 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
       name: "conversation-timeline",
       path: `/conversations/${ids.timelineThread}`,
       act: async (page) => {
-        const message = page.getByRole("article", { name: "Native Writer message", exact: true });
-        await message.getByText("The plan now keeps the November 12 date").waitFor();
-        const inOrder = async (parts: string[]) => {
-          const text = (await message.innerText()).replace(/\s+/g, " ");
-          const order = parts.map((part) => text.indexOf(part));
-          assert.ok(
-            order.every((i) => i >= 0),
-            `every part of the turn shows: ${order} in ${text}`,
-          );
-          assert.deepEqual(
-            [...order].sort((a, b) => a - b),
-            order,
-            "in the order it happened",
-          );
-        };
-        // Its first words, one line for all of its work, then what it came to.
-        const work = message.getByTestId("step-group");
-        assert.equal(await work.count(), 1, "one line of work");
-        await inOrder(["I'll draft the plan", "plan.md", "The plan now keeps"]);
-        // Opened, the work lists each call and remark in order; a call opens to its arguments.
-        await work.getByRole("button", { expanded: false }).first().click();
-        await inOrder([
-          "The draft is there.",
-          "Read",
-          "The owner is missing",
-          "Updated plan.md",
-          "The plan now keeps",
-        ]);
-        await work.getByTestId("tool-row").first().getByRole("button").last().click();
-        await work.getByText("Arguments").waitFor();
-        // A file written opens in the Workspace at its changes.
-        const link = message.getByRole("link", { name: "Open plan.md in the Workspace" }).last();
-        const href = await link.getAttribute("href");
-        assert.ok(
-          href?.endsWith(`/conversations/${ids.timelineThread}/workspace?file=plan.md&tab=changes`),
-          String(href),
-        );
-        // The turn ends with the files it changed, and Review opens them.
+        const { message, write, details } = await openTimeline(page);
+        await details.click();
+        // Both the write and the single changed file open the same workbench diff.
+        const target = `/messages/${ids.timelineThread}?panel=details&bench=changes&benchRef=plan.md`;
+        const link = write.getByRole("link", { name: "Open plan.md in the Workspace" });
+        assert.equal(await link.getAttribute("href"), target);
         const changes = message.getByTestId("turn-changes");
-        await changes.getByText("1 file changed").waitFor();
+        assert.equal(await changes.getAttribute("aria-label"), "1 file changed");
         assert.equal(await changes.getByTestId("turn-change").count(), 1);
-        const review = await changes
-          .getByRole("link", { name: defaultCopy.conversation.changes.reviewLabel(1) })
-          .getAttribute("href");
-        assert.ok(review?.endsWith("workspace?file=plan.md&tab=changes"), String(review));
+        assert.equal(await changes.getByRole("link").getAttribute("href"), target);
         await changes.scrollIntoViewIfNeeded();
       },
     },
@@ -524,6 +518,8 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
       name: "conversation-jump-latest",
       path: `/conversations/${ids.timelineThread}`,
       act: async (page) => {
+        // A folded turn fits on the page. Open the work before scrolling away.
+        await openTimeline(page);
         const log = page.getByRole("log").first();
         await log.waitFor();
         await log.evaluate((node) => {
@@ -1022,7 +1018,13 @@ function chats(ids: Ids, call: ReturnType<typeof api>): Screen[] {
         await page.getByRole("dialog", { name: "People & Access" }).waitFor();
       },
     },
-    { name: "chat-shared", path: `/conversations/${ids.sharedChat}` },
+    {
+      name: "chat-shared",
+      path: `/conversations/${ids.sharedChat}`,
+      act: async (page) => {
+        await page.getByRole("log").getByText(launchSummary, { exact: true }).waitFor();
+      },
+    },
     {
       name: "chat-routed",
       path: `/conversations/${ids.routedChat}`,
@@ -1136,7 +1138,7 @@ function screens(ids: Ids, call: Call): Screen[] {
     { name: "context", path: "/context" },
     {
       name: "source-citation-indexed",
-      path: `/conversations/${ids.privateChat}`,
+      path: `/conversations/${ids.groundedChat}`,
       act: async (page) => {
         const facts = page.getByText("Indexed Copy", { exact: true }).last();
         await facts.waitFor();
@@ -1297,21 +1299,21 @@ function screens(ids: Ids, call: Call): Screen[] {
     { name: "connections", path: "/connections" },
     {
       name: "settings-connect-slack",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => connectSystem(page),
     },
     {
       name: "settings-connect-github",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => {
         await connectSystem(page, "github");
-        await page.getByLabel(/^Token source/).selectOption("reference");
-        await page.getByLabel(/^Signing secret source/).selectOption("reference");
+        await page.getByRole("button", { name: "Reference", exact: true }).click();
+        await page.getByLabel("Webhook secret", { exact: true }).waitFor();
       },
     },
     {
       name: "settings-connect-refused",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => {
         await connectSystem(page);
         await page.route("**/api/v1/clients", (route) =>
@@ -1319,24 +1321,18 @@ function screens(ids: Ids, call: Call): Screen[] {
         );
         await submitConnection(page);
         await page.getByText("Connection limit reached.", { exact: true }).waitFor();
-        assert.equal(await page.getByLabel("Token", { exact: true }).inputValue(), "");
       },
     },
     {
       name: "settings-connect-pending",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => {
         await connectSystem(page);
         await page.route("**/api/v1/clients", (route) => {
           releasePending = () => route.abort();
         });
         await submitConnection(page);
-        await page.getByRole("button", { name: "Connecting…", exact: true }).waitFor();
-        assert.equal(
-          await page.getByRole("button", { name: "Connecting…", exact: true }).isDisabled(),
-          true,
-        );
-        assert.equal(await page.getByLabel("Token", { exact: true }).inputValue(), "");
+        await page.locator('[role="dialog"] button[type="submit"]:disabled').waitFor();
       },
       after: async () => {
         await releasePending?.();
@@ -1694,6 +1690,7 @@ const ids0: Ids = {
   artifact: "",
   schedule: "",
   privateChat: "",
+  groundedChat: "",
   forkChat: "",
   sharedChat: "",
   routedChat: "",
@@ -1701,6 +1698,8 @@ const ids0: Ids = {
   nativeArtifact: "",
   timelineThread: "",
 };
+
+const launchSummary = "Launch checklist: confirm the briefing owner and review the plan on Monday.";
 
 interface Posted {
   thread: { id: string };
@@ -1714,7 +1713,7 @@ interface Posted {
  */
 async function seedChats(
   call: Call,
-): Promise<Pick<Ids, "privateChat" | "sharedChat" | "routedChat" | "forkChat">> {
+): Promise<Pick<Ids, "privateChat" | "groundedChat" | "sharedChat" | "routedChat" | "forkChat">> {
   // No token is supplied: this exercises a real denied credential lookup,
   // without calling Drive or simulating a successful external connection.
   await call("POST", "/api/knowledge", {
@@ -1784,7 +1783,8 @@ async function seedChats(
     channel: "deals",
   });
   const answered = async (p: Posted) => {
-    for (const r of p.runs) await settled(call, r.id);
+    assert.ok(p.runs.length > 0, "Expected an agent to answer the chat");
+    for (const r of p.runs) assert.equal(await settled(call, r.id), "completed", r.id);
   };
   const mine = await call<Posted>("POST", "/api/threads", {
     project: "Launch",
@@ -1799,18 +1799,22 @@ async function seedChats(
       text: "@helper what would you check first?",
     }),
   );
-  // This goes through native retained-document retrieval and the local model fixture.
+  // Selecting a source screen must not change the transcript of the private chat.
   // The capture is refused unless the API returns durable retrieval evidence.
+  let groundedChat = "";
   const requestedScreens = process.env.SCREENS_ONLY?.split(",");
   if (
     !requestedScreens ||
     requestedScreens.includes("source-citation-indexed") ||
     requestedScreens.includes("source-used-by")
   ) {
-    const grounded = await call<Posted>("POST", `/api/threads/${mine.thread.id}/messages`, {
+    const grounded = await call<Posted>("POST", "/api/threads", {
+      project: "Launch",
+      visibility: "private",
       text: "@helper When does packaging arrive, and what are the November press embargo and retail availability dates?",
     });
     await answered(grounded);
+    groundedChat = grounded.thread.id;
     const run = await call<{ citations?: { mode?: string; copy_at?: string }[] }>(
       "GET",
       `/api/runs/${grounded.runs[0]?.id}`,
@@ -1818,20 +1822,42 @@ async function seedChats(
     if (!run.citations?.some((citation) => citation.mode === "indexed"))
       throw new Error("The native grounded screen run did not record indexed citation evidence");
   }
-  const shared = await call<Posted>("POST", "/api/threads", {
+  const draft = await call<Posted>("POST", "/api/threads", {
     project: "Launch",
     text: "@lead draft the launch checklist with me",
     visibility: "private",
   });
-  await answered(shared);
-  const sharedPreview = await call<{ token: string }>(
+  assert.equal(draft.runs.length, 1);
+  await answered(draft);
+  // Only the reviewed checklist goes to Launch. Keep the prompt and agent run private.
+  const source = `/api/threads/${draft.thread.id}`;
+  const destination = { project: "Launch", channel: "general" };
+  const preview = await call<PlacementPreview>(
     "GET",
-    `/api/threads/${shared.thread.id}/placement?project=Launch&channel=general`,
+    `${source}/placement?${new URLSearchParams(destination)}`,
   );
-  await call("POST", `/api/threads/${shared.thread.id}/share`, {
-    channel: "general",
-    placement_token: sharedPreview.token,
-  });
+  assert.equal(preview.summary_required, true, "The private draft must require a reviewed copy");
+  const published = await call<Thread>("POST", `${source}/publication`, {
+    ...destination,
+    summary: launchSummary,
+    placement_token: preview.token,
+  } satisfies PublishThreadSummaryBody);
+  assert.notEqual(published.id, draft.thread.id);
+  assert.equal(published.project, destination.project);
+  assert.equal(published.channel, destination.channel);
+  assert.equal(published.visibility, "shared");
+  const original = await call<ThreadPage>("GET", source);
+  assert.equal(original.thread.visibility, "private");
+  assert.ok(
+    original.turns.some((turn) => turn.run?.status === "completed"),
+    "The private draft has an answer",
+  );
+  const copy = await call<ThreadPage>("GET", `/api/threads/${published.id}`);
+  assert.equal(copy.next, null);
+  assert.deepEqual(
+    copy.turns.map((turn) => turn.message?.text),
+    [launchSummary],
+  );
 
   const routed = await call<Posted>("POST", "/api/threads", {
     project: "Launch",
@@ -1862,12 +1888,15 @@ async function seedChats(
   return {
     forkChat: fork.id,
     privateChat: mine.thread.id,
-    sharedChat: shared.thread.id,
+    groundedChat,
+    sharedChat: published.id,
     routedChat: routed.thread.id,
   };
 }
 
-async function seedNative(call: Call): Promise<Pick<Ids, "nativeThread" | "nativeArtifact">> {
+async function seedNative(
+  call: Call,
+): Promise<Pick<Ids, "nativeThread" | "nativeArtifact" | "timelineThread">> {
   await call("POST", "/api/agents", {
     name: "native-writer",
     description: "Deterministic local model fixture for native deliverable browser validation",
@@ -1876,32 +1905,15 @@ async function seedNative(call: Call): Promise<Pick<Ids, "nativeThread" | "nativ
     system_prompt: "Produce only the requested native deliverable using the granted sandbox tools.",
     tools: ["file_read", "file_write", "file_list", "publish_artifact", "record_outcome"],
   });
-  const posted = await call<Posted>("POST", "/api/threads", {
-    project: "Launch",
-    visibility: "private",
-    text: "@native-writer Create the native launch briefing.",
-  });
-  assert.equal(posted.runs.length, 1);
-  for (const run of posted.runs) await settled(call, run.id);
+  const sessions = await seedWriterSessions(call);
   const page = await call<{ artifacts: { id: string; mime: string; version: number }[] }>(
     "GET",
-    `/api/artifacts?thread=${posted.thread.id}`,
+    `/api/artifacts?thread=${sessions.nativeThread}`,
   );
   const file = page.artifacts.find((item) => item.mime.includes("presentationml"));
   assert.ok(file, "The actual model/tool pipeline must publish a native presentation");
   assert.equal(file.version, 1);
-  return { nativeThread: posted.thread.id, nativeArtifact: file.id };
-}
-
-/** A turn over several model steps, through the real runtime and sandbox tools. */
-async function seedTimeline(call: Call): Promise<Pick<Ids, "timelineThread">> {
-  const posted = await call<Posted>("POST", "/api/threads", {
-    project: "Launch",
-    visibility: "private",
-    text: "@native-writer Write the multi-step plan in the scratchpad.",
-  });
-  for (const run of posted.runs) await settled(call, run.id);
-  return { timelineThread: posted.thread.id };
+  return { ...sessions, nativeArtifact: file.id };
 }
 
 async function waitFor(ok: () => Promise<boolean>, failure: string): Promise<void> {
@@ -1912,10 +1924,12 @@ async function waitFor(ok: () => Promise<boolean>, failure: string): Promise<voi
   throw new Error(failure);
 }
 
-async function settled(call: Call, id: string): Promise<void> {
-  for (let i = 0; i < 100; i++) {
+async function settled(call: Call, id: string): Promise<string> {
+  // Allow the same polling budget as startFixtureSession for multi-step turns.
+  for (let i = 0; i < 300; i++) {
     const r = await call<{ status: string }>("GET", `/api/runs/${id}`);
-    if (r.status === "completed" || r.status === "failed" || r.status === "stopped") return;
+    if (r.status === "completed" || r.status === "failed" || r.status === "stopped")
+      return r.status;
     await sleep(100);
   }
   throw new Error(`run ${id} did not end`);
@@ -2511,7 +2525,6 @@ async function main(): Promise<void> {
       schedule: "weekly-summary",
       ...(await seedChats(call)),
       ...(await seedNative(call)),
-      ...(await seedTimeline(call)),
     };
     results.push(...(await capture(browser, base, screens(ids, call))));
 

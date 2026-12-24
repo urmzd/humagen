@@ -12,8 +12,10 @@
 // # Default deny
 //
 // A client routes to its default agent and to the agents in its allow-list.
-// An empty allow-list with no default agent routes to nothing. The single
-// entry "*" means any agent in the workspace, and has to be written.
+// An empty allow-list with no default agent routes to nothing as the record
+// reads; the platform reads it with the workspace's default in place of the
+// one it leaves out, and routes to that one alone. The single entry "*" means
+// any agent in the workspace, and has to be written.
 //
 // # Secrets
 //
@@ -104,7 +106,8 @@ const (
 	// document's surfaces.slack says (apps/slack). The file owns its team,
 	// its machine and its people; an administrator chooses the rest. Slack
 	// reaches that app over Socket Mode and never through this server, so the
-	// record holds no secret, has no connector and is offered no request.
+	// record has no connector and is offered no request. It says whether an
+	// administrator replaced the document's tokens, never what they are.
 	ManagedApp = "app"
 	// ManagedInstall pins credentials and identity verified by native consent.
 	// Administrators may still choose its routes and connector capabilities.
@@ -138,12 +141,18 @@ type SecretRef struct {
 type Credentials struct {
 	Token         SecretRef `json:"token"`
 	SigningSecret SecretRef `json:"signing_secret"`
+	// AppToken is the app-level token of the Slack app a server starts, set
+	// when an administrator gave one in place of the Platform document's. Such
+	// an app's Token is its bot token, set the same way. No other client has
+	// one: only that app dials Slack itself.
+	AppToken SecretRef `json:"app_token,omitzero"`
 }
 
 // Names of the secrets a client holds, as a Secrets store keys them.
 const (
 	SecretToken   = "token"
 	SecretSigning = "signing_secret"
+	SecretApp     = "app_token"
 )
 
 // SecretInput writes one secret: a value, or a reference to one held in the
@@ -370,10 +379,12 @@ type Client struct {
 	Identity    Identity    `json:"identity"`
 	Credentials Credentials `json:"credentials"`
 
-	// DefaultAgent answers a request that named no agent.
+	// DefaultAgent answers a request that named no agent. Empty inherits the
+	// workspace's default, which the platform reads each time.
 	DefaultAgent string `json:"default_agent,omitempty"`
 	// Agents is the allow-list of agents the client may route to, besides its
-	// default. Empty means the default only. "*" alone means any agent.
+	// default. Empty means the default only, its own or the one it inherits.
+	// "*" alone means any agent.
 	Agents []string `json:"agents,omitempty"`
 	// Bots maps an external bot identity to the agent it stands for: a Slack
 	// bot user id, or a GitHub login.

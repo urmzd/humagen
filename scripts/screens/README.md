@@ -10,7 +10,7 @@ entries, Home's strip of recent artifacts (answered in the browser, since nothin
 publishes one offline), the Audit page over generated records (changes and break-glass
 reads, answered in the browser, since nothing seeds a read), coordinator recommendations
 on Home, scoped skill discovery on Home, approval for one reply, the composer with attachments, retained uploads in a reloaded
-session, composer and session menus, feedback, all four Details sections, a session's Memory in Details (`session-details-memory`), the session's pane walked from Details through each view the header opens, checking from 1024px that neither the pane nor the conversation moves and the header keeps its view buttons (`session-pane-tabs`), an
+session, composer and session menus, feedback, all four Details sections, a session's Memory row in Details, open (`session-details-memory`), suggested memories on the Memory page and an agent's own (`memory-suggested`, `agent-memory-suggested`), checking that the words keep their width and Approve ends the row, the header's one menu of views (`session-more-views`), the session's pane walked from Details through the Workspace's files and each tab of its strip, checking from 1024px that neither the pane nor the conversation moves (`session-pane-tabs`), an
 actual parked approval, a review v2 answer, a session's handoff asking about its previous
 coordinator (`session-handoff`) and one whose send failed (`session-handoff-failed`), and an answer given at the agent's
 step limit (`session-step-limit`) a run that failed there (`session-step-limit-failed`), and Usage with that
@@ -35,17 +35,18 @@ every rendered code fragment must stay inside its paragraph's text column.
 `notifications-muted` lists two muted suggestion kinds with Turn On, and
 `project-action-items` shows Launch's Action items with one the agent proposed;
 both are dressed in the browser only, since the fixture dismisses no suggestions
-and the local model proposes no next actions. `alerts-triage` checks Not Right in
-the open triage, and `home-next-actions` checks the step's ⋯ (RFC 0019 slice 6).
+and the local model proposes no next actions. `alerts-triage` checks an open alert's facts and
+Mark Suggestion Wrong in its card, and `home-next-actions` checks the step's ⋯ (RFC 0019 slice 6).
 
 `artifacts-storage` shows storage totals with personal and named project rows.
 `sessions-agent-alignment` shows known and legacy agent names in the Sessions table.
 
 The canonical artifact state is `artifacts` at `/files?tab=deliverables`.
-Connections is Apps and MCPs with no tabs, so
-`connections-mcps` replaces `connections-knowledge` (data sources moved into a corpus). The
-`connections` state then shows GitHub, in the browser only, as installed from the page, so one
-app's row has its More menu, which must share the Manage button's line at every width. Session
+`connections` is Settings, Apps: a row for every app the workspace answers through, whose
+switch must share its name's line at every width. `app-setup` is the drawer that adds
+one, before anything is typed. `app` is one app's page, a single column
+with no tabs, and `app-capabilities` one of the pages its rows open. `connections-mcps` is
+Plugins. Session
 rows must remain native links so modified clicks and opening another tab work.
 `settings-accounts`, `settings-accounts-needs-grant` and
 `settings-accounts-linked-needs-grant` dress Connected accounts in the browser

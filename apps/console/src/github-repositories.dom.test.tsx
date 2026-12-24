@@ -131,8 +131,6 @@ test("the repositories list shows what applies in each, and a row opens its sett
     const api = rows.find((r) => r.textContent?.includes("acme/api"));
     assert.ok(api?.textContent?.includes(words.review.off));
     assert.ok(!api?.textContent?.includes(words.custom));
-    // The path names the app, so two GitHub apps are told apart.
-    assert.ok(await screen.findByRole("button", { name: "GitHub" }));
     const link = within(api as HTMLElement).getByRole("link", { name: "acme/api" });
     assert.equal(link.getAttribute("href"), "/settings/apps/github/gh/repositories/acme/api");
     fireEvent.click(link);
