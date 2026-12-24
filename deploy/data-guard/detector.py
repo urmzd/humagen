@@ -7,10 +7,6 @@ import json
 import os
 import re
 
-import numpy as np
-import onnxruntime as ort
-from tokenizers import Tokenizer
-
 # Official OpenAI Privacy Filter Q4 artifacts from revision
 # 7ffa9a043d54d1be65afb281eddf0ffbe629385b. The volume must be read-only.
 ARTIFACTS = {
@@ -69,6 +65,11 @@ def pattern_matches(text):
 
 class Detector:
     def __init__(self, model_dir):
+        # Keep policy and synthetic tests usable without the native runtime.
+        # Service startup still constructs the detector before serving.
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
         ort.disable_telemetry_events()
         root = Path(model_dir)
         for name, digest in ARTIFACTS.items():
@@ -129,6 +130,8 @@ class Detector:
         return {text: seen[text] for text in texts}
 
     def _classify_tokens(self, rows):
+        import numpy as np
+
         width = len(rows[0])
         inputs = np.zeros((len(rows), width), dtype=np.int64)
         mask = np.zeros_like(inputs)
