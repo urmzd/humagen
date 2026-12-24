@@ -2498,7 +2498,7 @@ export interface ThreadMessage {
   followup?: ThreadFollowup;
   via: string;
   surface_id?: string;
-  /** Files posted with it, named where the poster did. */
+  /** Files posted with it. */
   attachments?: {
     name?: string;
     alt?: string;
@@ -2511,7 +2511,7 @@ export interface ThreadMessage {
   handoff?: { from: string; to: string };
   who_answers?: { from: string; to: string };
   unanswered?: string;
-  /** Sent by another session's agent (`message_session`): only that session's ID. */
+  /** Sent by another session's agent (`message_session`). */
   from_session?: { session: string; agent: string; run: string; hops: number };
   /** Its author edited it, or deleted it, in Slack. */
   edited_at?: string;
