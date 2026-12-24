@@ -1484,6 +1484,11 @@ surface look professional throughout, one family on one centre line.
     mark or the deployment's logo, its name, its colors and its fonts, in the
     device's theme. The page that asks for an address offers a way back to
     the others.
+  - The owner said of email, the same day: a mailbox the person already has,
+    no password, and a one-time code or a secure link. It is a code, and the
+    page that asks for the address says so
+    ([Sign in with a code by email](../architecture/security.md#sign-in-with-a-code-by-email),
+    `TestSignInByEmailHasNoPasswordAndNoLink`).
 - Google's own sign-in page, under IAP sign-in, is Google's and outside this.
 
 ### DES-090: A mark that feels alive and says what it is doing

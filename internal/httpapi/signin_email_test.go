@@ -173,6 +173,35 @@ func TestACodeByEmailSignsAPersonIn(t *testing.T) {
 	}
 }
 
+// A code is all there is: no password is asked for, and the message has no
+// link, which a mail scanner would open and a person would learn to press.
+func TestSignInByEmailHasNoPasswordAndNoLink(t *testing.T) {
+	w := newWaysIn(t)
+	m := byEmail(t, w)
+	c := w.atEmail(t)
+	_, _, first := w.visit(t, c, "/auth/email")
+	if !strings.Contains(first, "one-time code") || !strings.Contains(first, "There is no password.") {
+		t.Fatalf("the page does not say how it works: %s", first)
+	}
+	_, second := w.ask(t, c, "grace@acme.com")
+	for _, page := range []string{first, second} {
+		if strings.Contains(page, `type="password"`) {
+			t.Fatalf("a password is asked for: %s", page)
+		}
+	}
+	select {
+	case mail := <-m.sent:
+		if strings.Contains(mail.Body, "://") || strings.Contains(mail.Body, "/auth/") {
+			t.Fatalf("the message has a link: %s", mail.Body)
+		}
+		if !strings.Contains(mail.Body, "It works once, for 10 minutes, and only in the browser that asked for it.") {
+			t.Fatalf("the message does not say how long the code works: %s", mail.Body)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no code was sent")
+	}
+}
+
 func TestACodeIsGoodOnlyInTheBrowserThatAsked(t *testing.T) {
 	w := newWaysIn(t)
 	m := byEmail(t, w)

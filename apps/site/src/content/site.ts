@@ -67,7 +67,7 @@ export const team = {
   points: [
     {
       title: "Use the accounts you have",
-      body: "Sign in with Okta or another OpenID Connect provider. Add Google, GitHub, Slack or a code by email beside it.",
+      body: "Sign in with Okta or another OpenID Connect provider. Add Google, GitHub, Slack or a one-time code by email.",
     },
     {
       title: "Name who may come in",

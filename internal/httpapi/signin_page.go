@@ -144,7 +144,8 @@ small { display: block; margin-top: 1rem; color: var(--quiet); font-size: .875re
 <form method="post" action="/auth/email/code"><label for="code">Code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required autofocus><button type="submit">Continue</button></form>
 <div class="else"><form method="post" action="/auth/email"><input type="hidden" name="address" value="{{.To}}"><button type="submit" class="plain">Send another code</button></form>
 <a class="plain" href="/auth/email?another=address">Use another address</a></div>
-{{else}}<form method="post" action="/auth/email"><label for="address">Email address</label><input id="address" name="address" type="email" autocomplete="email" maxlength="254" value="{{.Typed}}" required autofocus><button type="submit">Send Code</button></form>
+{{else}}<p>We send a one-time code to a mailbox you can open now. There is no password.</p>
+<form method="post" action="/auth/email"><label for="address">Email address</label><input id="address" name="address" type="email" autocomplete="email" maxlength="254" value="{{.Typed}}" required autofocus><button type="submit">Send Code</button></form>
 {{with .Other}}<div class="else"><a class="plain" href="{{.}}">Sign in another way</a></div>
 {{end}}{{end}}{{end}}{{else if .Code}}<code>{{.Code}}</code>
 <small>It works once, for 5 minutes, in the terminal where you ran humagenctl login. Give it to nobody: it signs them in as you.</small>

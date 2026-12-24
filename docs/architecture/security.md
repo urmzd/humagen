@@ -659,6 +659,13 @@ A person types their address, and the 8 digits the server sends there. A code
 works once, for 10 minutes, and only in the browser that asked for it. The
 fifth wrong try ends it, and a new code ends the one before.
 
+There is no password to choose, keep or steal. The mailbox is one the person
+already has: Humagen makes none, and whoever cannot open it does not get in.
+The message holds no link, because a company's mail scanner may open one
+before the person does. The code reaches the relay over TLS, or a test relay on
+the same machine without it. A server with sign-in starts only at an https
+address or on loopback.
+
 It proves only that somebody can read the mailbox, so it is the weakest of
 these. NIST's guidelines do not accept email for
 [out-of-band authentication](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63B-4.pdf).
