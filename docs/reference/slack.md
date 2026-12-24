@@ -390,6 +390,18 @@ and archiving a channel unbinds it. `GET /api/v1/clients/{id}/bindings` lists a
 client's. A client's `home` (a project and one of its channels) is where
 everything else is filed.
 
+In the console, a channel is linked from **External references** on the
+project's page. Paste a link copied from Slack, or the channel's ID:
+
+- A message's link stands for the channel it is in. A direct message's is
+  refused.
+- An address from the browser (`app.slack.com/client/T.../C...`) names the
+  workspace, so it picks the Slack app there. A link from Slack's **Copy link**
+  does not: with apps in several workspaces, choose the app.
+
+A schedule that posts to Slack takes its channel the same way. The API and the
+Platform document take the channel's ID only.
+
 #### When the app listens
 
 The Slack app listens on a mention, and after one. Nothing else is heard.

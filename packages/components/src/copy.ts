@@ -6031,7 +6031,14 @@ export const defaultCopy = {
     /** The toggle for a schedule that posts its answer in its project, as a Weekly Update does. */
     sendProject: "Its Project",
     connection: "Connection",
-    slackChannel: "Slack channel id",
+    slackChannel: "Slack channel",
+    slackChannelHint: "Paste its link from Slack, or its ID",
+    /** Why what was entered names no channel to post in. */
+    slackProblem: {
+      invalid: "Paste a link to a Slack channel, or an ID that starts with C or G.",
+      direct: "That link is to a direct message. A schedule posts in channels only.",
+      workspace: "No connected Slack app is in that link's workspace.",
+    },
     githubIssue: "Issue",
     sentTo: (deliver: string | undefined, to: string | undefined) =>
       deliver === "slack"
@@ -6620,9 +6627,12 @@ export const defaultCopy = {
         addLabel: "Add External Reference",
         viewLabel: "View External References",
         client: "Slack app",
-        channel: "Slack channel ID",
-        channelHint: "Starts with C, or G for a private channel",
-        invalid: "Use a Slack channel ID that starts with C or G.",
+        channel: "Slack channel",
+        channelHint: "Paste its link from Slack, or its ID",
+        /** What was entered names no channel. */
+        invalid: "Paste a link to a Slack channel, or an ID that starts with C or G.",
+        direct: "That link is to a direct message. Only a channel can be linked to a project.",
+        workspace: "No connected Slack app is in that link's workspace.",
         noClients: "No Slack app is connected",
         /** Under No Slack app is connected: it opens Slack in Apps. */
         connect: "Connect Slack",
