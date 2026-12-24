@@ -2097,7 +2097,9 @@ export function Sidebar({
                         className="flex h-8 items-center gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
                       >
                         <LogOutIcon size={14} />
-                        <span className="min-w-0 flex-1 truncate">{defaultCopy.splash.signOut}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {defaultCopy.splash.signOut}
+                        </span>
                       </button>
                     </>
                   )}

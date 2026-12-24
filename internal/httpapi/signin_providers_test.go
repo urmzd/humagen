@@ -254,11 +254,11 @@ func TestAnAnswerIsRedeemedOnlyWhereItWasAsked(t *testing.T) {
 			}
 		})
 	}
-	// Someone in no organization that may sign in is told so, and has no ID.
+	// Someone in no organization named is told they may not sign in, and has no ID.
 	w.github.Set(func(g *authtest.GitHub) { g.Memberships = nil })
 	c := browser(t)
 	status, _, said := w.viaGitHub(t, c)
-	if status != http.StatusForbidden || !strings.Contains(said, "no organization that may sign in") {
+	if status != http.StatusForbidden || !strings.Contains(said, "that account may not sign in here") {
 		t.Fatalf("outsider = %d %s", status, said)
 	}
 	if status, _, _ := w.me(t, c); status != http.StatusUnauthorized {

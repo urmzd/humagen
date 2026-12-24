@@ -2822,7 +2822,8 @@ page that goes on to that provider.
   /** Each provider redirects to its own address here, and a sign-in
 started with one is not finished at another's. It ends as
 `GET /auth/callback` does, with one more reason: `outsider`, for an
-account in no organization or workspace whose members may sign in.
+account the server does not let sign in: by its organization,
+workspace, domain or address.
 A sign-in that adds the provider to a person's own
 (`POST /api/v1/me/sign-ins/{provider}`) makes no session. A browser
 on a server that serves the console then goes to
