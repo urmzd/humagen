@@ -15,6 +15,7 @@ import {
 import { Pill } from "./cards.tsx";
 import { inWords, presets, runsADay } from "./cron.ts";
 import { type ProjectRef, projectOptions, titleIn } from "./projects.ts";
+import { slackChannel, slackRef } from "./slack-ref.ts";
 import {
   AgentMark,
   agentOptions,
@@ -721,6 +722,19 @@ function SendTo({
         : { deliver: kind, deliver_client: from[0]?.id, deliver_to: undefined },
     );
   const choice = `${button} gap-1.5 aria-pressed:border-aui-fg aria-pressed:text-aui-fg`;
+  // An address copied from Slack becomes the channel's id; one that names no
+  // channel to post in stays as it was pasted, and says why.
+  const read = (text: string) => slackChannel(text, slack, draft.deliver_client);
+  const enter = (text: string) => {
+    const to = read(text);
+    set(
+      "problem" in to
+        ? { deliver_to: text.trim() }
+        : { deliver_to: to.channel, deliver_client: to.client },
+    );
+  };
+  const pasted = draft.deliver === "slack" && slackRef(draft.deliver_to ?? "");
+  const wrong = pasted ? read(draft.deliver_to ?? "") : undefined;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -774,14 +788,14 @@ function SendTo({
             </Label>
           )}
           {draft.deliver === "slack" ? (
-            <Label text={copy.slackChannel}>
+            <Label text={copy.slackChannel} hint={copy.slackChannelHint}>
               <input
                 className={field}
                 required
                 pattern="[CG][A-Z0-9]{2,31}"
-                placeholder="C0123ABC"
+                title={copy.slackChannelHint}
                 value={draft.deliver_to ?? ""}
-                onChange={(e) => set({ deliver_to: e.target.value.trim().toUpperCase() })}
+                onChange={(e) => enter(e.target.value)}
               />
             </Label>
           ) : (
@@ -798,6 +812,7 @@ function SendTo({
           )}
         </div>
       )}
+      <Problem message={wrong && "problem" in wrong ? copy.slackProblem[wrong.problem] : null} />
     </div>
   );
 }

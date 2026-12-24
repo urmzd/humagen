@@ -747,10 +747,14 @@ test("External references: the row counts linked Slack channels; its sheet names
     .getAllByRole("option")
     .map((o) => o.textContent);
   assert.deepEqual(apps, ["Acme Slack"], "only Slack apps");
-  const id = within(sheet).getByRole("textbox", { name: /^Slack channel ID/ });
+  const id = within(sheet).getByRole("textbox", { name: /^Slack channel/ });
   fireEvent.change(id, { target: { value: "#launch" } });
   fireEvent.click(within(sheet).getByRole("button", { name: "Link Channel" }));
-  assert.ok(await within(sheet).findByText("Use a Slack channel ID that starts with C or G."));
+  assert.ok(
+    await within(sheet).findByText(
+      "Paste a link to a Slack channel, or an ID that starts with C or G.",
+    ),
+  );
   assert.equal(posts.length, 0);
   fireEvent.change(id, { target: { value: " c0456 " } });
   fireEvent.click(within(sheet).getByRole("button", { name: "Link Channel" }));
@@ -764,6 +768,65 @@ test("External references: the row counts linked Slack channels; its sheet names
   const again = await screen.findByRole("dialog", { name: "External references" });
   fireEvent.click(await within(again).findByRole("button", { name: "Remove #C0123" }));
   await waitFor(() => assert.deepEqual(deletes, ["slack-c0123"]));
+});
+
+test("External references links a channel by an address copied from Slack, through the app in its workspace", async () => {
+  const posts: unknown[] = [];
+  open(globexDetail, {
+    routes: {
+      "GET /api/v1/projects/Globex/channels": () => ({ channels: [] }),
+      "GET /api/v1/clients": () => ({
+        clients: [
+          { id: "acme-slack", name: "Acme Slack", surface: "slack", identity: { team: "T0ACME" } },
+          {
+            id: "field-slack",
+            name: "Field Slack",
+            surface: "slack",
+            identity: { team: "T0FIELD" },
+          },
+        ],
+        caps: { max: 10, max_per_surface: 5 },
+      }),
+      "POST /api/v1/projects/Globex/channels": (body) => (
+        posts.push(body), { name: "slack-c0launch" }
+      ),
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Add External Reference" }));
+  const sheet = await screen.findByRole("dialog", { name: "External references" });
+  const channel = (await within(sheet).findByRole("textbox", {
+    name: /^Slack channel/,
+  })) as HTMLInputElement;
+  const app = within(sheet).getByRole("combobox", { name: "Slack app" }) as HTMLSelectElement;
+  const paste = (value: string) => fireEvent.change(channel, { target: { value } });
+  assert.equal(channel.maxLength, -1, "a browser cuts a longer paste short");
+
+  // A direct message, or a workspace no app is in, says so and links nothing.
+  paste("https://acme.slack.com/archives/D0ANA/p1700000000000100");
+  const direct = "That link is to a direct message. Only a channel can be linked to a project.";
+  assert.ok(within(sheet).getByText(direct));
+  fireEvent.click(within(sheet).getByRole("button", { name: "Link Channel" }));
+  assert.ok(within(sheet).getByText(direct));
+  paste("https://app.slack.com/client/T0OTHER/C0LAUNCH");
+  assert.ok(within(sheet).getByText("No connected Slack app is in that link's workspace."));
+  assert.equal(posts.length, 0);
+
+  // A message's link is its channel; only an address that names a workspace moves the app.
+  paste(
+    "https://acme.slack.com/archives/C0LAUNCH/p1700000000000100?thread_ts=1700000000.000100&cid=C0LAUNCH",
+  );
+  assert.equal(channel.value, "C0LAUNCH");
+  assert.equal(app.value, "acme-slack");
+  assert.ok(!within(sheet).queryByText("No connected Slack app is in that link's workspace."));
+  paste("https://app.slack.com/client/T0FIELD/C0LAUNCH");
+  assert.equal(channel.value, "C0LAUNCH");
+  assert.equal(app.value, "field-slack");
+  fireEvent.click(within(sheet).getByRole("button", { name: "Link Channel" }));
+  await waitFor(() => assert.equal(posts.length, 1));
+  assert.deepEqual(posts[0], {
+    name: "slack-c0launch",
+    slack: { client: "field-slack", channel: "C0LAUNCH" },
+  });
 });
 
 test("Access says who can see the project, and an owner changes it from the access editor", async () => {
