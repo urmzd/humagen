@@ -5,8 +5,8 @@ import {
   EllipsisVerticalIcon,
   FolderIcon,
   LayersIcon,
-  ListChecksIcon,
   MonitorIcon,
+  PanelRightIcon,
   ZapIcon,
 } from "@humagen/renderweb";
 import {
@@ -15,9 +15,6 @@ import {
   createContext,
   type ReactNode,
   useContext,
-  useEffect,
-  useRef,
-  useState,
 } from "react";
 import type { SessionProgress } from "./ActiveRuns.tsx";
 import { menuRow, Popover } from "./ui.tsx";
@@ -25,27 +22,26 @@ import { menuRow, Popover } from "./ui.tsx";
 const words = defaultCopy.sessionPanel;
 
 /**
- * A header control that folds into ⋮ on a phone, where the header keeps its
- * title and two controls (docs/reference/ui-review.md, Page actions). The
- * header still draws it on a wider screen.
+ * What can be done from a session's header that is not a control of its own:
+ * a row of ⋮, after the views. The header keeps its title and two controls
+ * at every width (DES-096).
  */
 export interface FoldedControl {
   id: string;
   label: string;
-  /** Drawn at the header's size there, and at the menu's in ⋮. */
   icon: ComponentType<{ size?: number }>;
   onSelect: () => void;
-  /** Keep this row out of the menu on desktop, even beside a narrow pane. */
+  /** Keep this row out of the menu on desktop, where the header draws it. */
   phoneOnly?: boolean;
 }
 
-/** The header's controls that ⋮ also lists on a phone. */
-export const PhoneFolded = createContext<readonly FoldedControl[]>([]);
+/** The rows ⋮ lists after the views. */
+export const HeaderMenu = createContext<readonly FoldedControl[]>([]);
 
 /**
- * What else the header holds, People and the open alerts, drawn after the
- * views and before ⋮: the overflow menu is the last control in its row, on
- * screen and for a keyboard alike (DES-176).
+ * What else the header holds, the open alerts while there are some, drawn
+ * after Details and before ⋮: the overflow menu is the last control in its
+ * row, on screen and for a keyboard alike (DES-176).
  */
 export const BeforeOverflow = createContext<ReactNode>(null);
 
@@ -64,8 +60,7 @@ export type SessionView =
 
 type Icon = ComponentType<{ size?: number }>;
 
-const icon: Record<SessionView, Icon> = {
-  details: ListChecksIcon,
+const icon: Record<Exclude<SessionView, "details">, Icon> = {
   changes: DiffIcon,
   files: FolderIcon,
   computers: MonitorIcon,
@@ -73,19 +68,10 @@ const icon: Record<SessionView, Icon> = {
   background: ZapIcon,
 };
 
-/** The views with a button of their own in the header, after Details, on a wide header. */
-export const PRIMARY_VIEWS = ["files", "changes", "computers"] as const;
-/** The views in the More Views menu. On a phone the primary ones join them there. */
-export const SECONDARY_VIEWS = ["artifacts", "background"] as const;
-/** The views that are tabs of the workbench, which a folded header's Details stands for. */
+/** The views ⋮ lists, in order. Details is the header's own control. */
+export const MENU_VIEWS = ["files", "changes", "computers", "artifacts", "background"] as const;
+/** The views that are tabs of the workbench, which Details stands for. */
 const WORKBENCH_VIEWS: readonly SessionView[] = ["details", "computers", "changes"];
-
-/**
- * The header's width, inside its padding, under which it folds to Details and
- * More Views. A docked session pane leaves the conversation room for it
- * (`--conversation-floor` in styles.css).
- */
-export const HEADER_FOLD_PX = 520;
 
 const focus =
   "rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover aria-pressed:text-aui-fg";
@@ -118,24 +104,21 @@ export function DetailsButton({
       title={label}
       {...rest}
     >
-      {mark ?? <ListChecksIcon size={18} />}
+      {mark ?? <PanelRightIcon size={18} />}
       {open > 0 && <span className="text-aui-xs tabular-nums">{open}</span>}
     </button>
   );
 }
 
 /**
- * The header's view controls, in a fixed order: Details, then Files,
- * Changes and Computers, then People and the open alerts, then More Views
- * with the rest. Each is pressed
- * while its view is open, and pressing it again closes the pane. In a narrow header
- * only Details and More Views show, and the menu holds every view; there Details
- * stands for the whole workbench, so it is pressed while any of its tabs is open
- * (the pane's own strip shows which) and pressing it closes the pane. A view
- * open with no control of its own in the header, such as the Workspace's
- * Files in a narrow header or its Artifacts at any width, is held by More
- * Views: it reads pressed and is named for it ("More Views: Artifacts"), and
- * its row in the menu is marked current, as on a phone in the session's menu.
+ * The header's controls, the same at every width: Details, then the open
+ * alerts while there are some, then ⋮ with every other view and People.
+ * Details stands for the whole workbench, so it is pressed while any of its
+ * tabs is open (the pane's own strip shows which and switches them) and
+ * pressing it closes the pane. A view open with no control of its own here,
+ * such as the Workspace's Files or its Artifacts, is held by More Views: it
+ * reads pressed and is named for it ("More Views: Artifacts"), and its row in
+ * the menu is marked current, as on a phone in the session's menu.
  */
 export function SessionViews({
   active,
@@ -159,53 +142,14 @@ export function SessionViews({
   hidden?: readonly SessionView[];
 }) {
   const shows = (v: SessionView) => !hidden.includes(v);
-  const folded = useContext(PhoneFolded);
+  const more = useContext(HeaderMenu);
   const before = useContext(BeforeOverflow);
-  const group = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(() => window.innerWidth < 768);
-  useEffect(() => {
-    const header = group.current?.closest(".humagen-conversation-header");
-    if (!header) return;
-    const update = (width: number) =>
-      setCompact((width > 0 && width < HEADER_FOLD_PX) || window.innerWidth < 768);
-    // The width inside the padding, as the observer reports it, so a resize
-    // that leaves the header's width alone does not fold it the other way.
-    const onResize = () => {
-      const style = getComputedStyle(header);
-      update(
-        header.clientWidth -
-          (parseFloat(style.paddingLeft) || 0) -
-          (parseFloat(style.paddingRight) || 0),
-      );
-    };
-    onResize();
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) update(entry.contentRect.width);
-    });
-    observer.observe(header);
-    window.addEventListener("resize", onResize);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", onResize);
-    };
-  }, []);
-  // Folded, the strip in the pane switches tabs and Details stands for them all.
-  const detailsOn = compact ? !!active && WORKBENCH_VIEWS.includes(active) : active === "details";
-  // The view open that has no control of its own in the header: More Views holds it.
-  const held =
-    active &&
-    shows(active) &&
-    !detailsOn &&
-    (compact || !(PRIMARY_VIEWS as readonly SessionView[]).includes(active))
-      ? active
-      : undefined;
-  const toggle = (v: SessionView) => {
-    const on = v === "details" ? detailsOn : active === v;
-    return on ? onClose() : onOpen(v);
-  };
+  const detailsOn = !!active && WORKBENCH_VIEWS.includes(active);
+  // The view open that Details does not stand for: More Views holds it.
+  const held = active && active !== "details" && shows(active) && !detailsOn ? active : undefined;
   const viewRows = (close: () => void) => (
     <>
-      {[...(compact ? PRIMARY_VIEWS : []), ...SECONDARY_VIEWS].filter(shows).map((v) => {
+      {MENU_VIEWS.filter(shows).map((v) => {
         const Mark = icon[v];
         const body = (
           <>
@@ -234,30 +178,28 @@ export function SessionViews({
           </button>
         );
       })}
-      {compact &&
-        folded.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            role="menuitem"
-            data-folded-control={f.id}
-            className={`${menuRow()} ${f.phoneOnly ? "md:hidden" : ""}`}
-            onClick={() => {
-              close();
-              f.onSelect();
-            }}
-          >
-            <f.icon size={16} />
-            <span className="min-w-0 flex-1">{f.label}</span>
-          </button>
-        ))}
+      {more.map((f) => (
+        <button
+          key={f.id}
+          type="button"
+          role="menuitem"
+          data-folded-control={f.id}
+          className={`${menuRow()} ${f.phoneOnly ? "md:hidden" : ""}`}
+          onClick={() => {
+            close();
+            f.onSelect();
+          }}
+        >
+          <f.icon size={16} />
+          <span className="min-w-0 flex-1">{f.label}</span>
+        </button>
+      ))}
     </>
   );
   return (
     // biome-ignore lint/a11y/useSemanticElements: a fieldset would restyle the header; the group names the controls
     <div
-      ref={group}
-      data-session-switcher={compact ? "folded" : "wide"}
+      data-session-switcher
       role="group"
       aria-label={words.views}
       className="relative flex items-center gap-0.5"
@@ -266,26 +208,8 @@ export function SessionViews({
         mark={mark}
         progress={progress}
         aria-pressed={detailsOn}
-        onClick={() => toggle("details")}
+        onClick={() => (detailsOn ? onClose() : onOpen("details"))}
       />
-      {!compact &&
-        PRIMARY_VIEWS.filter(shows).map((v) => {
-          const Mark = icon[v];
-          return (
-            <button
-              key={v}
-              type="button"
-              data-session-view={v}
-              className={headerIcon}
-              aria-label={words.view[v]}
-              title={words.view[v]}
-              aria-pressed={active === v}
-              onClick={() => toggle(v)}
-            >
-              <Mark size={18} />
-            </button>
-          );
-        })}
       {before}
       {phoneMenu ? (
         phoneMenu(viewRows)

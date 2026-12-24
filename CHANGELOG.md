@@ -1,5 +1,25 @@
 # Changelog
 
+<!-- sr:release 0.336.1 -->
+## 0.336.1 (2026-12-24)
+
+### Bug Fixes
+
+- **deps**: update humagen-sdk to v0.90.1 (#1020) ([a0b3803](https://github.com/urmzd/humagen/commit/a0b38030387fc8e73cfb451895194e19d2e68069))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.336.0...v0.336.1)
+
+
+<!-- sr:release 0.336.0 -->
+## 0.336.0 (2026-12-24)
+
+### Features
+
+- **console**: a simpler session header and Details, and suggested memories read whole (#1012) ([f3a9c6b](https://github.com/urmzd/humagen/commit/f3a9c6b5bd5293b8e86e3db083c37c173d5ee2c8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.335.0...v0.336.0)
+
+
 <!-- sr:release 0.335.0 -->
 ## 0.335.0 (2026-12-24)
 

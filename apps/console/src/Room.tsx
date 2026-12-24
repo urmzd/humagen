@@ -15,7 +15,7 @@ import {
   DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,
-  ListChecksIcon,
+  PanelRightIcon,
   ReplyIcon,
   WebSurface,
 } from "@humagen/renderweb";
@@ -1446,7 +1446,7 @@ export function ThreadRoom({
         : !started && !owner
           ? defaultCopy.chat.projectStarter
           : undefined;
-  const shareButton = useRef<HTMLButtonElement>(null);
+  const shareButton = useRef<HTMLButtonElement | null>(null);
   // What sharing did: who was told, and who was not added and why.
   const [shareNote, setShareNote] = useState("");
   // The Share address of a conversation that can't be shared is the conversation's.
@@ -1679,7 +1679,14 @@ export function ThreadRoom({
         )),
     onChanged,
     onUpdated: (thread: Thread) => setPage((p) => ({ ...p, thread })),
-    onShare: shareable ? () => onSharing?.(!sharing) : undefined,
+    onShare: shareable
+      ? () => {
+          // The menu gave focus back to its own button, which the dialog returns it to.
+          const from = document.activeElement;
+          if (from instanceof HTMLButtonElement) shareButton.current = from;
+          onSharing?.(!sharing);
+        }
+      : undefined,
     projects,
     personalProject,
     stop:
@@ -2055,7 +2062,7 @@ export function ThreadRoom({
                           project={th.project}
                           agents={answering}
                           version={usageVersion}
-                          fallback={<ListChecksIcon size={18} />}
+                          fallback={<PanelRightIcon size={18} />}
                         />
                       ) : undefined
                     }
@@ -2080,25 +2087,12 @@ export function ThreadRoom({
                   phone ? undefined : <SessionActions {...sessionActions} shownTitle={title} />
                 }
                 title={title}
-                phoneActions={
-                  waiting > 0
-                    ? [
-                        {
-                          id: "open-alert",
-                          label: defaultCopy.attention.jump(waiting),
-                          icon: BellIcon,
-                          onSelect: () => jumpToOpenAlert(),
-                          phoneOnly: true,
-                        },
-                      ]
-                    : undefined
-                }
                 actions={
                   waiting > 0 ? (
                     <button
                       type="button"
                       data-alert-jump=""
-                      className="max-md:hidden inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                      className="inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-11 shrink-0 items-center justify-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
                       aria-label={defaultCopy.attention.jump(waiting)}
                       title={defaultCopy.attention.jump(waiting)}
                       onClick={() => jumpToOpenAlert()}

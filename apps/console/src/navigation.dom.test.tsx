@@ -12,7 +12,7 @@ import { PLACE_ICONS } from "./placeIcons.tsx";
 import { unreadPrefs } from "./preferences.ts";
 import { QuickSwitcher } from "./QuickSwitcher.tsx";
 import { documentTitle, href } from "./route.ts";
-import { PhoneFolded } from "./SessionViews.tsx";
+import { HeaderMenu } from "./SessionViews.tsx";
 import { SettingsFrame, SettingsNav } from "./Settings.tsx";
 import { ShortcutHelp } from "./ShortcutHelp.tsx";
 import { PhoneBarActions, Sidebar } from "./Sidebar.tsx";
@@ -538,7 +538,7 @@ test("a phone's bar offers Search and New Session without the drawer", () => {
 });
 
 function Folded() {
-  const folded = useContext(PhoneFolded);
+  const folded = useContext(HeaderMenu);
   return (
     <ul aria-label="Folded">
       {folded.map((f) => (

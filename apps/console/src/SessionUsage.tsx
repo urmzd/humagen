@@ -376,7 +376,8 @@ function UsageFacts({
 /**
  * The limits that hold the session, in the Context section of a phone's
  * Details, which the ring opens. The section says what the session used, so
- * this does not; on a wider window the composer's ring shows both.
+ * this does not; on a wider window the composer's ring shows both. With no
+ * limit to show there is nothing here.
  */
 export function SessionLimits({
   project,
@@ -391,8 +392,9 @@ export function SessionLimits({
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again as the session moves on
   useEffect(() => readLimits(setLimits), [version]);
   const rows = limits.state === "ok" ? limitsFor(limits.value, { project, agents }) : [];
+  if (rows.length === 0) return null;
   return (
-    <div data-layer="details-limits" className="px-(--row-x,0px) pt-2 empty:hidden">
+    <div data-layer="details-limits" className="px-(--row-x,0px) pt-2">
       <LimitsSection limits={limits} rows={rows} />
     </div>
   );

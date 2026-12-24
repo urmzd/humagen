@@ -223,7 +223,7 @@ const personalAccess: MemoryAccess = {
   add: (text, kind) => api.rememberPersonal({ text, ...(kind ? { kind } : {}) }),
   edit: (n, text) => api.editPersonalMemory(n.id, { text, kind: n.kind }),
   remove: (n) => api.forgetPersonal(n.id),
-  keep: (n) => api.approvePersonal([n.id]),
+  approve: (n) => api.approvePersonal([n.id]),
 };
 
 /** When a memory last changed: its newest note, kept or proposed. */

@@ -421,14 +421,16 @@ test("the panel's Environment names the session's image, pinned, and where it ru
     </ul>,
   );
   const runtime = /ghcr\.io\/acme\/agent@0f0f0f0f0f0f · docker\/runsc/;
-  const image = screen.getByTestId("panel-image");
-  // One line: the name, with what it is pinned to on hover and under Sandbox.
-  await waitFor(() => assert.equal(image.textContent, "Agent tools"));
-  assert.match(image.querySelector("[title]")?.getAttribute("title") ?? "", runtime);
+  const image = screen.getByTestId("panel-environment");
+  // One line: the image and that it is a sandbox. It opens to what it is pinned to.
+  await waitFor(() => assert.equal(image.textContent, "Agent toolsSandbox"));
   assert.equal(screen.queryByText(runtime), null);
-  fireEvent.click(screen.getByTestId("panel-sandbox"));
+  fireEvent.click(image);
   assert.ok(screen.getByText(runtime));
-  assert.equal(screen.getByTestId("panel-image").getAttribute("href"), "/settings/images");
+  assert.equal(
+    screen.getByRole("link", { name: defaultCopy.sessionPanel.manageImages }).getAttribute("href"),
+    "/settings/images",
+  );
   assert.equal(
     screen.getByTestId("panel-repo").getAttribute("href"),
     "https://github.com/acme/billing",
@@ -436,15 +438,20 @@ test("the panel's Environment names the session's image, pinned, and where it ru
   net.restore();
 });
 
-test("Computers replaces the legacy session controls and respects access", () => {
+test("Computers replaces the legacy session controls and respects access", async () => {
   const opened: string[] = [];
   const props = { onOpen: (v: string) => opened.push(v), onClose: () => {} };
   const { rerender } = render(<SessionViews {...props} />);
-  fireEvent.click(screen.getByRole("button", { name: panel.view.computers }));
+  const row = (name: string | RegExp) => screen.queryByRole("menuitem", { name });
+  fireEvent.click(screen.getByRole("button", { name: panel.more }));
+  await screen.findByRole("menu", { name: panel.more });
+  assert.equal(row(/^(Terminal|Browser)$/), null);
+  fireEvent.click(row(panel.view.computers) as HTMLElement);
   assert.deepEqual(opened, ["computers"]);
-  assert.equal(screen.queryByRole("button", { name: /^(Terminal|Browser)$/ }), null);
   rerender(<SessionViews {...props} hidden={["computers"]} />);
-  assert.equal(screen.queryByRole("button", { name: panel.view.computers }), null);
+  fireEvent.click(screen.getByRole("button", { name: panel.more }));
+  await screen.findByRole("menu", { name: panel.more });
+  assert.equal(row(panel.view.computers), null);
 });
 
 function Term({ api, thread }: { api: TerminalApi; thread: string }) {

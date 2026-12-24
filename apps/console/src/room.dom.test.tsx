@@ -29,7 +29,6 @@ import { globex, tree } from "./projects.fixtures.ts";
 import { ChannelPage, ChannelsTab, postedLine, ThreadRoom } from "./Room.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import type { ConversationView } from "./route.ts";
-import { HEADER_FOLD_PX } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { useThreadSelection } from "./selection.ts";
 
@@ -327,33 +326,19 @@ test("My Computer turns the reader's computer on when it is opened", async () =>
   );
 });
 
-/** Draws the window this wide and, given a width, the session header that wide inside its padding. */
-function sized(width: number, header?: number) {
-  Object.defineProperty(globalThis.window, "innerWidth", {
-    value: width,
-    configurable: true,
-    writable: true,
-  });
-  const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
-    configurable: true,
-    get(this: HTMLElement) {
-      return header !== undefined && this.classList.contains("humagen-conversation-header")
-        ? header
-        : real?.get?.call(this);
-    },
-  });
-  return () => {
-    if (real) Object.defineProperty(HTMLElement.prototype, "clientWidth", real);
+/** Draws the window this wide. */
+function sized(width: number) {
+  const set = (value: number) =>
     Object.defineProperty(globalThis.window, "innerWidth", {
-      value: 1024,
+      value,
       configurable: true,
       writable: true,
     });
-  };
+  set(width);
+  return () => set(1024);
 }
 
-test("More Views holds the Workspace's Artifacts as the room opens them: folded, wide, and in the session's menu on a phone", async () => {
+test("More Views holds the Workspace's Artifacts as the room opens them, and the session's menu does on a phone", async () => {
   const panel = defaultCopy.sessionPanel;
   const workspace = (tabs: string[], active: string): ConversationView => ({
     panel: "workspace",
@@ -363,9 +348,8 @@ test("More Views holds the Workspace's Artifacts as the room opens them: folded,
   const onArtifacts = workspace(["files", "artifacts"], "artifacts");
   const shown: ConversationView[] = [];
   const routes = { "GET /api/v1/marks": () => ({ archived: [], read: {}, tips: [] }) };
-  const views = () => screen.getByRole("group", { name: panel.views });
-  // 1024 wide with the sidebar open beside the pane: the header is narrower than it folds at.
-  let restore = sized(1024, HEADER_FOLD_PX - 40);
+  const views = () => screen.findByRole("group", { name: panel.views });
+  let restore = sized(1024);
   try {
     for (const [view, held] of [
       [onArtifacts, "artifacts"],
@@ -376,8 +360,7 @@ test("More Views holds the Workspace's Artifacts as the room opens them: folded,
       [workspace(["scratchpads"], "scratchpads"), "files"],
     ] as const) {
       room(routes, page, { view, onView: (next) => shown.push(next) });
-      await waitFor(() => assert.equal(views().getAttribute("data-session-switcher"), "folded"));
-      const more = within(views()).getByRole("button", {
+      const more = within(await views()).getByRole("button", {
         name: `${panel.more}: ${panel.view[held]}`,
       });
       fireEvent.click(more);
@@ -387,26 +370,16 @@ test("More Views holds the Workspace's Artifacts as the room opens them: folded,
         .filter((row) => row.getAttribute("aria-current") === "true")
         .map((row) => row.getAttribute("data-session-view"));
       assert.deepEqual(marked, [held], String(view.active));
+      if (held === "artifacts") {
+        // Its Files turns the Workspace to its files.
+        shown.length = 0;
+        fireEvent.click(within(menu).getByRole("menuitem", { name: panel.view.files }));
+        assert.equal(shown.at(-1)?.panel, "workspace");
+        assert.equal(shown.at(-1)?.active, "files");
+      }
       cleanup();
       net?.restore();
     }
-    restore();
-    // Wide, Files has a control of its own: not pressed on the Artifacts, which More Views
-    // holds, and pressing it turns the Workspace to its files.
-    restore = sized(1024);
-    room(routes, page, { view: onArtifacts, onView: (next) => shown.push(next) });
-    await waitFor(() => assert.equal(views().getAttribute("data-session-switcher"), "wide"));
-    const files = within(views()).getByRole("button", { name: panel.view.files });
-    assert.equal(files.getAttribute("aria-pressed"), "false");
-    assert.ok(
-      within(views()).getByRole("button", { name: `${panel.more}: ${panel.view.artifacts}` }),
-    );
-    shown.length = 0;
-    fireEvent.click(files);
-    assert.equal(shown.at(-1)?.panel, "workspace");
-    assert.equal(shown.at(-1)?.active, "files");
-    cleanup();
-    net?.restore();
     restore();
     // On a phone the views are rows of the session's menu, and the Artifacts' row is marked.
     restore = sized(390);
