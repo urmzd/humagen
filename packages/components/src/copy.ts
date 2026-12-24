@@ -7016,19 +7016,18 @@ export const defaultCopy = {
       artifacts: "Artifacts",
       background: "Background Tasks",
     },
-    /** Environment. */
-    sandbox: "Sandbox",
+    /** Environment: the row that says where the session runs, and whether that is a sandbox. */
     sandboxState: {
-      isolated: "Isolated",
-      host: "On this server",
-      none: "Not started",
+      isolated: "Sandbox",
+      host: "Not sandboxed",
+      none: "Sandbox",
       unreachable: "Unreachable",
       loading: "Checking",
     },
-    sandboxHint: {
-      none: "Starts when a tool needs it",
-      unreachable: "Could not be reached",
-    },
+    /** What the row is named where there is no sandbox, and so no image. */
+    thisServer: "This server",
+    /** In the row, opened: no run has started the sandbox yet. */
+    sandboxStarts: "It starts when a tool needs it.",
     retry: "Try Again",
     openTerminal: "Open Session Commands",
     files: "Files",
@@ -7042,7 +7041,6 @@ export const defaultCopy = {
     context: "Context",
     contextPercent: (percent: number) => `${percent}% used`,
     contextOf: (used: string, window: string) => `${used} / ${window}`,
-    contextNone: "Not reported",
     repositoryGuidance: {
       title: "Repository guidance",
       ref: (repository: string, ref: string) => `${repository} @ ${ref}`,
@@ -7081,7 +7079,7 @@ export const defaultCopy = {
     /** The working files shared by the session, and their size. */
     workingFiles: "Working files",
     bytes: (bytes: string) => `${bytes} bytes`,
-    /** The Sandbox row opened: how this session's tools are isolated. */
+    /** The Environment row opened: how this session's tools are isolated. */
     isolation: {
       isolated:
         "Each run gets its own sandbox instance. Session files can carry over between runs.",
@@ -7091,9 +7089,10 @@ export const defaultCopy = {
     },
     /** Memory: what this session keeps for every agent answering in it. */
     memory: "Memory",
-    memoryEmpty: "Nothing kept yet",
-    memoryPlaceholder: "Add a note",
-    memoryAdd: "Add",
+    memoryEmpty: "Nothing kept",
+    memoryToReview: (n: number) => `${n} to review`,
+    /** The same count, for someone who may not decide them. */
+    memoryProposals: (n: number) => `${n} proposed`,
     memoryProposed: "Proposed",
     memoryRemove: "Remove",
     memoryFailed: "Memory could not be read.",
@@ -7294,7 +7293,6 @@ export const defaultCopy = {
   workbench: {
     tabs: "Workbench",
     coordination: {
-      title: "Who coordinates",
       default: "Workspace default",
       hint: "Gathers context for untagged requests and calls the specialists it needs.",
       specialists: "Specialist threads",

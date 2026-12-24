@@ -372,6 +372,13 @@ export const PanelLeftCloseIcon = icon(
   </>,
   "PanelLeftCloseIcon",
 );
+export const PanelRightIcon = icon(
+  <>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M15 3v18" />
+  </>,
+  "PanelRightIcon",
+);
 export const SettingsIcon = icon(
   <>
     <path d="m9 3-.6 2.4-2.1 1.2L4 6l-2 3 1.8 1.8v2.4L2 15l2 3 2.3-.6 2.1 1.2L9 21h6l.6-2.4 2.1-1.2L20 18l2-3-1.8-1.8v-2.4L22 9l-2-3-2.3.6-2.1-1.2L15 3Z" />

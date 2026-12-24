@@ -264,11 +264,10 @@ async function filesReady(page: Page): Promise<void> {
 }
 
 /**
- * DES-076: from 1024px a session's pane has one width for every tab, so the
- * header keeps its view buttons beside any of them. Opens Details, then each
- * view the header offers (the Workspace, Terminal, Browser, then Changes, the
- * state captured), and checks the switcher stays wide and neither the pane
- * nor the conversation moves. Under 1024px the pane is a sheet over the page.
+ * DES-076: from 1024px a session's pane has one width for every tab. Opens
+ * Details, then each tab its strip offers, then the Workspace's files from ⋮,
+ * and checks that neither the pane nor the conversation moves. Ends on
+ * Changes, the state captured. Under 1024px the pane is a sheet over the page.
  */
 async function paneTabsReady(page: Page): Promise<void> {
   await readySession(page);
@@ -297,52 +296,41 @@ async function paneTabsReady(page: Page): Promise<void> {
       return {
         pane: width(".humagen-inspector-dock > .humagen-inspector[open]"),
         conversation: width("[data-docked]"),
-        switcher: document
-          .querySelector("[data-session-switcher]")
-          ?.getAttribute("data-session-switcher"),
       };
     });
   };
   const first = await measure();
-  assert.equal(first.switcher, "wide", "Details leaves the header its view buttons");
   assert.ok(first.pane >= 320, "the pane is docked beside the conversation");
-  for (const view of ["files", "terminal", "browser", "changes"]) {
-    // A view the session cannot open yet (no sandbox) says why instead; it is skipped.
-    const button = page.locator(
-      `[data-session-switcher] > button[data-session-view="${view}"]:not([aria-disabled="true"])`,
-    );
-    if (!(await button.count())) continue;
-    await button.click();
-    await page.waitForURL((url) =>
-      view === "files"
-        ? url.searchParams.get("panel") === "files"
-        : url.searchParams.get("bench") === view,
-    );
-    assert.deepEqual(
-      await measure(),
-      first,
-      `${view} keeps the pane, the conversation and the header`,
-    );
+  const holds = async (view: string) =>
+    assert.deepEqual(await measure(), first, `${view} keeps the pane and the conversation`);
+  await page.getByRole("button", { name: /^More Views/ }).click();
+  await page.getByRole("menuitem", { name: "Files", exact: true }).click();
+  await page.waitForURL((url) => url.searchParams.get("panel") === "files");
+  await holds("files");
+  await page.getByRole("button", { name: /^Details(?:,|$)/ }).click();
+  const strip = page.getByTestId("workbench-tabs");
+  for (const view of ["terminal", "computers", "changes"]) {
+    // A tab the session cannot open is not in the strip.
+    const tab = strip.locator(`[data-bench="${view}"]`);
+    if (!(await tab.count())) continue;
+    await tab.click();
+    await page.waitForURL((url) => url.searchParams.get("bench") === view);
+    await holds(view);
   }
 }
 
 /** A bounded acceptance set. Every state is captured at each configured width and theme. */
 /**
- * A session's Details with its Memory section in view. Two notes are kept
+ * A session's Details with its Memory row open. Two notes are kept
  * through the session's real memory route; a proposal, which only the memory
- * agent makes, is added in the browser. A console from before the section
- * shows Details as it was, so the same state captures both.
+ * agent makes, is added in the browser.
  */
 async function memoryReady(page: Page, session: string): Promise<void> {
   await readySession(page);
-  const section = page.locator('[data-section="memory"]');
+  const row = page.getByTestId("panel-memory");
   const details = page.getByTestId("session-panel").first();
   await details.waitFor();
   await page.locator('[data-section="environment"]').first().waitFor();
-  if ((await section.count()) === 0) {
-    await page.waitForTimeout(500);
-    if ((await section.count()) === 0) return;
-  }
   const id = session.split("/").pop() ?? "";
   const origin = new URL(page.url()).origin;
   const path = `/api/sessions/${id}/memory`;
@@ -381,7 +369,9 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.reload();
   await readySession(page);
   await page.evaluate(() => localStorage.removeItem("humagen.sidebar"));
-  // The proposed memory asks for a yes or a no.
+  // One closed row, which opens to a yes or a no for the proposed memory.
+  await row.click();
+  const section = page.getByTestId("panel-memory-notes");
   await section.getByRole("button", { name: /^Approve/ }).waitFor();
   await section.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
@@ -1656,14 +1646,11 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await readySession(page);
         await page.getByRole("button", { name: /^Details(?:,|$)/ }).click();
-        await page
-          .getByRole("region", { name: defaultCopy.workbench.coordination.title })
-          .waitFor();
-        // The header and pane share one switcher, even when a wide window
-        // leaves a narrow conversation. Wait for the dock resize to settle.
+        await page.getByRole("region", { name: defaultCopy.details.agents, exact: true }).waitFor();
+        // The pane's strip is the one switcher at every width.
         await page.waitForFunction(() => {
           const count = document.querySelectorAll(
-            'button[data-session-view="changes"]:not([role=menuitem]), [role=tab][data-bench="changes"]',
+            '[data-session-switcher] > button[data-session-view], [role=tab][data-bench="changes"]',
           );
           return [...count].filter((node) => node.getClientRects().length).length === 1;
         });
@@ -1777,6 +1764,24 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           await menu.getByRole("menuitem", { name: "Copy Session ID", exact: true }).waitFor();
           await menu.getByRole("menuitem", { name: "Files", exact: true }).waitFor();
         }
+      },
+    },
+    {
+      // DES-096: every view but Details, then People, in the header's one menu.
+      name: "session-more-views",
+      path: session,
+      act: async (page) => {
+        await readySession(page);
+        const phone = (page.viewportSize()?.width ?? 0) < 768;
+        const name = phone ? "Session actions" : "More Views";
+        const header = page.locator("[data-session-switcher]");
+        // Details, ⋮ in a wrapper of its own, and the open alerts while there are some.
+        assert.ok((await header.locator(":scope > button").count()) <= 2);
+        assert.equal(await header.locator("[data-alert-jump]").isVisible(), true);
+        await page.getByRole("button", { name, exact: true }).click();
+        const menu = page.getByRole("menu", { name, exact: true });
+        for (const row of ["Files", "Changes", "My Computer", "Artifacts"])
+          await menu.getByRole("menuitem", { name: row, exact: true }).waitFor();
       },
     },
     {
