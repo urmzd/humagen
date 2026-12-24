@@ -92,7 +92,7 @@ func (p *Platform) Sandboxes(ctx context.Context, who auth.Principal, id string)
 		rs := RunSandbox{Run: r.ID, Agent: r.Agent, Parent: r.Parent, Depth: r.Depth, Status: r.Status, CreatedAt: r.CreatedAt,
 			Isolated: isolated, Mounts: []SandboxMount{{Dir: "/work", Kind: "session"}}, Files: []runs.SandboxFile{}}
 		if isolated {
-			for _, m := range p.MemoryMounts(r) {
+			for _, m := range p.givenMounts(r) {
 				name := m.Tree.Agent
 				if name == "" {
 					name = m.Tree.Project
