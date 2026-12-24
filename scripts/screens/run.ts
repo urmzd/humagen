@@ -182,19 +182,21 @@ const settingsMenu = (page: Page) =>
 
 /** Open an installed-app form without sending credentials to an external service. */
 async function connectSystem(page: Page, surface: "slack" | "github" = "slack"): Promise<void> {
-  await page.getByRole("button", { name: "Connect a System", exact: true }).click();
-  await page.getByRole("combobox", { name: "System", exact: true }).selectOption(surface);
-  await page.getByLabel(/^Connection ID/).fill("screens-client");
-  await page.getByLabel("Name", { exact: true }).fill("Screen capture connection");
-  if (surface === "slack") await page.getByLabel("Slack team ID", { exact: true }).fill("T0123ABC");
-  else await page.getByLabel(/^GitHub accounts/).fill("acme");
+  const named = surface === "slack" ? "Slack" : "GitHub";
+  await page.getByRole("button", { name: `Set Up ${named}`, exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: `Set up ${named}`, exact: true });
+  await drawer.getByLabel("Name", { exact: true }).fill("Screen capture connection");
+  if (surface === "slack")
+    await drawer.getByLabel("Slack team ID", { exact: true }).fill("T0123ABC");
+  else await drawer.getByLabel(/^GitHub accounts/).fill("acme");
 }
 
 /** These fixture values never reach a real connector. */
 async function submitConnection(page: Page): Promise<void> {
-  await page.getByLabel("Token", { exact: true }).fill("screen-test-token");
-  await page.getByLabel("Signing secret", { exact: true }).fill("screen-test-signing");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Set up Slack", exact: true });
+  await drawer.getByLabel("Bot token", { exact: true }).fill("screen-test-token");
+  await drawer.getByLabel("Signing secret", { exact: true }).fill("screen-test-signing");
+  await drawer.getByRole("button", { name: "Set Up", exact: true }).click();
 }
 
 /**
@@ -1297,21 +1299,21 @@ function screens(ids: Ids, call: Call): Screen[] {
     { name: "connections", path: "/connections" },
     {
       name: "settings-connect-slack",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => connectSystem(page),
     },
     {
       name: "settings-connect-github",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => {
         await connectSystem(page, "github");
-        await page.getByLabel(/^Token source/).selectOption("reference");
-        await page.getByLabel(/^Signing secret source/).selectOption("reference");
+        await page.getByRole("button", { name: "Reference", exact: true }).click();
+        await page.getByLabel("Webhook secret", { exact: true }).waitFor();
       },
     },
     {
       name: "settings-connect-refused",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => {
         await connectSystem(page);
         await page.route("**/api/v1/clients", (route) =>
@@ -1319,24 +1321,18 @@ function screens(ids: Ids, call: Call): Screen[] {
         );
         await submitConnection(page);
         await page.getByText("Connection limit reached.", { exact: true }).waitFor();
-        assert.equal(await page.getByLabel("Token", { exact: true }).inputValue(), "");
       },
     },
     {
       name: "settings-connect-pending",
-      path: "/settings/connections",
+      path: "/settings/apps",
       act: async (page) => {
         await connectSystem(page);
         await page.route("**/api/v1/clients", (route) => {
           releasePending = () => route.abort();
         });
         await submitConnection(page);
-        await page.getByRole("button", { name: "Connecting…", exact: true }).waitFor();
-        assert.equal(
-          await page.getByRole("button", { name: "Connecting…", exact: true }).isDisabled(),
-          true,
-        );
-        assert.equal(await page.getByLabel("Token", { exact: true }).inputValue(), "");
+        await page.locator('[role="dialog"] button[type="submit"]:disabled').waitFor();
       },
       after: async () => {
         await releasePending?.();

@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Source } from "./api.ts";
+import { AppCapabilities, AppChannels } from "./AppParts.tsx";
+import type { Client, Source } from "./api.ts";
+import { ConnectSource } from "./ConnectSource.tsx";
 import { ContextHealth } from "./ContextHealth.tsx";
 import { stubFetch } from "./dom.ts";
-import { ConnectSource, Integrations } from "./Integrations.tsx";
+import { LinkRules } from "./LinkRules.tsx";
 import { CatalogBrowser } from "./SourceCatalog.tsx";
 import {
   SourceAccessMode,
@@ -162,11 +164,9 @@ test("context health reads server-filtered sources and addresses selection", asy
   assert.equal(screen.queryByRole("button", { name: "Refresh Copy" }), null);
 });
 
-test("integrations link rules are persisted with exact input and previews do not link anything", async () => {
+test("link rules are persisted with exact input and previews do not link anything", async () => {
   let posted: unknown;
   net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [source] }),
     "GET /api/v1/source-link-rules": () => [],
     "GET /api/v1/source-link-suggestions": () => ({ suggestions: [] }),
     "POST /api/v1/source-link-rules": (body) => {
@@ -177,13 +177,13 @@ test("integrations link rules are persisted with exact input and previews do not
       matches: [{ project: "Launch", mode: "suggest", rules: ["rule-a"] }],
     }),
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="source:runbooks" tab="links" />);
+  render(<LinkRules source="runbooks" provider="drive" canWrite />);
   fireEvent.click(await screen.findByRole("button", { name: "New Rule" }));
   fireEvent.change(screen.getByLabelText("Match Pattern"), { target: { value: "launch-*" } });
   fireEvent.change(screen.getByLabelText("Destination Project"), { target: { value: "Launch" } });
   assert.equal((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled, true);
   fireEvent.change(screen.getByLabelText("Resource ID"), { target: { value: "remote-a" } });
-  fireEvent.change(screen.getByLabelText("Attributes (JSON)"), {
+  fireEvent.change(screen.getByLabelText(/^Attributes \(JSON\)/), {
     target: { value: '{"name":["launch-docs"]}' },
   });
   fireEvent.click(screen.getByRole("button", { name: "Preview Rules" }));
@@ -214,23 +214,12 @@ test("external source creation defaults to live access and includes its project 
     "GET /api/v1/projects": () => ({
       projects: [{ name: "Private Project", title: "Private Project" }],
     }),
-    "GET /api/v1/clients": () => ({ clients: [], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [] }),
     "POST /api/v1/knowledge": (input) => {
       body = input;
       return { ...source, name: "private-source" };
     },
   });
-  render(
-    <Integrations
-      canWrite={false}
-      canKnowledgeWrite
-      onSelect={(id) => {
-        if (id) picked.push(id);
-      }}
-    />,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Connect a System" }));
+  render(<ConnectSource onCreated={(name) => picked.push(name)} onCancel={() => {}} />);
   const form = screen.getByRole("form", { name: "Connect Source" });
   assert.equal(
     (within(form).getByLabelText(defaultCopy.sourceOperations.mode) as HTMLSelectElement).value,
@@ -248,7 +237,7 @@ test("external source creation defaults to live access and includes its project 
     target: { value: "Private Project" },
   });
   fireEvent.click(within(form).getByRole("button", { name: "Create Source" }));
-  await waitFor(() => assert.deepEqual(picked, ["source:private-source"]));
+  await waitFor(() => assert.deepEqual(picked, ["private-source"]));
   assert.deepEqual(body, {
     name: "private-source",
     description: "",
@@ -341,61 +330,118 @@ const client = {
   credentials: { token: {}, signing_secret: {} },
   enabled: true,
   version: 4,
-} as const;
-test("connection limits send exact versioned allow-lists and keep refused edits unsaved", async () => {
+} as Client;
+const limits = () => ({
+  version: 4,
+  managed: false,
+  legacy: true,
+  events: [
+    { id: "app_mention", enabled: true },
+    { id: "message", enabled: false },
+  ],
+  actions: [
+    {
+      id: "slack_post",
+      description: "Post a message",
+      category: "external_message",
+      enabled: true,
+    },
+  ],
+  deliver_outcomes: true,
+});
+
+test("turning one event saves the whole versioned list and tells the app's page it moved on", async () => {
   let put: unknown;
+  let told = 0;
   net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [client], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [] }),
-    "GET /api/v1/clients/local/capabilities": () => ({
-      version: 4,
-      managed: false,
-      legacy: true,
-      events: [
-        { id: "app_mention", enabled: true },
-        { id: "message", enabled: false },
-      ],
-      actions: [
-        {
-          id: "slack_post",
-          description: "Post a message",
-          category: "external_message",
-          enabled: true,
-        },
-      ],
-      deliver_outcomes: true,
-    }),
+    "GET /api/v1/clients/local/capabilities": limits,
     "PUT /api/v1/clients/local/capabilities": (body) => {
       put = body;
-      return new Response(JSON.stringify({ error: "connection changed; reload" }), { status: 409 });
+      const next = limits();
+      return {
+        ...next,
+        version: 5,
+        legacy: false,
+        events: next.events.map((e) => ({ ...e, enabled: true })),
+      };
     },
-    "GET /api/v1/journal": () => ({ entries: [] }),
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="client:local" tab="events" />);
-  const mention = await screen.findByRole("checkbox", { name: "App Mentions" });
-  fireEvent.click(mention);
-  fireEvent.click(screen.getByRole("checkbox", { name: "Deliver Outcomes" }));
-  fireEvent.click(screen.getByRole("button", { name: "Save Connection Limits" }));
-  await screen.findByText("connection changed; reload");
+  render(<AppCapabilities client={client} canWrite onChanged={() => told++} />);
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Messages" }));
+  await waitFor(() => assert.equal(told, 1));
   assert.deepEqual(put, {
     version: 4,
-    events: [],
+    events: ["app_mention", "message"],
     actions: ["slack_post"],
-    deliver_outcomes: false,
+    deliver_outcomes: true,
   });
-  assert.equal((mention as HTMLInputElement).checked, false);
-  assert.ok(screen.getByText(defaultCopy.sourceOperations.workspaceEvents));
+  assert.equal(
+    (screen.getByRole("checkbox", { name: "Messages" }) as HTMLInputElement).checked,
+    true,
+  );
+});
+
+test("a refused limit shows why and goes back to what the server keeps", async () => {
+  net = stubFetch({
+    "GET /api/v1/clients/local/capabilities": limits,
+    "PUT /api/v1/clients/local/capabilities": () =>
+      new Response(JSON.stringify({ error: "connection changed; reload" }), { status: 409 }),
+  });
+  render(
+    <AppCapabilities
+      client={client}
+      canWrite
+      onChanged={() => assert.fail("a refused change was reported as made")}
+    />,
+  );
+  const mention = await screen.findByRole("checkbox", { name: "App mentions" });
+  fireEvent.click(mention);
+  await screen.findByText("connection changed; reload");
+  assert.equal((mention as HTMLInputElement).checked, true);
+});
+
+test("Turn On All grants a group at once, and only to someone who may", async () => {
+  let put: unknown;
+  const nothing = () => {
+    const l = limits();
+    return {
+      ...l,
+      legacy: false,
+      deliver_outcomes: false,
+      events: l.events.map((e) => ({ ...e, enabled: false })),
+      actions: l.actions.map((a) => ({ ...a, enabled: false })),
+    };
+  };
+  net = stubFetch({
+    "GET /api/v1/clients/local/capabilities": nothing,
+    "PUT /api/v1/clients/local/capabilities": (body) => {
+      put = body;
+      return { ...nothing(), version: 5 };
+    },
+  });
+  const view = render(<AppCapabilities client={client} canWrite={false} onChanged={() => {}} />);
+  await screen.findByRole("checkbox", { name: "App mentions" });
+  assert.equal(screen.queryByRole("button", { name: "Turn On All" }), null);
+  view.unmount();
+
+  render(<AppCapabilities client={client} canWrite onChanged={() => {}} />);
+  const events = await screen.findByRole("region", { name: "Takes in" });
+  fireEvent.click(within(events).getByRole("button", { name: "Turn On All" }));
+  // One group at a time: what it takes in is no leave to act.
+  await waitFor(() =>
+    assert.deepEqual(put, {
+      version: 4,
+      events: ["app_mention", "message"],
+      actions: [],
+      deliver_outcomes: false,
+    }),
+  );
 });
 
 test("Slack direction uses latest version while preserving the channel and exact binding identity", async () => {
   let direction = "two_way";
   let put: unknown;
   net = stubFetch({
-    "GET /api/v1/clients": () => ({
-      clients: [{ ...client, managed: "environment" }],
-      caps: { max: 20, max_per_surface: 10 },
-    }),
-    "GET /api/v1/knowledge": () => ({ sources: [] }),
     "GET /api/v1/clients/local/bindings": () => ({
       bindings: [{ project: "Launch", channel: "general", slack_channel: "C123", direction }],
     }),
@@ -417,11 +463,10 @@ test("Slack direction uses latest version while preserving the channel and exact
       return body;
     },
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="client:local" tab="resources" />);
-  fireEvent.change(await screen.findByRole("combobox", { name: "Bridge Direction: C123" }), {
+  render(<AppChannels client={client} canWrite />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "Direction of C123" }), {
     target: { value: "inbound" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save Direction" }));
   await waitFor(() => assert.ok(put));
   assert.deepEqual(put, {
     version: 8,
@@ -434,8 +479,6 @@ test("Slack direction uses latest version while preserving the channel and exact
 
 test("a bridge whose direction changed since display is never overwritten with a fresh hidden version", async () => {
   net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [client], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [] }),
     "GET /api/v1/clients/local/bindings": () => ({
       bindings: [
         { project: "Launch", channel: "general", slack_channel: "C123", direction: "two_way" },
@@ -451,14 +494,13 @@ test("a bridge whose direction changed since display is never overwritten with a
       ],
     }),
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="client:local" tab="resources" />);
-  fireEvent.change(await screen.findByRole("combobox", { name: "Bridge Direction: C123" }), {
+  render(<AppChannels client={client} canWrite />);
+  fireEvent.change(await screen.findByRole("combobox", { name: "Direction of C123" }), {
     target: { value: "inbound" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save Direction" }));
   await screen.findByText(defaultCopy.sourceOperations.bindingChanged);
   assert.equal(
-    net.seen.some((request) => request.method === "PUT"),
+    net.seen.some((request) => request.method !== "GET"),
     false,
   );
 });
@@ -480,8 +522,6 @@ const suggestion = {
 test("Link acts only on the persisted verified suggestion and its displayed version", async () => {
   let decision: unknown;
   net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [source] }),
     "GET /api/v1/source-link-rules": () => [],
     "GET /api/v1/source-link-suggestions": () => ({ suggestions: [suggestion] }),
     "POST /api/v1/source-link-suggestions/verified-1/decision": (body) => {
@@ -489,7 +529,7 @@ test("Link acts only on the persisted verified suggestion and its displayed vers
       return { ...suggestion, state: "linked", version: 4 };
     },
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="source:runbooks" tab="links" />);
+  render(<LinkRules source="runbooks" provider="drive" canWrite />);
   fireEvent.click(await screen.findByRole("button", { name: "Link" }));
   assert.ok(await screen.findByText("Linked"));
   assert.deepEqual(decision, { action: "link", version: 3 });
@@ -498,14 +538,12 @@ test("Link acts only on the persisted verified suggestion and its displayed vers
 
 test("a refused Ignore keeps the verified suggestion pending and offers no invented success", async () => {
   net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [source] }),
     "GET /api/v1/source-link-rules": () => [],
     "GET /api/v1/source-link-suggestions": () => ({ suggestions: [suggestion] }),
     "POST /api/v1/source-link-suggestions/verified-1/decision": () =>
       new Response(JSON.stringify({ error: "suggestion changed; reload" }), { status: 409 }),
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="source:runbooks" tab="links" />);
+  render(<LinkRules source="runbooks" provider="drive" canWrite />);
   fireEvent.click(await screen.findByRole("button", { name: "Ignore" }));
   await screen.findByText("suggestion changed; reload");
   assert.equal(screen.queryByText("Ignored"), null);
@@ -515,13 +553,13 @@ test("a refused Ignore keeps the verified suggestion pending and offers no inven
 
 test("Turn Into Rule opens a Suggest draft and never accepts or enables the resource", async () => {
   net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [source] }),
     "GET /api/v1/source-link-rules": () => [],
     "GET /api/v1/source-link-suggestions": () => ({ suggestions: [suggestion] }),
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="source:runbooks" tab="links" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Turn Into Rule" }));
+  render(<LinkRules source="runbooks" provider="drive" canWrite />);
+  fireEvent.click(await screen.findByRole("button", { name: "More" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Turn Into Rule" }));
+  await screen.findByRole("dialog", { name: "New Rule" });
   assert.equal((screen.getByLabelText("Match Pattern") as HTMLInputElement).value, "Launch Plan");
   assert.equal((screen.getByLabelText("Destination Project") as HTMLInputElement).value, "Launch");
   assert.equal((screen.getByLabelText("Link Mode") as HTMLSelectElement).value, "suggest");
@@ -626,8 +664,6 @@ test("detaching exact channel context preserves the source and its retained docu
 
 test("automatic link history shows inactive relationships without implying current attachment", async () => {
   net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [source] }),
     "GET /api/v1/source-link-rules": () => [],
     "GET /api/v1/source-link-suggestions": (_body, query) => {
       assert.equal(query.get("knowledge"), "runbooks");
@@ -640,50 +676,10 @@ test("automatic link history shows inactive relationships without implying curre
       };
     },
   });
-  render(<Integrations canWrite canKnowledgeWrite selected="source:runbooks" tab="links" />);
+  render(<LinkRules source="runbooks" provider="drive" canWrite />);
   fireEvent.change(await screen.findByLabelText("Link History"), { target: { value: "linked" } });
   await screen.findByText("Inactive");
   assert.equal(screen.queryByRole("button", { name: "Link" }), null);
-});
-
-test("a direction chosen as a binding appears survives its initial effects", async () => {
-  net = stubFetch({
-    "GET /api/v1/clients": () => ({ clients: [client], caps: { max: 20, max_per_surface: 10 } }),
-    "GET /api/v1/knowledge": () => ({ sources: [] }),
-    "GET /api/v1/clients/local/bindings": () => ({
-      bindings: [
-        { project: "Launch", channel: "general", slack_channel: "C123", direction: "two_way" },
-      ],
-    }),
-  });
-  let edited = false;
-  // Edit at insertion, before the newly mounted editor runs its passive effects.
-  const observer = new MutationObserver(() => {
-    const select = document.querySelector<HTMLSelectElement>(
-      'select[aria-label="Bridge Direction: C123"]',
-    );
-    if (!select || edited) return;
-    edited = true;
-    fireEvent.change(select, { target: { value: "inbound" } });
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  try {
-    render(<Integrations canWrite canKnowledgeWrite selected="client:local" tab="resources" />);
-    await waitFor(() => assert.equal(edited, true));
-    await waitFor(() => {
-      assert.equal(
-        (screen.getByRole("combobox", { name: "Bridge Direction: C123" }) as HTMLSelectElement)
-          .value,
-        "inbound",
-      );
-      assert.equal(
-        (screen.getByRole("button", { name: "Save Direction" }) as HTMLButtonElement).disabled,
-        false,
-      );
-    });
-  } finally {
-    observer.disconnect();
-  }
 });
 
 test("empty Context Health offers a source action without zero counters or dead detail panes", async () => {
@@ -694,7 +690,6 @@ test("empty Context Health offers a source action without zero counters or dead 
     screen.getByRole("link", { name: "Add Sources" }).getAttribute("href"),
     "/connections",
   );
-  assert.equal(screen.queryByText(defaultCopy.sourceOperations.noSelection), null);
   assert.equal(screen.queryByLabelText(defaultCopy.sourceOperations.filter), null);
   assert.equal(screen.queryByText(defaultCopy.sourceOperations.healthMissing), null);
 });

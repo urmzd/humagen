@@ -53,8 +53,57 @@ export const AGENT_TABS: AgentTab[] = [
   "revisions",
 ];
 
-export type SourceTab = "documents" | "search" | "variants" | "evals";
-export const SOURCE_TABS: SourceTab[] = ["documents", "search", "variants", "evals"];
+export type SourceTab = "documents" | "search" | "variants" | "evals" | "links" | "access";
+export const SOURCE_TABS: SourceTab[] = [
+  "documents",
+  "search",
+  "variants",
+  "evals",
+  "links",
+  "access",
+];
+
+/** The surfaces an app is installed on, each a place under Settings, Apps. */
+export type AppSurface = "slack" | "github";
+const APP_SURFACES: AppSurface[] = ["slack", "github"];
+
+/** An installed app's own page, `general`, and the pages under it. `general` is the app's own address. */
+export type AppSection =
+  | "general"
+  | "channels"
+  | "repositories"
+  | "rules"
+  | "people"
+  | "links"
+  | "capabilities"
+  | "activity";
+export const APP_SECTIONS: AppSection[] = [
+  "general",
+  "channels",
+  "repositories",
+  "rules",
+  "people",
+  "links",
+  "capabilities",
+  "activity",
+];
+
+/** Where each tab of the old integrations page is now. */
+const OLD_APP_TABS = new Map<string, AppSection>(
+  Object.entries({
+    resources: "channels",
+    access: "channels",
+    links: "links",
+    events: "capabilities",
+    actions: "capabilities",
+  } satisfies Record<string, AppSection>),
+);
+
+/** An installed app's section, kept out of the address when it is the first. */
+const appSection = (value: string | undefined): AppSection | undefined => {
+  const section = oneOf(value, APP_SECTIONS);
+  return section === "general" ? undefined : section;
+};
 
 /**
  * A corpus's tabs: the sources it holds (the default, at the corpus's own
@@ -100,7 +149,6 @@ export type SettingsSection =
   | "images"
   | "limits"
   | "voice"
-  | "connections"
   | "deletions"
   | "memory";
 export const SETTINGS_SECTIONS: SettingsSection[] = [
@@ -116,7 +164,6 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "images",
   "limits",
   "voice",
-  "connections",
   "deletions",
 ];
 /** The steps of Get Started, in their order: a first answer, then the workspace. A step shows only where it applies. */
@@ -312,9 +359,8 @@ export type Route =
     }
   | {
       page: "operations";
-      section: "context" | "integrations";
+      section: "context";
       selected?: string;
-      tab?: "connect" | "resources" | "links" | "access" | "events" | "actions";
     }
   /** Work Items, reached from Automations; `agent` starts a new one for that agent. */
   | { page: "assignments"; id?: string; agent?: string }
@@ -423,8 +469,13 @@ export type Route =
    * manages. `provider` opens one in the side sheet.
    */
   | { page: "connections"; provider?: string; scope?: "apps" }
-  /** A GitHub app's repositories, or one ("owner/name") with `repo`. */
-  | { page: "repositories"; client: string; repo?: string }
+  /**
+   * One installed app, by its slug or its id (appAddress.ts), at one of its
+   * sections. `surface` is absent only in an old link, which did not say.
+   */
+  | { page: "app"; surface?: AppSurface; app: string; section?: AppSection }
+  /** One repository ("owner/name") of a GitHub app, by the app's slug or id. */
+  | { page: "repositories"; client: string; repo: string }
   /** People; `view: "waiting"` is who signed in holding no role. */
   | { page: "directory"; tab: DirectoryTab; view?: "waiting" }
   /**
@@ -498,6 +549,7 @@ const PAGE_TITLES: Record<Page, string> = {
   files: "Files",
   connections: "Plugins",
   repositories: "Repositories",
+  app: "App",
   directory: "Directory",
   settings: "Settings",
 };
@@ -578,7 +630,8 @@ export function documentTitle(r: Route, unread = 0, product = "Humagen"): string
   else if (r.page === "corpus") place = r.name;
   else if (r.page === "context" && r.source) place = r.source;
   else if (r.page === "channel") place = `#${r.channel}`;
-  else if (r.page === "repositories" && r.repo) place = r.repo;
+  else if (r.page === "app") place = nav.apps;
+  else if (r.page === "repositories") place = r.repo;
   return `${unread > 0 ? `(${unread}) ` : ""}${place} - ${product}`;
 }
 
@@ -646,9 +699,7 @@ export function href(r: Route): string {
       return `/library/${r.section}${q.size ? `?${q}` : ""}`;
     }
     case "operations":
-      return r.section === "integrations" && r.selected
-        ? `/operations/integrations/${enc(r.selected)}${r.tab ? `/${r.tab}` : ""}`
-        : "/connections";
+      return "/connections";
     case "assignments":
       return `${r.id ? `/assignments/${enc(r.id)}` : "/assignments"}${r.agent ? `?agent=${enc(r.agent)}` : ""}`;
     case "approvals": {
@@ -842,10 +893,13 @@ export function href(r: Route): string {
       const base = r.scope === "apps" ? "/settings/apps" : "/settings/plugins";
       return r.provider ? `${base}/${enc(r.provider)}` : base;
     }
+    case "app": {
+      const section = r.section && r.section !== "general" ? `/${r.section}` : "";
+      return `/settings/apps/${r.surface ?? "any"}/${enc(r.app)}${section}`;
+    }
     case "repositories": {
-      const base = `/settings/apps/github/${enc(r.client)}/repositories`;
-      const [owner, name] = (r.repo ?? "").split("/");
-      return owner && name ? `${base}/${enc(owner)}/${enc(name)}` : base;
+      const [owner = "", name = ""] = r.repo.split("/");
+      return `/settings/apps/github/${enc(r.client)}/repositories/${enc(owner)}/${enc(name)}`;
     }
     case "directory":
       return r.tab === "agents"
@@ -856,7 +910,6 @@ export function href(r: Route): string {
             ? "/settings/people/waiting"
             : "/settings/people";
     case "settings": {
-      if (r.section === "connections") return "/settings/plugins";
       if (r.section === "limits" && r.draft) return `/settings/limits?draft=${r.draft}`;
       if (r.section === "events" && r.event) return `/settings/events/${enc(r.event)}`;
       return `/settings/${r.section}`;
@@ -911,6 +964,7 @@ function legacy(q: URLSearchParams): Route | null {
         alert: q.get("alert") ?? undefined,
       };
     case "connections":
+      return { page: "connections" };
     case "limits":
       return { page: "settings", section: v };
     case "access":
@@ -1099,15 +1153,17 @@ function read(pathname: string, search: string): Route {
           scope: oneOf(b, ["workspace", "agent", "project", "personal"] as const),
           name: parts[3],
         };
-      return {
-        page: "operations",
-        section: a === "integrations" ? "integrations" : "context",
-        selected: b,
-        tab:
-          a === "integrations" && b
-            ? oneOf(c, ["connect", "resources", "links", "access", "events", "actions"] as const)
-            : undefined,
-      };
+      // Integrations was a page of its own: an app is under Settings, Apps, and a source under Knowledge.
+      if (a === "integrations") {
+        const [kind, ...rest] = (b ?? "").split(":");
+        const name = rest.join(":");
+        if (kind === "client" && name)
+          return { page: "app", app: name, section: OLD_APP_TABS.get(c ?? "") };
+        if (kind === "source" && name)
+          return { page: "context", source: name, tab: pick(c, SOURCE_TABS, "documents") };
+        return { page: "connections", scope: "apps" };
+      }
+      return { page: "operations", section: "context", selected: b };
     // Work Items opens from Automations, and the network opens from an agent's handoffs.
     case "assignments":
       return { page: "assignments", id: a, agent: queryText(q, "agent", 200) || undefined };
@@ -1385,12 +1441,13 @@ function read(pathname: string, search: string): Route {
       // Plugins is a section of Settings' You group, with a path of its own. It was Connections.
       if (a === "plugins" || a === "connections") return { page: "connections", provider: b };
       // Apps are the workspace's installs, in Settings' Workspace group.
-      if (a === "apps" && b === "github" && c && parts[4] === "repositories")
-        return {
-          page: "repositories",
-          client: c,
-          repo: parts[5] && parts[6] ? `${parts[5]}/${parts[6]}` : undefined,
-        };
+      if (a === "apps" && b && c) {
+        const surface = oneOf(b, APP_SURFACES);
+        if (surface === "github" && parts[4] === "repositories" && parts[5] && parts[6])
+          return { page: "repositories", client: c, repo: `${parts[5]}/${parts[6]}` };
+        if (surface || b === "any")
+          return { page: "app", surface, app: c, section: appSection(parts[4]) };
+      }
       if (a === "apps") return { page: "connections", provider: b, scope: "apps" };
       if (a === "health") return { page: "monitor", tab: "health" };
       if (a === "audit" || a === "read-audit") return { page: "audit" };
@@ -1441,6 +1498,13 @@ export function screenOf(r: Route): string {
       return `action-policy:${r.scope ?? ""}:${r.name ?? ""}`;
     case "settings":
       return `settings:${r.section}`;
+    // Apps, one app, and one of its repositories are three screens; an app's sections are one.
+    case "connections":
+      return `connections:${r.scope === "apps" ? `apps/${r.provider ?? ""}` : ""}`;
+    case "app":
+      return `app:${r.app}`;
+    case "repositories":
+      return `repositories:${r.client}/${r.repo}`;
     case "library":
     case "operations":
     case "you":

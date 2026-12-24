@@ -1134,61 +1134,60 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
-      // Apps are the workspace's installs, on an administrator's page of their own.
+      // Every app the workspace answers through, a row an installation, under the default they inherit.
       name: "connections",
       path: "/settings/apps",
       act: async (page) => {
         await page.getByRole("heading", { name: "Apps", exact: true, level: 1 }).waitFor();
-        const apps = page.getByRole("list", { name: "Apps", exact: true });
-        const slack = apps.getByRole("listitem", { name: "Slack", exact: true });
-        const github = apps.getByRole("listitem", { name: "GitHub", exact: true });
-        const enable = slack.getByRole("button", { name: "Enable", exact: true });
-        // An installed app's status is its control: pressing it manages the app.
-        const manage = github.getByRole("button", { name: /^(Installed|Connected)$/ });
-        await enable.waitFor();
-        await manage.waitFor();
+        await page.getByLabel("Answers when nobody is named").waitFor();
+        // A section's name ends with how many it holds.
+        const slack = page.getByRole("region", { name: /^Slack/ });
+        const github = page.getByRole("region", { name: /^GitHub/ });
+        await slack.getByText("Not in Slack yet").waitFor();
+        const app = github.getByRole("link", { name: /Local review evidence/ });
+        const on = github.getByRole("checkbox", { name: /^Local review evidence/ });
+        await app.waitFor();
         const first = await slack.boundingBox();
         const second = await github.boundingBox();
         assert.ok(first && second);
-        assert.equal(first.x, second.x, "Apps share a column at every width");
-        assert.ok(first.y + first.height <= second.y, "Apps are stacked");
-        await manage.click();
-        const detail = page.getByRole("dialog", { name: "GitHub", exact: true });
-        await detail.waitFor();
-        await page.keyboard.press("Escape");
-        await detail.waitFor({ state: "hidden" });
-        await manage.and(page.locator("button:focus")).waitFor();
-        await manage.blur();
-        await page.mouse.move(0, 0);
-        // The fixture's GitHub is installed through a client, a row with no menu. Shown, in
-        // the browser only, as installed from this page, it gains the menu an administrator sees.
-        await page.route(/\/api\/v1\/connections\/presets(?:\?|$)/, async (route) => {
-          const response = await route.fetch();
-          const presets = await response.json();
-          for (const preset of presets) if (preset.id === "github") preset.connected = true;
-          await route.fulfill({ response, json: presets });
-        });
-        await page.reload();
-        const more = github.getByRole("button", { name: "More for GitHub", exact: true });
-        await more.waitFor();
-        await page.evaluate(() => document.fonts.ready);
-        const action = await manage.boundingBox();
-        const menu = await more.boundingBox();
-        const row = await github.boundingBox();
-        // A soft rounded row keeps its controls inside its padding.
-        const inset = await github.evaluate((li) =>
-          Number.parseFloat(getComputedStyle(li).paddingRight),
-        );
-        assert.ok(action && menu && row);
+        assert.equal(first.x, second.x, "Slack and GitHub share a column at every width");
+        const name = await app.boundingBox();
+        const control = await on.boundingBox();
+        assert.ok(name && control);
+        assert.ok(control.x >= name.x + name.width, "an app's switch follows its name");
         assert.ok(
-          Math.abs(menu.y + menu.height / 2 - (action.y + action.height / 2)) <= 1,
-          "the menu shares the status button's line at every width",
+          Math.abs(control.y + control.height / 2 - (name.y + name.height / 2)) <= 2,
+          "an app's switch is on its name's line at every width",
         );
-        assert.ok(menu.x >= action.x + action.width, "the menu follows the status button");
-        assert.ok(
-          Math.abs(menu.x + menu.width - (row.x + row.width - inset)) <= 1,
-          "the menu ends the row",
-        );
+      },
+    },
+    {
+      // Setting an app up asks only what it is and where its credentials come from.
+      name: "app-setup",
+      path: "/settings/apps",
+      act: async (page) => {
+        await page.getByRole("button", { name: "Set Up GitHub", exact: true }).click();
+        const drawer = page.getByRole("dialog", { name: "Set up GitHub", exact: true });
+        await drawer.getByLabel(/^Token or private key/).waitFor();
+        await drawer.getByRole("button", { name: "Reference", exact: true }).waitFor();
+      },
+    },
+    {
+      // One app: its settings in one column, and each longer part a row that opens its own page.
+      name: "app",
+      path: "/settings/apps/github/screens-github",
+      act: async (page) => {
+        await page.getByRole("heading", { name: /Local review evidence/, level: 1 }).waitFor();
+        await page.getByRole("region", { name: "Repositories, people and access" }).waitFor();
+        assert.equal(await page.getByRole("main").getByRole("tablist").count(), 0, "no tabs");
+      },
+    },
+    {
+      name: "app-capabilities",
+      path: "/settings/apps/github/screens-github/capabilities",
+      act: async (page) => {
+        await page.getByRole("heading", { name: /Events and Actions/, level: 1 }).waitFor();
+        await page.getByRole("button", { name: "Turn On All" }).first().waitFor();
       },
     },
     {

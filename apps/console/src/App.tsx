@@ -59,7 +59,9 @@ import {
   AgentStore,
   Agents,
   AlertsPage,
+  AppPage,
   Approvals,
+  Apps,
   Assignments,
   Audit,
   Automations,
@@ -71,9 +73,7 @@ import {
   FilesPage,
   ForkProject,
   GetStarted,
-  GitHubRepositories,
   Health,
-  Integrations,
   ItemPage,
   Knowledge,
   KnowledgePage,
@@ -1437,26 +1437,6 @@ function Console({
                       </Page>
                     ))}
                   {route.page === "operations" &&
-                    route.section === "integrations" &&
-                    (can("clients:read") || can("knowledge:read") ? (
-                      <Integrations
-                        selected={route.selected}
-                        tab={route.tab}
-                        onSelect={(selected, tab) =>
-                          go({ page: "operations", section: "integrations", selected, tab })
-                        }
-                        canWrite={can("clients:write")}
-                        canKnowledgeWrite={can("knowledge:write")}
-                        onOpenSource={(source) => go({ page: "context", source })}
-                        onOpenProject={openProject}
-                      />
-                    ) : (
-                      <Page title={defaultCopy.navigation.integrations}>
-                        <Problem message={defaultCopy.noPermission} />
-                      </Page>
-                    ))}
-                  {route.page === "operations" &&
-                    route.section === "context" &&
                     (can("knowledge:read") ? (
                       <ContextHealth
                         selected={route.selected}
@@ -1899,6 +1879,7 @@ function Console({
                           : undefined
                       }
                       canWrite={can("knowledge:write")}
+                      canLink={can("clients:write")}
                       canEval={can("evals:write")}
                       canRun={can("runs:write")}
                       onChanged={loadSources}
@@ -2090,38 +2071,62 @@ function Console({
                         onStart={can("runs:write") ? (ask) => go({ page: "new", ask }) : undefined}
                       />
                     )}
-                  {(route.page === "connections" ||
+                  {((route.page === "connections" && route.scope !== "apps") ||
                     (route.page === "customize" &&
                       ["connections", "tools"].includes(route.section))) && (
                     <Connections
                       provider={route.provider}
-                      scope={route.page === "connections" ? route.scope : undefined}
                       canConnect={can(CONNECT_PERMISSION)}
                       canWrite={can("clients:write")}
-                      onOpen={(provider, scope) =>
-                        go({ page: "connections", provider, scope }, { replace: true })
+                      onOpen={(provider) =>
+                        go({ page: "connections", provider }, { replace: true })
                       }
                       onNavigate={go}
                     />
                   )}
-                  {route.page === "repositories" && (
-                    <GitHubRepositories
-                      client={route.client}
-                      repo={route.repo}
-                      canWrite={can("clients:write")}
-                      importProjects={
-                        can("projects:write")
-                          ? (projects ?? [])
-                              .filter((project) => project.actions.includes("notes"))
-                              .map((project) => ({
-                                name: project.name || "~",
-                                label: project.title || project.name || workspaceName,
-                              }))
-                          : undefined
-                      }
-                      onNavigate={go}
-                    />
-                  )}
+                  {((route.page === "connections" && route.scope === "apps") ||
+                    route.page === "app" ||
+                    route.page === "repositories") &&
+                    !can("clients:read") && (
+                      <Page title={defaultCopy.navigation.apps}>
+                        <Problem message={defaultCopy.noPermission} />
+                      </Page>
+                    )}
+                  {route.page === "connections" &&
+                    route.scope === "apps" &&
+                    can("clients:read") && (
+                      <Apps
+                        surface={
+                          route.provider === "slack" || route.provider === "github"
+                            ? route.provider
+                            : undefined
+                        }
+                        canWrite={can("clients:write")}
+                        canGovern={can("projects:write") && can("projects:govern")}
+                        onNavigate={go}
+                      />
+                    )}
+                  {(route.page === "app" || route.page === "repositories") &&
+                    can("clients:read") && (
+                      <AppPage
+                        surface={route.page === "app" ? route.surface : "github"}
+                        app={route.page === "app" ? route.app : route.client}
+                        section={route.page === "app" ? route.section : "repositories"}
+                        repo={route.page === "repositories" ? route.repo : undefined}
+                        canWrite={can("clients:write")}
+                        importProjects={
+                          can("projects:write")
+                            ? (projects ?? [])
+                                .filter((project) => project.actions.includes("notes"))
+                                .map((project) => ({
+                                  name: project.name || "~",
+                                  label: project.title || project.name || workspaceName,
+                                }))
+                            : undefined
+                        }
+                        onNavigate={go}
+                      />
+                    )}
                   {route.page === "get-started" && (
                     <GetStarted
                       me={me}

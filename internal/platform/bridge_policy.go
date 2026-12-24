@@ -14,16 +14,19 @@ import (
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
+// currentInstallation is a client as it is now, with the default it inherits
+// where it names none (withDefault), and whether it is on.
 func (p *Platform) currentInstallation(c clients.Client) (clients.Client, bool) {
 	if c.Managed == clients.ManagedStatic {
-		return c, c.Enabled
+		return p.withDefault(c), c.Enabled
 	}
 	current, err := p.Clients.Get(c.Tenant, c.ID)
 	if err != nil || !current.Enabled {
 		return clients.Client{}, false
 	}
-	return current, true
+	return p.withDefault(current), true
 }
+
 func (p *Platform) bridgeDirection(c clients.Client, channel string) (projects.BridgeDirection, bool) {
 	if c.Surface != clients.Slack {
 		return projects.BridgeTwoWay, false

@@ -394,7 +394,7 @@ func (p *Platform) resolveAgents(ctx context.Context, tenant string, at Place, a
 // run (its bound channel, or its home): only agents the client may route to
 // answer.
 func (p *Platform) landFor(ctx context.Context, c clients.Client, at Place, text string) ([]Answerer, error) {
-	return p.land(ctx, c.Tenant, at.Project, text, c.Routes)
+	return p.land(ctx, c.Tenant, at.Project, text, p.withDefault(c).Routes)
 }
 
 // migrateBaseline replaces each workspace's baseline with its root's default,

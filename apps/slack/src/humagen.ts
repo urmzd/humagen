@@ -58,6 +58,12 @@ export interface ClientRecord {
   surface: string;
   enabled: boolean;
   default_agent?: string;
+  /**
+   * Who answers what names no agent, as the platform resolves it: the
+   * client's own default, the workspace's, or the entry agent. Absent when
+   * nobody the client may reach does, and from a server older than this.
+   */
+  default_resolved?: { agent: string; from: string };
   /** Agents the client may route to besides its default. `*` means any. */
   agents?: string[];
   identity?: { team?: string; app_id?: string };

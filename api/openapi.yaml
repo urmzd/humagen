@@ -13248,6 +13248,11 @@ paths:
       operationId: deleteClient
       tags: [clients]
       summary: Delete a client
+      description: |
+        Removes the client, its secrets, its limits and its repositories'
+        settings. One installation of an app several share is removed alone,
+        and the grant Humagen holds for it is forgotten. A client the server's
+        configuration owns, the Slack app it starts among them, answers 409.
       x-permission: clients:write
       parameters:
         - {$ref: "#/components/parameters/ClientID"}
@@ -13258,6 +13263,58 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/v1/clients/{id}/app-tokens:
+    put:
+      operationId: setClientAppTokens
+      tags: [clients]
+      summary: Replace the tokens of the Slack app the server starts
+      description: |
+        For the client whose `managed` is `app`. Each token is checked with
+        Slack before it is kept, and the bot token must answer for the app's
+        own team: one Slack refuses answers 400 and changes nothing. A token
+        is a value the workspace keeps, or an `env:HUMAGEN_*` reference the
+        workspace was given. One left out stays as it is. The app restarts with the new ones within a
+        few seconds. Neither token is ever returned: `credentials` says which
+        are set.
+      x-permission: clients:write
+      parameters:
+        - {$ref: "#/components/parameters/ClientID"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ClientAppTokens"}
+      responses:
+        "200":
+          description: The client.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ClientView"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    delete:
+      operationId: resetClientAppTokens
+      tags: [clients]
+      summary: Return that app to the server's own tokens
+      x-permission: clients:write
+      parameters:
+        - {$ref: "#/components/parameters/ClientID"}
+      responses:
+        "200":
+          description: The client.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ClientView"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
 
   "/api/v1/agent-control":
@@ -20513,7 +20570,7 @@ components:
           description: An agent, or `*`.
           type: string
         from:
-          description: "`project:<name>`, or `project:~` for the workspace."
+          description: "`project:<name>`, or `project:~` for the workspace. On a client, also `client` for its own default, and `entry` for the entry agent where no default is set."
           type: string
     ProjectAgentsView:
       description: A project's agents as a person reads them.
@@ -24018,7 +24075,9 @@ components:
       description: A client as a caller writes it. The tenant, who manages it and its version are the server's to say.
       type: object
       properties:
-        id: {type: string}
+        id:
+          description: Left out when creating one, the server makes it from the name, with a number after it where another client has that id.
+          type: string
         name: {type: string}
         surface: {$ref: "#/components/schemas/ClientSurface"}
         identity: {$ref: "#/components/schemas/ClientIdentity"}
@@ -24066,6 +24125,18 @@ components:
           description: A channel of that project. Absent is `general`.
           type: string
           pattern: "^[a-z0-9][a-z0-9-]{0,39}$"
+    ClientAppTokens:
+      description: The tokens to run the server's own Slack app with. At least one is given.
+      type: object
+      properties:
+        bot_token:
+          description: The bot user token, `xoxb-...`.
+          allOf:
+            - {$ref: "#/components/schemas/SecretInput"}
+        app_token:
+          description: The app-level token, `xapp-...`, with the `connections:write` scope.
+          allOf:
+            - {$ref: "#/components/schemas/SecretInput"}
     ClientView:
       description: A Slack app or GitHub installation the workspace answers through, and the limits on the runs it raises.
       type: object
@@ -24089,9 +24160,29 @@ components:
           properties:
             token: {$ref: "#/components/schemas/SecretRef"}
             signing_secret: {$ref: "#/components/schemas/SecretRef"}
+            app_token:
+              description: |
+                On the Slack app the server starts (`managed: app`): set when
+                an administrator gave it an app-level token in place of the
+                server's own. `token` says the same of its bot token. Absent
+                otherwise.
+              allOf:
+                - {$ref: "#/components/schemas/SecretRef"}
         default_agent:
-          description: Absent when the client has none, and when it lives in a project the caller may not read.
+          description: |
+            Absent when the client names none, so it inherits the workspace's
+            (see `default_resolved`), and when it lives in a project the
+            caller may not read.
           type: string
+        default_resolved:
+          description: |
+            Who answers what the client raises that names no agent: its own
+            default (`from: client`), else the workspace's (`project:~`), else
+            the entry agent (`entry`). An inherited default is held to
+            `agents` as the client's own is. Absent when nobody answers, and
+            when it is an agent the caller may not read.
+          allOf:
+            - {$ref: "#/components/schemas/DefaultResolved"}
         agents:
           description: |
             The agents it may route to besides its default, leaving out every

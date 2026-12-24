@@ -502,11 +502,6 @@ export function workspaceScreens(call: Call): Screen[] {
       act: (page) => heading(page, defaultCopy.sourceOperations.health),
     },
     {
-      name: "operations-integrations",
-      path: "/operations/integrations",
-      act: (page) => heading(page, defaultCopy.sourceOperations.integrations),
-    },
-    {
       name: "operations-action-policies",
       path: "/operations/policies",
       act: async (page) => {

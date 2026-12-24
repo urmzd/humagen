@@ -606,16 +606,19 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 			owner = bound.Default
 		}
 	}
-	if owner == "" && c != nil && c.DefaultAgent != Open {
-		owner = c.DefaultAgent
+	if owner == "" && c != nil {
+		// The client's default, else the workspace's when who posts reads it.
+		if d := p.ClientDefault(*c); d.Agent != Open && (d.From == threads.FromClient || p.Seer(who).Agent(d.Agent)) {
+			owner = d.Agent
+		}
 	}
 	if owner == "" {
-		// With no entry agent and no client default, the agent the message
-		// mentions owns the place's root.
+		// With no entry agent and no default, the agent the message mentions
+		// owns the place's root.
 		owner = mentioned
 	}
 	if owner == "" {
-		return threads.Thread{}, false, fmt.Errorf("%w: nobody answers here: the server has no entry agent and the origin's client names no default agent", ErrNoDefault)
+		return threads.Thread{}, false, fmt.Errorf("%w: nobody answers here: the server has no entry agent, and neither the origin's client nor the workspace names a default agent", ErrNoDefault)
 	}
 	if !verified && origin.Type == RefGitHub {
 		// A GitHub pull request's or issue's root is started only by its

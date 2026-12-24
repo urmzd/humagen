@@ -445,7 +445,7 @@ the agent's name right after it, after `ask`, with `:` or `,` after it, or as
 
 | Message | Who answers |
 |---|---|
-| `@Humagen what changed?` | The default: the thread's agent, the client's, the bound channel's, else the entry agent |
+| `@Humagen what changed?` | Humagen, the entry agent, which calls the default when it fits. Where the client may not route to it, the default itself: the thread's agent, the client's or the one it [inherits](clients.md#the-default-a-client-inherits), or the bound channel's |
 | `@Humagen ask research-bot why is the cache cold?` | research-bot, which reads `why is the cache cold?` |
 | `@Humagen research-bot: why is the cache cold?` | research-bot |
 | `@Humagen @research-bot why is the cache cold?` | research-bot |

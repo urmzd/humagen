@@ -14,6 +14,7 @@ import type {
   RepositorySkillImport,
 } from "../../../packages/client/src/generated/types.ts";
 import { api, type Client, call, type StorePackage } from "./api.ts";
+import { reachable } from "./appFacts.ts";
 import { follow, Pill, Tag } from "./cards.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { type ImportProject, RepositoryGuidancePreview } from "./RepositoryGuidancePreview.tsx";
@@ -61,19 +62,23 @@ function autoReviewOf(r: Review): GitHubRepoAutoReview {
 const agentWords = (agent?: string) => (agent ? `@${agent}` : words.noAgent);
 
 /**
- * A GitHub app's repositories under Apps: each one it covers, what applies
- * there, and, opened, that repository's own settings. A repository with no
- * settings follows the app, whose defaults a deployment may set from its
- * environment.
+ * A GitHub app's repositories, a section of its page: each one it covers,
+ * what applies there, and, opened, a page of that repository's own settings.
+ * A repository with no settings follows the app, whose defaults a deployment
+ * may set from its environment.
  */
 export function GitHubRepositories({
   client,
+  slug = client,
   repo,
   canWrite,
   importProjects,
   onNavigate,
 }: {
+  /** The app's id, which the API takes. */
   client: string;
+  /** The app's name in an address. */
+  slug?: string;
   repo?: string;
   canWrite: boolean;
   importProjects?: ImportProject[];
@@ -83,27 +88,29 @@ export function GitHubRepositories({
     <RepositorySettings
       key={`${client}/${repo}`}
       client={client}
+      slug={slug}
       repo={repo}
       canWrite={canWrite}
       importProjects={importProjects}
       onNavigate={onNavigate}
     />
   ) : (
-    <RepositoryList client={client} onNavigate={onNavigate} />
+    <RepositoryList key={client} client={client} slug={slug} onNavigate={onNavigate} />
   );
 }
 
 function RepositoryList({
   client,
+  slug,
   onNavigate,
 }: {
   client: string;
+  slug: string;
   onNavigate: (route: Route) => void;
 }) {
   const [data, setData] = useState<Repositories | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [name, setName] = useState<string | null>(null);
   const load = useCallback(() => {
     setProblem(null);
     setData(null);
@@ -111,11 +118,6 @@ function RepositoryList({
       .list(client)
       .then(setData)
       .catch((e: unknown) => setProblem(e instanceof Error ? e.message : words.failed));
-    // The app's own name heads the path, so two GitHub apps are told apart.
-    api
-      .clients()
-      .then((r) => setName(r.clients.find((c) => c.id === client)?.name ?? null))
-      .catch(() => setName(null));
   }, [client]);
   useEffect(load, [load]);
   const q = query.trim().toLowerCase();
@@ -124,103 +126,95 @@ function RepositoryList({
   );
   const open = (r: GitHubRepository): Route => ({
     page: "repositories",
-    client,
+    client: slug,
     repo: r.repository,
   });
   return (
-    <Page
-      title={words.title}
-      back={{
-        label: name ?? words.back,
-        onClick: () => onNavigate({ page: "connections", scope: "apps", provider: "github" }),
-      }}
-    >
-      <div className="flex min-w-0 flex-col gap-4">
-        {problem ? (
-          <Problem
-            message={problem}
-            action={
-              <button type="button" className={button} onClick={load}>
-                {words.retry}
-              </button>
-            }
-          />
-        ) : data === null ? (
-          <SkeletonRows count={5} height="2.75rem" />
-        ) : data.repositories.length === 0 ? (
-          <div className="flex flex-col items-start gap-4 py-10">
-            <p className="humagen-display text-aui-lg font-medium text-aui-fg">{words.empty}</p>
+    <div className="flex min-w-0 flex-col gap-4">
+      {problem ? (
+        <Problem
+          message={problem}
+          action={
             <button type="button" className={button} onClick={load}>
-              {words.checkAgain}
+              {words.retry}
             </button>
-          </div>
-        ) : (
-          <>
-            {!data.listed && <p className="text-aui-sm text-aui-muted">{words.notListed}</p>}
-            {data.repositories.length > 8 && (
-              <label className="flex h-9 min-w-0 max-w-md items-center gap-2 rounded-aui border border-aui-border bg-aui-bg px-3 text-aui-muted transition-colors focus-within:border-aui-fg pointer-coarse:h-11">
-                <SearchIcon size={14} />
-                <input
-                  type="search"
-                  aria-label={words.search}
-                  placeholder={words.search}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  className="min-w-0 flex-1 bg-transparent text-aui-sm text-aui-fg outline-none placeholder:text-aui-muted"
-                />
-              </label>
-            )}
-            {rows.length === 0 ? (
-              <output className="block text-aui-sm text-aui-muted">{words.noMatch}</output>
-            ) : (
-              <DataTable
-                label={words.title}
-                rows={rows}
-                rowKey={(r) => r.repository.toLowerCase()}
-                columns={[
-                  {
-                    name: words.columns.repository,
-                    cell: (r) => (
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate">{r.repository}</span>
-                        {r.settings && (
-                          <span className="hidden shrink-0 sm:inline-flex">
-                            <Tag>{words.custom}</Tag>
-                          </span>
-                        )}
-                      </span>
-                    ),
-                  },
-                  {
-                    name: words.columns.review,
-                    // A table cell keeps to one line by default; this one
-                    // wraps, so a phone row ends inside the page.
-                    className: "max-sm:whitespace-normal",
-                    cell: (r) => <span>{words.review[reviewOf(r.auto_review)]}</span>,
-                  },
-                  {
-                    name: words.columns.agent,
-                    hide: "sm",
-                    cell: (r) => <span className="whitespace-nowrap">{agentWords(r.agent)}</span>,
-                  },
-                  {
-                    name: words.columns.reads,
-                    hide: "md",
-                    cell: (r) => (
-                      <span className="whitespace-nowrap">
-                        {r.cross_surface_reads ? words.readable : words.ownRuns}
-                      </span>
-                    ),
-                  },
-                ]}
-                link={(r) => ({ href: href(open(r)), onOpen: () => onNavigate(open(r)) })}
+          }
+        />
+      ) : data === null ? (
+        <SkeletonRows count={5} height="2.75rem" />
+      ) : data.repositories.length === 0 ? (
+        <div className="flex flex-col items-start gap-4 py-10">
+          <p className="humagen-display text-aui-lg font-medium text-aui-fg">{words.empty}</p>
+          <button type="button" className={button} onClick={load}>
+            {words.checkAgain}
+          </button>
+        </div>
+      ) : (
+        <>
+          {!data.listed && <p className="text-aui-sm text-aui-muted">{words.notListed}</p>}
+          {data.repositories.length > 8 && (
+            <label className="flex h-9 min-w-0 max-w-md items-center gap-2 rounded-aui border border-aui-border bg-aui-bg px-3 text-aui-muted transition-colors focus-within:border-aui-fg pointer-coarse:h-11">
+              <SearchIcon size={14} />
+              <input
+                type="search"
+                aria-label={words.search}
+                placeholder={words.search}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-aui-sm text-aui-fg outline-none placeholder:text-aui-muted"
               />
-            )}
-            {data.truncated && <p className="text-aui-xs text-aui-muted">{words.truncated}</p>}
-          </>
-        )}
-      </div>
-    </Page>
+            </label>
+          )}
+          {rows.length === 0 ? (
+            <output className="block text-aui-sm text-aui-muted">{words.noMatch}</output>
+          ) : (
+            <DataTable
+              label={words.title}
+              rows={rows}
+              rowKey={(r) => r.repository.toLowerCase()}
+              columns={[
+                {
+                  name: words.columns.repository,
+                  cell: (r) => (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">{r.repository}</span>
+                      {r.settings && (
+                        <span className="hidden shrink-0 sm:inline-flex">
+                          <Tag>{words.custom}</Tag>
+                        </span>
+                      )}
+                    </span>
+                  ),
+                },
+                {
+                  name: words.columns.review,
+                  // A table cell keeps to one line by default; this one
+                  // wraps, so a phone row ends inside the page.
+                  className: "max-sm:whitespace-normal",
+                  cell: (r) => <span>{words.review[reviewOf(r.auto_review)]}</span>,
+                },
+                {
+                  name: words.columns.agent,
+                  hide: "sm",
+                  cell: (r) => <span className="whitespace-nowrap">{agentWords(r.agent)}</span>,
+                },
+                {
+                  name: words.columns.reads,
+                  hide: "md",
+                  cell: (r) => (
+                    <span className="whitespace-nowrap">
+                      {r.cross_surface_reads ? words.readable : words.ownRuns}
+                    </span>
+                  ),
+                },
+              ]}
+              link={(r) => ({ href: href(open(r)), onOpen: () => onNavigate(open(r)) })}
+            />
+          )}
+          {data.truncated && <p className="text-aui-xs text-aui-muted">{words.truncated}</p>}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -232,21 +226,16 @@ function missingPackage(packages: StorePackage[] | null, agent: string) {
   return packages?.find((p) => p.agents.some((a) => a.name === agent && !a.installed && !a.taken));
 }
 
-/** The agents a client may route to: every agent, or the ones it names. */
-function routable(c: Client | null, all: string[]): string[] {
-  if (!c) return [];
-  if (c.agents?.includes("*")) return all;
-  return [...new Set([c.default_agent ?? "", ...(c.agents ?? [])])].filter(Boolean);
-}
-
 function RepositorySettings({
   client,
+  slug,
   repo,
   canWrite,
   importProjects,
   onNavigate,
 }: {
   client: string;
+  slug: string;
   repo: string;
   canWrite: boolean;
   importProjects?: ImportProject[];
@@ -317,7 +306,7 @@ function RepositorySettings({
       live = false;
     };
   }, []);
-  const list: Route = { page: "repositories", client };
+  const list: Route = { page: "app", surface: "github", app: slug, section: "repositories" };
   const act = async (fn: () => Promise<GitHubRepository>, done: string) => {
     if (busy) return;
     setBusy(true);
@@ -357,7 +346,7 @@ function RepositorySettings({
     if (!view?.settings) return;
     void act(() => repos.reset(client, repo, view.version), words.form.wasReset);
   };
-  const choices = workers(routable(app, agents));
+  const choices = workers(reachable(app, agents));
   // Automatic review is on here, as the form stands, while the agent that
   // reviews is a store agent the workspace has not installed (RFC 0019).
   const reviewing = review
@@ -380,11 +369,15 @@ function RepositorySettings({
     setReads((prev) => (on ? [...new Set([...prev, read])] : prev.filter((r) => r !== read)));
   return (
     <Page
+      narrow
       title={repo}
-      back={{
-        label: app?.name ?? words.title,
-        onClick: () => onNavigate(list),
-      }}
+      back={[
+        {
+          label: app?.name ?? defaultCopy.installedApps.surfaces.github,
+          onClick: () => onNavigate({ page: "app", surface: "github", app: slug }),
+        },
+        { label: words.title, onClick: () => onNavigate(list) },
+      ]}
     >
       {problem && !view ? (
         <Problem

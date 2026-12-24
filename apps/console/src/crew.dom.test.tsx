@@ -9,12 +9,12 @@ import type {
   StorePackage,
 } from "../../../packages/client/src/generated/types.ts";
 import { Agents } from "./Agents.tsx";
+import { AppGeneral } from "./AppGeneral.tsx";
 import { type AgentJob, keepCrew } from "./agentJobs.ts";
 import type { Client, Group, Revision, Settings } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { GitHubRepositories } from "./GitHubRepositories.tsx";
 import { GitHubRules } from "./GitHubRules.tsx";
-import { InstalledClientSetup } from "./InstalledClientSetup.tsx";
 import type { Route } from "./route.ts";
 import { ScheduleForm } from "./Schedules.tsx";
 import { coordinatorFrom, DetailsTab } from "./SessionPanel.tsx";
@@ -250,6 +250,8 @@ const githubClient = {
   agents: ["*"],
   default_agent: "humagen",
   enabled: true,
+  identity: { owners: ["acme"] },
+  credentials: { token: { set: true }, signing_secret: { set: true } },
   github: { automations: [] },
 } as unknown as Client;
 
@@ -275,10 +277,19 @@ async function ruleAgents(): Promise<string[]> {
 /** The agents a client's default agent may be. */
 async function clientDefaults(): Promise<string[]> {
   render(
-    <InstalledClientSetup client={{ ...githubClient, default_agent: "" }} onChanged={() => {}} />,
+    <AppGeneral
+      client={{ ...githubClient, default_agent: "" }}
+      canWrite
+      canCheck={false}
+      busy={false}
+      save={async () => true}
+      onChanged={() => {}}
+      at={(section) => ({ page: "app", surface: "github", app: "gh", section })}
+      onNavigate={() => {}}
+    />,
   );
   const defaults = (await screen.findByLabelText("Default agent")) as HTMLSelectElement;
-  await waitFor(() => assert.equal(defaults.disabled, false));
+  await waitFor(() => assert.ok([...defaults.options].some((o) => o.value === "field-notes")));
   const offered = [...defaults.options].map((o) => o.value);
   cleanup();
   return offered;

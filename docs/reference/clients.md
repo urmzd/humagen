@@ -9,11 +9,11 @@ one per agent are all the same record with different values.
 
 | Field | Meaning |
 |-------|---------|
-| `id`, `name` | The id names the client in its workspace and is what a run records. Left out, it is made from the name. |
+| `id`, `name` | The id names the client in its workspace and is what a run records. Left out, it is made from the name, with a number after it where another client has that id. The console never asks for one. |
 | `surface` | `slack` or `github`. It cannot change after the client is created. |
 | `identity` | The external identity the client answers for. Slack: `team` (required) and `app_id`. GitHub: `owners` (required), `installation` and `app_id`. |
 | `credentials` | `token` and `signing_secret`. Written, never read back. See [Secrets](#secrets). |
-| `default_agent` | Answers a request that named no agent. `"*"` searches the agents the client routes to and asks the best few whether to join (see [the dynamic router](../architecture/projects.md#the-dynamic-router)); `auto` reads as `"*"`. |
+| `default_agent` | Answers a request that named no agent. Left empty, the client follows the workspace's default (see [The default a client inherits](#the-default-a-client-inherits)). `"*"` searches the agents the client routes to and asks the best few whether to join (see [the dynamic router](../architecture/projects.md#the-dynamic-router)); `auto` reads as `"*"`. |
 | `agents` | The agents the client may route to, besides its default. |
 | `bots` | A Slack bot user id, or a GitHub login, to the agent it stands for. A Slack bot is read through every enabled Slack client in the team, so a mention of an agent's own app's bot names the agent in any of them (see [An agent's own Slack app](#an-agents-own-slack-app)). These three, and `github.automations`, show only the agents the reader may read (see [Agents a reader may not read](#agents-a-reader-may-not-read)). |
 | `slack` | `sessions`, `commands`, and `machine` and `people` (see [People a Slack app answers for](#people-a-slack-app-answers-for)). |
@@ -64,9 +64,9 @@ join for them.
 
 ### Which agents a client reaches
 
-Default deny. A client routes to its default agent and to the agents listed in
-`agents`. With neither, it routes to nothing. `"agents": ["*"]` means any agent
-in the workspace, and has to be written.
+Default deny. A client routes to its default agent, its own or the one it
+inherits, and to the agents listed in `agents`. `"agents": ["*"]` means any
+agent in the workspace, and has to be written.
 
 The list is applied three times: a bot or an event rule that names an agent
 outside it is refused when the client is saved, a name in a message that is
@@ -82,6 +82,42 @@ A client lends its actions (posting a message, reading a pull request) under the
 same rule. A run gets the actions of the client that raised it. On another
 surface it gets the oldest client in its workspace that may route to its agent,
 so a Slack run reads GitHub only through a GitHub client that lists its agent.
+
+### The default a client inherits
+
+A client with no `default_agent` follows the nearest default along this chain:
+
+| From | Set in |
+|------|--------|
+| The project of the client's `home`, then each project above it | That project's default agent |
+| The workspace | Settings, Apps, Workspace default, or the workspace's own agents (`projects:govern`) |
+| The entry agent, Humagen | Nothing to set: it answers where no default is named |
+
+The first that names one agent answers. A default of `*` names none, so it is
+passed over here. The rules of a default the client names hold for one it
+inherits:
+
+- A client whose `agents` list leaves the inherited agent out has no default.
+  It says so in the console and answers nothing that names no agent. The list
+  is never widened, and no other agent on it is picked instead.
+- A client that lists no agents may route to the default it inherits, and to
+  nothing else.
+- Automatic reviews on GitHub, a Slack mention, a direct message and an
+  installation's actions all read the same default.
+- The record keeps no copy. When the workspace's default changes, every client
+  that names none follows it at once.
+
+`GET /api/v1/clients` returns `default_resolved` with each client: the `agent`
+that answers, and `from`, which is `client`, `project:<name>` (`project:~` is
+the workspace) or `entry`. It is null when nobody answers, and it is never an
+agent the reader may not read.
+
+A default says who a request without a name is for. In a conversation on Slack
+or GitHub, the entry agent takes each message first where the client may route
+to it, and calls the default when it fits. To have the default answer
+directly, leave the entry agent off the client: name the default and list only
+the agents it may reach. The app's page says when this applies, and Limit does
+it in one press.
 
 ## People a Slack app answers for
 
@@ -249,6 +285,36 @@ connector signs a short-lived RS256 App JWT and exchanges it at
 token until two minutes before expiry. A fix grant is signed with the client's
 own webhook secret, so one client's grant is worth nothing to another.
 
+### The tokens of the Slack app a server starts
+
+The Slack app a server starts runs on the bot token and app-level token its
+Platform document names, until an administrator changes where they come from:
+on the app's page under Settings, Apps, or with the API. Each comes from one of
+three places:
+
+| Source | Kept |
+|--------|------|
+| Platform | In the server's own configuration. How every such app starts |
+| Stored here | In the workspace's secret store, as a value written once |
+| Reference | In the server's environment, under an `env:HUMAGEN_*` name [the workspace was given](#which-variables-a-workspace-may-reference). Read each time the app starts, so rotating the variable needs a server restart and no change here |
+
+What the app does with them, its default agent, reach, home and events, is set
+on top and stays as it is when they change.
+
+| Call | Does |
+|------|------|
+| `PUT /api/v1/clients/{id}/app-tokens` `{bot_token, app_token}`, each `{value}` or `{ref}` | Replaces the tokens given. One left out stays. Slack checks each first, and the bot token must answer for the app's own team. A token Slack refuses answers 400 and changes nothing |
+| `DELETE /api/v1/clients/{id}/app-tokens` | Returns both to the platform's, and forgets any value stored here |
+
+Both need `clients:write` and are in the audit log, which says which token
+changed and never its value. The app restarts with the new tokens within a few
+seconds. The tokens are kept where a client's other secrets are and reach the
+app in its environment: they are never returned, logged or written to a file.
+Tokens given here win over the document's at every start, so rotate them here,
+or return the app to the platform's and rotate the document's. The app runs on
+the document's while one given here cannot be read: a value a restart without
+`-state=postgres` forgot, or a reference the workspace may no longer use.
+
 ## Defaults
 
 With nothing configured, no client exists and the webhook routes answer 404.
@@ -267,9 +333,11 @@ A Platform document whose `surfaces.slack` maps `people` has one more:
 starts, marked `managed: app`. The file owns its `identity.team`,
 `slack.machine` and `slack.people`, which the API does not change; its
 `default_agent`, `agents`, `home`, `enabled` and other options are changed
-through the API and kept at every start. It holds no secret, has no connector,
+through the API and kept at every start. It has no signing secret and no connector,
 is offered no webhook, and so shares its team with a webhook client without
-either stating an `app_id`. It cannot be deleted through the API. See
+either stating an `app_id`. An administrator may give it
+[tokens of its own](#the-tokens-of-the-slack-app-a-server-starts). It cannot be
+deleted through the API. See
 [the spec](spec.md#whom-the-slack-app-acts-for).
 
 ## Limits
@@ -423,17 +491,43 @@ the next, so several apps spread across replicas.
 
 ## In the console
 
-Settings, Connections lists a workspace's clients: what each answers for, the
-agents it reaches, where its secrets live and its limits. An admin can disable
-or remove one. Creating a client and setting its limits are API calls.
+Settings, Apps lists a workspace's clients under Slack and GitHub, a row an
+installation, so one app added to three Slack workspaces is three rows with
+settings of their own. Above them is the workspace's default agent, which every
+app that names none follows.
+
+Set Up adds an app. Where the platform can sign in to the surface, that comes
+first, with Tokens beside it: a name, the account and the two credentials,
+stored here or by reference. Nothing else is asked. The app starts out
+following the workspace, and its page opens to configure it.
+
+An app the platform configures itself (its environment, workspace file or code)
+is listed as Platform and only read here.
+
+Each app has a page at `/settings/apps/<surface>/<name>`. There an
+administrator turns it on or off, tests its access, renames it, chooses its
+default agent and the agents it may reach, chooses where its conversations are
+filed, and replaces its credentials where they can be changed. Rows open the
+rest: channels or repositories, people, link rules, events and actions, and
+activity. Setting an app's limits is an API call.
+
+| Part of an address | Is |
+|---|---|
+| `<surface>` | `slack` or `github` |
+| `<name>` | Short, from what never changes about the app: the account of a GitHub installation, or the id without the workspace at its end (`slack-app` for `slack-app-t0123456`). Two apps that would share a name are each named by their full id |
+
+A client's full id always opens its page, so a link the server writes keeps
+working when another app is added. Renaming an app changes no address. The
+earlier addresses under `/operations/integrations` open the page that replaced
+them.
 
 ## What is not built
 
 - Encrypting secret values at rest. With `-state=postgres` records and values
   are kept in the database, values as written.
-- Creating and editing a client in the console, and setting a client's limits
-  there.
-- Slack OAuth installation. A client is given a bot token.
+- Setting a client's limits in the console.
+- Defaults that every installation of one app shares. An installation follows
+  its own settings, then the workspace's.
 - Jira and email clients. The two surfaces are Slack and GitHub.
 
 ## Installation controls and bridge direction
@@ -442,8 +536,12 @@ or remove one. Creating a client and setting its limits are API calls.
 native actions actually registered by the current adapter. A versioned `PUT`
 saves explicit event/action lists and `deliver_outcomes`. Empty lists disable
 those capabilities. Existing installations without a saved policy keep their
-configured behavior. These controls only narrow the installation's agent,
-project and action-policy grants. Managed installations are read-only.
+configured behavior. An installation added through the console starts with every
+list empty, so it takes nothing in until an administrator turns events on; its
+page and its row in the list say so. These controls only narrow the
+installation's agent, project and action-policy grants. The Slack app a server
+starts can be changed here too. A client the environment or a program keeps
+(`managed: env`, `file` or `static`) is read-only.
 GitHub's read-only actions, `github_read_context`, `github_read_file` and
 `github_workflow_status` (CI results for a commit), are in the
 `read_context` action-policy category, so a review agent granted them reads

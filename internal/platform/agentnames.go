@@ -110,6 +110,17 @@ func (s *Seer) Client(c clients.Client) clients.Client {
 	return c
 }
 
+// ClientDefault is who answers what a client raises that names no agent, as
+// the reader is shown it (Platform.ClientDefault): nil for nobody, and for an
+// agent they may not read, unless they host the client's surface.
+func (s *Seer) ClientDefault(c clients.Client) *Nearer {
+	d := s.p.ClientDefault(c)
+	if d.Agent == "" || d.Agent != Open && !s.Agent(d.Agent) && !machineOf(c, s.who) {
+		return nil
+	}
+	return &d
+}
+
 // shownMap is a map to agents, keeping only the entries whose agent the
 // reader may read.
 func (s *Seer) shownMap(m map[string]string) map[string]string {

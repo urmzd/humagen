@@ -1000,7 +1000,7 @@ func (s *surface) carrier(to address.Address, e event.Envelope) (*seat, error) {
 	var found *seat
 	for _, st := range s.all() {
 		c := st.client
-		if c.Tenant != e.Tenant || !c.Routes(e.Agent) || (c.Managed != clients.ManagedStatic && !c.Serves(to.Workspace)) {
+		if c.Tenant != e.Tenant || !s.p.clientRoutes(c, e.Agent) || (c.Managed != clients.ManagedStatic && !c.Serves(to.Workspace)) {
 			continue
 		}
 		if found != nil {
@@ -1034,7 +1034,7 @@ func (s *surface) actor(tenant, client, agent string) *seat {
 		}
 	}
 	for _, st := range s.all() {
-		if st.client.Tenant == tenant && st.client.Routes(agent) {
+		if st.client.Tenant == tenant && s.p.clientRoutes(st.client, agent) {
 			return st
 		}
 	}

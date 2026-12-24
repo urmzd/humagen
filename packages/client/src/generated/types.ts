@@ -3803,7 +3803,7 @@ export interface AgentOffer {
 export interface DefaultResolved {
   /** An agent, or `*`. */
   agent: string;
-  /** `project:<name>`, or `project:~` for the workspace. */
+  /** `project:<name>`, or `project:~` for the workspace. On a client, also `client` for its own default, and `entry` for the entry agent where no default is set. */
   from: string;
 }
 
@@ -6378,6 +6378,7 @@ settings (`/api/v1/clients/{id}/repositories`) override it there.
 
 /** A client as a caller writes it. The tenant, who manages it and its version are the server's to say. */
 export interface ClientInput {
+  /** Left out when creating one, the server makes it from the name, with a number after it where another client has that id. */
   id?: string;
   name?: string;
   surface?: ClientSurface;
@@ -6406,6 +6407,14 @@ export interface ClientHome {
   channel?: string;
 }
 
+/** The tokens to run the server's own Slack app with. At least one is given. */
+export interface ClientAppTokens {
+  /** The bot user token, `xoxb-...`. */
+  bot_token?: SecretInput;
+  /** The app-level token, `xapp-...`, with the `connections:write` scope. */
+  app_token?: SecretInput;
+}
+
 /** A Slack app or GitHub installation the workspace answers through, and the limits on the runs it raises. */
 export interface ClientView {
   /** Whether people may link their own account on the client's surface
@@ -6420,8 +6429,18 @@ while it is true.
   surface: ClientSurface;
   identity: ClientIdentity;
   credentials: ClientViewCredentials;
-  /** Absent when the client has none, and when it lives in a project the caller may not read. */
+  /** Absent when the client names none, so it inherits the workspace's
+(see `default_resolved`), and when it lives in a project the
+caller may not read.
+ */
   default_agent?: string;
+  /** Who answers what the client raises that names no agent: its own
+default (`from: client`), else the workspace's (`project:~`), else
+the entry agent (`entry`). An inherited default is held to
+`agents` as the client's own is. Absent when nobody answers, and
+when it is an agent the caller may not read.
+ */
+  default_resolved?: DefaultResolved;
   /** The agents it may route to besides its default, leaving out every
 agent that lives in a project the caller may not read, as `bots`
 and `github.automations` do. The machine that hosts the client's
@@ -8461,6 +8480,7 @@ export interface ClientInputCredentials {
 export interface ClientViewCredentials {
   token: SecretRef;
   signing_secret: SecretRef;
+  app_token?: SecretRef;
 }
 
 export interface ManifestUsage {

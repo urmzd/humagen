@@ -53,6 +53,7 @@ func (p *Platform) builderPlacementPreview(req runtime.Request, spec wire.AgentS
 	seer := p.Seer(who)
 	complete := true
 	for _, held := range all {
+		held = p.withDefault(held)
 		if !held.Routes(spec.Name) {
 			continue
 		}

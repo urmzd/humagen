@@ -1359,7 +1359,10 @@ ask refuses the message.
 A client's `DefaultAgent` follows the same rule, as one more layer. It is the
 default for the threads the client files outside a bound channel: DMs, the
 assistant pane, an unbound channel, a GitHub issue. The order there is the
-thread, then the client, then the client's home channel and its chain. In a
+thread, then the client, then the client's home channel and its chain, so a
+client that names none inherits the workspace's default. `Platform.ClientDefault`
+settles that chain in one place for ingress, reviews, actions, the API's
+`default_resolved` and the console. In a
 bound Slack channel the bound Humagen channel's chain decides. The client's
 allow-list (`client.Routes`) still filters the result: a default the client
 may not route to is refused, never swapped. A GitHub label starts nothing:

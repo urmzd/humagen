@@ -1131,7 +1131,7 @@ export function Chat({
                     setup={setup}
                     onSetup={setSetup}
                     fixed={startChannel ? defaultCopy.chat.setup.channelFixed : undefined}
-                    connectHref={href({ page: "settings", section: "connections" })}
+                    connectHref={href({ page: "connections" })}
                   />
                 ),
               })

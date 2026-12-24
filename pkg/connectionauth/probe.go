@@ -102,6 +102,47 @@ func ProbeNative(ctx context.Context, name, token, team string, provided *http.C
 	return nil
 }
 
+// ProbeSlackSocket checks a Slack app-level token as the app itself uses it:
+// it asks Slack for a Socket Mode address, which is thrown away unopened.
+func ProbeSlackSocket(ctx context.Context, token string, provided *http.Client) error {
+	if token == "" {
+		return ErrReconnect
+	}
+	client := publicClient()
+	if provided != nil {
+		held := *provided
+		client = &held
+	}
+	client.Timeout = 15 * time.Second
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://slack.com/api/apps.connections.open", nil)
+	if err != nil {
+		return ErrReconnect
+	}
+	r.Header.Set("Authorization", "Bearer "+token)
+	r.Header.Set("Accept", "application/json")
+	r.Header.Set("User-Agent", "Humagen-connection-check")
+	response, err := client.Do(r)
+	if err != nil {
+		return ErrReconnect
+	}
+	defer response.Body.Close()
+	var result struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&result) != nil {
+		return ErrReconnect
+	}
+	if !result.OK {
+		if SlackAuthRejected(result.Error) || result.Error == "not_allowed_token_type" {
+			return errors.Join(ErrReconnect, ErrRejected)
+		}
+		return ErrReconnect
+	}
+	return nil
+}
+
 // SlackAuthRejected excludes scope refusals, rate limits and transient errors.
 func SlackAuthRejected(code string) bool {
 	return code == "invalid_auth" || code == "token_revoked" || code == "token_expired" || code == "account_inactive"

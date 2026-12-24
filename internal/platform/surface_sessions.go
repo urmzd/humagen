@@ -158,12 +158,16 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 			return SessionView{}, false, err
 		}
 	}
-	owner := p.entryFor(ctx, who.Tenant, at.project, p.Seer(person).Agent)
+	sees := p.Seer(person).Agent
+	owner := p.entryFor(ctx, who.Tenant, at.project, func(a string) bool { return sees(a) && p.clientRoutes(c, a) })
 	if owner == "" {
-		// Without built-in agents the client's default owns the root, as it
-		// answers the client's untagged messages.
-		if owner = c.DefaultAgent; owner == "" || owner == Open {
-			return SessionView{}, false, fmt.Errorf("%w: nobody answers this chat here: the server has no entry agent and %s names no default agent", ErrNoDefault, c.ID)
+		// Where the entry agent does not answer (none on this server, or one
+		// the client may not route to), the client's default owns the root,
+		// its own or the one it inherits, as it answers the client's untagged
+		// messages.
+		d := p.ClientDefault(c)
+		if owner = d.Agent; owner == "" || owner == Open || d.From != threads.FromClient && !sees(owner) {
+			return SessionView{}, false, fmt.Errorf("%w: nobody answers this chat here: neither %s nor the workspace names a default agent it may route to", ErrNoDefault, c.ID)
 		}
 	}
 	// A channel thread whose first message was addressed to the app is

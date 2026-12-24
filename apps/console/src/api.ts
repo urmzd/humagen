@@ -420,14 +420,12 @@ export interface Alert {
 }
 
 import type {
-  DecideSourceLinkSuggestionBody,
   SourceLinkRule as GeneratedSourceLinkRule,
   SourceLinkSuggestion as GeneratedSourceLinkSuggestion,
   KnowledgeAttachment,
   KnowledgeResource,
   ListKnowledgeAttachmentsResponse,
   ListKnowledgeResourcesResponse,
-  ListSourceLinkSuggestionsResponse,
   SourceLinkMatch,
   SourceLinkResource,
 } from "../../../packages/client/src/generated/types.ts";
@@ -440,7 +438,6 @@ export type SourceRuleMatch = SourceLinkMatch;
 import type {
   ClientCapabilityPolicy,
   InstallationCapabilities,
-  ListClientBindingsResponse,
   PutClientCapabilitiesBodyPart2,
   SlackBinding,
 } from "../../../packages/client/src/generated/types.ts";
@@ -707,8 +704,14 @@ export interface Client {
   name: string;
   surface: "slack" | "github";
   identity: { app_id?: string; team?: string; installation?: string; owners?: string[] };
-  credentials: { token: SecretRef; signing_secret: SecretRef };
+  /** `app_token` is set only on the Slack app the server starts, once an administrator gave it one. */
+  credentials: { token: SecretRef; signing_secret: SecretRef; app_token?: SecretRef };
+  /** Absent when it names none and so follows the workspace: see `default_resolved`. */
   default_agent?: string;
+  /** What it may take in and do, once somebody chose. Absent, nothing is limited. */
+  capabilities?: { events: string[]; actions: string[]; deliver_outcomes: boolean };
+  /** Who answers what names no agent, and where that is set. Absent when nobody does. */
+  default_resolved?: { agent: string; from: string };
   /** The agents it may route to besides its default. "*" alone means any. */
   agents?: string[];
   bots?: Record<string, string>;
@@ -724,6 +727,10 @@ export interface Client {
     checks?: boolean;
     guides?: boolean;
     mutations?: boolean;
+    /** A pull request's session may push a fix to that pull request's branch. */
+    push_pull_requests?: boolean;
+    /** It may open draft pull requests with fixes. */
+    fix_pull_requests?: boolean;
     read_repositories?: string[];
     action_repositories?: string[];
     /** The app's own login. Once humagen's GitHub connector reads it, a comment that mentions it and names no agent is answered by the default; until then it changes nothing. */
@@ -748,8 +755,10 @@ export interface ClientCaps {
 /** A new workspace client. Credential values are written once and never returned. */
 export type ClientCreateInput = Pick<
   Client,
-  "id" | "name" | "surface" | "identity" | "default_agent" | "agents" | "enabled"
+  "name" | "surface" | "identity" | "default_agent" | "agents" | "enabled"
 > & {
+  /** Left out, the server makes one from the name. */
+  id?: string;
   slack?: Client["slack"];
   github?: Client["github"];
   credentials: { token: ToolCredentialInput; signing_secret: ToolCredentialInput };
@@ -1663,8 +1672,12 @@ export const api = {
     ).then((r) => r.messages[0]?.id ?? null),
   clients: () => call<{ clients: Client[]; caps: ClientCaps }>("GET", "/api/v1/clients"),
   createClient: (input: ClientCreateInput) => call<Client>("POST", "/api/v1/clients", input),
-  /** Replace a client's record. Secrets are not sent, so the server keeps the ones it has. */
-  saveClient: (c: Client, enabled: boolean) =>
+  /** Saves a client's record. Credentials left out stay as they are; ones given replace them. */
+  saveClient: (
+    c: Client,
+    enabled: boolean,
+    credentials?: Partial<ClientCreateInput["credentials"]>,
+  ) =>
     call<Client>("PUT", `/api/v1/clients/${encodeURIComponent(c.id)}`, {
       name: c.name,
       surface: c.surface,
@@ -1676,6 +1689,7 @@ export const api = {
       github: c.github ?? null,
       home: c.home ?? null,
       enabled,
+      ...(credentials ? { credentials } : {}),
     }),
   deleteClient: (id: string) => call<void>("DELETE", `/api/v1/clients/${encodeURIComponent(id)}`),
   /** Your own background work: watches, goals and tasks, running first. */
@@ -2059,62 +2073,6 @@ export const api = {
     name: string,
     input: { every_seconds: number; stop_after_seconds: number },
   ) => call<Source>("PUT", `/api/v1/knowledge/${encodeURIComponent(name)}/sync-settings`, input),
-  sourceLinkRules: () => call<SourceLinkRule[]>("GET", "/api/v1/source-link-rules"),
-  saveSourceLinkRule: (rule: SourceLinkRule, creating = false) => {
-    const { id, copied_from, ...input } = rule;
-    return call<SourceLinkRule>(
-      creating ? "POST" : "PUT",
-      creating
-        ? "/api/v1/source-link-rules"
-        : `/api/v1/source-link-rules/${encodeURIComponent(id)}`,
-      input,
-    );
-  },
-  deleteSourceLinkRule: (id: string) =>
-    call<void>("DELETE", `/api/v1/source-link-rules/${encodeURIComponent(id)}`),
-  previewSourceLinkRules: (resource: SourceRuleResource) =>
-    call<{ matches: SourceRuleMatch[] }>("POST", "/api/v1/source-link-rules/preview", resource),
-  clientCapabilities: (id: string) =>
-    call<ClientCapabilities>("GET", `/api/v1/clients/${encodeURIComponent(id)}/capabilities`),
-  saveClientCapabilities: (id: string, input: ClientCapabilityInput) =>
-    call<ClientCapabilities>(
-      "PUT",
-      `/api/v1/clients/${encodeURIComponent(id)}/capabilities`,
-      input,
-    ),
-  setSlackDirection: (project: string, channel: Channel, direction: BridgeDirection) =>
-    call<Channel>("PATCH", `${projectAt(project)}/channels/${encodeURIComponent(channel.name)}`, {
-      version: channel.version,
-      title: channel.title ?? "",
-      purpose: channel.purpose ?? "",
-      default: channel.default ?? "",
-      slack: { ...channel.slack, direction },
-    }),
-  clientBindings: (id: string) =>
-    call<ListClientBindingsResponse>(
-      "GET",
-      `/api/v1/clients/${encodeURIComponent(id)}/bindings`,
-    ).then((result) => result.bindings),
-
-  sourceLinkSuggestions: (
-    client?: string,
-    knowledge?: string,
-    state: SourceLinkSuggestion["state"] = "suggested",
-  ) =>
-    call<ListSourceLinkSuggestionsResponse>(
-      "GET",
-      `/api/v1/source-link-suggestions?${new URLSearchParams({ state, limit: "200", ...(client ? { client } : {}), ...(knowledge ? { knowledge } : {}) })}`,
-    ).then((result) => result.suggestions),
-  decideSourceLink: (
-    id: string,
-    action: DecideSourceLinkSuggestionBody["action"],
-    version: number,
-  ) =>
-    call<SourceLinkSuggestion>(
-      "POST",
-      `/api/v1/source-link-suggestions/${encodeURIComponent(id)}/decision`,
-      { action, version },
-    ),
   sourceDependencies: (name: string) =>
     call<SourceDependencies>("GET", `/api/v1/knowledge/${encodeURIComponent(name)}/dependencies`),
   configureSource: (name: string, config: SourceConfiguration) =>
@@ -2814,7 +2772,7 @@ export interface ProjectAvailability {
 }
 
 /** A project's API path: `~` is the workspace itself. */
-const projectAt = (name: string) => `/api/v1/projects/${projectPath(name)}`;
+export const projectAt = (name: string) => `/api/v1/projects/${projectPath(name)}`;
 const threadPath = (id: string) => `/api/v1/sessions/${encodeURIComponent(id)}`;
 
 /** Channels, experts and shared threads: where people and agents work together. */

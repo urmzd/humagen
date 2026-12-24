@@ -245,12 +245,18 @@ account may be a stranger's: `@github-reviewer` notifies the GitHub user of
 that name. So a mention of an agent's name, or of a login in `bots`, starts
 nothing.
 
-When no agent is named, the default answers, nearest first:
+When no agent is named, the comment is for the default, nearest first:
 
 1. The repository's agent, when its [settings](#repository-settings) name one.
 2. The client's `default_agent`.
-3. The workspace's default.
+3. The default the client
+   [inherits](clients.md#the-default-a-client-inherits): its home project's,
+   then the workspace's.
 4. The workspace's entry agent, the agent that answers a Slack direct message.
+
+Where the client may route to the entry agent, the entry agent takes the
+comment first and calls that default when it fits. A client that lists only
+other agents has the default answer directly.
 
 The client's `agents` list holds: a default it may not route to is refused,
 never swapped for one it may. A plain question asks the default even where
@@ -354,9 +360,10 @@ client's switch below, or a repository's [settings](#repository-settings) in
 the console.
 
 When it is on, a pull request is reviewed automatically when it opens or
-reopens ready for review, leaves draft, or gets a push. The client's default
-agent, or the repository's own agent, reviews it, on the pull request; with
-neither, nothing is reviewed. A default agent from the agent store that the workspace has not
+reopens ready for review, leaves draft, or gets a push. The repository's own
+agent reviews it, on the pull request, else the client's default, its own or
+the one it [inherits](clients.md#the-default-a-client-inherits). With none the
+client may route to, nothing is reviewed. A default agent from the agent store that the workspace has not
 installed, such as `humagen-coder` before the Core pack is installed,
 reviews nothing either: the delivery is taken, and the server logs
 `automatic review skipped` saying to install the Core pack from the
@@ -920,7 +927,7 @@ even one of an account the client serves, answers 404.
 | Setting | Field | Left empty | What the platform does |
 |---|---|---|---|
 | Automatic review | `auto_review: {opened, pushes}` | the client's switch | Reviews when a pull request opens, on each push, both, or never (`{false, false}`). |
-| Answers `@humagen` when no agent is named | `agent` | the client's `default_agent` | That agent answers `@humagen` with no agent named, ahead of the client's default and the entry agent, and does automatic reviews. It must be one the client routes to. |
+| Answers `@humagen` when no agent is named | `agent` | the client's default, its own or [inherited](clients.md#the-default-a-client-inherits) | That agent answers `@humagen` with no agent named, ahead of the client's default and the entry agent, and does automatic reviews. It must be one the client routes to. |
 | Instructions for runs here | `instructions` | none | Pinned on every run the client raises on the repository, as the last instruction layer, after the workspace's and the projects'. At most 4,000 characters. |
 | Read before a run starts | `reads: [pull_diff, linked_issues]` | none | Before a run on a pull request or issue starts, Humagen reads the pull request's description and changed files (`pull_diff`), and the issues its description links in the same repository, at most 3 (`linked_issues`), within 24,000 characters and 3 seconds. A read that fails or runs out of time is named, not left out. |
 | Readable from other surfaces | `cross_surface_reads` | readable | When `false`, only runs on the repository's own issues and pull requests read it. Runs from Slack, the console or another repository are refused by `github_read_context`, `github_read_file`, `github_workflow_status` and `github_fix_base`, and a read of another repository that GitHub redirects to it is not followed, whatever `read_repositories` or the installation grants. The console does not show its source, issues or pull requests, and the session picker does not offer it. One client turning it off keeps the repository so in the whole workspace, through every client that covers it. Every client's view shows the workspace's answer, with the clients that keep it in `kept_by`. |
