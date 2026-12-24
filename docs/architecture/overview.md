@@ -677,6 +677,11 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
 
 ## Status
 
+- The [historical Slack DM inventory](../guides/upgrading.md#check-older-slack-direct-messages)
+  checks stored thread and webhook routing in a read-only Postgres snapshot.
+  It reports audience categories without message contents. See
+  `scripts/slack-dm-inventory/test_inventory.py`.
+
 - The coordinator calls named specialists and combines their answers. A private
   side thread retains its single-agent boundary. Client routing restrictions
   and operator-selected GitHub automations still apply. Tests cover single
