@@ -85,17 +85,18 @@ so a Slack run reads GitHub only through a GitHub client that lists its agent.
 
 ### The default a client inherits
 
-A client with no `default_agent` follows the nearest default along this chain:
+A client with no `default_agent` follows the first of these that names one
+agent:
 
 | From | Set in |
 |------|--------|
-| The project of the client's `home`, then each project above it | That project's default agent |
 | The workspace | Settings, Apps, Workspace default, or the workspace's own agents (`projects:govern`) |
 | The entry agent, Humagen | Nothing to set: it answers where no default is named |
 
-The first that names one agent answers. A default of `*` names none, so it is
-passed over here. The rules of a default the client names hold for one it
-inherits:
+A project has no default of its own, so the client's `home` changes none of
+this, except that an agent the home may not use does not answer. A default of
+`*` names no one agent, so it is passed over here. The rules of a default the
+client names hold for one it inherits:
 
 - A client whose `agents` list leaves the inherited agent out has no default.
   It says so in the console and answers nothing that names no agent. The list
@@ -108,8 +109,8 @@ inherits:
   that names none follows it at once.
 
 `GET /api/v1/clients` returns `default_resolved` with each client: the `agent`
-that answers, and `from`, which is `client`, `project:<name>` (`project:~` is
-the workspace) or `entry`. It is null when nobody answers, and it is never an
+that answers, and `from`, which is `client`, `project:~` (the workspace) or
+`entry`. It is null when nobody answers, and it is never an
 agent the reader may not read.
 
 A default says who a request without a name is for. In a conversation on Slack

@@ -249,9 +249,8 @@ When no agent is named, the comment is for the default, nearest first:
 
 1. The repository's agent, when its [settings](#repository-settings) name one.
 2. The client's `default_agent`.
-3. The default the client
-   [inherits](clients.md#the-default-a-client-inherits): its home project's,
-   then the workspace's.
+3. The workspace's default, which the client
+   [inherits](clients.md#the-default-a-client-inherits).
 4. The workspace's entry agent, the agent that answers a Slack direct message.
 
 Where the client may route to the entry agent, the entry agent takes the

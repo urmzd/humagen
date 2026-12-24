@@ -2,9 +2,9 @@
 
 ## Apps follow the workspace's default agent
 
-A Slack or GitHub app that names no default agent now uses its home project's,
-then the workspace's, then Humagen. Before, such an app answered nothing where
-it listed agents, and reviewed nothing.
+A Slack or GitHub app that names no default agent now uses the workspace's,
+then Humagen. Before, such an app answered nothing where it listed agents, and
+reviewed nothing.
 
 - **Automatic review may start.** A GitHub app with automatic review on and no
   default agent used to skip every pull request. It now reviews them with the
