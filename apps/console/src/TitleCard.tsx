@@ -75,7 +75,7 @@ export function CardFrame({
   const moving = reveal !== undefined;
   return (
     <main
-      className="relative flex h-full flex-col items-center justify-center overflow-clip px-6 text-center"
+      className="relative flex h-full flex-col items-center justify-center-safe overflow-x-hidden overflow-y-auto px-6 text-center"
       // The line keeps room for two lines, so the mark stays at CARD_LIFT.
       style={
         {

@@ -244,6 +244,8 @@ test("several ways to sign in are each a link, the server's own first, with the 
         ["/auth/login?return_to=%2Fruns&provider=slack", "Continue with Slack"],
       ],
     );
+    // On a phone held sideways the card is taller than the page, and scrolls to the last.
+    assert.match(html, /<main class="[^"]*\boverflow-y-auto\b/);
     assert.doesNotMatch(text(html), /Sign In/);
     // The first is the one that stands out, and only it.
     assert.notEqual(links[0]?.[1], links[1]?.[1]);
