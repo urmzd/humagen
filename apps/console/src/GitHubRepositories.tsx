@@ -13,9 +13,9 @@ import type {
   GitHubRepositories as Repositories,
   RepositorySkillImport,
 } from "../../../packages/client/src/generated/types.ts";
-import { api, type Client, call, type StorePackage } from "./api.ts";
+import { api, type Client, call } from "./api.ts";
 import { reachable } from "./appFacts.ts";
-import { builtinIn } from "./builtin.ts";
+import { builtinIn, readBuiltins, type StorePackage } from "./builtin.ts";
 import { follow, Pill, Tag } from "./cards.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { type ImportProject, RepositoryGuidancePreview } from "./RepositoryGuidancePreview.tsx";
@@ -298,8 +298,7 @@ function RepositorySettings({
   const [packages, setPackages] = useState<StorePackage[] | null>(null);
   useEffect(() => {
     let live = true;
-    api
-      .storePackages()
+    readBuiltins()
       .then((all) => live && setPackages(all))
       .catch(() => live && setPackages(null));
     return () => {

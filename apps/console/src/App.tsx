@@ -37,7 +37,7 @@ import {
 import { dismissBoot } from "./boot.ts";
 import { accentAttribute, agentShown, brandCopy, servedBranding } from "./branding.ts";
 import { useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
-import { builtinAgent } from "./builtin.ts";
+import { builtinAgent } from "./builtinNames.ts";
 import { Chat } from "./Chat.tsx";
 import { CONNECT_PERMISSION } from "./connections.ts";
 import { signInAddress } from "./consentReturn.ts";

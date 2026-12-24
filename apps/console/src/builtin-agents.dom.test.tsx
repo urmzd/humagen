@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { StoreAgent, StorePackage } from "./api.ts";
 import { BuiltinAgents } from "./BuiltinAgents.tsx";
 import { builtinPackage, having } from "./builtin.fixtures.ts";
-import { builtinAgent, PARTS } from "./builtin.ts";
+import type { StoreAgent, StorePackage } from "./builtin.ts";
+import { PARTS } from "./builtin.ts";
+import { builtinAgent } from "./builtinNames.ts";
 import { stubFetch } from "./dom.ts";
 
 const words = defaultCopy.agentStore;

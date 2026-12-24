@@ -2340,7 +2340,7 @@ test("Involved: the first three agents by mark and name, then how many more, eve
 test("an agent's initials use two word initials or the first two letters of one word", () => {
   assert.equal(agentInitials("lead"), "LE");
   assert.equal(agentInitials("helper"), "HE");
-  assert.equal(agentInitials("analyst"), "HA");
+  assert.equal(agentInitials("humagen-analyst"), "HA");
   assert.equal(agentInitials("code-reviewer"), "CR");
   assert.equal(agentInitials("dataAnalyst"), "DA");
   assert.equal(agentInitials("research_writer"), "RW");

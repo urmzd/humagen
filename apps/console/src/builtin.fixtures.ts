@@ -1,4 +1,4 @@
-import type { StoreAgent, StorePackage } from "./api.ts";
+import type { StoreAgent, StorePackage } from "./builtin.ts";
 
 /** The built-in agents for tests and the gallery, as the server ships them (internal/platform/builtin.go). */
 const chain = {

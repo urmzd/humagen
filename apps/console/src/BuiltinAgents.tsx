@@ -1,9 +1,20 @@
 import { defaultCopy } from "@humagen/components";
 import { BotIcon } from "@humagen/renderweb";
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { api, type StoreAgent, type StorePackage } from "./api.ts";
 import { agentShown } from "./branding.ts";
-import { bringsWith, builtinIn, canAdd, PARTS, type Part, partOf } from "./builtin.ts";
+import {
+  addBuiltins,
+  bringsWith,
+  builtinIn,
+  canAdd,
+  PARTS,
+  type Part,
+  partOf,
+  readBuiltins,
+  removeBuiltins,
+  type StoreAgent,
+  type StorePackage,
+} from "./builtin.ts";
 import { Pill, Reference, Tag } from "./cards.tsx";
 import { href } from "./route.ts";
 import { AgentMark, button, Confirm, Empty, Page, Problem, primary, SkeletonRows } from "./ui.tsx";
@@ -45,7 +56,7 @@ export function BuiltinAgents({
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
-  const read = () => api.storePackages().then((all) => setPkg(builtinIn(all) ?? null));
+  const read = () => readBuiltins().then((all) => setPkg(builtinIn(all) ?? null));
   // biome-ignore lint/correctness/useExhaustiveDependencies: read as the page opens
   useEffect(() => {
     read().catch(() => setProblem(words.failed));
@@ -76,7 +87,7 @@ export function BuiltinAgents({
     busy,
     onAdd: (agent) =>
       act(agent?.name ?? ALL, async (name) => {
-        const out = await api.installStorePackage(name, agent && [agent.name]);
+        const out = await addBuiltins(name, agent && [agent.name]);
         return {
           package: out.package,
           said: out.added.length ? words.addedNote(out.added.map(agentShown)) : "",
@@ -84,7 +95,7 @@ export function BuiltinAgents({
       }),
     onRemove: (agent, force) =>
       act(agent.name, async (name) => {
-        const out = await api.removeStorePackage(name, [agent.name], force);
+        const out = await removeBuiltins(name, [agent.name], force);
         return {
           package: out.package,
           said: out.retired.length ? words.removedNote(out.retired.map(agentShown)) : "",

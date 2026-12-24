@@ -7,10 +7,9 @@ import {
   type ModelProviderSetup,
   type Policy,
   type Preferences,
-  type StorePackage,
   type ThreadSummary,
 } from "./api.ts";
-import { builtinIn, partOf } from "./builtin.ts";
+import { builtinIn, partOf, readBuiltins, type StorePackage } from "./builtin.ts";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import { knowReadiness } from "./readiness.ts";
 import { SETUP_STEPS, type SetupStep } from "./route.ts";
@@ -124,7 +123,7 @@ export function useSetup(me: Me) {
     again,
   );
   const [packages, , noPackages] = useRead<StorePackage[]>(
-    api.storePackages,
+    readBuiltins,
     can("agents:write"),
     again,
   );

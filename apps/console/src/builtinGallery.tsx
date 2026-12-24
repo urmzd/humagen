@@ -3,11 +3,10 @@ import { createRoot } from "react-dom/client";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { defaultCopy } from "@humagen/components";
-import type { StoreAgent, StorePackage } from "./api.ts";
 import { type BuiltinActions, BuiltinList } from "./BuiltinAgents.tsx";
 import { agentShown } from "./branding.ts";
 import { builtinPackage, having } from "./builtin.fixtures.ts";
-import { bringsWith } from "./builtin.ts";
+import { bringsWith, type StoreAgent, type StorePackage } from "./builtin.ts";
 import { Problem, Segmented, SkeletonRows, setAgentHues } from "./ui.tsx";
 
 /**

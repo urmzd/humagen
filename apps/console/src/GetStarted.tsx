@@ -10,11 +10,16 @@ import {
   type ModelProviderKind,
   type Policy,
   type Preferences,
-  type StoreAgent,
-  type StorePackage,
 } from "./api.ts";
 import { agentShown, titled } from "./branding.ts";
-import { bringsWith, canAdd, partOf } from "./builtin.ts";
+import {
+  addBuiltins,
+  bringsWith,
+  canAdd,
+  partOf,
+  type StoreAgent,
+  type StorePackage,
+} from "./builtin.ts";
 import { follow } from "./cards.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import { type Editing, HOSTED, ProviderForm } from "./ProviderForm.tsx";
@@ -783,8 +788,7 @@ function Coordinator({
         setBusy(true);
         setProblem(null);
         const names = pkg.agents.filter((a) => a === lead || picked(a)).map((a) => a.name);
-        api
-          .installStorePackage(pkg.name, names)
+        addBuiltins(pkg.name, names)
           .then(onAdded, (e) => setProblem(e instanceof ApiError ? e.message : words.agents.failed))
           .finally(() => setBusy(false));
       }}

@@ -71,9 +71,6 @@ import type {
   SessionPostInput,
   SkillUsage,
   SourceDependencies,
-  StoreInstall,
-  StorePackage,
-  StoreRemoval,
   ThreadCommand,
   ThreadFollowup,
   ThreadImport,
@@ -132,8 +129,6 @@ export type {
   ProjectUpdate,
   ProjectView,
   SourceDependencies,
-  StoreAgent,
-  StorePackage,
   ThreadFollowup,
 } from "../../../packages/client/src/generated/types.ts";
 
@@ -1203,13 +1198,6 @@ export type {
   AgentTemplateCatalog,
 } from "../../../packages/client/src/generated/types.ts";
 
-/** The query that names a package's agents one by one. */
-function chosen(agents: string[] = [], force = false): string {
-  const q = new URLSearchParams(agents.map((a) => ["agent", a]));
-  if (force) q.set("force", "true");
-  return q.size ? `?${q}` : "";
-}
-
 export const api = {
   githubPull: (repo: string, number: number, page = 1) =>
     call<import("../../../packages/client/src/generated/types.ts").GitHubPull>(
@@ -1500,21 +1488,6 @@ export const api = {
       look,
       ...(hue === undefined ? {} : { hue }),
     }),
-  /** The platform's built-in agents, as one package, and which of them the workspace has. */
-  storePackages: () =>
-    call<{ packages: StorePackage[] }>("GET", "/api/v1/store/packages").then((r) => r.packages),
-  /** Adds the agents named, or every one the workspace does not have. One it has is left as it is. */
-  installStorePackage: (name: string, agents?: string[]) =>
-    call<StoreInstall>(
-      "POST",
-      `/api/v1/store/packages/${encodeURIComponent(name)}/install${chosen(agents)}`,
-    ),
-  /** Retires the agents named, or all of them; `force` retires those changed in the workspace too. */
-  removeStorePackage: (name: string, agents?: string[], force = false) =>
-    call<StoreRemoval>(
-      "DELETE",
-      `/api/v1/store/packages/${encodeURIComponent(name)}${chosen(agents, force)}`,
-    ),
   createAgent: (spec: AgentSpec) => call<Revision>("POST", "/api/v1/agents", spec),
   /** The goals a new agent can start from, blank first, and the model it starts on. */
   agentTemplates: () => call<AgentTemplateCatalog>("GET", "/api/v1/agent-templates"),

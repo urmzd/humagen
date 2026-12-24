@@ -1,5 +1,5 @@
 import type { Schedule } from "./api.ts";
-import { builtinAgent } from "./builtin.ts";
+import { builtinAgent } from "./builtinNames.ts";
 
 /**
  * A project's weekly recap is an ordinary schedule: nothing about it is stored

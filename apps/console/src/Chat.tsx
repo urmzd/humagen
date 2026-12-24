@@ -27,7 +27,7 @@ import { asksOf } from "./asks.ts";
 import { AUTO } from "./availability.ts";
 import { bangCommand, commandHint, commandHold, commandsHere } from "./BangCommand.tsx";
 import { type Branding, workspaceCoordinator } from "./branding.ts";
-import { builtinAgent } from "./builtin.ts";
+import { builtinAgent } from "./builtinNames.ts";
 import { aiNoticeHeight, Composer, type ComposerSeed } from "./Composer.tsx";
 import { ComposerFooter } from "./ComposerFooter.tsx";
 import type { ConversationForkActions } from "./ConversationForkPanels.tsx";

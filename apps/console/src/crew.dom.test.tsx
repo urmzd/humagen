@@ -6,12 +6,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type {
   AgentEvaluationHealth,
   GitHubRepository,
-  StorePackage,
 } from "../../../packages/client/src/generated/types.ts";
 import { Agents } from "./Agents.tsx";
 import { AppGeneral } from "./AppGeneral.tsx";
 import { type AgentJob, keepCrew } from "./agentJobs.ts";
 import type { Client, Group, Revision, Settings } from "./api.ts";
+import type { StorePackage } from "./builtin.ts";
 import { stubFetch } from "./dom.ts";
 import { GitHubRepositories } from "./GitHubRepositories.tsx";
 import { GitHubRules } from "./GitHubRules.tsx";
