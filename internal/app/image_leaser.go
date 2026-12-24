@@ -23,6 +23,10 @@ type imageLeaser struct {
 	driver  isolate.Driver
 	classes []platform.ComputerClass
 	cfg     poolleaser.Config
+	// computersImage and computerClass are what a computer gets when nobody
+	// chose an image or a size; empty is cfg's own.
+	computersImage string
+	computerClass  platform.ComputerClass
 	// check says whether the daemon instances start on answers (Check).
 	// Nil checks nothing.
 	check func(context.Context) error
@@ -75,8 +79,8 @@ func (l *imageLeaser) ComputerClasses() []platform.ComputerClass {
 	return slices.Clone(l.classes)
 }
 
-// LeaseComputer changes only the workload bounds for this lease; the zero
-// class keeps the deployment's own. A computer counts against the capacity
+// LeaseComputer changes only the workload's image and bounds for this lease;
+// the zero class is the deployment's own for a computer. A computer counts against the capacity
 // every image check and ordinary turn shares, and may hold at most half of
 // it. Past that it waits its turn, for as long as ctx allows: waiting is told
 // when a wait begins (true) and when there is room (false).
@@ -86,7 +90,13 @@ func (l *imageLeaser) LeaseComputer(ctx context.Context, req isolation.Request, 
 		return nil, isolate.ErrInvalidSpec
 	}
 	cfg := l.cfg
-	if !standard {
+	if l.computersImage != "" {
+		cfg.Image = l.computersImage
+	}
+	if standard {
+		c = l.computerClass
+	}
+	if c != (platform.ComputerClass{}) {
 		cfg.Resources.CPUMillis = c.CPUMillis
 		cfg.Resources.MemoryBytes = c.MemoryMiB << 20
 		cfg.Resources.DiskBytes = c.DiskMiB << 20

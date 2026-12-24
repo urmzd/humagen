@@ -648,6 +648,10 @@ type DockerSandbox struct {
 	// ConnectorsImage is where stdio MCP servers run, which must have
 	// their commands. Empty is Image.
 	ConnectorsImage string `json:"connectors_image,omitempty"`
+	// ComputersImage is what people's own computers run in a session that
+	// chose no image: Browser and Desktop need one with a display, such as
+	// ghcr.io/urmzd/humagen-computer. Runs keep Image. Empty is Image.
+	ComputersImage string `json:"computers_image,omitempty"`
 	// ImageRegistries are the registries a workspace may add images of
 	// its own from ("ghcr.io"), each pulled through this daemon, pinned by
 	// digest and checked before a session may run it. Empty allows none:
@@ -656,6 +660,10 @@ type DockerSandbox struct {
 	// ComputerClasses offers additional named sizes. Omission keeps only
 	// the SDK default. A person may select a name, never supply limits.
 	ComputerClasses []ComputerClass `json:"computer_classes,omitempty"`
+	// DefaultComputerClass is which of ComputerClasses a computer gets when
+	// nobody chose a size, as the one a person has by joining a session.
+	// Empty is the SDK default, whose 512 MiB a browser soon outgrows.
+	DefaultComputerClass string `json:"default_computer_class,omitempty"`
 	// WorkRoot is the host directory the runs' work directories are made
 	// in, which the Docker daemon must be able to mount. Empty is
 	// humagen/sandbox in the user cache directory.
@@ -1556,6 +1564,9 @@ func checkBlock(where string, blk any) error {
 		}
 		if err := checkComputerClasses(b.ComputerClasses); err != nil {
 			return fmt.Errorf("%s: computer_classes: %w", where, err)
+		}
+		if name := b.DefaultComputerClass; name != "" && !slices.ContainsFunc(b.ComputerClasses, func(c ComputerClass) bool { return c.Name == name }) {
+			return fmt.Errorf("%s: default_computer_class %q is not one of computer_classes", where, name)
 		}
 		if err := checkSandboxHost(b.Host, b.TLSDir); err != nil {
 			return fmt.Errorf("%s: %w", where, err)

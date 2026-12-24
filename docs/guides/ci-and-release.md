@@ -101,6 +101,7 @@ pushed image. Any other ref is built from source there, as before.
 | Release | Tag `vX.Y.Z`, floating `vX`, changelog, draft GitHub release | This repository |
 | Image | The release image for GKE, built for linux/amd64 and linux/arm64 when the tag is new | Artifact Registry (private) |
 | Publish tested browser worker | The smoke-tested browser image tagged `vX.Y.Z` | `ghcr.io/urmzd/humagen-browser` |
+| Publish tested computer image | The smoke-tested image people's own computers run, tagged `vX.Y.Z` | `ghcr.io/urmzd/humagen-computer` |
 | Publish tested guard | The Linux AMD64 guard image verified by the release recall and mutual TLS tests | Artifact Registry (private), digest in the job summary |
 | Image | The image for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `vX.Y.Z`, `latest` | `ghcr.io/urmzd/humagen` (public) |
 | Chart | The chart, `version` and `appVersion` both `X.Y.Z` | `oci://ghcr.io/urmzd/charts/humagen` |

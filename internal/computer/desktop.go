@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image/jpeg"
 	"io"
 	"os"
@@ -43,14 +44,22 @@ func Desktop(ctx, lifetime context.Context, conn *websocket.Conn, inst isolation
 	stream, stop := context.WithCancel(ctx)
 	defer stop()
 	finished := make(chan error, 1)
+	var said tail
 	go func() {
 		exit, err := inst.Exec(execCtx, isolation.Command{
-			Argv:    []string{"/usr/local/bin/computer-desktop", kind, tab},
+			// An image without the helper says so with a code of its own,
+			// whatever its runtime calls a program that is not there.
+			Argv:    []string{"/bin/sh", "-c", `[ -x "$0" ] || exit 127; exec "$0" "$@"`, helper, kind, tab},
 			Timeout: 24 * time.Hour,
-		}, isolation.Stdio{Stdin: input, Stdout: output})
+		}, isolation.Stdio{Stdin: input, Stdout: output, Stderr: &said})
 		_ = output.Close()
-		if err != nil || exit.Code != 0 {
-			err = errDisplay
+		switch {
+		case err == nil && exit.Code == noHelper:
+			err = ErrNoDisplay
+		case err != nil:
+			err = fmt.Errorf("%w: %w", errDisplay, err)
+		case exit.Code != 0:
+			err = fmt.Errorf("%w: exit code %d: %s", errDisplay, exit.Code, said.last())
 		}
 		finished <- err
 	}()
@@ -87,7 +96,38 @@ func Desktop(ctx, lifetime context.Context, conn *websocket.Conn, inst isolation
 	return result
 }
 
+// helper draws the display and drives the browser (deploy/computer).
+const (
+	helper   = "/usr/local/bin/computer-desktop"
+	noHelper = 127
+)
+
 var errDisplay = errors.New("computer display unavailable")
+
+// ErrNoDisplay is a computer whose image has no display helper: it has a
+// terminal and files, and no browser or desktop.
+var ErrNoDisplay = errors.New("the computer's image has no display")
+
+// StatusNoDisplay closes a socket for ErrNoDisplay. Connecting again changes
+// nothing, so the console does not.
+const StatusNoDisplay websocket.StatusCode = 4002
+
+// tail keeps the end of what the helper said, for the server's log. The
+// guest wrote it, so it is bounded and only its last line is told.
+type tail struct{ b []byte }
+
+func (t *tail) Write(p []byte) (int, error) {
+	t.b = append(t.b, p...)
+	if n := len(t.b) - 512; n > 0 {
+		t.b = append(t.b[:0], t.b[n:]...)
+	}
+	return len(p), nil
+}
+
+func (t *tail) last() string {
+	s := bytes.TrimSpace(t.b)
+	return string(s[bytes.LastIndexByte(s, '\n')+1:])
+}
 
 // The workload owns its pixels, so neither the frame length nor the JPEG
 // header is trusted. Limit the stream even for an image replacing the helper.

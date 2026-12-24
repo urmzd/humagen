@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -218,6 +220,14 @@ func (s *Server) connectComputer(w http.ResponseWriter, r *http.Request, who aut
 		}
 	}
 	if err != nil {
+		// Someone leaving ends the connection too, and is no failure.
+		if ctx.Err() == nil && websocket.CloseStatus(err) == -1 && !errors.Is(err, io.EOF) {
+			s.Log.Warn("httpapi: computer connection failed", "tenant", who.Tenant, "computer", id, "kind", kind, "error", err)
+		}
+		if errors.Is(err, computer.ErrNoDisplay) {
+			_ = ws.Close(computer.StatusNoDisplay, "this computer has no display")
+			return
+		}
 		_ = ws.Close(websocket.StatusInternalError, "computer connection ended")
 		return
 	}

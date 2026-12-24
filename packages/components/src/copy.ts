@@ -7388,6 +7388,11 @@ export const defaultCopy = {
     reconnecting: "Connection lost. Reconnecting…",
     ended: "This session ended.",
     elsewhere: "Open in another window.",
+    /** Its image has a terminal and no display (computers_image). */
+    noDisplay: "This computer has no browser or desktop",
+    noDisplayHint:
+      "Its terminal and files work. An admin can choose an environment with a browser.",
+    openTerminal: "Open Terminal",
     reconnect: "Reconnect",
     reopen: "Open Again",
     here: "Use Here",

@@ -1,8 +1,13 @@
 # Private computer image
 
-Build this workload from the repository root. Register the resulting image
-through the workspace's approved registry and select it when starting a
-computer. The image must be pinned by digest on the sandbox host. The SDK
+Every release publishes this image as `ghcr.io/urmzd/humagen-computer` under
+its own tag. Set it as `sandbox.docker.computers_image` and every computer
+people have by joining a session runs it
+([Give computers a browser](../../docs/guides/computers.md#give-computers-a-browser)).
+
+To change it, build it from the repository root. A workspace can also add an
+image through an approved registry and select it when starting a computer; that
+one is pinned by digest on the sandbox host. The SDK
 starts the container with a read-only root, writable `/tmp` and `/work`,
 and runs commands as the workload user. There is no host display mount,
 published port or remote desktop service to configure.

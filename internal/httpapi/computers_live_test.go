@@ -18,6 +18,7 @@ import (
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation/isolationtest"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/docker"
+	"github.com/urmzd/humagen/internal/computer"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -155,6 +156,12 @@ func exerciseComputerStreams(t *testing.T, ctx context.Context, pool isolation.L
 		seen.Write(out)
 	}
 	if !display {
+		// This machine has no display helper, as an image chosen for its
+		// tools has none. The console is told, so it does not try again.
+		_, _, err := connect(a, "browser", "browser1").Read(ctx)
+		if websocket.CloseStatus(err) != computer.StatusNoDisplay {
+			t.Fatalf("a computer with no display: %v", err)
+		}
 		return
 	}
 	for _, kind := range []string{"desktop", "browser"} {

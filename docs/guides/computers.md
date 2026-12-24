@@ -21,7 +21,7 @@ menu on a phone). It has three tabs from the start:
 
 | Tab | What it is |
 | --- | --- |
-| Browser | A browser that runs on the computer. Sign in there to work as yourself. It needs a [desktop image](https://github.com/urmzd/humagen/tree/main/deploy/computer) |
+| Browser | A browser that runs on the computer. Sign in there to work as yourself. It needs an image with a browser ([Give computers a browser](#give-computers-a-browser)) |
 | Terminal | A shell on the same computer |
 | Files | What was loaded when it turned on, and what was not |
 
@@ -112,6 +112,37 @@ deployment offers them, a size. It starts empty and ends when you stop it or
 after one hour. In a side thread, tick the box there to let the agent run
 commands on it. Four per person per tenant count together with the ones you
 have by joining.
+
+## Give computers a browser
+
+A computer runs the sandbox's own image until you say otherwise, and that image
+is a small Python one: Terminal and Files work, and Browser and Desktop say that
+the computer has no browser. Set two things in the
+[sandbox block](../reference/spec.md):
+
+```yaml
+sandbox:
+  kind: docker
+  docker:
+    computers_image: ghcr.io/urmzd/humagen-computer:v0.335.0   # your release's tag
+    computer_classes:
+      - {name: browser, cpu_millis: 1000, memory_mib: 1536, disk_mib: 1024, pids: 512}
+    default_computer_class: browser
+```
+
+- **The image.** Each release publishes one under its own tag
+  ([what is in it](https://github.com/urmzd/humagen/tree/main/deploy/computer)).
+  The first computer after a change waits while the Docker daemon pulls it. A
+  package on `ghcr.io` starts private: make it public once, or the pull fails.
+- **The size.** The default 512 MiB holds a terminal. Chromium takes about 330 MiB
+  with one small page open, and the whole computer ends when it passes its limit.
+- **The sites.** The browser reaches the hosts the
+  [egress gate](../reference/spec.md#egress) lets a session reach, and no other.
+- **The server.** A computer lives on one server process. With more than one
+  replica, only the one that started it can connect to it.
+
+When Browser does not open, the console says what is wrong, and the server logs
+`computer connection failed` with the reason.
 
 ## What changed
 

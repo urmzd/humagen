@@ -144,11 +144,17 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 		}
 		var cfg poolleaser.Config
 		var classes []platform.ComputerClass
+		var computersImage string
+		var computerClass platform.ComputerClass
 		if l.cfg.System.Spec.Sandbox.Kind == "docker" {
 			b, _ := spec.Block[spec.DockerSandbox](l.cfg.System.Spec.Sandbox)
 			cfg.Pool = isolate.PoolConfig{Max: b.Max}
+			computersImage = b.ComputersImage
 			for _, class := range b.ComputerClasses {
 				classes = append(classes, platform.ComputerClass(class))
+				if class.Name == b.DefaultComputerClass {
+					computerClass = platform.ComputerClass(class)
+				}
 			}
 		}
 		cfg.Image = *f.image
@@ -197,7 +203,7 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 			stop()
 			return isolation.Sandbox{}, none, fmt.Errorf("sandbox: docker: %w", err)
 		}
-		leaser.classes = classes
+		leaser.classes, leaser.computersImage, leaser.computerClass = classes, computersImage, computerClass
 		leaser.check = d.Check
 		decisions.from(leaser)
 		return isolation.Sandbox{Leaser: leaser, Name: name, Egress: gated}, both(closer(leaser), stop), nil
