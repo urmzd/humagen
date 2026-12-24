@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.336.1 -->
+## 0.336.1 (2026-12-24)
+
+### Bug Fixes
+
+- **deps**: update humagen-sdk to v0.90.1 (#1020) ([a0b3803](https://github.com/urmzd/humagen/commit/a0b38030387fc8e73cfb451895194e19d2e68069))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.336.0...v0.336.1)
+
+
 <!-- sr:release 0.336.0 -->
 ## 0.336.0 (2026-12-24)
 
