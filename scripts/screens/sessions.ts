@@ -125,11 +125,10 @@ async function assertAnswerColumns(page: Page): Promise<void> {
 
 /**
  * An answer's work is one line between its first words and what it came to
- * (DES-183). It opens to every step and remark in the order they came, and
- * folds again. No list of the same steps sits under the answer.
+ * (DES-183). Both suites use the same multi-step plan. Leave the work
+ * open so the legacy timeline can inspect its calls and file links.
  */
-async function assertOneLineOfWork(page: Page): Promise<void> {
-  const answer = page.getByRole("article", { name: "Screens Writer message", exact: true });
+export async function openPlanWork(answer: Locator): Promise<Locator> {
   const work = answer.getByTestId("step-group");
   assert.equal(await work.count(), 1, "one line of work");
   const inOrder = async (parts: string[]) => {
@@ -149,11 +148,18 @@ async function assertOneLineOfWork(page: Page): Promise<void> {
   await inOrder([
     "Wrote plan.md",
     "The draft is there.",
-    "Read",
+    "File read plan.md",
+    "File list",
     "The owner is missing",
     "Updated plan.md",
     "The plan now keeps",
   ]);
+  return work;
+}
+
+async function assertOneLineOfWork(page: Page): Promise<void> {
+  const answer = page.getByRole("article", { name: "Screens Writer message", exact: true });
+  const work = await openPlanWork(answer);
   await work.getByRole("button", { expanded: true }).first().click();
   await answer.getByText("The draft is there.").waitFor({ state: "detached" });
 }
