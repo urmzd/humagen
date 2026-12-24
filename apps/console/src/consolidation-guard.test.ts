@@ -198,6 +198,11 @@ test("yes or no to something proposed is one pair", () => {
       ) || file === "DecisionPair.tsx",
       `${file} says no by itself. Use DecisionPair from @humagen/web (DES-177).`,
     );
+    // A check and a cross say it too, by their names.
+    assert.ok(
+      !/label=\{`(?:Keep|Discard|Approve|Decline|Deny): /.test(text),
+      `${file} draws yes or no as icons. Use DecisionPair from @humagen/web (DES-177).`,
+    );
   }
 });
 

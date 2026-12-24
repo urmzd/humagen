@@ -2,14 +2,24 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import type { Note } from "./api.ts";
 import { stubFetch } from "./dom.ts";
-import { MemorySection } from "./SessionSections.tsx";
+import { MemoryRow } from "./SessionSections.tsx";
 
 const words = defaultCopy.sessionPanel;
 const path = "/api/v1/sessions/s_1/memory";
 
 afterEach(() => cleanup());
+
+const Rows = (props: Partial<ComponentProps<typeof MemoryRow>>) => (
+  <ul>
+    <MemoryRow thread="s_1" {...props} />
+  </ul>
+);
+/** The one row, closed until it is pressed. */
+const row = () => screen.findByTestId("panel-memory");
+const open = async () => fireEvent.click(await row());
 
 const note = (over: Partial<Note>): Note =>
   ({
@@ -21,7 +31,7 @@ const note = (over: Partial<Note>): Note =>
     ...over,
   }) as Note;
 
-test("the Memory section shows the session's notes and decides its proposals", async () => {
+test("Memory is one row that counts what is kept and what waits, and opens to decide it", async () => {
   let notes = [
     note({}),
     note({ id: "m_2", text: "Ship on Friday.", status: "pending", source: "consolidated" }),
@@ -33,19 +43,21 @@ test("the Memory section shows the session's notes and decides its proposals", a
       notes = notes.map((n) => (ids.includes(n.id) ? { ...n, status: "approved" } : n));
       return { approved: ids.length };
     },
-    [`POST ${path}`]: (body) => {
-      const added = note({ id: "m_3", text: (body as { text: string }).text });
-      notes = [...notes, added];
-      return added;
-    },
     [`DELETE ${path}/m_1`]: () => {
       notes = notes.filter((n) => n.id !== "m_1");
       return undefined;
     },
   });
   try {
-    render(<MemorySection thread="s_1" />);
+    render(<Rows />);
+    const memory = await row();
+    assert.equal(memory.textContent, `${words.memory}1 kept, 1 to review`);
+    assert.equal(memory.getAttribute("aria-expanded"), "false");
+    assert.equal(screen.queryByText("We chose the blue design."), null);
+    fireEvent.click(memory);
     await screen.findByText("We chose the blue design.");
+    // Nobody writes a note here: agents propose them, and people decide.
+    assert.equal(screen.queryByRole("textbox"), null);
     const pair = screen.getAllByRole("button", { name: /^(Decline|Approve): / });
     assert.deepEqual(
       pair.map((b) => b.textContent),
@@ -56,19 +68,11 @@ test("the Memory section shows the session's notes and decides its proposals", a
     await waitFor(() => assert.equal(screen.queryByRole("button", { name: /^Approve: / }), null));
     assert.ok(seen.some((s) => s.method === "POST" && s.path === `${path}/approve`));
 
-    const input = screen.getByRole("textbox", { name: words.memoryPlaceholder });
-    fireEvent.change(input, { target: { value: "  The budget is fixed.  " } });
-    fireEvent.click(screen.getByRole("button", { name: words.memoryAdd }));
-    await screen.findByText("The budget is fixed.");
-    assert.deepEqual(seen.find((s) => s.method === "POST" && s.path === path)?.body, {
-      text: "The budget is fixed.",
-    });
-    assert.equal((input as HTMLInputElement).value, "");
-
     const [remove] = screen.getAllByRole("button", { name: words.memoryRemove });
     assert.ok(remove, "a kept note can be removed");
     fireEvent.click(remove);
     await waitFor(() => assert.equal(screen.queryByText("We chose the blue design."), null));
+    assert.equal(memory.textContent, `${words.memory}1 kept`);
   } finally {
     restore();
   }
@@ -76,30 +80,73 @@ test("the Memory section shows the session's notes and decides its proposals", a
 
 test("someone who may not post reads the notes and changes nothing", async () => {
   const { restore } = stubFetch({
-    [`GET ${path}`]: () => ({ notes: [note({})], can_write: false }),
+    [`GET ${path}`]: () => ({
+      notes: [note({}), note({ id: "m_2", text: "Ship on Friday.", status: "pending" })],
+      can_write: false,
+    }),
   });
   try {
-    render(<MemorySection thread="s_1" />);
+    render(<Rows />);
+    // The one waiting is not theirs to review.
+    assert.equal((await row()).textContent, `${words.memory}1 kept, 1 proposed`);
+    await open();
     await screen.findByText("We chose the blue design.");
-    assert.equal(screen.queryByRole("textbox"), null);
+    assert.equal(screen.queryByRole("button", { name: /^(Decline|Approve): / }), null);
     assert.equal(screen.queryByRole("button", { name: words.memoryRemove }), null);
   } finally {
     restore();
   }
 });
 
-test("an empty memory says so, and one that cannot be read offers to try again", async () => {
+test("a session with no memory has no row, and one that cannot be read offers to try again", async () => {
   let fail = true;
+  let notes = [note({})];
   const { restore } = stubFetch({
     [`GET ${path}`]: () =>
-      fail ? new Response("{}", { status: 500 }) : { notes: [], can_write: true },
+      fail ? new Response("{}", { status: 500 }) : { notes, can_write: true },
+    [`DELETE ${path}/m_1`]: () => {
+      notes = [];
+      return undefined;
+    },
   });
   try {
-    render(<MemorySection thread="s_1" />);
+    render(<Rows />);
     await screen.findByText(words.memoryFailed);
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: words.retry }));
-    await screen.findByText(words.memoryEmpty);
+    // The last note taken away leaves the row, so the reader is not moved off it.
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: words.memoryRemove }));
+    await waitFor(async () =>
+      assert.equal((await row()).textContent, `${words.memory}${words.memoryEmpty}`),
+    );
+    cleanup();
+    const { container } = render(<Rows />);
+    await waitFor(() => assert.equal(container.querySelector("ul")?.childElementCount, 0));
+  } finally {
+    restore();
+  }
+});
+
+test("what the session's calls read and wrote is in the same row, after the notes", async () => {
+  const used = [
+    { label: "plan.md", detail: "Read" },
+    { label: "launch.md", detail: "Wrote" },
+  ];
+  let notes: Note[] = [];
+  const { restore } = stubFetch({ [`GET ${path}`]: () => ({ notes, can_write: true }) });
+  try {
+    render(<Rows used={used} />);
+    assert.equal((await row()).textContent, `${words.memory}${words.connectorUsed}`);
+    await open();
+    assert.deepEqual(
+      screen.getAllByTestId("memory-used").map((u) => u.textContent),
+      ["Readplan.md", "Wrotelaunch.md"],
+    );
+    cleanup();
+    notes = [note({})];
+    render(<Rows used={used} />);
+    assert.equal((await row()).textContent, `${words.memory}1 kept`);
   } finally {
     restore();
   }
@@ -117,7 +164,8 @@ test("proposals waiting on a decision are listed first, before the kept notes th
     }),
   });
   try {
-    render(<MemorySection thread="s_1" />);
+    render(<Rows />);
+    await open();
     await screen.findByText("Ship on Friday.");
     const shown = screen.getAllByTestId("memory-note");
     // Three are shown before Show More: the proposal first, then the kept notes in their order.
@@ -141,7 +189,8 @@ test("every proposal is shown, however many: Show More folds only kept notes", a
     [`GET ${path}`]: () => ({ notes: [...kept, ...proposals], can_write: true }),
   });
   try {
-    render(<MemorySection thread="s_1" />);
+    render(<Rows />);
+    await open();
     await screen.findByText("Proposal 4.");
     assert.deepEqual(
       screen.getAllByTestId("memory-note").map((n) => n.getAttribute("data-status")),

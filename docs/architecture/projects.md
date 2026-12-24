@@ -666,8 +666,8 @@ could list or remove them. They are
 read by whoever reads the conversation and kept, approved or removed by
 whoever may post in it, as a person (`GET`, `POST /api/v1/sessions/{id}/memory`,
 `POST /api/v1/sessions/{id}/memory/approve`, `DELETE
-/api/v1/sessions/{id}/memory/{note}`; the console's Details shows them in a
-Memory section). Every agent answering in the conversation is sent them,
+/api/v1/sessions/{id}/memory/{note}`; the console's Details shows them in its
+Memory row and only decides on them). Every agent answering in the conversation is sent them,
 the session's own and one a message mentions alike. When the workspace has a
 memory agent, it proposes what each turn settled, in a private session as in
 a shared one, unless the turn, or one before it on its branch, acted with a

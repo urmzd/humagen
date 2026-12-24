@@ -445,6 +445,7 @@ export function libraryScreens(call: Call): Screen[] {
         await memory();
         await page.reload();
         await page.getByText(remembered, { exact: true }).waitFor();
+        await page.getByText(remembered, { exact: true }).click();
         await page.getByRole("button", { name: "Edit", exact: true }).first().click();
         await page.getByRole("button", { name: "Save Correction", exact: true }).waitFor();
       },

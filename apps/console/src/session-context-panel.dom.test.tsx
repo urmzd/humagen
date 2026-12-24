@@ -23,7 +23,7 @@ import {
   PanelChanges,
   PULLS_SHOWN,
 } from "./SessionSections.tsx";
-import { HEADER_FOLD_PX, PhoneFolded, type SessionView, SessionViews } from "./SessionViews.tsx";
+import { HeaderMenu, type SessionView, SessionViews } from "./SessionViews.tsx";
 import {
   checkoutOf,
   contextUse,
@@ -353,10 +353,10 @@ function environment(answer: () => unknown, summary = summaryWithPulls()) {
   return { opened, fetch };
 }
 
-test("Environment: the sandbox explains isolation before opening Terminal, its files the Workspace, and the repo and branch link out", async () => {
+test("Environment: one row says it is a sandbox and explains it before opening Terminal; files open the Workspace, and the repo and branch link out", async () => {
   const { opened, fetch } = environment(() => boxes());
-  const sandbox = await screen.findByTestId("panel-sandbox");
-  await waitFor(() => assert.match(sandbox.textContent ?? "", /Isolated/));
+  const sandbox = await screen.findByTestId("panel-environment");
+  await waitFor(() => assert.equal(sandbox.textContent, "Default imageSandbox"));
   fireEvent.click(sandbox);
   assert.deepEqual(opened.tab, []);
   assert.ok(screen.getByText(/Each run gets its own/));
@@ -380,7 +380,7 @@ test("Environment: the sandbox explains isolation before opening Terminal, its f
 test("Terminal follows command access independently of sandbox isolation", async () => {
   for (const commands of [true, false]) {
     const { fetch } = environment(() => boxes({ isolated: false, commands }));
-    const row = await screen.findByTestId("panel-sandbox");
+    const row = await screen.findByTestId("panel-environment");
     await waitFor(() =>
       assert.equal(row.querySelector("[data-state]")?.getAttribute("data-state"), "host"),
     );
@@ -391,11 +391,13 @@ test("Terminal follows command access independently of sandbox isolation", async
   }
 });
 
-test("Environment: a sandbox not started yet says it starts with the first tool that needs it", async () => {
+test("Environment: a sandbox not started yet is still a sandbox, and says inside when it starts", async () => {
   const { fetch } = environment(() => boxes({ files: 0 }, 0), summarize([], {}));
-  const sandbox = await screen.findByTestId("panel-sandbox");
-  await waitFor(() => assert.match(sandbox.textContent ?? "", /Not started/));
-  assert.match(sandbox.textContent ?? "", new RegExp(words.sandboxHint.none));
+  const sandbox = await screen.findByTestId("panel-environment");
+  await waitFor(() => assert.equal(sandbox.textContent, "Default imageSandbox"));
+  assert.equal(screen.queryByText(words.sandboxStarts), null);
+  fireEvent.click(sandbox);
+  assert.ok(screen.getByText(words.sandboxStarts));
   assert.equal(screen.queryByTestId("panel-files"), null);
   assert.equal(screen.queryByTestId("panel-repo"), null);
   fetch.restore();
@@ -409,12 +411,12 @@ test("Environment: an unreachable sandbox says so and reads it again on Try Agai
       ? new Response(JSON.stringify({ error: "sandbox unreachable" }), { status: 503 })
       : boxes();
   });
-  const sandbox = await screen.findByTestId("panel-sandbox");
+  const sandbox = await screen.findByTestId("panel-environment");
   await waitFor(() => assert.match(sandbox.textContent ?? "", /Unreachable/));
   assert.equal(screen.queryByTestId("panel-files"), null);
   fireEvent.click(screen.getByRole("button", { name: words.retry }));
   await waitFor(() =>
-    assert.match(screen.getByTestId("panel-sandbox").textContent ?? "", /Isolated/),
+    assert.match(screen.getByTestId("panel-environment").textContent ?? "", /Sandbox/),
   );
   assert.equal(calls, 2);
   fetch.restore();
@@ -447,9 +449,13 @@ test("Context: tokens with no window to measure them against draw no meter", () 
   assert.equal(screen.queryByRole("meter"), null);
 });
 
-test("Context: a session that has reported nothing says so and opens nothing", () => {
-  render(<ContextSection runs={[run({})]} />);
-  assert.equal(screen.getByTestId("panel-context").textContent, words.contextNone);
+test("Context: a session that has reported nothing has no Context, and on a phone shows only what limits it", () => {
+  const { container } = render(<ContextSection runs={[run({})]} />);
+  assert.equal(container.childElementCount, 0);
+  cleanup();
+  render(<ContextSection runs={[run({})]} limits={<p>Daily spend 40%</p>} />);
+  assert.ok(screen.getByText("Daily spend 40%"));
+  assert.equal(screen.queryByTestId("panel-context"), null);
   assert.equal(screen.queryByRole("meter"), null);
   assert.equal(screen.queryByRole("button"), null);
 });
@@ -569,7 +575,7 @@ test("Details in the workbench draws the sections, and their rows open the workb
       })}
     />,
   );
-  const sandbox = await screen.findByTestId("panel-sandbox");
+  const sandbox = await screen.findByTestId("panel-environment");
   fireEvent.click(sandbox);
   fireEvent.click(screen.getByRole("button", { name: words.openTerminal }));
   assert.deepEqual(views.at(-1), { panel: "details", bench: "terminal" });
@@ -580,12 +586,12 @@ test("Details in the workbench draws the sections, and their rows open the workb
   await waitFor(() =>
     assert.deepEqual(
       [...document.querySelectorAll("[data-section]")].map((s) => s.getAttribute("data-section")),
-      ["environment", "context", "connectors", "memory"],
+      ["environment", "context", "connectors"],
     ),
   );
   // Every section has a heading a person can see, in one style.
   const headings = [...document.querySelectorAll("[data-section] h3")];
-  assert.equal(headings.length, 4);
+  assert.equal(headings.length, 3);
   assert.equal(new Set(headings.map((h) => h.className)).size, 1);
   assert.doesNotMatch(headings[0]?.className ?? "", /sr-only/);
   fetch.restore();
@@ -674,18 +680,11 @@ test("Details reads pinned repository guidance from the run's trace", async () =
 function views(
   active?: SessionView,
   hidden: SessionView[] = [],
-  {
-    header,
-    phoneMenu,
-  }: {
-    /** Drawn in a session header this wide inside its padding. */
-    header?: number;
-    phoneMenu?: ComponentProps<typeof SessionViews>["phoneMenu"];
-  } = {},
+  { phoneMenu }: { phoneMenu?: ComponentProps<typeof SessionViews>["phoneMenu"] } = {},
 ) {
   const opened: SessionView[] = [];
   let closed = 0;
-  const switcher = (
+  render(
     <SessionViews
       active={active}
       progress={{ open: 0, working: false }}
@@ -693,56 +692,39 @@ function views(
       onClose={() => closed++}
       hidden={hidden}
       phoneMenu={phoneMenu}
-    />
-  );
-  render(
-    header === undefined ? (
-      switcher
-    ) : (
-      <div
-        className="humagen-conversation-header"
-        ref={(el) => {
-          if (el) Object.defineProperty(el, "clientWidth", { configurable: true, value: header });
-        }}
-      >
-        {switcher}
-      </div>
-    ),
+    />,
   );
   return { opened, closed: () => closed };
 }
 
-test("the header opens Details, Computers, Changes and Files, each pressed while open", () => {
-  const { opened, closed } = views("computers");
-  const group = screen.getByRole("group", { name: words.views });
-  const buttons = within(group).getAllByRole("button");
-  assert.equal(buttons[0]?.getAttribute("aria-label"), defaultCopy.details.open(0));
-  assert.equal(buttons[1]?.getAttribute("aria-label"), words.view.files);
-  for (const v of ["computers", "changes", "files"] as const)
-    fireEvent.click(within(group).getByRole("button", { name: words.view[v] }));
-  fireEvent.click(within(group).getByRole("button", { name: defaultCopy.details.open(0) }));
-  // Computers was open, so pressing it closed the pane.
-  assert.deepEqual(opened, ["changes", "files", "details"]);
-  assert.equal(closed(), 1);
-  assert.equal(
-    within(group).getByRole("button", { name: words.view.computers }).getAttribute("aria-pressed"),
-    "true",
-  );
-});
-
-test("folded, Details stands for the whole workbench: pressed on any of its tabs, and pressing it closes the pane", () => {
-  setWidth(390);
-  for (const tab of ["details", "computers", "changes"] as const) {
-    const { opened, closed } = views(tab);
+test("the header is Details and ⋮ at every width, with ⋮ last", () => {
+  for (const width of [390, 1024, 1440]) {
+    setWidth(width);
+    views();
     const group = screen.getByRole("group", { name: words.views });
-    assert.equal(group.getAttribute("data-session-switcher"), "folded");
-    const details = within(group).getByRole("button", { name: defaultCopy.details.open(0) });
-    assert.equal(details.getAttribute("aria-pressed"), "true", tab);
-    fireEvent.click(details);
-    assert.deepEqual(opened, [], tab);
-    assert.equal(closed(), 1, tab);
+    assert.deepEqual(
+      within(group)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+      [defaultCopy.details.open(0), words.more],
+      String(width),
+    );
     cleanup();
   }
+});
+
+test("Details stands for the whole workbench: pressed on any of its tabs, and pressing it closes the pane", () => {
+  for (const width of [390, 1440])
+    for (const tab of ["details", "computers", "changes"] as const) {
+      setWidth(width);
+      const { opened, closed } = views(tab);
+      const details = screen.getByRole("button", { name: defaultCopy.details.open(0) });
+      assert.equal(details.getAttribute("aria-pressed"), "true", tab);
+      fireEvent.click(details);
+      assert.deepEqual(opened, [], tab);
+      assert.equal(closed(), 1, tab);
+      cleanup();
+    }
   // The Workspace is not a workbench tab: Details opens the workbench beside it.
   const { opened, closed } = views("files");
   const details = screen.getByRole("button", { name: defaultCopy.details.open(0) });
@@ -752,13 +734,9 @@ test("folded, Details stands for the whole workbench: pressed on any of its tabs
   assert.equal(closed(), 0);
 });
 
-test("folded, More Views holds the view open that has no control of its own: drawn pressed, named for it, its row marked current", async () => {
-  // 1024 wide with the sidebar open beside the pane: the header folds, the window is no phone.
-  setWidth(1024);
-  const folded = { header: HEADER_FOLD_PX - 40 };
-  const { opened } = views("files", [], folded);
+test("More Views holds the view open that Details does not stand for: drawn pressed, named for it, its row marked current", async () => {
+  const { opened } = views("files");
   const group = screen.getByRole("group", { name: words.views });
-  assert.equal(group.getAttribute("data-session-switcher"), "folded");
   // Details does not stand for the Workspace, so More Views says what the pane shows.
   const more = within(group).getByRole("button", { name: `${words.more}: ${words.view.files}` });
   assert.ok(more.className.split(" ").includes("bg-aui-hover"), "drawn as a pressed control");
@@ -773,7 +751,7 @@ test("folded, More Views holds the view open that has no control of its own: dra
   assert.deepEqual(opened, ["files"]);
   cleanup();
   // A workbench tab is Details': More Views holds nothing then, and marks no row.
-  views("changes", [], folded);
+  views("changes");
   const plain = screen.getByRole("button", { name: words.more });
   assert.ok(!plain.className.split(" ").includes("bg-aui-hover"));
   fireEvent.click(plain);
@@ -781,32 +759,6 @@ test("folded, More Views holds the view open that has no control of its own: dra
     "menuitem",
   );
   assert.ok(rows.every((row) => !row.hasAttribute("aria-current")));
-  cleanup();
-  // Wide, Files has its own control, pressed, and More Views holds nothing.
-  setWidth(1280);
-  views("files", [], { header: 900 });
-  assert.equal(
-    screen.getByRole("group", { name: words.views }).getAttribute("data-session-switcher"),
-    "wide",
-  );
-  assert.equal(
-    screen.getByRole("button", { name: words.view.files }).getAttribute("aria-pressed"),
-    "true",
-  );
-  assert.ok(screen.getByRole("button", { name: words.more }));
-  cleanup();
-  // The Artifacts have no control of their own at any width: wide, More Views holds them.
-  views("artifacts", [], { header: 900 });
-  assert.ok(
-    screen.getAllByRole("button").every((b) => b.getAttribute("aria-pressed") !== "true"),
-    "no control of the header's own reads pressed",
-  );
-  fireEvent.click(screen.getByRole("button", { name: `${words.more}: ${words.view.artifacts}` }));
-  const wide = await screen.findByRole("menu", { name: words.more });
-  assert.equal(
-    within(wide).getByRole("menuitem", { name: words.view.artifacts }).getAttribute("aria-current"),
-    "true",
-  );
 });
 
 test("on a phone the session's menu lists the views, and marks the one open as More Views would", async () => {
@@ -853,17 +805,7 @@ test("on a phone the session's menu lists the views, and marks the one open as M
   }
 });
 
-test("wide, Details is pressed only on its own tab, and pressing it there opens Details", () => {
-  const { opened } = views("changes");
-  const group = screen.getByRole("group", { name: words.views });
-  assert.equal(group.getAttribute("data-session-switcher"), "wide");
-  const details = within(group).getByRole("button", { name: defaultCopy.details.open(0) });
-  assert.equal(details.getAttribute("aria-pressed"), "false");
-  fireEvent.click(details);
-  assert.deepEqual(opened, ["details"]);
-});
-
-test("beside a session's pane the conversation keeps room for a header that does not fold", () => {
+test("beside a session's pane the conversation keeps its floor, and the pane one width", () => {
   const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
   const rem = (name: string) => {
     const m = css.match(new RegExp(`${name}:\\s*([\\d.]+)rem;`));
@@ -877,8 +819,8 @@ test("beside a session's pane the conversation keeps room for a header that does
     rem("--conversation-ample") >= floor,
     "the conversation's ample width is over its floor",
   );
-  // The floor is the page's border box: its 1px border and the header's 24px padding each side.
-  assert.ok(floor - 2 - 48 >= HEADER_FOLD_PX, `a ${floor}px page folds the header`);
+  // The header no longer switches tabs, so nothing hides the pane's own strip.
+  assert.doesNotMatch(css, /session-switcher/);
   // Below the rail's bound the default sidebar leaves less room than the rail leaves at 1024,
   // where the pane is wider than the narrowest: a wider window never narrows the pane.
   const rail = rem("--session-sidebar");
@@ -948,14 +890,14 @@ test("the shell tells the pane's width how the sidebar is drawn: its rail while 
   }
 });
 
-test("More Views holds Artifacts and Background Tasks; steps, search and side chats are not views of their own", async () => {
+test("More Views holds every view but Details; steps, search and side chats are not views of their own", async () => {
   const { opened } = views();
   fireEvent.click(screen.getByRole("button", { name: words.more }));
   const menu = await screen.findByRole("menu", { name: words.more });
   const items = within(menu)
     .getAllByRole("menuitem")
     .map((i) => i.getAttribute("data-session-view"));
-  assert.deepEqual(items, ["artifacts", "background"]);
+  assert.deepEqual(items, ["files", "changes", "computers", "artifacts", "background"]);
   // What a turn did is in the turn itself: there is no Progress, Search or Side Chat to open.
   for (const gone of [/Progress/, /Search/, /Side Chat/])
     assert.equal(within(menu).queryByRole("menuitem", { name: gone }), null);
@@ -966,17 +908,16 @@ test("More Views holds Artifacts and Background Tasks; steps, search and side ch
   assert.deepEqual(opened, ["background"]);
 });
 
-test("on a phone, More Views also lists the header's People, which the header hides there", async () => {
-  setWidth(390);
+test("More Views lists People after the views, and gives focus back to its button", async () => {
   const chosen: string[] = [];
   render(
-    <PhoneFolded.Provider
+    <HeaderMenu.Provider
       value={[
         { id: "people", label: "People", icon: UsersIcon, onSelect: () => chosen.push("people") },
       ]}
     >
       <SessionViews progress={{ open: 0, working: false }} onOpen={() => {}} onClose={() => {}} />
-    </PhoneFolded.Provider>,
+    </HeaderMenu.Provider>,
   );
   fireEvent.click(screen.getByRole("button", { name: words.more }));
   const menu = await screen.findByRole("menu", { name: words.more });
@@ -988,7 +929,7 @@ test("on a phone, More Views also lists the header's People, which the header hi
   assert.equal(document.activeElement, screen.getByRole("button", { name: words.more }));
 });
 
-test("People remembers the control that opened it when a pointer click leaves focus elsewhere", async () => {
+test("Share is a row of More Views, which takes focus back when a pointer click left it elsewhere", async () => {
   const opener = { current: null as HTMLButtonElement | null };
   render(
     <ConversationPage
@@ -1005,11 +946,7 @@ test("People remembers the control that opened it when a pointer click leaves fo
     </ConversationPage>,
   );
   screen.getByRole("button", { name: "Another action" }).focus();
-  const direct = screen.getByRole("button", { name: defaultCopy.threads.share });
-  fireEvent.click(direct);
-  assert.ok(opener.current === direct, "focus would return to a different button");
-
-  setWidth(390);
+  assert.equal(screen.queryByRole("button", { name: defaultCopy.threads.share }), null);
   const more = screen.getByRole("button", { name: words.more });
   fireEvent.click(more);
   fireEvent.click(await screen.findByRole("menuitem", { name: defaultCopy.threads.share }));
@@ -1178,8 +1115,9 @@ test("host-backed files do not imply isolation or offer a new command", async ()
     summarize([], {}),
   );
   try {
-    const row = screen.getByTestId("panel-sandbox");
-    await waitFor(() => assert.match(row.textContent ?? "", /On this server/));
+    const row = screen.getByTestId("panel-environment");
+    // No image is named: the tools do not run in one.
+    await waitFor(() => assert.equal(row.textContent, "This serverNot sandboxed"));
     fireEvent.click(row);
     assert.ok(screen.getByText(/no isolated instance/));
     assert.equal(screen.queryByRole("button", { name: words.openTerminal }), null);

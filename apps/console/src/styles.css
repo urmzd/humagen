@@ -815,18 +815,12 @@ details[open] > :not(summary) {
     flex-shrink: 0;
   }
   .humagen-inspector-dock > .humagen-inspector[data-wide] { width: min(44rem, 42vw); }
-  /* The dock is a portal sibling. Use the header's actual fold state, including
-     after resizing the sidebar. A sheet or expanded inspector owns its switcher. */
-  .humagen-shell:has([data-session-switcher="wide"]) .humagen-inspector:not([data-expanded]) .humagen-bench-strip {
-    display: none;
-  }
   /*
    * A session's pane has one width for every tab and the Workspace, so a tab
    * change moves nothing. Of the room the sidebar leaves, the conversation
    * takes three fifths, at least its floor and, past 40rem, no more until the
    * pane has 44rem (Show Two Tabs needs 42rem). The pane takes the rest, from
-   * 20rem. The floor keeps the header 520px wide inside its padding
-   * (HEADER_FOLD_PX, SessionViews.tsx), so it does not fold. Short of room
+   * 20rem. The floor keeps the conversation wide enough to read. Short of room
    * the sidebar gives way first: to its rail below SESSION_RAIL_BELOW
    * (App.tsx), else down to 15rem.
    */

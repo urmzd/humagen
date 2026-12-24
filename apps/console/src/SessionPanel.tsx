@@ -123,6 +123,8 @@ type View =
   | { kind: "agent"; name: string }
   | { kind: "used"; key: UsedKey | "origin" };
 
+const coordination = defaultCopy.workbench.coordination;
+
 const outputMark: Record<Output["kind"], ReactNode> = {
   spreadsheet: <FileIcon size={16} />,
   pdf: <FileIcon size={16} />,
@@ -256,14 +258,9 @@ export function DetailsTab({
   coordinator,
 }: WorkbenchTabProps) {
   const [view, setView] = useState<View>({ kind: "summary" });
-  const coordination = defaultCopy.workbench.coordination;
-  // Who answers the session, as the session's view says (RFC 0019): nobody
-  // is shown in its place when the view names nobody.
-  const from = coordinator && coordinatorFrom(coordinator.from);
-  const coordinated = !!coordinator || !!specialists?.length;
   return (
     <>
-      {view.kind === "summary" && (coordinated || !!limits || !!active) && (
+      {view.kind === "summary" && (!!limits || !!active) && (
         <div className="humagen-details mb-3 flex min-w-0 flex-col border-[var(--humagen-rule)] border-b pb-3 empty:hidden">
           {/* Who is at work, and what waits on the reader, before how it is set up. */}
           {active}
@@ -276,35 +273,6 @@ export function DetailsTab({
               responses={responses}
               limits={limits}
             />
-          )}
-          {coordinated && (
-            <Section label={coordination.title} testId="coordination">
-              {coordinator && (
-                <Row
-                  testId="details-coordinator"
-                  mark={<AgentMark name={coordinator.agent} size={18} />}
-                  label={<span title={coordination.hint}>{agentShown(coordinator.agent)}</span>}
-                  value={from}
-                />
-              )}
-              {!!specialists?.length && (
-                <li>
-                  <ul className="flex flex-col" aria-label={coordination.specialists}>
-                    <ShowMoreList items={laneOf(specialists)}>
-                      {({ id, agent, lane }) => (
-                        <Row
-                          key={id}
-                          mark={<AgentMark name={agent} size={18} />}
-                          label={agentShown(agent)}
-                          value={lane > 1 ? coordination.lane(lane) : undefined}
-                          href={href({ page: "message", id })}
-                        />
-                      )}
-                    </ShowMoreList>
-                  </ul>
-                </li>
-              )}
-            </Section>
           )}
         </div>
       )}
@@ -323,6 +291,8 @@ export function DetailsTab({
           chosen,
           open: { tab: openTab, workspace: openWorkspace },
           context: !limits,
+          coordinator,
+          specialists,
         }}
       />
     </>
@@ -352,6 +322,13 @@ interface PanelSession {
   chosen?: SessionChoice;
   /** False where Context is drawn above the body already. */
   context: boolean;
+  /**
+   * Who answers the session, as the session's view says (RFC 0019): nobody
+   * is shown in its place when the view names nobody.
+   */
+  coordinator?: { agent: string; from: string };
+  /** The agents with a thread of their own in the session. */
+  specialists?: readonly { id: string; agent: string }[];
 }
 
 /** The body of Details, in a view the caller holds: the summary, or what one of its rows opened. */
@@ -471,14 +448,57 @@ function Summary({
   onView: (v: View) => void;
   onOpenFile?: (artifactId: string) => void;
 }) {
-  // In the workbench, connections have a section of their own, and pull requests are changes.
+  // In the workbench, connections have a section of their own, memory a row of its own, and pull
+  // requests are changes.
   const used = (Object.keys(summary.used) as UsedKey[]).filter(
-    (k) => summary.used[k].length > 0 && !(panel && k === "connections"),
+    (k) => summary.used[k].length > 0 && !(panel && (k === "connections" || k === "memory")),
   );
   const outputs = panel ? summary.outputs.filter((o) => o.kind !== "pr") : summary.outputs;
-  const agents = summary.agents.length > 0 && (
+  // Each agent once: who coordinates, then those with a thread of their own, then the rest called.
+  const { coordinator } = panel ?? {};
+  const threads = laneOf(panel?.specialists ?? []);
+  const calls = new Map(summary.agents.map((a) => [a.name, a.calls]));
+  const callsOf = (agent: string) => {
+    const n = calls.get(agent);
+    return n ? words.calls(n) : undefined;
+  };
+  const called = summary.agents.filter(
+    (a) => a.name !== coordinator?.agent && !threads.some((t) => t.agent === a.name),
+  );
+  const agents = (!!coordinator || threads.length > 0 || called.length > 0) && (
     <Section label={words.agents} testId="agents">
-      <ShowMoreList items={summary.agents} shown={3}>
+      {coordinator && (
+        <Row
+          testId="details-coordinator"
+          mark={<AgentMark name={coordinator.agent} size={18} />}
+          label={<span title={coordination.hint}>{agentShown(coordinator.agent)}</span>}
+          value={coordinatorFrom(coordinator.from)}
+          onOpen={
+            calls.has(coordinator.agent)
+              ? () => onView({ kind: "agent", name: coordinator.agent })
+              : undefined
+          }
+        />
+      )}
+      {threads.length > 0 && (
+        <li>
+          <ul className="flex flex-col" aria-label={coordination.specialists}>
+            <ShowMoreList items={threads}>
+              {({ id, agent, lane }) => (
+                <Row
+                  key={id}
+                  testId="details-specialist"
+                  mark={<AgentMark name={agent} size={18} />}
+                  label={agentShown(agent)}
+                  value={lane > 1 ? coordination.lane(lane) : callsOf(agent)}
+                  href={href({ page: "message", id })}
+                />
+              )}
+            </ShowMoreList>
+          </ul>
+        </li>
+      )}
+      <ShowMoreList items={called} shown={3}>
         {(a) => (
           <Row
             key={a.name}

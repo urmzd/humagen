@@ -157,7 +157,7 @@ the model and ordering in `packages/core` (such as `HomeModel`,
 | Pattern | What it is for | Renders it | When not to use it |
 |---|---|---|---|
 | Page | One screen with one title (its only h1), a line on what it is for, its own actions on the right and tabs under it | `Page` | A pane inside another page; there the title is an h2. Home's title is its greeting, drawn by `HomePage` |
-| Page actions | A page's own actions in its header: at most one primary action as a button, and the rest beside it. With more than two in all, the rest are one More menu, a text control reached by Tab and worked with the arrow keys, Escape and Enter, with destructive ones (Archive, Delete) last after a rule. On a phone the header is its title, its meta and at most two controls on one line | `PageActions`, `MoreMenu` | Actions on one row or one item of a list; those sit at the row's end |
+| Page actions | A page's own actions in its header: at most one primary action as a button, and the rest beside it. With more than two in all, the rest are one More menu, a text control reached by Tab and worked with the arrow keys, Escape and Enter, with destructive ones (Archive, Delete) last after a rule. On a phone the header is its title, its meta and at most two controls on one line; a session's adds its open alerts while one waits (DES-096) | `PageActions`, `MoreMenu` | Actions on one row or one item of a list; those sit at the row's end |
 | Destructive action | Undoable acts at once, permanent asks twice. Archive and Mute act at once, since they can be undone. Delete Project, a schedule's Delete and an artifact's Delete Version ask once to start and once to confirm, in words, in place on the page with no modal: the question, the action and Keep It, with focus on Keep It. Escape or moving focus away keeps things as they are | `Confirm` | An action that can be undone; asking twice there only slows people down |
 | Section | A titled part of a page: a heading, its count, a hint and its actions | `Section` | A single line or a single control; put it in the page or the section above |
 | Box | A section that stands on its own as a panel, such as Home's Needs you | `Section box` (the `card` panel) | Every part of a long page; boxes inside boxes |
@@ -169,7 +169,7 @@ the model and ordering in `packages/core` (such as `HomeModel`,
 | Chips | Selections and attachments: a kind filter, a file to send, a tag on a row | `KindChips`, `Chip`, the composer's attachments | Actions, and one choice on its own (a lone pill reads as a stray control) |
 | Text controls under the composer | Choices under the chat bar, such as Best Fit or All of Them, as text, never boxes; the + menu's agents, project and channel, and attachments, are chips | The composer (`Composer.tsx`) | Anywhere else |
 | Count | How many there are, beside its label in a heading or a tab, never on its own and never a status color. Hidden at zero. Read as "Needs you, 3" | `Count`, `Section count`, `Tabs` | A count that is the content, such as a figure on Monitor; use `Stat` |
-| Empty | What a list or box says when it has nothing, in words, with what to do next | `Empty` on a page, a quiet line in a box | Hiding the section: an empty box says so, rather than vanishing |
+| Empty | What a list or box says when it has nothing, in words, with what to do next | `Empty` on a page, a quiet line in a box | Hiding the section: an empty box says so, rather than vanishing. A session's Details is the exception: it leaves out what it has nothing to say about (DES-080) |
 | Loading | A list being read, at the height it will have | `SkeletonRows`, or a still "Loading" line where something waits on a person | Spinners; anything that moves on Home or in the inbox |
 | Error | What could not be done, and where to look instead | `Problem` for a failed action, a quiet line in a box for a failed read | Toasts that vanish before they are read |
 
@@ -340,8 +340,9 @@ Search uses a magnifying glass. Icons supplement the existing text labels.
 Desktop inspectors dock beside the conversation. Keep the reading column and
 composer within the remaining width; only compact screens use a modal edge
 drawer. Use one title aligned with its project/channel metadata and shared
-18px header icons in 36px controls. Share contains placement controls; More
-contains less frequent conversation views. Charcoal surfaces give the sidebar,
+18px header icons in 36px controls. A session's header has two, Details and
+⋮, with the open alerts between them while one waits; ⋮ holds every other view
+and People & Access (DES-096). Share contains placement controls. Charcoal surfaces give the sidebar,
 conversation and drawer separate planes without floating rounded containers.
 
 [AI Elements conversation](https://elements.ai-sdk.dev/components/conversation)
