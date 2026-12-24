@@ -299,3 +299,31 @@ test("a running command shows its output, may be detached, and is followed to it
     restore();
   }
 });
+
+test("a task whose run waits on the person says so and comes first, not that it is working", async () => {
+  const asking = {
+    ...task,
+    id: "bg_4",
+    text: "merge the fix",
+    state: "active",
+    working: true,
+    latest_run: "r-asks",
+  };
+  const { restore } = stubFetch({
+    "GET /api/v1/me/background": () => ({ items: [{ ...goal, latest_run: "r-works" }, asking] }),
+    "GET /api/v1/runs/r-asks": () => ({ id: "r-asks", status: "parked" }),
+    "GET /api/v1/runs/r-works": () => ({ id: "r-works", status: "running" }),
+  });
+  try {
+    section("s-asked");
+    const list = await screen.findByRole("region", { name: words.title });
+    assert.deepEqual(
+      within(list)
+        .getAllByTestId("details-background")
+        .map((r) => r.textContent),
+      [`merge the fix${words.needsYou}`, `every test in ./pkg passes${words.working}`],
+    );
+  } finally {
+    restore();
+  }
+});

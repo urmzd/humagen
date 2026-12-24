@@ -12,7 +12,7 @@ export function agentMemoryAccess(name: string): MemoryAccess {
     add: (text, kind) => api.addMemory(name, text, kind ? { kind } : {}),
     edit: (n, text) => api.editMemory(name, n.id, { text, kind: n.kind }),
     remove: (n) => api.removeMemory(name, n.id),
-    keep: (n) => api.approveMemory(name, [n.id]),
+    approve: (n) => api.approveMemory(name, [n.id]),
   };
 }
 
@@ -52,7 +52,10 @@ export function AgentMemory({
       {canWrite && writer !== null && (
         // Pinned to the bottom of the page's scroll while the section is on screen.
         // Solid behind the bar, with a short fade above it, so the notes pass under it cleanly.
-        <div className="sticky bottom-0 z-10 -mx-1 bg-aui-bg px-1 pt-2 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-aui-bg before:to-transparent">
+        <div
+          data-layer="memory-ask"
+          className="sticky bottom-0 z-10 -mx-1 bg-aui-bg px-1 pt-2 pb-4 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:from-aui-bg before:to-transparent"
+        >
           {writer ? (
             <MemoryAsk
               ask={(text, signal) => api.askMemory(name, text, signal)}

@@ -15,7 +15,7 @@ import {
   DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,
-  ListChecksIcon,
+  PanelRightIcon,
   ReplyIcon,
   WebSurface,
 } from "@humagen/renderweb";
@@ -28,6 +28,7 @@ import {
   MessageActionRow,
   MessageFacts,
   NameTime,
+  type NewLine,
   type RetryCall,
   RetryCallContext,
   type RetryCalls,
@@ -69,6 +70,7 @@ import {
   type ThreadSummary,
   type ThreadTurn,
 } from "./api.ts";
+import { arrivalsOf } from "./arrivals.tsx";
 import { askedOf, asksOf, copyFor, type Refusal, stillAsks } from "./asks.ts";
 import { answersLine } from "./availability.ts";
 import {
@@ -94,7 +96,9 @@ import { useFailureFix } from "./FailureFix.tsx";
 import { ForkContext, ImportContext } from "./ForkConversation.tsx";
 import { GitHubTab, reviewView } from "./GitHubTab.tsx";
 import { HumanActivityList, HumanActivityNote } from "./humanActivity.tsx";
+import { SessionAtContext } from "./InstructionsAndMemory.tsx";
 import { itemActions } from "./itemActions.tsx";
+import type { SessionAt } from "./keptHere.ts";
 import { keepQueue, keptQueue } from "./keptQueue.ts";
 import { useMessageReactions } from "./MessageReactions.tsx";
 import { AnswerRefs, CallThreads } from "./MessageRefs.tsx";
@@ -145,7 +149,7 @@ import { type Alert, openAlert } from "./sessionCenter.ts";
 import { availableConnections, type SessionHints, sessionHints } from "./sessionHints.ts";
 import { useSessionOptions } from "./sessionOptions.ts";
 import { useSessionStops } from "./sessionStops.tsx";
-import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
+import { useItemStops, useSessionBackground, useSessionStop, workGoing } from "./stops.tsx";
 import { topicsOf } from "./topics.ts";
 import { mergeTurns, repliesOutOfPlace, saidTogether } from "./turns.ts";
 import {
@@ -295,6 +299,7 @@ function RoomComposer({
   sessionRuns = [],
   background = [],
   onBackgroundChanged,
+  working = [],
   footer,
   sessionAgents,
   hints,
@@ -313,6 +318,8 @@ function RoomComposer({
   /** The reader's background work started from this session, which Stop also ends. */
   background?: BackgroundTask[];
   onBackgroundChanged?: () => void;
+  /** The agents that have not finished, by name: what Stop says it stops. */
+  working?: readonly string[];
   /** The row under the box. */
   footer?: ReactNode;
   sessionAgents?: string[];
@@ -539,7 +546,12 @@ function RoomComposer({
         hold={(text, files) => commandHold(text, files, commands)}
         stopAll={
           thread
-            ? { busy: session.busy, pending: session.pending, onStop: () => void stopAll() }
+            ? {
+                busy: session.busy,
+                pending: session.pending,
+                onStop: () => void stopAll(),
+                label: defaultCopy.dock.stopAllOf(working, background.filter(workGoing).length),
+              }
             : undefined
         }
       />
@@ -1046,8 +1058,11 @@ function TranscriptContexts({
   fileLinks,
   refKinds,
   retryCalls,
+  at = null,
   children,
 }: {
+  /** Where the session is, for the instructions and notes drawn beside it. */
+  at?: SessionAt | null;
   fileLinks: FileLinks;
   refKinds: ReadonlyMap<string, "pull" | "issue">;
   retryCalls: RetryCalls | null;
@@ -1056,7 +1071,9 @@ function TranscriptContexts({
   return (
     <FileLinkContext.Provider value={fileLinks}>
       <GitHubRefKindsContext.Provider value={refKinds}>
-        <RetryCallContext.Provider value={retryCalls}>{children}</RetryCallContext.Provider>
+        <RetryCallContext.Provider value={retryCalls}>
+          <SessionAtContext.Provider value={at}>{children}</SessionAtContext.Provider>
+        </RetryCallContext.Provider>
       </GitHubRefKindsContext.Provider>
     </FileLinkContext.Provider>
   );
@@ -1446,7 +1463,7 @@ export function ThreadRoom({
         : !started && !owner
           ? defaultCopy.chat.projectStarter
           : undefined;
-  const shareButton = useRef<HTMLButtonElement>(null);
+  const shareButton = useRef<HTMLButtonElement | null>(null);
   // What sharing did: who was told, and who was not added and why.
   const [shareNote, setShareNote] = useState("");
   // The Share address of a conversation that can't be shared is the conversation's.
@@ -1475,6 +1492,25 @@ export function ThreadRoom({
     asks: new Map(turns.flatMap((turn) => (turn.run ? [[turn.run.id, asksOf(turn)]] : []))),
     retryLabels,
   });
+  // What each turn holds that the reader may not have seen, and the line over it.
+  const arrivals = useMemo(
+    () =>
+      arrivalsOf({
+        turns,
+        hidden: chains.hidden,
+        mine: (by) => by === me || (!!handle && by === handle),
+        waiting: active.rows,
+      }),
+    [turns, chains.hidden, me, handle, active.rows],
+  );
+  const [newLine, setNewLine] = useState<NewLine>();
+  // Where the session is, for the instructions and notes drawn beside it.
+  const coordinator = page.coordinator?.agent;
+  const sessionAt = useMemo(
+    () => ({ thread: id, project: th.project, channel: th.channel, agent: coordinator }),
+    [id, th.project, th.channel, coordinator],
+  );
+  const line = newLine ?? (newSince === undefined ? undefined : { id: newSince });
   // A delegated call that failed is asked again as the next message, tagging
   // its own agent alone: other agents its brief names are words, not tags, so
   // Retry wakes nobody the call did not. A refusal is said under the
@@ -1679,7 +1715,14 @@ export function ThreadRoom({
         )),
     onChanged,
     onUpdated: (thread: Thread) => setPage((p) => ({ ...p, thread })),
-    onShare: shareable ? () => onSharing?.(!sharing) : undefined,
+    onShare: shareable
+      ? () => {
+          // The menu gave focus back to its own button, which the dialog returns it to.
+          const from = document.activeElement;
+          if (from instanceof HTMLButtonElement) shareButton.current = from;
+          onSharing?.(!sharing);
+        }
+      : undefined,
     projects,
     personalProject,
     stop:
@@ -1769,6 +1812,8 @@ export function ThreadRoom({
           focus={focus ?? (initialApproval ? undefined : newSince)}
           initialApproval={initialApproval}
           directDecisions={posts}
+          arrivals={arrivals}
+          onNewLine={setNewLine}
           footer={
             <div ref={dock} className="mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 pb-3">
               <Problem message={problem} />
@@ -1812,6 +1857,7 @@ export function ThreadRoom({
                   sessionRuns={sessionRuns}
                   background={background.items}
                   onBackgroundChanged={background.refresh}
+                  working={[...new Set(active.rows.map((row) => agentShown(row.agent)))]}
                   runs={turns.flatMap((turn) =>
                     turn.run && actedFor(turn.run) === me ? [turn.run] : [],
                   )}
@@ -1921,7 +1967,7 @@ export function ThreadRoom({
           />
           {turns.map((t, i) => (
             <Fragment key={t.announcement?.id ?? t.message?.id ?? t.run?.id}>
-              {newSince !== undefined && newSince === turnKey(t) && <NewSinceRule />}
+              {line?.id === turnKey(t) && <NewSinceRule by={line.by} />}
               {t.announcement ? (
                 <AnnouncementView key={`a:${t.announcement.id}`} a={t.announcement} />
               ) : t.message ? (
@@ -2038,6 +2084,7 @@ export function ThreadRoom({
             fileLinks={fileLinks}
             refKinds={refKinds}
             retryCalls={posts ? retryCalls : null}
+            at={sessionAt}
           >
             <section className="flex min-h-0 min-w-0 flex-1">
               <ConversationPage
@@ -2055,7 +2102,7 @@ export function ThreadRoom({
                           project={th.project}
                           agents={answering}
                           version={usageVersion}
-                          fallback={<ListChecksIcon size={18} />}
+                          fallback={<PanelRightIcon size={18} />}
                         />
                       ) : undefined
                     }
@@ -2080,25 +2127,12 @@ export function ThreadRoom({
                   phone ? undefined : <SessionActions {...sessionActions} shownTitle={title} />
                 }
                 title={title}
-                phoneActions={
-                  waiting > 0
-                    ? [
-                        {
-                          id: "open-alert",
-                          label: defaultCopy.attention.jump(waiting),
-                          icon: BellIcon,
-                          onSelect: () => jumpToOpenAlert(),
-                          phoneOnly: true,
-                        },
-                      ]
-                    : undefined
-                }
                 actions={
                   waiting > 0 ? (
                     <button
                       type="button"
                       data-alert-jump=""
-                      className="max-md:hidden inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                      className="inline-flex h-9 pointer-coarse:h-11 pointer-coarse:min-w-11 shrink-0 items-center justify-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
                       aria-label={defaultCopy.attention.jump(waiting)}
                       title={defaultCopy.attention.jump(waiting)}
                       onClick={() => jumpToOpenAlert()}

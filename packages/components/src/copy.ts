@@ -3435,7 +3435,7 @@ export const defaultCopy = {
         `On, ${agent} is sent these notes in each conversation, and new ones are proposed after a turn.`,
       offHint: "Off, the notes are kept but not sent, and nothing new is proposed.",
       writer: "Written by",
-      writerHint: "Proposes notes after each turn. Each one waits for a person to keep it.",
+      writerHint: "Proposes notes after each turn. Each one waits for a person to approve it.",
       noWriter: "No agent",
       changeWriter: "Change",
       deleteAll: "Delete all memory",
@@ -3444,7 +3444,7 @@ export const defaultCopy = {
     personal: {
       remember: "Remember things about you",
       rememberHint:
-        "Humagen proposes notes from your private conversations. Each one waits for you to keep it.",
+        "Humagen proposes notes from your private conversations. Each one waits for you to approve it.",
       summary: "What Humagen remembers",
       summaryHint: (n: number, updated: string) =>
         n === 0 ? "Nothing yet." : `${n} ${n === 1 ? "note" : "notes"}, updated ${updated}`,
@@ -6005,6 +6005,8 @@ export const defaultCopy = {
       failed: "Failed",
     } as Record<string, string>,
     working: "Working",
+    /** Its run waits on the person it works for. */
+    needsYou: "Needs you",
     every: (every: string) => `Every ${every}`,
     checks: (runs: number) => (runs === 1 ? "1 check" : `${runs} checks`),
     turns: (runs: number, limit: number) => `Turn ${runs} of ${limit}`,
@@ -6871,19 +6873,18 @@ export const defaultCopy = {
       artifacts: "Artifacts",
       background: "Background Tasks",
     },
-    /** Environment. */
-    sandbox: "Sandbox",
+    /** Environment: the row that says where the session runs, and whether that is a sandbox. */
     sandboxState: {
-      isolated: "Isolated",
-      host: "On this server",
-      none: "Not started",
+      isolated: "Sandbox",
+      host: "Not sandboxed",
+      none: "Sandbox",
       unreachable: "Unreachable",
       loading: "Checking",
     },
-    sandboxHint: {
-      none: "Starts when a tool needs it",
-      unreachable: "Could not be reached",
-    },
+    /** What the row is named where there is no sandbox, and so no image. */
+    thisServer: "This server",
+    /** In the row, opened: no run has started the sandbox yet. */
+    sandboxStarts: "It starts when a tool needs it.",
     retry: "Try Again",
     openTerminal: "Open Session Commands",
     files: "Files",
@@ -6897,7 +6898,6 @@ export const defaultCopy = {
     context: "Context",
     contextPercent: (percent: number) => `${percent}% used`,
     contextOf: (used: string, window: string) => `${used} / ${window}`,
-    contextNone: "Not reported",
     repositoryGuidance: {
       title: "Repository guidance",
       ref: (repository: string, ref: string) => `${repository} @ ${ref}`,
@@ -6936,7 +6936,7 @@ export const defaultCopy = {
     /** The working files shared by the session, and their size. */
     workingFiles: "Working files",
     bytes: (bytes: string) => `${bytes} bytes`,
-    /** The Sandbox row opened: how this session's tools are isolated. */
+    /** The Environment row opened: how this session's tools are isolated. */
     isolation: {
       isolated:
         "Each run gets its own sandbox instance. Session files can carry over between runs.",
@@ -6946,9 +6946,10 @@ export const defaultCopy = {
     },
     /** Memory: what this session keeps for every agent answering in it. */
     memory: "Memory",
-    memoryEmpty: "Nothing kept yet",
-    memoryPlaceholder: "Add a note",
-    memoryAdd: "Add",
+    memoryEmpty: "Nothing kept",
+    memoryToReview: (n: number) => `${n} to review`,
+    /** The same count, for someone who may not decide them. */
+    memoryProposals: (n: number) => `${n} proposed`,
     memoryProposed: "Proposed",
     memoryRemove: "Remove",
     memoryFailed: "Memory could not be read.",
@@ -6994,6 +6995,114 @@ export const defaultCopy = {
     /** Expanding a section. */
     expand: (what: string) => `Show ${what}`,
     collapse: (what: string) => `Hide ${what}`,
+  },
+  /**
+   * The instructions a session's agents follow and the notes available to
+   * them, by the scope each is kept in (InstructionsAndMemory.tsx).
+   */
+  keptHere: {
+    title: "Instructions and memory",
+    /** Under a session's own notes: the window with every place notes are kept. */
+    allMemory: "All Memory",
+    close: "Close",
+    instructions: "Instructions",
+    memory: "Memory",
+    back: "Back",
+    failed: "This could not be read.",
+    retry: "Try Again",
+    places: (n: number) => `${n} ${n === 1 ? "place" : "places"}`,
+    notes: (n: number) => `${n} kept here`,
+    shared: "Shared",
+    personal: "Personal",
+    /** Under the shared list: what is not in it. */
+    ownRules: "Humagen’s own rules also apply. They are not listed here.",
+    noInstructions: "No shared instructions.",
+    scope: {
+      workspace: "Workspace",
+      project: "Project",
+      agent: "Agent",
+      channel: "Channel",
+      repository: "Repository",
+      personal: "You",
+      session: "Session",
+      person: "You",
+    },
+    reaches: {
+      workspace: "Every agent in the workspace.",
+      project:
+        "Every agent that answers here and in projects below. An agent’s own instructions win.",
+      agent: "This agent, wherever it answers.",
+      channel: "Every agent that answers in this channel.",
+      repository: "Agents that work in this repository.",
+      personal: "Agents that answer you, only where you alone read the answer.",
+    },
+    facts: {
+      scope: "Scope",
+      source: "Kept in",
+      reaches: "Applies to",
+      /** For a note: who it is kept for. Whether an answer was given it is not recorded. */
+      available: "Available to",
+      commit: "Read at",
+      by: "Added by",
+      edited: "Edited by",
+      from: "From",
+      kind: "Kind",
+      expires: "Expires",
+      used: "Used",
+    },
+    /**
+     * Under the notes. No record says which notes one answer was given, so nothing
+     * here says a note was sent.
+     */
+    limit:
+      "Kept here means available. Humagen does not record which of these notes an answer received.",
+    /** Who a note is available to, by its scope. */
+    noteReaches: {
+      session: "Agents that answer in this session.",
+      agent: "This agent.",
+      project: "Agents that answer in this project and below.",
+      workspace: "Agents in the workspace.",
+      person:
+        "Agents that answer you, only where you alone read the answer. In projects, only with “Use in project conversations” on.",
+    },
+    kind: {
+      fact: "Fact",
+      decision: "Decision",
+      preference: "Preference",
+      person: "Person",
+      risk: "Risk",
+    },
+    state: { proposed: "Proposed", expired: "Expired" },
+    stateHint: {
+      proposed: "Not available to agents until someone approves it.",
+      expired: "Past its date, so prompts and an agent’s memory search leave it out.",
+    },
+    agentOff: "This agent’s memory is off. Its notes are kept, and not available to it.",
+    /** A total over every session, never a claim about this one. */
+    uses: (n: number, last: string) =>
+      last ? `${n} times in all sessions, last ${last}` : `${n} times in all sessions`,
+    shortened: (n: string) => `${n} more characters are not shown here.`,
+    cut: "Only part of this file fit.",
+    skipped: "This file was not used.",
+    noBriefing: "You have not written any.",
+    emptyFolder: "Nothing kept yet.",
+    hidden: (n: number) =>
+      n === 1 ? "1 more place you cannot read." : `${n} more places you cannot read.`,
+    edit: "Edit",
+    save: "Save",
+    cancel: "Cancel",
+    delete: "Delete",
+    deleteAsk: "Delete this note? This cannot be undone.",
+    note: "Note",
+    changeFailed: "That change was not saved. Try again.",
+    openIn: (where: string) => `Open ${where}`,
+    openGitHub: "Open on GitHub",
+    editBriefing: "Edit in Profile",
+    remembering: {
+      on: "Remembering things about you is on.",
+      off: "Remembering things about you is off.",
+    },
+    settings: "Memory Settings",
   },
   /**
    * A new session's setup in the composer's plus menu (SettingsMenu.tsx):
@@ -7149,7 +7258,6 @@ export const defaultCopy = {
   workbench: {
     tabs: "Workbench",
     coordination: {
-      title: "Who coordinates",
       default: "Workspace default",
       hint: "Gathers context for untagged requests and calls the specialists it needs.",
       specialists: "Specialist threads",
@@ -7418,6 +7526,19 @@ export const defaultCopy = {
     stopAll: "Stop",
     stopAllLabel: "Stop everything running in this session",
     stopAllHint: "Stop everything running in this session",
+    /** The same Stop where it is known what runs: who, then how much background work. */
+    stopAllOf: (agents: readonly string[], tasks: number) => {
+      const named = agents.length > 3 ? agents.slice(0, 2) : agents;
+      const parts = [
+        ...named,
+        ...(agents.length > named.length ? [`${agents.length - named.length} more agents`] : []),
+        ...(tasks > 0 ? [tasks === 1 ? "1 background task" : `${tasks} background tasks`] : []),
+      ];
+      const what =
+        parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+      const all = "Stop everything running in this session";
+      return what ? `${all}: ${what}` : all;
+    },
     stoppingAll: "Stopping everything in this session",
     stopAllFailed: "Some of the work could not be stopped. Try Stop again.",
     /** One running item's own Stop: an agent, a call to another agent, a step or background work. */
@@ -7486,6 +7607,15 @@ export const defaultCopy = {
     working: "Jump to latest, answer in progress",
     /** Something arrived out of view and has not been seen. */
     unseen: "Jump to latest, new content",
+    /** What several agents and people said out of view: who, what, and which way. */
+    from: (who: string) => `New from ${who}`,
+    failed: (who: string) => `${who} failed`,
+    needs: (who: string, more: number) =>
+      more > 0 ? `${who} needs you, ${more} more new` : `${who} needs you`,
+    many: (n: number, failed: number) =>
+      failed > 0 ? `${n} new messages, ${failed} failed` : `${n} new messages`,
+    above: "Go up to it",
+    below: "Go down to it",
   },
   /**
    * Supervising work from where it is listed: Stop on a session's row and on

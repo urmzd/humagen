@@ -1,6 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import type { ResponseState } from "@humagen/core";
 import {
+  BrainIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DiffIcon,
@@ -15,9 +16,8 @@ import {
   WrenchIcon,
   XIcon,
 } from "@humagen/renderweb";
-import { Input } from "@humagen/renderweb/ui/input";
 import { DecisionPair, WordsRow } from "@humagen/web";
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import type { RunRepoCheckout } from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
 import { api, type Note, type ThreadUsage, type ToolCredential } from "./api.ts";
@@ -43,10 +43,10 @@ import {
 } from "./sessionContext.ts";
 import { sessionMemory } from "./sessionMemory.ts";
 import { type SessionOptions, useSessionOptions } from "./sessionOptions.ts";
-import type { SessionSummary } from "./sessionSummary.ts";
+import type { SessionSummary, UsedItem } from "./sessionSummary.ts";
 import type { Reference as Ref } from "./trace.ts";
 import { UsageMeter } from "./UsageMeter.tsx";
-import { AgentMark, menuRow, SkeletonRows } from "./ui.tsx";
+import { AgentMark, menuRow } from "./ui.tsx";
 import { compact, costWords, count } from "./usage.ts";
 import { type ConversationSandboxes, workspaceFiles } from "./workspace-files.ts";
 
@@ -172,17 +172,20 @@ export function Section({
   children,
   testId,
   action,
+  unlessEmpty,
 }: {
   label: string;
   children: ReactNode;
   testId?: string;
+  /** Its rows may turn out to hold nothing; it shows once one does. */
+  unlessEmpty?: boolean;
   /** One control at the end of the heading, as the way to manage what is listed. */
   action?: ReactNode;
 }) {
   return (
     <section
       aria-label={label}
-      className="flex flex-col border-[var(--humagen-rule)] border-t py-3 first:border-t-0 first:pt-0 last:pb-0"
+      className={`flex flex-col border-[var(--humagen-rule)] border-t py-3 first:border-t-0 first:pt-0 last:pb-0 ${unlessEmpty ? "not-has-[li:not(:empty)]:hidden" : ""}`}
       data-testid="details-section"
       data-section={testId}
     >
@@ -279,12 +282,10 @@ export function useSandboxes(thread: string | undefined): {
   return { boxes, state: sandboxState(boxes, failed), retry: () => setTick((t) => t + 1) };
 }
 
-const stateTone: Record<SandboxState, string> = {
-  isolated: "bg-aui-ok",
-  host: "bg-aui-muted",
-  none: "bg-aui-muted",
-  unreachable: "bg-aui-bad",
-  loading: "bg-aui-muted",
+/** Only a state someone may need to act on has a color; every state is a word. */
+const stateTone: Partial<Record<SandboxState, string>> = {
+  host: "text-aui-warn",
+  unreachable: "text-aui-bad",
 };
 
 /** Each pull request's facts, read once per page from the GitHub API through the platform. */
@@ -309,8 +310,11 @@ function usePulls(pulls: readonly PullRef[]): Record<string, PullFacts | null | 
 }
 
 /**
- * Environment: the sandbox and where it stands, its files and the repositories and branches its pull requests
- * are on. The sandbox explains isolation before offering Session Commands.
+ * Environment: where the session runs, in one row that says whether that is a
+ * sandbox, then the repositories and branches it works on, its files and what
+ * the caller adds. The first row opens to how its tools are isolated, what the
+ * image is pinned to and Session Commands. With no sandbox the row is the
+ * server's own, since the tools do not run in the image.
  */
 export function EnvironmentSection({
   thread,
@@ -318,6 +322,7 @@ export function EnvironmentSection({
   facts,
   open,
   chosen,
+  children,
 }: {
   thread: string | undefined;
   pulls: readonly PullRef[];
@@ -325,6 +330,8 @@ export function EnvironmentSection({
   open: PanelOpen;
   /** What the session was set up with before its first message. */
   chosen?: SessionChoice;
+  /** Rows after Working files: Memory. */
+  children?: ReactNode;
 }) {
   const { boxes, state, retry } = useSandboxes(thread);
   const fromPulls = reposOf(
@@ -339,8 +346,6 @@ export function EnvironmentSection({
       .map((c) => ({ ...c, branches: [] as string[] })),
     ...fromPulls,
   ];
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
   const files = boxes?.session.files;
   const options = useSessionOptions();
   const image = chosenImage(chosen?.image, options);
@@ -348,48 +353,23 @@ export function EnvironmentSection({
   const managesImages = !!options?.imageRegistries?.length;
   return (
     <Section label={defaultCopy.details.environment} testId="environment">
-      <Row
-        testId="panel-image"
-        mark={<LayersIcon size={16} />}
+      <OpensInPlace
+        testId="panel-environment"
+        mark={state === "host" ? <ServerIcon size={16} /> : <LayersIcon size={16} />}
         label={
-          <span title={runtime || undefined}>
-            {image.name === defaultCopy.sessionSetup.defaultImage
+          state === "host"
+            ? words.thisServer
+            : image.name === defaultCopy.sessionSetup.defaultImage
               ? defaultCopy.sessionSetup.defaultImageValue
-              : image.name}
-          </span>
+              : image.name
         }
         value={
-          managesImages ? <SettingsIcon size={14} aria-label={words.manageImages} /> : undefined
-        }
-        href={managesImages ? href({ page: "settings", section: "images" }) : undefined}
-      />
-      <Row
-        testId="panel-sandbox"
-        mark={<ServerIcon size={16} />}
-        label={words.sandbox}
-        sub={
-          state === "none"
-            ? words.sandboxHint.none
-            : state === "unreachable"
-              ? words.sandboxHint.unreachable
-              : undefined
-        }
-        value={
-          <span className="inline-flex items-center gap-1.5" data-state={state}>
-            <span aria-hidden className={`size-2 rounded-full ${stateTone[state]}`} />
+          <span data-state={state} className={stateTone[state]}>
             {words.sandboxState[state]}
           </span>
         }
-        controls={id}
-        expanded={expanded}
-        onOpen={() => setExpanded(!expanded)}
-      />
-      {expanded && (
-        <li
-          id={id}
-          className="px-(--row-x) pb-2 pl-[calc(var(--row-x)+1.75rem)] text-aui-xs text-aui-muted"
-        >
-          {runtime && <p className="mb-1 break-all">{runtime}</p>}
+      >
+        <div className="flex flex-col items-start gap-1 text-aui-muted text-aui-xs">
           <p>
             {boxes
               ? boxes.session.isolated
@@ -399,14 +379,28 @@ export function EnvironmentSection({
                 ? words.isolation.checking
                 : words.isolation.unknown}
           </p>
-          {boxes?.session.commands && <p className="mt-1">{defaultCopy.workbenchTerminal.fresh}</p>}
+          {state === "none" && <p>{words.sandboxStarts}</p>}
+          {runtime && state !== "host" && <p className="break-all">{runtime}</p>}
+          {boxes?.session.commands && <p>{defaultCopy.workbenchTerminal.fresh}</p>}
           {(boxes?.session.isolated || boxes?.session.commands) && (
-            <button type="button" className={textAction} onClick={() => open.tab("terminal")}>
+            <button
+              type="button"
+              className={`-ml-1 ${textAction}`}
+              onClick={() => open.tab("terminal")}
+            >
               {words.openTerminal}
             </button>
           )}
-        </li>
-      )}
+          {managesImages && state !== "host" && (
+            <a
+              className={`-ml-1 ${textAction}`}
+              href={href({ page: "settings", section: "images" })}
+            >
+              {words.manageImages}
+            </a>
+          )}
+        </div>
+      </OpensInPlace>
       {state === "unreachable" && (
         <li className="flex justify-end px-(--row-x)">
           <button type="button" onClick={retry} className={textAction}>
@@ -440,6 +434,7 @@ export function EnvironmentSection({
           onOpen={() => open.workspace?.({ kind: "files" })}
         />
       )}
+      {children}
     </Section>
   );
 }
@@ -533,6 +528,7 @@ function visibleMcpTools(responses: readonly ResponseState[] | undefined) {
  * what the session has used and the MCP tools it called. The window is one
  * agent's; the session's usage includes delegated work. The platform is told
  * one figure for a call's input, so the bar is not split into what fills it.
+ * What was not reported is left out, and the section with it when that is all.
  */
 export function ContextSection({
   runs,
@@ -589,8 +585,18 @@ export function ContextSection({
     seen.add(model);
     models.set(run.agent, seen);
   }
+  // The first read of a session at work; one with no answer yet has nothing to wait for.
+  const reading = !!thread && report === undefined && runs.length > 0;
+  const told =
+    tokens != null ||
+    reading ||
+    !!report?.compaction ||
+    used ||
+    tools.length > 0 ||
+    report === null;
+  if (!told && !limits) return null;
   return (
-    <Section label={words.context} testId="context">
+    <Section label={words.context} testId="context" unlessEmpty={!told}>
       {percent !== null && window && tokens != null ? (
         <li className="px-(--row-x) pt-0.5 pb-2 text-aui-sm" data-testid="panel-context">
           <p className="flex items-baseline justify-between gap-3">
@@ -613,18 +619,14 @@ export function ContextSection({
             />
           </span>
         </li>
-      ) : (
+      ) : tokens != null || reading ? (
         <li
           className="flex min-h-9 items-center px-(--row-x) text-aui-muted text-aui-sm"
           data-testid="panel-context"
         >
-          {tokens != null
-            ? words.contextNoWindow(count(tokens))
-            : thread && report === undefined
-              ? words.checking
-              : words.contextNone}
+          {tokens != null ? words.contextNoWindow(count(tokens)) : words.checking}
         </li>
-      )}
+      ) : null}
       {thread && report?.compaction && (
         <li className="flex flex-col justify-center px-(--row-x) [&>div]:min-h-9 [&>div]:justify-center">
           <SessionCompact
@@ -763,11 +765,11 @@ export function OpensInPlace({
 }
 
 /** What was used in the fewest words: what it cost when every call has a price, else the calls. */
-function usedShort(u: ThreadUsage["usage"] | undefined): string {
+function usedShort(u: ThreadUsage["usage"] | undefined): string | undefined {
   if (u?.cost && !u.unpriced_calls && !u.other_costs?.length) return costWords(u);
   return u?.model_calls != null
     ? words.contextCalls(u.model_calls, count(u.model_calls))
-    : words.contextNone;
+    : undefined;
 }
 
 function UsageFacts({ usage: t, models }: { usage: ThreadUsage["usage"]; models?: string }) {
@@ -968,17 +970,36 @@ const textAction =
   "inline-flex min-h-7 pointer-coarse:min-h-11 items-center rounded-aui px-1 text-aui-xs text-aui-muted underline-offset-4 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-50";
 
 /**
- * Memory: what this session keeps for every agent answering in it, kept by
- * the people who read it. Proposals from the memory agent wait here, and are
- * sent to no agent until someone approves them.
+ * Memory, in one row: how much this session keeps for every agent answering
+ * in it, and how much waits on the reader. It opens to the notes, then to the
+ * memory the session's calls read and wrote. Proposals from the memory agent
+ * are sent to no agent until someone approves them. Nobody writes a note
+ * here, and a session with none has no row.
  */
-export function MemorySection({ thread }: { thread: string | undefined }) {
+export function MemoryRow({
+  thread,
+  used = [],
+  more,
+  version = 0,
+  onChanged,
+}: {
+  thread: string | undefined;
+  /** The memory the session's calls read or wrote. */
+  used?: readonly UsedItem[];
+  /** The way to memory kept elsewhere, under the notes. */
+  more?: ReactNode;
+  /** Goes up when the notes were changed somewhere else, to read them again. */
+  version?: number;
+  /** Told when a note was decided or removed here. */
+  onChanged?: () => void;
+}) {
   const [memory, setMemory] = useState<SessionMemory>();
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Once something here was decided the row stays, so the last answer does not take it away.
+  const [decided, setDecided] = useState(false);
   const [tick, setTick] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick reads it again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and version read it again.
   useEffect(() => {
     if (!thread) return;
     let on = true;
@@ -989,122 +1010,125 @@ export function MemorySection({ thread }: { thread: string | undefined }) {
     return () => {
       on = false;
     };
-  }, [thread, tick]);
-  if (!thread) return null;
+  }, [thread, tick, version]);
+  if (!thread || memory === undefined) return null;
+  if (memory === null)
+    return (
+      <li className="flex min-h-9 items-center justify-between gap-2 px-(--row-x) text-aui-sm">
+        <span className="text-aui-muted">{words.memoryFailed}</span>
+        <button type="button" className={textAction} onClick={() => setTick((t) => t + 1)}>
+          {words.retry}
+        </button>
+      </li>
+    );
   const change = async (act: () => Promise<unknown>) => {
     setBusy(true);
     setFailed(false);
     try {
       await act();
+      setDecided(true);
       setTick((t) => t + 1);
-      return true;
+      onChanged?.();
     } catch {
       setFailed(true);
-      return false;
     } finally {
       setBusy(false);
     }
   };
-  const keep = async (e: FormEvent) => {
-    e.preventDefault();
-    const note = text.trim();
-    if (!note) return;
-    if (await change(() => sessionMemory.keep(thread, { text: note }))) setText("");
-  };
   // Proposals wait on a decision, so they come first and every one is shown:
   // Show More folds only kept notes, past the first three rows. Each group
   // keeps the order the server gave.
-  const notes = [...(memory?.notes ?? [])].sort(
+  const notes = [...memory.notes].sort(
     (a, b) => Number(b.status === "pending") - Number(a.status === "pending"),
   );
   const kept = notes.filter((n) => n.status === "approved").length;
   const proposed = notes.filter((n) => n.status === "pending").length;
+  if (notes.length === 0 && used.length === 0 && !decided) return null;
   return (
-    <Section label={words.memory} testId="memory">
-      {memory === undefined ? (
-        <li className="px-(--row-x)">
-          <SkeletonRows count={2} />
-        </li>
-      ) : memory === null ? (
-        <li className="flex items-center justify-between gap-2 px-(--row-x) text-aui-sm">
-          <span className="text-aui-muted">{words.memoryFailed}</span>
-          <button type="button" className={textAction} onClick={() => setTick((t) => t + 1)}>
-            {words.retry}
-          </button>
-        </li>
-      ) : (
-        <>
-          {notes.length === 0 && (
-            <li className="px-(--row-x) py-1 text-aui-muted text-aui-sm" data-testid="memory-empty">
-              {words.memoryEmpty}
-            </li>
-          )}
-          <ShowMoreList items={notes} shown={Math.max(3, proposed)}>
-            {(n) => (
-              <WordsRow
-                key={n.id}
-                className="px-(--row-x)"
-                data-testid="memory-note"
-                data-status={n.status}
-                end={
-                  !memory.canWrite ? (
-                    n.status === "pending" && (
-                      <span className="text-aui-muted text-aui-xs">{words.memoryProposed}</span>
-                    )
-                  ) : n.status === "pending" ? (
-                    <DecisionPair
-                      about={n.text}
-                      busy={busy}
-                      onDecline={() => void change(() => sessionMemory.forget(thread, n.id))}
-                      onApprove={() => void change(() => sessionMemory.approve(thread, [n.id]))}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={words.memoryRemove}
-                      title={words.memoryRemove}
-                      className={rowAction}
-                      disabled={busy}
-                      onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                    >
-                      <XIcon size={16} aria-hidden />
-                    </button>
+    <OpensInPlace
+      testId="panel-memory"
+      mark={<BrainIcon size={16} />}
+      label={words.memory}
+      value={
+        notes.length === 0 ? (
+          used.length > 0 ? (
+            words.connectorUsed
+          ) : (
+            words.memoryEmpty
+          )
+        ) : (
+          <>
+            {kept > 0 && words.memoryCount(kept)}
+            {kept > 0 && proposed > 0 && ", "}
+            {proposed > 0 &&
+              (memory.canWrite ? (
+                <span className="text-aui-warn">{words.memoryToReview(proposed)}</span>
+              ) : (
+                words.memoryProposals(proposed)
+              ))}
+          </>
+        )
+      }
+    >
+      {/* The list stands under the row's words, so its own rows add no edge. */}
+      <ul className="flex flex-col [--row-x:0px]" data-testid="panel-memory-notes">
+        <ShowMoreList items={notes} shown={Math.max(3, proposed)}>
+          {(n) => (
+            <WordsRow
+              key={n.id}
+              data-testid="memory-note"
+              data-status={n.status}
+              end={
+                !memory.canWrite ? (
+                  n.status === "pending" && (
+                    <span className="text-aui-muted text-aui-xs">{words.memoryProposed}</span>
                   )
-                }
-              >
-                {n.text}
-              </WordsRow>
-            )}
-          </ShowMoreList>
-          {memory.canWrite && (
-            <li className="px-(--row-x) pt-1">
-              <form className="flex items-center gap-2" onSubmit={(e) => void keep(e)}>
-                <Input
-                  aria-label={words.memoryPlaceholder}
-                  placeholder={words.memoryPlaceholder}
-                  value={text}
-                  maxLength={1000}
-                  disabled={busy}
-                  onChange={(e) => setText(e.target.value)}
-                  className="h-8 min-w-0 flex-1 text-aui-sm"
-                />
-                <button type="submit" className={textAction} disabled={busy || !text.trim()}>
-                  {words.memoryAdd}
-                </button>
-              </form>
-            </li>
+                ) : n.status === "pending" ? (
+                  <DecisionPair
+                    about={n.text}
+                    busy={busy}
+                    onDecline={() => void change(() => sessionMemory.forget(thread, n.id))}
+                    onApprove={() => void change(() => sessionMemory.approve(thread, [n.id]))}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={words.memoryRemove}
+                    title={words.memoryRemove}
+                    className={rowAction}
+                    disabled={busy}
+                    onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
+                  >
+                    <XIcon size={16} aria-hidden />
+                  </button>
+                )
+              }
+            >
+              {n.text}
+            </WordsRow>
           )}
-          {failed && (
-            <li role="alert" className="px-(--row-x) pt-1 text-aui-bad text-aui-xs">
-              {words.memorySaveFailed}
-            </li>
-          )}
-          <li className="sr-only" aria-live="polite">
-            {words.memoryCount(kept)}
+        </ShowMoreList>
+        {used.map((u) => (
+          <li
+            key={`${u.detail}:${u.label}`}
+            data-testid="memory-used"
+            className="flex gap-2 py-1 text-aui-muted text-aui-xs"
+          >
+            {u.detail && <span className="shrink-0">{u.detail}</span>}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{u.label}</span>
           </li>
-        </>
-      )}
-    </Section>
+        ))}
+        {failed && (
+          <li role="alert" className="pt-1 text-aui-bad text-aui-xs">
+            {words.memorySaveFailed}
+          </li>
+        )}
+        {more && <li className="pt-1">{more}</li>}
+        <li className="sr-only" aria-live="polite">
+          {words.memoryCount(kept)}
+        </li>
+      </ul>
+    </OpensInPlace>
   );
 }
 
@@ -1224,11 +1248,14 @@ export function SessionSections({
   background,
   outputs,
   agents,
+  kept,
   children,
   chosen,
   origin,
   context = true,
 }: {
+  /** Environment's last rows, Memory and Instructions. Without it, Memory alone. */
+  kept?: ReactNode;
   chosen?: SessionChoice;
   thread: string | undefined;
   runs: readonly Run[];
@@ -1239,9 +1266,9 @@ export function SessionSections({
   background?: ReactNode;
   /** Details' own Outputs section, drawn after Changes. */
   outputs?: ReactNode;
-  /** The agents called and how often, drawn after Outputs. */
+  /** Who coordinates and the agents called, drawn after Outputs. */
   agents?: ReactNode;
-  /** What follows Memory. */
+  /** What follows Agents. */
   children?: ReactNode;
   /** Where the session started, when that is a Slack thread or a GitHub item. */
   origin?: Ref;
@@ -1260,7 +1287,9 @@ export function SessionSections({
             facts={facts}
             open={open}
             chosen={chosen}
-          />
+          >
+            {kept ?? <MemoryRow key={thread} thread={thread} used={summary.used.memory} />}
+          </EnvironmentSection>
           {context && (
             <ContextSection key={thread} runs={runs} thread={thread} responses={responses} />
           )}
@@ -1276,7 +1305,6 @@ export function SessionSections({
           />
           {outputs}
           {agents}
-          <MemorySection key={thread} thread={thread} />
           {children}
         </div>
       </div>

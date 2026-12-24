@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { EyeIcon, ListChecksIcon, TerminalIcon } from "@humagen/renderweb";
+import { ListChecksIcon, TerminalIcon } from "@humagen/renderweb";
 import { type ReactNode, useEffect, useState } from "react";
 import type {
   BackgroundCommand,
@@ -33,12 +33,29 @@ const stateWords: Record<Tone, string> = {
   accent: "text-aui-muted",
 };
 
-const kindMark: Record<string, ReactNode> = {
-  watch: <EyeIcon size={16} />,
-  goal: <ListChecksIcon size={16} />,
-  task: <TerminalIcon size={16} />,
-  command: <TerminalIcon size={16} />,
-};
+/** A task is one agent's, so it carries that agent's mark. A command is a program: no agent keeps at it. */
+function TaskMark({ task }: { task: BackgroundTask }) {
+  return task.kind === "command" ? (
+    <TerminalIcon size={16} />
+  ) : (
+    <AgentMark name={task.agent} size={18} />
+  );
+}
+
+/**
+ * The tasks whose run waits on the person. The list says only that a run is
+ * under way, and one that waits is not: its run is read to tell them apart.
+ */
+async function waitingOf(tasks: readonly BackgroundTask[]): Promise<ReadonlySet<string>> {
+  const found = await Promise.all(
+    tasks.map(async (t) => {
+      if (t.state !== "active" || !t.working || !t.latest_run || t.command) return undefined;
+      const run = await api.run(t.latest_run).catch(() => undefined);
+      return run?.status === "parked" ? t.id : undefined;
+    }),
+  );
+  return new Set(found.filter((id) => id !== undefined));
+}
 
 /** When the next run starts, shortened for its row, or soon when it is due. */
 function nextIn(iso: string): string {
@@ -141,14 +158,17 @@ export function SessionBackground({
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [items, setItems] = useState<BackgroundTask[]>([]);
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<string | null>(null);
   const [stopping, setStopping] = useState<string | null>(null);
 
   const [changing, setChanging] = useState<string | null>(null);
 
-  // No run marks the end of a command, so one that runs is followed.
+  // No run marks the end of a command, so one that runs is followed. Nor does the
+  // session hear that a task at work now waits, so that is followed too.
   const follow = items.some(
-    (task) => task.state === "active" && (task.id === expanded || task.kind === "command"),
+    (task) =>
+      task.state === "active" && (task.id === expanded || task.kind === "command" || task.working),
   );
   // biome-ignore lint/correctness/useExhaustiveDependencies: version signals a session update.
   useEffect(() => {
@@ -157,7 +177,11 @@ export function SessionBackground({
     async function read() {
       try {
         const all = await api.background();
-        if (live) setItems(all.filter((t) => t.session === session || t.thread === session));
+        const own = all.filter((t) => t.session === session || t.thread === session);
+        const asking = await waitingOf(own);
+        if (!live) return;
+        setItems(own);
+        setWaiting(asking);
       } catch {
         // A transient failure keeps the last list visible.
       } finally {
@@ -196,13 +220,17 @@ export function SessionBackground({
   };
 
   if (items.length === 0) return null;
-  const active = items.filter((t) => t.state === "active");
+  // What waits on the person comes first, as it does among the agents at work.
+  const active = items
+    .filter((t) => t.state === "active")
+    .sort((a, b) => Number(waiting.has(b.id)) - Number(waiting.has(a.id)));
   const ended = items.filter((t) => t.state !== "active");
   const failed = ended.filter((t) => t.state === "failed").length;
   const row = (t: BackgroundTask) => (
     <TaskRow
       key={t.id}
       task={t}
+      waiting={waiting.has(t.id)}
       session={session}
       expanded={expanded === t.id}
       onExpand={() => setExpanded(expanded === t.id ? null : t.id)}
@@ -286,6 +314,7 @@ function RunningCommandDetail({
 /** One task: a line that says what it is and how it stands, and opens to the rest. */
 function TaskRow({
   task: t,
+  waiting,
   session,
   expanded,
   onExpand,
@@ -295,6 +324,8 @@ function TaskRow({
   onLifetime,
 }: {
   task: BackgroundTask;
+  /** Its run waits on the person. */
+  waiting: boolean;
   session: string;
   expanded: boolean;
   onExpand: () => void;
@@ -310,11 +341,13 @@ function TaskRow({
       ? command.stopping
         ? words.stopping
         : words.running
-      : running && t.working
-        ? words.working
-        : running && t.next
-          ? nextIn(t.next)
-          : (words.state[t.state] ?? t.state);
+      : waiting
+        ? words.needsYou
+        : running && t.working
+          ? words.working
+          : running && t.next
+            ? nextIn(t.next)
+            : (words.state[t.state] ?? t.state);
   const facts = [
     words.kind[t.kind] ?? t.kind,
     agentShown(t.agent),
@@ -324,20 +357,22 @@ function TaskRow({
   ].filter(Boolean);
   return (
     <li data-testid="details-background" data-state={t.state} className="text-aui-sm">
-      <div className="flex min-h-9 items-center gap-2 rounded-aui pr-2.5 hover:bg-aui-hover">
+      <div className="flex min-h-9 items-center gap-2 rounded-aui pr-(--row-x,0.625rem) hover:bg-aui-hover">
         <button
           type="button"
           aria-expanded={expanded}
           title={t.text}
           onClick={onExpand}
-          className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-aui pl-2.5 text-left text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-aui pl-(--row-x,0.625rem) text-left text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
         >
           <span aria-hidden className={markSlot}>
-            {kindMark[t.kind]}
+            <TaskMark task={t} />
           </span>
           <span className="min-w-0 truncate">{t.text}</span>
         </button>
-        <span className={`shrink-0 text-aui-xs ${stateWords[stateTone[t.state] ?? "neutral"]}`}>
+        <span
+          className={`shrink-0 text-aui-xs ${stateWords[waiting ? "warn" : (stateTone[t.state] ?? "neutral")]}`}
+        >
           {stands}
         </span>
         {running && !command?.stopping && (

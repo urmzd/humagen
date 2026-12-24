@@ -344,7 +344,7 @@ const week = {
   scopes: [],
 };
 
-test("Who coordinates names the agent that answers the session and where that is set", () => {
+test("Agents names the one that answers the session first, and where that is set", async () => {
   const from = defaultCopy.workbench.coordination.from;
   assert.equal(coordinatorFrom("thread"), from.thread);
   assert.equal(coordinatorFrom("client"), from.client);
@@ -372,24 +372,22 @@ test("Who coordinates names the agent that answers the session and where that is
       />,
     );
   details({ agent: "lead", from: "thread" });
-  const section = screen.getByRole("region", { name: defaultCopy.workbench.coordination.title });
+  const agents = { name: defaultCopy.details.agents };
+  const section = await screen.findByRole("region", agents);
   assert.match(section.textContent ?? "", new RegExp(`Lead${from.thread}`));
   // Not the entry agent from the branding: the session's own answer.
   assert.doesNotMatch(section.textContent ?? "", /Humagen/);
   cleanup();
   details({ agent: "humagen", from: "project:~" });
   assert.match(
-    screen.getByRole("region", { name: defaultCopy.workbench.coordination.title }).textContent ??
-      "",
+    (await screen.findByRole("region", agents)).textContent ?? "",
     new RegExp(from.workspace),
   );
   cleanup();
   // Nobody coordinates: no agent is named in its place.
   details(undefined);
-  assert.equal(
-    screen.queryByRole("region", { name: defaultCopy.workbench.coordination.title }),
-    null,
-  );
+  await screen.findByRole("region", { name: defaultCopy.details.environment });
+  assert.equal(screen.queryByRole("region", agents), null);
 });
 
 test("a repository with automatic review on warns when Review is not installed, and Install Review opens it in the Store", async () => {
