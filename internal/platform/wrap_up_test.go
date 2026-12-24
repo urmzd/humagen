@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/urmzd/humagen-sdk/agent/agenttest"
+
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	github "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 
@@ -154,5 +156,62 @@ func TestARunNotAskedForAReviewKeepsItsToolsAtItsLastStep(t *testing.T) {
 	}
 	if b := completedOf(t, p, r.ID); !b.Forced || strings.Contains(b.ForcedReason, "wrap-up") {
 		t.Errorf("the completed event = %+v, want it forced by the call at the limit, not at a wrap-up step", b)
+	}
+}
+
+// A reviewer that parks on submit_review at its last step resumes the
+// persisted batch at that same step, rather than acquiring another full
+// turn. The approved tool call still posts only an incomplete review.
+func TestAReviewerParkedAtItsLastStepResumesAtTheWrapUpStep(t *testing.T) {
+	f := &fakes{}
+	c := &cast{
+		continues: true,
+		says: map[string][][]sdktypes.Delta{"reviewer": {
+			agenttest.ToolCallResponse("l0", "lookup", map[string]any{"file": "retry.go"}),
+			submit("s1", "approve"),
+			say("I submitted my incomplete review."),
+		}},
+		tools: map[string][]string{"reviewer": {"lookup", platform.ToolSubmitReview}},
+		shape: map[string]func(*wire.AgentSpec){"reviewer": func(s *wire.AgentSpec) {
+			s.MaxSteps = 2
+			s.Approvals = []string{platform.ToolSubmitReview}
+			s.Review.Approve = wire.ReviewApproveWhenClean
+		}},
+	}
+	cfg := f.config()
+	lookup := withLookup()
+	cfg.Ext.Catalogs, cfg.Limits = lookup.Ext.Catalogs, lookup.Limits
+	p, fake := reviewStageWith(t, f, c, cfg)
+	seePeople(t, p, admin)
+	tag := wire.NewEvent(wire.Raise{ID: "review-wrap-up-park", Tenant: tenant, Agent: "reviewer", Origin: "github", Channel: "github://acme/site/pull/7?head_sha=" + reviewedHead, Text: "Review this pull request"})
+	wire.SetShape(&tag, wire.ShapeReview)
+	wire.SetGitHubHeadSHA(&tag, reviewedHead)
+	wire.SetMeta(&tag, runs.MetaClient, "gh")
+	r, err := p.Invoke(t.Context(), tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parked := await(t, p, r.ID, runs.Parked)
+	m := questionFor(t, p, r.ID)
+	if parked.Question == nil || len(m.Parts) != 1 || m.Parts[0].Question == nil || m.Parts[0].Question.Tool == nil || m.Parts[0].Question.Tool.Name != platform.ToolSubmitReview {
+		t.Fatalf("the review parked on %+v; want submit_review", m.Parts)
+	}
+	if len(fake.SubmittedReviews()) != 0 {
+		t.Fatal("the review posted before the tool was approved")
+	}
+	if _, err := p.AnswerQuestion(t.Context(), admin, r.ID, parked.Question.ID, platform.QuestionAnswer{Action: platform.ActApprove}); err != nil {
+		t.Fatal(err)
+	}
+	done := awaitEnded(t, p, r.ID)
+	if done.Status != runs.Completed || !done.Forced || done.Review == nil || done.Review.Event != "COMMENT" {
+		t.Fatalf("the resumed review = %+v; want a completed, forced review with a comment", done)
+	}
+	posted := fake.SubmittedReviews()
+	if len(posted) != 1 || posted[0].Review.Event != "COMMENT" || !strings.Contains(posted[0].Review.Body, "This review stopped at its step limit.") {
+		t.Fatalf("posted %+v; want exactly one comment that says it stopped at the step limit", posted)
+	}
+	turns := c.turns("reviewer")
+	if len(turns) != 3 || !slices.Equal(turns[1].tools, []string{platform.ToolSubmitReview}) || len(turns[2].tools) != 0 {
+		t.Fatalf("the model was offered %+v; want an ordinary step, wrap-up step, then forced answer without tools", turns)
 	}
 }
