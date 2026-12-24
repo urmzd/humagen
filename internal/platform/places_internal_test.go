@@ -75,7 +75,10 @@ func newPrimarySlack(t *testing.T) *primarySlack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = b.p.Close() })
+	t.Cleanup(func() {
+		b.p.titling.Wait() // naming sends through the transport the guard's fake puts back
+		_ = b.p.Close()
+	})
 	b.p.asked = nil
 	if b.c, err = b.p.ApplySlackApp(b.ctx, tenant, "file", SlackApp{Team: team, Machine: SlackAppMachine(team)}); err != nil {
 		t.Fatal(err)
