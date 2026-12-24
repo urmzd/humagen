@@ -1640,8 +1640,10 @@ test("a review's pinned evidence opens the cited lines in place, read through th
   const excerpt = document.getElementById(chip.getAttribute("aria-controls") ?? "") as HTMLElement;
   await waitFor(() => assert.equal(excerpt.querySelectorAll("tr").length, 13));
   const rows = excerpt.querySelectorAll("tr");
-  // Highlighted: the comment and the number are their own spans.
-  assert.ok(rows[0]?.querySelector("span.italic")?.textContent?.startsWith("// note"));
+  // Highlighted once the language is read: the comment is a span of its own colour.
+  await waitFor(() =>
+    assert.equal(rows[0]?.querySelector('span[style*="token-comment"]')?.textContent, "// note"),
+  );
   assert.equal(excerpt.querySelectorAll("tr[data-cited]").length, 7);
   assert.equal(rows[0]?.querySelector("td")?.textContent, "295");
   assert.equal(rows[3]?.textContent, "298\tline(298) // note");

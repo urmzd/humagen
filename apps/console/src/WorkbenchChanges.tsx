@@ -8,21 +8,19 @@ import {
   RefreshIcon,
   TrashIcon,
 } from "@humagen/renderweb";
+import { DiffCounts, DiffPath, DiffTable } from "@humagen/web";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ApiError } from "./api.ts";
 import { follow } from "./cards.tsx";
 import { ago, bytes } from "./format.ts";
 import { href } from "./route.ts";
-import { button, LoadMore, Segmented, SkeletonRows } from "./ui.tsx";
+import { button, Segmented, SkeletonRows } from "./ui.tsx";
 import type { WorkbenchTabProps } from "./workbench.ts";
 import {
   type ChangedFile,
   type Compare,
   comparison,
-  DIFF_PAGE,
-  type DiffRow,
   diffText,
-  type FileDiff,
   fileDiff,
   LARGE_FILE_BYTES,
   previousText,
@@ -85,77 +83,6 @@ type Read =
   | { kind: "large" }
   | { kind: "gone" }
   | { kind: "failed"; message: string };
-
-/** The rows of a comparison, as a table: old number, new number, sign, text. */
-function DiffTable({ path, diff }: { path: string; diff: FileDiff }) {
-  const [shown, setShown] = useState(DIFF_PAGE);
-  const rows = diff.rows.slice(0, shown);
-  const row = (line: DiffRow, index: number) => {
-    if (line.kind === "fold")
-      return (
-        <tr key={`fold:${index}`} className="bg-aui-hover text-aui-muted">
-          <td colSpan={4} className="px-3 py-0.5 font-aui-sans">
-            {words.fold(line.count)}
-          </td>
-        </tr>
-      );
-    const tone =
-      line.kind === "add" ? "bg-aui-ok/15" : line.kind === "remove" ? "bg-aui-bad/15" : "";
-    return (
-      <tr key={`${index}:${line.oldLine}:${line.newLine}`} data-line={line.kind} className={tone}>
-        <td className="w-12 select-none px-2 text-right align-top text-aui-muted">
-          {line.oldLine ?? ""}
-        </td>
-        <td className="w-12 select-none border-aui-border border-r px-2 text-right align-top text-aui-muted">
-          {line.newLine ?? ""}
-        </td>
-        <td className="w-7 select-none px-2 align-top font-semibold text-aui-fg">
-          <span aria-hidden>{line.kind === "add" ? "+" : line.kind === "remove" ? "−" : ""}</span>
-          <span className="sr-only">
-            {line.kind === "add"
-              ? words.lineAdded
-              : line.kind === "remove"
-                ? words.lineRemoved
-                : ""}
-          </span>
-        </td>
-        <td className="whitespace-pre pr-4 text-aui-fg">{line.text || " "}</td>
-      </tr>
-    );
-  };
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <section
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a keyboard reader must be able to scroll the comparison
-        tabIndex={0}
-        aria-label={words.diffFor(path)}
-        data-testid="changes-diff"
-        className="aui-scroll max-h-[60dvh] min-w-0 overflow-auto rounded-aui border border-aui-border bg-aui-code outline-none focus-visible:ring-2 focus-visible:ring-aui-accent focus-visible:ring-inset"
-      >
-        <table className="w-full border-collapse font-aui-mono text-aui-base leading-6">
-          <thead className="sr-only">
-            <tr>
-              <th>{words.oldLine}</th>
-              <th>{words.newLine}</th>
-              <th>{words.change}</th>
-              <th>{words.text}</th>
-            </tr>
-          </thead>
-          <tbody>{rows.map(row)}</tbody>
-        </table>
-      </section>
-      {diff.rows.length > shown && (
-        <LoadMore
-          busy={false}
-          label={words.more}
-          className="self-start"
-          onMore={() => setShown((n) => n + DIFF_PAGE)}
-        />
-      )}
-      {diff.truncated && diff.rows.length <= shown && <p className={quiet}>{words.truncated}</p>}
-    </div>
-  );
-}
 
 /**
  * The second step of putting a file back or deleting it, in place: the
@@ -394,27 +321,20 @@ function FileChanges({
           {diff.error}
         </p>
       )}
-      {diff && !diff.error && diff.rows.length === 0 && <p className={quiet}>{words.same}</p>}
-      {diff && !diff.error && diff.rows.length > 0 && (
+      {diff && !diff.error && !diff.file && <p className={quiet}>{words.same}</p>}
+      {diff?.file && (
         <>
           <p className="flex flex-wrap items-center gap-x-3 text-aui-base">
-            <span className="font-medium text-aui-fg">
-              <span aria-hidden>
-                <span className="text-aui-ok">+</span>
-                {diff.added}
-              </span>
-              <span className="sr-only">{words.linesAdded(diff.added)}</span>
-            </span>
-            <span className="font-medium text-aui-fg">
-              <span aria-hidden>
-                <span className="text-aui-bad">−</span>
-                {diff.removed}
-              </span>
-              <span className="sr-only">{words.linesRemoved(diff.removed)}</span>
-            </span>
+            <DiffCounts additions={diff.added} deletions={diff.removed} />
             {mode === "all" && !gone && <span className="text-aui-muted">{words.noEarlier}</span>}
           </p>
-          <DiffTable key={`${mode}:${revision}`} path={file.path} diff={diff} />
+          <div
+            data-testid="changes-diff"
+            className="min-w-0 overflow-clip rounded-aui border border-aui-border"
+          >
+            <DiffTable file={diff.file} label={words.diffFor(file.path)} />
+          </div>
+          {diff.truncated && <p className={quiet}>{words.truncated}</p>}
         </>
       )}
       {!gone && (
@@ -598,9 +518,7 @@ export function WorkbenchChanges({
                   <span aria-hidden className="shrink-0 text-aui-muted">
                     {open ? <ChevronDownIcon size={16} /> : <ChevronRightIcon size={16} />}
                   </span>
-                  <span className="min-w-0 break-all font-aui-mono text-aui-base text-aui-fg">
-                    {file.path}
-                  </span>
+                  <DiffPath path={file.path} />
                 </span>
                 <span className="flex shrink-0 flex-wrap items-center gap-x-3 pl-6">
                   <State state={file.state} />

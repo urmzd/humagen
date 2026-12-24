@@ -1,162 +1,220 @@
+import { startTransition, useEffect, useState } from "react";
+import type { HighlighterCore } from "shiki/core";
+
 /**
- * A small, line-at-a-time highlighter for code excerpts: comments, strings,
- * numbers and keywords, chosen by the file's extension. It never runs or
- * parses the code, and a line it cannot read is plain text. A block comment or
- * string that spans lines is read from the excerpt's first line on, so lines
- * cut from the middle of one may be coloured as code; the text stays exact.
+ * Syntax colour for code a person reads: a diff, a file, a block in an answer,
+ * the lines a review cites. Shiki reads it with its JavaScript engine, as
+ * shadcn/ui's Code Block does. The engine and each language are read on first
+ * use, so a page with no code loads neither. Until they are read, for a
+ * language that is not listed, and past the size bound, the code is plain: the
+ * text and its layout are the same either way.
+ *
+ * The colours are the theme's `--aui-syntax-*` tokens, so light and dark need
+ * no second pass. Nothing here runs the code.
  */
 
-export type TokenKind = "plain" | "comment" | "string" | "number" | "keyword";
 export interface Token {
-  kind: TokenKind;
   text: string;
+  /** A `var(--aui-syntax-*)`; absent for plain text. */
+  color?: string;
 }
 
-interface Grammar {
-  line: string[];
-  block?: [string, string];
-  quotes: string[];
-  keywords: Set<string>;
-}
+/** Code past either bound is drawn plain: colour is not worth the wait there. */
+const MAX_CHARS = 200_000;
+const MAX_LINES = 4000;
+/** Lines read before the page may take a turn, so a long file never holds up typing. */
+const SLICE_LINES = 10;
+const SLICE_MS = 8;
 
-const words = (s: string) => new Set(s.split(/\s+/));
-const C_LIKE = { line: ["//"], block: ["/*", "*/"] as [string, string] };
-
-const GRAMMARS: Record<string, Grammar> = {
-  go: {
-    ...C_LIKE,
-    quotes: ['"', "'", "`"],
-    keywords: words(
-      "break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var nil true false",
-    ),
-  },
-  ts: {
-    ...C_LIKE,
-    quotes: ['"', "'", "`"],
-    keywords: words(
-      "as async await break case catch class const continue default delete do else enum export extends false finally for from function if import in instanceof interface let new null of return static super switch this throw true try type typeof undefined var void while yield",
-    ),
-  },
-  rust: {
-    ...C_LIKE,
-    quotes: ['"'],
-    keywords: words(
-      "as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while",
-    ),
-  },
-  py: {
-    line: ["#"],
-    quotes: ['"', "'"],
-    keywords: words(
-      "and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield",
-    ),
-  },
-  sh: {
-    line: ["#"],
-    quotes: ['"', "'"],
-    keywords: words(
-      "if then else elif fi for while do done case esac function in return local export",
-    ),
-  },
-  yaml: { line: ["#"], quotes: ['"', "'"], keywords: words("true false null") },
+// Named one by one: the bundler splits each into its own file, and only these ship.
+const languages = {
+  bash: () => import("shiki/langs/bash.mjs"),
+  c: () => import("shiki/langs/c.mjs"),
+  csharp: () => import("shiki/langs/csharp.mjs"),
+  css: () => import("shiki/langs/css.mjs"),
+  diff: () => import("shiki/langs/diff.mjs"),
+  docker: () => import("shiki/langs/docker.mjs"),
+  go: () => import("shiki/langs/go.mjs"),
+  graphql: () => import("shiki/langs/graphql.mjs"),
+  hcl: () => import("shiki/langs/hcl.mjs"),
+  html: () => import("shiki/langs/html.mjs"),
+  ini: () => import("shiki/langs/ini.mjs"),
+  java: () => import("shiki/langs/java.mjs"),
+  javascript: () => import("shiki/langs/javascript.mjs"),
+  json: () => import("shiki/langs/json.mjs"),
+  jsx: () => import("shiki/langs/jsx.mjs"),
+  kotlin: () => import("shiki/langs/kotlin.mjs"),
+  make: () => import("shiki/langs/make.mjs"),
+  markdown: () => import("shiki/langs/markdown.mjs"),
+  php: () => import("shiki/langs/php.mjs"),
+  proto: () => import("shiki/langs/proto.mjs"),
+  python: () => import("shiki/langs/python.mjs"),
+  rust: () => import("shiki/langs/rust.mjs"),
+  scss: () => import("shiki/langs/scss.mjs"),
+  sql: () => import("shiki/langs/sql.mjs"),
+  swift: () => import("shiki/langs/swift.mjs"),
+  toml: () => import("shiki/langs/toml.mjs"),
+  tsx: () => import("shiki/langs/tsx.mjs"),
+  typescript: () => import("shiki/langs/typescript.mjs"),
+  xml: () => import("shiki/langs/xml.mjs"),
+  yaml: () => import("shiki/langs/yaml.mjs"),
 };
-const EXT: Record<string, string> = {
-  go: "go",
-  ts: "ts",
-  tsx: "ts",
-  js: "ts",
-  jsx: "ts",
-  mjs: "ts",
-  java: "ts",
-  kt: "ts",
-  c: "ts",
-  h: "ts",
-  cc: "ts",
-  cpp: "ts",
-  cs: "ts",
-  swift: "ts",
+export type Language = keyof typeof languages;
+
+/** What a file's ending, or a fence's word, is short for. A language's own name needs no entry. */
+const aliases: Record<string, Language> = {
+  bazel: "python",
+  cc: "c",
+  cjs: "javascript",
+  cpp: "c",
+  cs: "csharp",
+  cts: "typescript",
+  dockerfile: "docker",
+  gql: "graphql",
+  h: "c",
+  hpp: "c",
+  htm: "html",
+  js: "javascript",
+  json5: "json",
+  jsonc: "json",
+  jsonl: "json",
+  kt: "kotlin",
+  makefile: "make",
+  md: "markdown",
+  mdx: "markdown",
+  mjs: "javascript",
+  mk: "make",
+  mts: "typescript",
+  patch: "diff",
+  py: "python",
   rs: "rust",
-  py: "py",
-  rb: "py",
-  sh: "sh",
-  bash: "sh",
-  zsh: "sh",
-  yaml: "yaml",
+  sh: "bash",
+  shell: "bash",
+  shellscript: "bash",
+  svg: "xml",
+  tf: "hcl",
+  tfvars: "hcl",
+  terraform: "hcl",
+  ts: "typescript",
   yml: "yaml",
-  toml: "yaml",
+  zsh: "bash",
 };
 
-/** The grammar for a path, or undefined when the excerpt is shown plain. */
-function grammarOf(path: string): Grammar | undefined {
-  const name = path.split("/").pop() ?? "";
-  if (name === "Makefile" || name === "Dockerfile") return GRAMMARS.sh;
-  const ext = name.includes(".") ? (name.split(".").pop() ?? "").toLowerCase() : "";
-  const key = EXT[ext];
-  return key ? GRAMMARS[key] : undefined;
+/** The language of a path, a file name or a fence's word, or undefined when it is drawn plain. */
+export function languageOf(name: string | undefined): Language | undefined {
+  const file = name?.split("/").pop()?.trim().toLowerCase() ?? "";
+  const word = file.includes(".") ? (file.split(".").pop() ?? "") : file;
+  if (Object.hasOwn(aliases, word)) return aliases[word];
+  return Object.hasOwn(languages, word) ? (word as Language) : undefined;
 }
 
-/** Tokens per line, in order; joined, each line's tokens are exactly the line. */
-export function highlight(path: string, lines: string[]): Token[][] {
-  const g = grammarOf(path);
-  if (!g) return lines.map((text) => [{ kind: "plain", text }]);
-  let inBlock = false;
-  return lines.map((line) => {
-    const out: Token[] = [];
-    const push = (kind: TokenKind, text: string) => {
-      if (!text) return;
-      const last = out[out.length - 1];
-      if (last && last.kind === kind) last.text += text;
-      else out.push({ kind, text });
-    };
-    let i = 0;
-    while (i < line.length) {
-      if (inBlock && g.block) {
-        const close = line.indexOf(g.block[1], i);
-        if (close === -1) {
-          push("comment", line.slice(i));
-          i = line.length;
-        } else {
-          push("comment", line.slice(i, close + g.block[1].length));
-          i = close + g.block[1].length;
-          inBlock = false;
-        }
-        continue;
-      }
-      const rest = line.slice(i);
-      const lineComment = g.line.find((m) => rest.startsWith(m));
-      if (lineComment) {
-        push("comment", rest);
-        break;
-      }
-      if (g.block && rest.startsWith(g.block[0])) {
-        inBlock = true;
-        push("comment", g.block[0]);
-        i += g.block[0].length;
-        continue;
-      }
-      const ch = line[i] as string;
-      if (g.quotes.includes(ch)) {
-        let j = i + 1;
-        while (j < line.length && line[j] !== ch) j += line[j] === "\\" ? 2 : 1;
-        push("string", line.slice(i, Math.min(j + 1, line.length)));
-        i = Math.min(j + 1, line.length);
-        continue;
-      }
-      const num = /^(?:0x[0-9a-fA-F_]+|\d[\d_]*(?:\.\d+)?)/.exec(rest);
-      if (num && !/[\w$]/.test(line[i - 1] ?? "")) {
-        push("number", num[0]);
-        i += num[0].length;
-        continue;
-      }
-      const word = /^[A-Za-z_$][\w$]*/.exec(rest);
-      if (word) {
-        push(g.keywords.has(word[0]) ? "keyword" : "plain", word[0]);
-        i += word[0].length;
-        continue;
-      }
-      push("plain", ch);
-      i++;
-    }
-    return out;
+const THEME = "humagen";
+let engine: Promise<HighlighterCore> | undefined;
+const read = new Map<Language, Promise<HighlighterCore>>();
+
+function highlighter(language: Language): Promise<HighlighterCore> {
+  let loaded = read.get(language);
+  if (loaded) return loaded;
+  engine ??= Promise.all([import("shiki/core"), import("shiki/engine/javascript")]).then(
+    ([core, regex]) =>
+      core.createHighlighterCore({
+        themes: [core.createCssVariablesTheme({ name: THEME, variablePrefix: "--aui-syntax-" })],
+        langs: [],
+        // A pattern the engine cannot read is left out rather than failing the file.
+        engine: regex.createJavaScriptRegexEngine({ forgiving: true }),
+      }),
+  );
+  loaded = Promise.all([engine, languages[language]()]).then(async ([shiki, grammar]) => {
+    await shiki.loadLanguage(grammar.default);
+    return shiki;
   });
+  read.set(language, loaded);
+  // A file that did not arrive (offline, a new release) is asked for again next time.
+  loaded.catch(() => {
+    read.delete(language);
+    engine = undefined;
+  });
+  return loaded;
+}
+
+const turn = () => new Promise<void>((done) => setTimeout(done, 0));
+
+/**
+ * The tokens of each line, whose texts joined are exactly the line. Read a few
+ * lines at a time, giving the page a turn between them; undefined once `stopped`.
+ */
+export async function highlight(
+  text: string,
+  language: Language,
+  stopped: () => boolean = () => false,
+): Promise<Token[][] | undefined> {
+  const shiki = await highlighter(language);
+  const lines = text.split("\n");
+  const out: Token[][] = [];
+  let grammarState: ReturnType<HighlighterCore["getLastGrammarState"]> | undefined;
+  let since = performance.now();
+  for (let i = 0; i < lines.length; i += SLICE_LINES) {
+    if (stopped()) return undefined;
+    const tokens = shiki.codeToTokensBase(lines.slice(i, i + SLICE_LINES).join("\n"), {
+      lang: language,
+      theme: THEME,
+      grammarState,
+      // A minified line is left plain rather than read for seconds.
+      tokenizeMaxLineLength: 2000,
+    });
+    grammarState = shiki.getLastGrammarState(tokens);
+    for (const line of tokens)
+      out.push(
+        line.map(({ content, color }) =>
+          color && !color.includes("foreground") ? { text: content, color } : { text: content },
+        ),
+      );
+    if (performance.now() - since > SLICE_MS) {
+      await turn();
+      since = performance.now();
+    }
+  }
+  return out;
+}
+
+export interface Highlighted {
+  lines: string[];
+  tokens: Token[][];
+}
+
+/**
+ * The colours of a text named by its path or its fence's word, once read.
+ * While the text grows, as an answer's code does, the lines already read keep
+ * their colour (`lineTokens`) and the new ones are plain until the next pass.
+ */
+export function useHighlight(text: string, name: string | undefined): Highlighted | undefined {
+  const language = languageOf(name);
+  const [done, setDone] = useState<Highlighted & { language: Language }>();
+  useEffect(() => {
+    if (!language || !text || text.length > MAX_CHARS) return;
+    const lines = text.split("\n");
+    if (lines.length > MAX_LINES) return;
+    let live = true;
+    highlight(text, language, () => !live).then(
+      (tokens) => {
+        if (live && tokens) startTransition(() => setDone({ language, lines, tokens }));
+      },
+      // Plain code is the answer to a language that could not be read.
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [text, language]);
+  return done && done.language === language ? done : undefined;
+}
+
+/** A line's tokens when the colours read are of this very line, else undefined. */
+export function lineTokens(
+  highlighted: Highlighted | undefined,
+  index: number | undefined,
+  text: string,
+): Token[] | undefined {
+  if (!highlighted || index === undefined || highlighted.lines[index] !== text) return undefined;
+  return highlighted.tokens[index];
 }

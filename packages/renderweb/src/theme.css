@@ -117,6 +117,26 @@
   --aui-glass-blur: 16px;
   --aui-scrollbar-thumb: oklch(0.7 0 0 / 25%);
 
+  /*
+   * Syntax colour (highlight.ts) and the two sides of a diff (DiffTable). Every
+   * colour is at least 4.5:1 on the code ground, on a changed line and on the
+   * words marked in it, so a comment on a removed line still reads.
+   */
+  --aui-syntax-token-keyword: oklch(0.44 0.19 300);
+  --aui-syntax-token-function: oklch(0.44 0.16 258);
+  --aui-syntax-token-string: oklch(0.42 0.11 152);
+  --aui-syntax-token-string-expression: oklch(0.42 0.11 152);
+  --aui-syntax-token-constant: oklch(0.43 0.1 55);
+  --aui-syntax-token-parameter: oklch(0.3 0.05 55);
+  --aui-syntax-token-comment: oklch(0.42 0 0);
+  --aui-syntax-token-punctuation: oklch(0.38 0 0);
+  --aui-syntax-token-link: oklch(0.44 0.16 258);
+  --aui-syntax-token-inserted: oklch(0.42 0.11 152);
+  --aui-syntax-token-deleted: oklch(0.44 0.16 27);
+  --aui-syntax-token-changed: oklch(0.43 0.1 55);
+  --aui-diff-line: 10%;
+  --aui-diff-word: 18%;
+
   color-scheme: light;
 }
 
@@ -152,6 +172,20 @@
     --aui-glass-shadow: 0 8px 32px oklch(0 0 0 / 0.3);
     --aui-chrome-sheen: 6%;
     --aui-scrollbar-thumb: oklch(0.4 0 0 / 50%);
+    --aui-syntax-token-keyword: oklch(0.82 0.11 305);
+    --aui-syntax-token-function: oklch(0.83 0.09 250);
+    --aui-syntax-token-string: oklch(0.85 0.11 152);
+    --aui-syntax-token-string-expression: oklch(0.85 0.11 152);
+    --aui-syntax-token-constant: oklch(0.86 0.1 75);
+    --aui-syntax-token-parameter: oklch(0.9 0.04 75);
+    --aui-syntax-token-comment: oklch(0.8 0 0);
+    --aui-syntax-token-punctuation: oklch(0.84 0 0);
+    --aui-syntax-token-link: oklch(0.83 0.09 250);
+    --aui-syntax-token-inserted: oklch(0.85 0.11 152);
+    --aui-syntax-token-deleted: oklch(0.84 0.1 27);
+    --aui-syntax-token-changed: oklch(0.86 0.1 75);
+    --aui-diff-line: 14%;
+    --aui-diff-word: 22%;
     color-scheme: dark;
   }
 }
@@ -187,6 +221,20 @@
   --aui-glass-shadow: 0 8px 32px oklch(0 0 0 / 0.3);
   --aui-chrome-sheen: 6%;
   --aui-scrollbar-thumb: oklch(0.4 0 0 / 50%);
+  --aui-syntax-token-keyword: oklch(0.82 0.11 305);
+  --aui-syntax-token-function: oklch(0.83 0.09 250);
+  --aui-syntax-token-string: oklch(0.85 0.11 152);
+  --aui-syntax-token-string-expression: oklch(0.85 0.11 152);
+  --aui-syntax-token-constant: oklch(0.86 0.1 75);
+  --aui-syntax-token-parameter: oklch(0.9 0.04 75);
+  --aui-syntax-token-comment: oklch(0.8 0 0);
+  --aui-syntax-token-punctuation: oklch(0.84 0 0);
+  --aui-syntax-token-link: oklch(0.83 0.09 250);
+  --aui-syntax-token-inserted: oklch(0.85 0.11 152);
+  --aui-syntax-token-deleted: oklch(0.84 0.1 27);
+  --aui-syntax-token-changed: oklch(0.86 0.1 75);
+  --aui-diff-line: 14%;
+  --aui-diff-word: 22%;
   color-scheme: dark;
 }
 [data-theme="light"] {
@@ -2145,4 +2193,29 @@
 }
 .group\/message:focus {
   outline: none;
+}
+
+/*
+ * A diff (DiffTable). A changed line is tinted, with a bar in its gutter and a
+ * sign beside its number, so it never rests on colour alone; the words that
+ * changed in it are tinted once more.
+ */
+.aui-diff [data-line="add"] {
+  --aui-diff-tone: var(--aui-ok);
+}
+.aui-diff [data-line="remove"] {
+  --aui-diff-tone: var(--aui-bad);
+}
+.aui-diff :is([data-line="add"], [data-line="remove"]) {
+  background-color: color-mix(in oklab, var(--aui-diff-tone) var(--aui-diff-line), transparent);
+}
+.aui-diff [data-line="add"][data-gutter],
+.aui-diff [data-line="remove"][data-gutter],
+.aui-diff [data-line="add"] > [data-gutter],
+.aui-diff [data-line="remove"] > [data-gutter] {
+  box-shadow: inset 3px 0 0 var(--aui-diff-tone);
+}
+.aui-diff [data-mark] {
+  border-radius: 2px;
+  background-color: color-mix(in oklab, var(--aui-diff-tone) var(--aui-diff-word), transparent);
 }
