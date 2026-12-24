@@ -120,7 +120,6 @@ export const MONITOR_TABS: MonitorTab[] = ["overview", "rules", "health"];
 
 /** The Directory: who and what is in the workspace, for everyone in it. */
 export type DirectoryTab = "people" | "agents" | "projects";
-export const DIRECTORY_TABS: DirectoryTab[] = ["people", "agents", "projects"];
 
 /**
  * What a project is for, as the Projects page narrows to it with `?kind=`:
