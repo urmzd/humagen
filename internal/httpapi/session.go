@@ -62,6 +62,8 @@ type Authn struct {
 	// log says what a page may not, such as a code that could not be mailed.
 	// Nil is the process's own.
 	log *slog.Logger
+	// look is the deployment's own part of the sign-in pages this server draws.
+	look signInLook
 	// record does a change to a person's sign-ins between its audit records.
 	record func(who auth.Principal, change audit.Change, do func() error) error
 	// Secure marks cookies Secure and gives them the __Host- prefix. It is
@@ -443,11 +445,11 @@ func (a *Authn) handleCallback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if outsider && l.CLI != nil {
-			a.cliProblem(w, r, l.CLI, "outsider", "that account is in no organization that may sign in here", http.StatusForbidden)
+			a.cliProblem(w, r, l.CLI, "outsider", "that account may not sign in here", http.StatusForbidden)
 			return
 		}
 		if outsider {
-			a.signInProblem(w, r, "outsider", "that account is in no organization that may sign in here", http.StatusForbidden)
+			a.signInProblem(w, r, "outsider", "that account may not sign in here", http.StatusForbidden)
 			return
 		}
 		if l.CLI != nil {

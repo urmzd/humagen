@@ -1,9 +1,9 @@
 import { defaultCopy } from "@humagen/components";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, call, type OwnSignIn } from "./api.ts";
+import { providerIcon } from "./providerIcon.tsx";
 import { SettingRow } from "./SettingsParts.tsx";
 import { signInAdded } from "./signInProblem.ts";
-import { providerIcon } from "./TitleCard.tsx";
 import { boxedRows, button, Problem } from "./ui.tsx";
 
 const path = "/api/v1/me/sign-ins";

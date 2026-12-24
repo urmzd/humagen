@@ -4184,6 +4184,19 @@ export const defaultCopy = {
     soon: "You’re signed in. A workspace admin needs to grant you access.",
     signOut: "Sign Out",
     signIn: "Sign In",
+    /** After Sign Out, on the sign-in card. */
+    signedOut: "You’re signed out.",
+    /** The same, for someone who may still be signed in to the provider that let them in. */
+    signedOutHere: (provider = "your identity provider") =>
+      `You’re signed out. On a shared computer, sign out of ${provider} too.`,
+    /** The browser is signed out, and the server still holds the session. */
+    sessionKept:
+      "This browser is signed out, but the server could not end the session. It ends within 24 hours.",
+    /** Sign Out did not reach the server. */
+    signOutFailed:
+      "Sign-out did not finish, so you may still be signed in here. Check your connection, then try again.",
+    /** Beside the way to sign in this browser chose last. */
+    lastUsed: "Last used",
     /** Each way to sign in, when the server offers several. */
     continueWith: (provider: string) => `Continue with ${provider}`,
     /** In place of the console when the server cannot be reached, with a way to try again. */
@@ -4195,7 +4208,7 @@ export const defaultCopy = {
       expired: "This sign-in took too long and expired. Sign in again.",
       refused: "Your identity provider did not sign you in.",
       unverified: "This sign-in could not be verified. Sign in again.",
-      outsider: "That account is in no organization that may sign in here.",
+      outsider: "That account may not sign in here. Use another, or ask an admin.",
       tailnet: "Open this page from your own device on the tailnet.",
       iap: "Open this page at its own address, where Google signs you in.",
       unavailable: "Sign-in is unavailable right now. Try again in a moment.",
@@ -4221,7 +4234,7 @@ export const defaultCopy = {
       unverified: "That sign-in could not be verified, so nothing was added.",
       stale:
         "Google did not verify a fresh sign-in. Sign out of Google in this browser. Then choose Add and sign in to the same Google account.",
-      outsider: "That account is in no organization that may sign in here.",
+      outsider: "That account may not sign in here. Use another, or ask an admin.",
       taken: "That account signs in somebody else here, or you added another one.",
       elsewhere: "Your session ended before the sign-in was added. Add it again.",
       account: "You signed in as somebody else, so nothing was added.",

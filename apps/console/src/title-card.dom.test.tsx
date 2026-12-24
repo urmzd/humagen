@@ -7,7 +7,8 @@ import { BOOT_ID } from "./boot.ts";
 import { servedBranding } from "./branding.ts";
 import { stubFetch } from "./dom.ts";
 import { clearDrafts } from "./drafts.ts";
-import { Splash, TitleIntro } from "./pages.ts";
+import { keepLastSignIn, lastSignIn } from "./lastSignIn.ts";
+import { SignedOut, Splash, TitleIntro } from "./pages.ts";
 
 /*
  * The first paint's mark (boot.ts) and the title cards, in a DOM: the mark
@@ -18,12 +19,15 @@ import { Splash, TitleIntro } from "./pages.ts";
 let net: ReturnType<typeof stubFetch> | undefined;
 const realPreload = Splash.preload;
 const realIntroPreload = TitleIntro.preload;
+const realCard = { preload: SignedOut.preload, loaded: SignedOut.loaded };
 afterEach(() => {
   cleanup();
   net?.restore();
   net = undefined;
   Splash.preload = realPreload;
   TitleIntro.preload = realIntroPreload;
+  Object.assign(SignedOut, realCard);
+  keepLastSignIn(null);
   document.getElementById(BOOT_ID)?.remove();
   for (const m of document.head.querySelectorAll('meta[name^="humagen-logo"]')) m.remove();
   clearDrafts();
@@ -209,4 +213,100 @@ test("the platform not reachable draws the logo it can, and an empty place where
   logo?.dispatchEvent(new Event("error"));
   assert.equal(logo?.style.visibility, "hidden");
   assert.ok(screen.getByRole("button", { name: defaultCopy.splash.tryAgain }));
+});
+
+const ways = {
+  providers: [
+    { id: "sso", name: "Okta" },
+    { id: "google", name: "Google" },
+    { id: "email", name: "Email" },
+  ],
+};
+const signedOutBy = {
+  "GET /api/v1/me": () => nobody,
+  "GET /api/v1/branding": () => servedBranding("Humagen"),
+  "GET /auth/providers": () => ways,
+};
+
+test("the card marks the way this browser signed in with last, until it fails", async () => {
+  window.history.replaceState(null, "", "/");
+  const said = defaultCopy.splash;
+  net = stubFetch({
+    "GET /api/v1/me": () => new Response("{}", { status: 401 }),
+    "GET /auth/providers": () => ways,
+  });
+  render(<App />);
+  const google = await screen.findByRole("link", { name: said.continueWith("Google") });
+  assert.equal(screen.queryByText(said.lastUsed), null);
+  google.addEventListener("click", (e) => e.preventDefault());
+  fireEvent.click(google);
+  assert.equal(lastSignIn(), "google");
+  cleanup();
+
+  render(<App />);
+  await screen.findByRole("link", { name: `${said.continueWith("Google")} ${said.lastUsed}` });
+  assert.ok(screen.getByRole("link", { name: said.continueWith("Okta") }));
+  cleanup();
+
+  // The one it came back from without signing in is no way to recommend.
+  render(<App problem={said.problems.outsider} />);
+  await screen.findByRole("link", { name: said.continueWith("Google") });
+  assert.equal(screen.queryByText(said.lastUsed), null);
+  assert.equal(lastSignIn(), null);
+});
+
+test("Sign Out says so, and where the person may still be signed in", async () => {
+  const said = defaultCopy.splash;
+  for (const [last, line] of [
+    ["google", said.signedOutHere("Google")],
+    ["email", said.signedOut],
+    [null, said.signedOutHere()],
+  ] as const) {
+    window.history.replaceState(null, "", "/");
+    keepLastSignIn(last);
+    net = stubFetch({ ...signedOutBy, "POST /auth/logout": () => undefined });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: said.signOut }));
+    await screen.findByText(line);
+    assert.ok(screen.getByRole("link", { name: new RegExp(said.continueWith("Okta")) }));
+    cleanup();
+    net.restore();
+    net = undefined;
+  }
+});
+
+test("a sign-out that did not happen is never called one, and can be tried again", async () => {
+  window.history.replaceState(null, "", "/");
+  const said = defaultCopy.splash;
+  let answer = () => new Response("bad gateway", { status: 502 });
+  net = stubFetch({ ...signedOutBy, "POST /auth/logout": () => answer() });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: said.signOut }));
+  await screen.findByText(said.signOutFailed);
+  assert.equal(screen.queryByRole("link", { name: /Continue with|Sign In/ }), null);
+
+  // The server could not end the session, and this browser has let go of it.
+  answer = () =>
+    new Response(JSON.stringify({ code: "session_not_removed", detail: "it ends at its time" }), {
+      status: 503,
+      headers: { "Content-Type": "application/problem+json" },
+    });
+  fireEvent.click(screen.getByRole("button", { name: said.tryAgain }));
+  await screen.findByText(said.sessionKept);
+  assert.ok(screen.getByRole("link", { name: said.continueWith("Okta") }));
+});
+
+test("signing in never waits on the card's code", async () => {
+  window.history.replaceState(null, "", "/runs");
+  SignedOut.preload = () => Promise.resolve();
+  SignedOut.loaded = () => false;
+  net = stubFetch({
+    "GET /api/v1/me": () => new Response("{}", { status: 401 }),
+    "GET /auth/providers": () => ways,
+  });
+  render(<App />);
+  const signIn = await screen.findByRole<HTMLAnchorElement>("link", {
+    name: defaultCopy.splash.signIn,
+  });
+  assert.equal(new URL(signIn.href).searchParams.get("return_to"), "/runs");
 });

@@ -129,7 +129,7 @@ with the same status, and it does not change.
 | <a id="sign_in_iap"></a>`sign_in_iap` | `401` | Under Identity-Aware Proxy sign-in, the proxy did not vouch for the caller. |
 | <a id="sign_in_in_use"></a>`sign_in_in_use` | `409` | The browser is signed in the way it would remove. Sign in another way first. |
 | <a id="sign_in_not_added"></a>`sign_in_not_added` | `403` | The other way to sign in was not added. `detail` says why. |
-| <a id="sign_in_outsider"></a>`sign_in_outsider` | `403` | The account is in no organization or workspace whose members may sign in. |
+| <a id="sign_in_outsider"></a>`sign_in_outsider` | `403` | The account is not one of those the server lets sign in: by its organization, workspace, domain or address. |
 | <a id="sign_in_provider_unknown"></a>`sign_in_provider_unknown` | `400` | The server does not offer that way to sign in. |
 | <a id="sign_in_refused"></a>`sign_in_refused` | `403` | The identity provider refused the sign-in. |
 | <a id="sign_in_tailnet"></a>`sign_in_tailnet` | `401` | Under Tailscale sign-in, the tailnet did not vouch for the caller. |

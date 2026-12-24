@@ -7,9 +7,10 @@ import { CARD_LIFT, CARD_MARK } from "./boot.ts";
 import { bootMarkup } from "./bootPage.ts";
 import { brandCopy, servedBranding } from "./branding.ts";
 import { TitleIntro } from "./pages.ts";
+import { SignedOut } from "./SignedOut.tsx";
 import { Splash } from "./Splash.tsx";
 import { signInProblemLine } from "./signInProblem.ts";
-import { SignedOut, TitleCard } from "./TitleCard.tsx";
+import { TitleCard } from "./TitleCard.tsx";
 
 // The signed-out card plays its intro once the code is read, as the console reads it on Sign Out.
 await TitleIntro.preload();
@@ -225,6 +226,20 @@ test("signed out, the card is the name and the way back in, with no line to read
   assert.match(html, /<a [^>]*href="\/auth\/login\?return_to=%2F"[^>]*>Sign In<\/a>/);
   // The line's room is kept under Sign In, so the mark stands where it does on every card.
   assert.match(classesOf(html, "splash-way"), /\bmb-16\b/);
+});
+
+test("a card after Sign Out says so from the first frame, and the mark stands where it was", () => {
+  const html = signedOut({ out: true });
+  // Under what to do and not in the card the intro moves, so nobody waits for it.
+  assert.match(html, /mark-intro/);
+  assert.match(html, /<p role="status"[^>]*>You’re signed out\./);
+  assert.ok(html.indexOf('role="status"') > html.indexOf(">Sign In<"));
+  assert.doesNotMatch(html, /<p class="[^"]*splash-soon/);
+  assert.equal(classesOf(html, "splash-way"), classesOf(signedOut(), "splash-way"));
+  // What went wrong is said in its stead, at once and on the still card.
+  const kept = signedOut({ out: true, line: defaultCopy.splash.sessionKept });
+  assert.doesNotMatch(kept, /mark-intro|role="status"/);
+  assert.match(text(kept), /could not end the session/);
 });
 
 test("several ways to sign in are each a link, the server's own first, with the mark where it was", () => {

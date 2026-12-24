@@ -209,7 +209,9 @@ no permission, grants nothing.
   the API audience. A token issued to the web client is refused.
 - **Sessions are server-side.** The cookie is a random 256-bit id, `HttpOnly`,
   `SameSite=Lax`, and `Secure` with the `__Host-` prefix whenever the public
-  URL is https. Signing out deletes the session on the server.
+  URL is https. Signing out deletes the session on the server. It
+  does not end the person's session at their provider, and the card after it
+  says so: on a shared computer they sign out there too.
 - **Sign-in is bound to the browser that started it.** State is checked against
   a cookie, the nonce is checked in the ID token, and the code exchange carries
   the PKCE verifier.

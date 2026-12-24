@@ -1,14 +1,11 @@
-import { defaultCopy } from "@humagen/components";
-import { GitHubIcon, GoogleIcon, MailIcon, SlackIcon } from "@humagen/renderweb";
 import { HumagenMark } from "@humagen/web/HumagenMark";
-import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
-import type { Branding, SignInProvider } from "./api.ts";
+import { type CSSProperties, type ReactNode, useEffect } from "react";
+import type { Branding } from "./api.ts";
 import { BrandMark } from "./BrandMark.tsx";
 import { CARD_LIFT, CARD_MARK, CARD_NAME, CARD_NAME_GAP } from "./boot.ts";
 import { servedBranding } from "./branding.ts";
-import { TitleIntro } from "./pages.ts";
+import { SignedOut, TitleIntro } from "./pages.ts";
 import { syncThemeColor } from "./standalone.ts";
-import { button, primary } from "./ui.tsx";
 
 const cardName =
   "text-[calc(var(--splash-mark)*var(--splash-name))] leading-none font-semibold tracking-tight text-aui-fg";
@@ -122,72 +119,13 @@ export function CardFrame({
   );
 }
 
-export function preloadSignOutIntro(branding?: Branding | null) {
+/** Read what Sign Out ends at, ahead of it: the card, and the intro where one plays. */
+export function preloadSignOut(branding?: Branding | null) {
+  void SignedOut.preload();
   if (
     !branding?.logo &&
     !servedBranding().logo &&
     !window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
     void TitleIntro.preload();
-}
-
-/** A provider's own mark, for the ones the console knows. */
-export function providerIcon(id: string, size = 16): ReactNode {
-  if (id === "google") return <GoogleIcon size={size} />;
-  if (id === "github") return <GitHubIcon size={size} />;
-  if (id === "slack") return <SlackIcon size={size} />;
-  if (id === "email") return <MailIcon size={size} />;
-  return null;
-}
-
-/** Signed out. Still after a failed sign-in, with a logo, or before the intro is read. */
-export function SignedOut({
-  branding,
-  signIn,
-  providers = [],
-  line,
-  markless = false,
-}: {
-  branding: Branding;
-  signIn: string;
-  /** The ways to sign in, when there are several; the first is the server's own. */
-  providers?: SignInProvider[];
-  line?: string;
-  markless?: boolean;
-}) {
-  const words = defaultCopy.splash;
-  // A late read must not replace the focused link on the still card.
-  const [intro] = useState(TitleIntro.loaded);
-  const way =
-    providers.length > 0 ? (
-      // Under the row's top, so the mark stands where it does with one.
-      <ul className="flex w-64 flex-col gap-2 self-start pb-6">
-        {providers.map(({ id, name }, i) => (
-          <li key={id}>
-            <a
-              className={`${i === 0 ? primary : button} w-full`}
-              href={`${signIn}${signIn.includes("?") ? "&" : "?"}provider=${encodeURIComponent(id)}`}
-            >
-              {providerIcon(id)}
-              {words.continueWith(name)}
-            </a>
-          </li>
-        ))}
-      </ul>
-    ) : (
-      <a className={primary} href={signIn}>
-        {words.signIn}
-      </a>
-    );
-  if (!intro || line !== undefined || markless || branding.logo)
-    return (
-      <TitleCard branding={branding} line={line} markless={markless}>
-        {way}
-      </TitleCard>
-    );
-  return (
-    <TitleIntro branding={branding} line={line}>
-      {way}
-    </TitleIntro>
-  );
 }

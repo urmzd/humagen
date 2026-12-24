@@ -248,7 +248,7 @@ var problemKinds = []problemKind{
 	{"sign_in_iap", 401, "Under Identity-Aware Proxy sign-in, the proxy did not vouch for the caller."},
 	{"sign_in_in_use", 409, "The browser is signed in the way it would remove. Sign in another way first."},
 	{"sign_in_not_added", 403, "The other way to sign in was not added. `detail` says why."},
-	{"sign_in_outsider", 403, "The account is in no organization or workspace whose members may sign in."},
+	{"sign_in_outsider", 403, "The account is not one of those the server lets sign in: by its organization, workspace, domain or address."},
 	{"sign_in_provider_unknown", 400, "The server does not offer that way to sign in."},
 	{"sign_in_refused", 403, "The identity provider refused the sign-in."},
 	{"sign_in_tailnet", 401, "Under Tailscale sign-in, the tailnet did not vouch for the caller."},

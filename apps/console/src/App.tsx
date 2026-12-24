@@ -94,6 +94,7 @@ import {
   SettingsFrame,
   SetupTip,
   ShortcutHelp,
+  SignedOut,
   SkillsLibrary,
   Splash,
   Usage,
@@ -135,7 +136,7 @@ import {
   sidebarStartsOpen,
 } from "./sidebarState.ts";
 import { syncThemeColor } from "./standalone.ts";
-import { preloadSignOutIntro, SignedOut, TitleCard } from "./TitleCard.tsx";
+import { preloadSignOut, TitleCard } from "./TitleCard.tsx";
 import { arrive, FIRST_HOLD_MS, settled } from "./transition.ts";
 import {
   type AgentProfile,
@@ -162,12 +163,25 @@ type Session =
   | { state: "loading" }
   // branding is the workspace's, when the person was signed in to one.
   // markless: the workspace had a logo of its own that cannot be drawn signed out.
-  | { state: "signed-out"; problem?: string; markless?: boolean; providers?: SignInProvider[] }
-  | { state: "error"; message: string }
+  // out: they signed out just now.
+  | {
+      state: "signed-out";
+      problem?: string;
+      out?: boolean;
+      markless?: boolean;
+      providers?: SignInProvider[];
+    }
+  | { state: "error"; message: string; retry?: () => void }
   | { state: "ready"; me: Me; branding: Branding };
 
-/** The ways to sign in, or none when the server offers one or cannot say: the card has Sign In then. */
-const signInProviders = () => api.signInProviders().catch((): SignInProvider[] => []);
+/**
+ * The ways to sign in, or none when the server offers one or cannot say: the
+ * card has Sign In then. The card's own code is read with them.
+ */
+const signInProviders = () =>
+  Promise.all([api.signInProviders().catch((): SignInProvider[] => []), SignedOut.preload()]).then(
+    ([providers]) => providers,
+  );
 
 /** Where sign-in starts, coming back to this page after. */
 function signInUrl(): string {
@@ -245,17 +259,35 @@ export function App({
     // Humagen's mark is never drawn in its stead.
     return (
       <TitleCard branding={preloaded ?? servedBranding()} line={session.message}>
-        <button type="button" className={primary} onClick={() => window.location.reload()}>
+        <button
+          type="button"
+          className={primary}
+          onClick={session.retry ?? (() => window.location.reload())}
+        >
           {defaultCopy.splash.tryAgain}
         </button>
       </TitleCard>
     );
   }
   if (session.state === "signed-out") {
+    // Signing in never waits on the card's code: without it, the server asks which way.
+    if (!SignedOut.loaded())
+      return (
+        <TitleCard
+          branding={servedBranding()}
+          line={session.problem ?? (session.out ? defaultCopy.splash.signedOut : undefined)}
+          markless={session.markless}
+        >
+          <a className={primary} href={signInUrl()}>
+            {defaultCopy.splash.signIn}
+          </a>
+        </TitleCard>
+      );
     return (
       <SignedOut
         branding={servedBranding()}
         signIn={signInUrl()}
+        out={session.out}
         providers={session.providers}
         line={session.problem}
         markless={session.markless}
@@ -264,18 +296,30 @@ export function App({
   }
   const branding = session.branding;
   const signOut = () => {
-    preloadSignOutIntro(branding);
-    const out = () => void api.logout().then(signedOut, signedOut);
+    preloadSignOut(branding);
+    const out = () =>
+      void api.logout().then(
+        () => signedOut(),
+        (e) =>
+          e instanceof ApiError && e.code === "session_not_removed"
+            ? signedOut(defaultCopy.splash.sessionKept)
+            : // The session stands, so the card must not say otherwise.
+              setSession({
+                state: "error",
+                message: defaultCopy.splash.signOutFailed,
+                retry: signOut,
+              }),
+      );
     // While they are still signed in, this device stops getting their updates.
     if (pushDevice()) import("./pushDevice.ts").then((push) => push.leavePush()).then(out, out);
     else out();
   };
-  const signedOut = () => {
+  const signedOut = (problem?: string) => {
     clearDrafts();
     configureAgentHues(undefined);
     const markless = Boolean(branding.logo) && !servedBranding().logo;
     void signInProviders().then((providers) =>
-      setSession({ state: "signed-out", markless, providers }),
+      setSession({ state: "signed-out", problem, out: true, markless, providers }),
     );
   };
   // Signed in, and no rule grants a role: there is no console to show.

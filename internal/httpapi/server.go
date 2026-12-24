@@ -119,6 +119,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	if s.Authn != nil {
 		s.Authn.console = s.WebDir != ""
 		s.Authn.record, s.Authn.log = s.recordAudit, s.Log
+		s.Authn.look = newSignInLook(s.Branding, s.WebDir)
 	}
 	mux := newRoutes(s)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })

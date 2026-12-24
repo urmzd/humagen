@@ -155,11 +155,11 @@ func (a *Authn) handleChoices(w http.ResponseWriter, _ *http.Request) {
 // chooseSignIn asks a browser that was sent straight to sign-in, such as by a
 // session's link, which way to sign in.
 func (a *Authn) chooseSignIn(w http.ResponseWriter, returnTo string) {
-	d := cliPageData{Title: "Sign in"}
+	d := signInPage{Title: "Sign in"}
 	for _, c := range a.choices() {
 		d.Links = append(d.Links, signInLink{Name: c.Name, To: "/auth/login?" + url.Values{"provider": {c.ID}, "return_to": {returnTo}}.Encode()})
 	}
-	showCLIPage(w, http.StatusOK, d)
+	a.showSignInPage(w, http.StatusOK, d)
 }
 
 type signInLink struct{ Name, To string }
@@ -217,7 +217,7 @@ var linkRefusals = map[string]string{
 	linkRefused:     "the provider refused the sign-in",
 	linkUnverified:  "the sign-in could not be verified",
 	linkStale:       "Google did not verify a fresh sign-in, so sign out of Google first",
-	linkOutsider:    "that account is in no organization that may sign in here",
+	linkOutsider:    "that account may not sign in here",
 	linkTaken:       "that account signs in somebody else here",
 	linkElsewhere:   "the session this started from is required",
 	linkOtherPerson: "use the account you are signed in with",
@@ -274,7 +274,7 @@ func (a *Authn) continueLink(w http.ResponseWriter, r *http.Request, who identit
 		}
 		// A page and not a redirect: this answers the form on the first
 		// provider's page, whose form-action need not allow the second.
-		showCLIPage(w, http.StatusOK, cliPageData{Title: "Opening " + adding.Name, Onward: to})
+		a.showSignInPage(w, http.StatusOK, signInPage{Title: "Opening " + adding.Name, Onward: to})
 		return
 	}
 	person, err := a.bindPerson(r.Context(), current)

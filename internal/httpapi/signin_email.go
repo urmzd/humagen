@@ -73,7 +73,11 @@ type sentCode struct {
 
 // emailPage is the form a sign-in by email is at: for the code sent To an
 // address, or for the address.
-type emailPage struct{ To, Typed, Problem string }
+type emailPage struct {
+	To, Typed, Problem string
+	// Other is where the other ways to sign in are.
+	Other string
+}
 
 // OfferEmail adds sign-in with a code sent through sender. Call it before the
 // server serves.
@@ -121,7 +125,7 @@ func (a *Authn) waitingEmail(w http.ResponseWriter, r *http.Request) (*emailSign
 	return other.email, c.Value, l, true
 }
 
-func showEmailPage(w http.ResponseWriter, status int, l login, d emailPage) {
+func (a *Authn) showEmailPage(w http.ResponseWriter, status int, l login, d emailPage) {
 	title := "Sign in by email"
 	switch {
 	case d.To != "":
@@ -129,18 +133,21 @@ func showEmailPage(w http.ResponseWriter, status int, l login, d emailPage) {
 	case l.Link != nil:
 		title = "Add an email address"
 	}
-	showCLIPage(w, status, cliPageData{Title: title, Email: &d})
+	if l.Link == nil && l.CLI == nil {
+		d.Other = "/auth/login?" + url.Values{"return_to": {l.ReturnTo}}.Encode()
+	}
+	a.showSignInPage(w, status, signInPage{Title: title, Email: &d})
 }
 
 // emailProblem says what was wrong with what was posted, above the form to
 // post it again, or as problem details to a caller that asked for no page.
-func emailProblem(w http.ResponseWriter, r *http.Request, status int, code, text string, l login, d emailPage) {
+func (a *Authn) emailProblem(w http.ResponseWriter, r *http.Request, status int, code, text string, l login, d emailPage) {
 	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		failCode(w, status, code, text)
 		return
 	}
 	d.Problem = text
-	showEmailPage(w, status, l, d)
+	a.showEmailPage(w, status, l, d)
 }
 
 // handleEmail shows the form the browser's sign-in is at.
@@ -153,7 +160,7 @@ func (a *Authn) handleEmail(w http.ResponseWriter, r *http.Request) {
 	if l.Code != nil && l.Code.Tries < emailTries && !r.URL.Query().Has("another") {
 		d.To = l.Code.Address
 	}
-	showEmailPage(w, http.StatusOK, l, d)
+	a.showEmailPage(w, http.StatusOK, l, d)
 }
 
 // handleEmailAddress sends a code to the address posted, when it may sign in,
@@ -168,7 +175,7 @@ func (a *Authn) handleEmailAddress(w http.ResponseWriter, r *http.Request) {
 	typed := r.PostFormValue("address")
 	address, ok := auth.Mailbox(typed)
 	if !ok {
-		emailProblem(w, r, http.StatusBadRequest, "sign_in_address_required", "That is not an email address.", l, emailPage{Typed: typed})
+		a.emailProblem(w, r, http.StatusBadRequest, "sign_in_address_required", "That is not an email address.", l, emailPage{Typed: typed})
 		return
 	}
 	if l.Since.IsZero() {
@@ -184,7 +191,7 @@ func (a *Authn) handleEmailAddress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !may {
-		emailProblem(w, r, http.StatusTooManyRequests, "sign_in_code_limit", "Too many codes were asked for. Try again in an hour, or sign in another way.", l, emailPage{Typed: address})
+		a.emailProblem(w, r, http.StatusTooManyRequests, "sign_in_code_limit", "Too many codes were asked for. Try again in an hour, or sign in another way.", l, emailPage{Typed: address})
 		return
 	}
 	code := newEmailCode()
@@ -196,7 +203,7 @@ func (a *Authn) handleEmailAddress(w http.ResponseWriter, r *http.Request) {
 	}
 	a.setCookie(w, "humagen_login", secret, loginTTL)
 	go a.mailCode(context.WithoutCancel(r.Context()), email, l, address, code, now)
-	showEmailPage(w, http.StatusOK, l, emailPage{To: address})
+	a.showEmailPage(w, http.StatusOK, l, emailPage{To: address})
 }
 
 // handleEmailCode signs in the person who typed the code sent to them.
@@ -207,7 +214,7 @@ func (a *Authn) handleEmailCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if l.Code == nil {
-		emailProblem(w, r, http.StatusBadRequest, "sign_in_address_required", "Ask for a code first.", l, emailPage{})
+		a.emailProblem(w, r, http.StatusBadRequest, "sign_in_address_required", "Ask for a code first.", l, emailPage{})
 		return
 	}
 	// The try is on record before the code is read, so tries made at once
@@ -228,10 +235,10 @@ func (a *Authn) handleEmailCode(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case tries > emailTries, tries == emailTries && wrong:
 		a.logger().Warn("httpapi: a sign-in code was typed wrong too often")
-		emailProblem(w, r, http.StatusForbidden, "sign_in_code_wrong", "That code no longer works. Send another.", l, emailPage{Typed: l.Code.Address})
+		a.emailProblem(w, r, http.StatusForbidden, "sign_in_code_wrong", "That code no longer works. Send another.", l, emailPage{Typed: l.Code.Address})
 		return
 	case wrong:
-		emailProblem(w, r, http.StatusForbidden, "sign_in_code_wrong", "That is not the code.", l, emailPage{To: l.Code.Address})
+		a.emailProblem(w, r, http.StatusForbidden, "sign_in_code_wrong", "That is not the code.", l, emailPage{To: l.Code.Address})
 		return
 	}
 	a.setCookie(w, "humagen_login", "", 0)
