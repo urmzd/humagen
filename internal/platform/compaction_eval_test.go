@@ -162,7 +162,7 @@ func (c warehouseCase) exercise(t *testing.T, path string, compact bool, model c
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-release:
-			return script(say("Checks complete. " + decisionPrompt)).Stream(ctx, req)
+			return script(say("Checks complete. "+decisionPrompt)).Stream(ctx, req)
 		}
 	})
 	meter := &compactMeter{model: model, compact: compact}
@@ -199,14 +199,15 @@ func (c warehouseCase) exercise(t *testing.T, path string, compact bool, model c
 	if active {
 		want = platform.CompactWorking
 		id = says(t, p, v.ID, decisionPrompt)
-		within(t, "the last child is held", func() bool {
-			select {
-			case <-ready:
-				return true
-			default:
-				return false
-			}
-		})
+		// The race-enabled replay can take longer than the short polling
+		// window in within. Synchronize on the actual final child instead.
+		select {
+		case <-ready:
+		case <-time.After(time.Minute):
+			r, err := p.Runs.Get(tenant, id)
+			t.Fatalf("final child did not start: status=%s, scribe=%d, scanner=%d, err=%v",
+				r.Status, fixed.CallCount(), scanner.CallCount(), err)
+		}
 	}
 	if scanner.CallCount() != len(results) || fixed.CallCount() != len(prefix) || compactionOf(t, p, v.ID).Status != platform.CompactReady {
 		t.Fatal("unexpected replay prefix or session not eligible")
