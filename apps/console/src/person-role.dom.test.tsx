@@ -64,6 +64,7 @@ function open(
   );
   const offers = "offers" in opts ? opts.offers : toGive;
   net = stubFetch({
+    "GET /api/v1/invites": () => ({ invites: [], emails: true }),
     "GET /api/v1/people": (_: unknown, q: URLSearchParams) =>
       q.get("view") === "waiting"
         ? {

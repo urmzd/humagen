@@ -905,9 +905,18 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   (`Platform.FollowAccess`). The rules are in
   [authorization](../reference/authorization.md#roles-given-in-the-console).
   Tested in `pkg/people` (`roles_test.go`, on two stores of one database),
-  `internal/platform` and `internal/httpapi` (`given_roles_test.go`). Invites,
-  roles of a workspace's own and telling admins that someone waits are not
-  built.
+  `internal/platform` and `internal/httpapi` (`given_roles_test.go`). Roles of
+  a workspace's own and telling admins that someone waits are not built.
+- Invites by email address, on the same servers (DES-195). `pkg/people`
+  (`invites.go`) keeps the open ones beside the given roles, so the write that
+  gives the role ends the invite. `internal/httpapi/invites.go` serves
+  `/api/v1/invites` to admins and `/api/v1/me/invite` to whoever opened a link,
+  and mails links and codes through the relay sign-in codes use. The leader
+  removes the ones that expired every 10 minutes. The rules are in
+  [authorization](../reference/authorization.md#invites). Tested in
+  `pkg/people` and `internal/httpapi` (`invites_test.go`), and in the console by
+  `invites.dom.test.tsx` and `join.dom.test.tsx`. Not tried against a live
+  identity provider or mail relay.
 - Reach the person, backend (RFC 0019, slice 3). A new person starts on
   Urgent Immediately, Normal Digest and Low Off, with approvals and
   questions Immediately (`prefs.DefaultPersonal`); preferences saved before

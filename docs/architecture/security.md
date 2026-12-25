@@ -39,6 +39,31 @@ admins on two servers cannot remove each other. Open streams read roles again
 when one changes and every 15 seconds, and end when they differ or cannot be
 read. See [Roles given in the console](../reference/authorization.md#roles-given-in-the-console).
 
+An admin also invites people by email address
+([Invites](../reference/authorization.md#invites)). What keeps an invite from
+being used by anyone else:
+
+- **The link's token** is 256 random bits, of which `pkg/people` keeps a SHA-256
+  digest, compared in constant time. It stands after the `#` of `/join`, so no
+  request, proxy log or referrer holds it. The console takes it out of the
+  address, keeps it in the tab's session storage across sign-in, and posts it.
+- **Joining needs the address proven** by the sign-in or by a code. A code has 8
+  digits, 10 minutes and 5 tries, each counted before it is compared. It is kept
+  as an HMAC under the token and is good only for the person who asked. Codes and
+  invites count toward the sign-in limits: 5 messages an hour for one mailbox and
+  300 in all.
+- **One write** gives the role and deletes the invite, on the record every change
+  to a workspace's roles shares. Two people with one link, or two servers, let one
+  person in. A store that fails lets in nobody.
+- **The tenant** is the signed-in person's. A link from another workspace, one that
+  was used, cancelled, replaced or has expired, and one whose admin may no longer
+  give the role all answer the same 404.
+- **Nobody learns who is known.** Inviting an address says nothing of whether it
+  has signed in. Whoever holds the link reads the address with its name cut to one
+  letter.
+- **Join is a same-origin POST** by a person at their own sign-in. A cross-origin
+  request is refused, and so is a machine or an agent calling as the person.
+
 Recording a voice note in the console (`speech:write`) is an operator's,
 as running an agent is: each recording spends the deployment's speech
 provider. A voice note posted from a surface is transcribed under the

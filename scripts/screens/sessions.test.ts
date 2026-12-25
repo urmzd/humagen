@@ -59,11 +59,11 @@ function recorder({ fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 71 unique states at all five widths", () => {
+test("the canonical session suite keeps 79 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 71);
+  assert.equal(screens.length, 79);
   assert.equal(new Set(screens.map((screen) => screen.name)).size, screens.length);
-  assert.equal(screens.length * viewports().length, 355);
+  assert.equal(screens.length * viewports().length, 395);
   for (const [name, path] of Object.entries({
     new: "/",
     "home-next-actions": "/",
@@ -86,6 +86,8 @@ test("the canonical session suite keeps 71 unique states at all five widths", ()
     "get-started": "/get-started",
     people: "/settings/people",
     "people-waiting": "/settings/people/waiting",
+    "people-invite": "/settings/people",
+    join: "/join",
     settings: "/settings/appearance",
     audit: "/settings/audit",
     "workbench-coordinator": "/messages/s_who_agent",
