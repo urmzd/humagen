@@ -2,6 +2,7 @@ package people
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -272,6 +273,17 @@ func TestAdminsLeavingAtOnceLeaveOne(t *testing.T) {
 			t.Fatalf("%d refused, want 1: %v", refusals, errs)
 		}
 	})
+}
+
+func TestGivenAdminsAreBounded(t *testing.T) {
+	st := state.NewMemory()
+	f := newRoles(t, st, testRoles, "admin")
+	bo := f.person("acme", "bo")
+	full, err := json.Marshal(roleRoster{Admins: make([]string, MaxGivenAdmins)})
+	ok(t, err)
+	ok(t, st.Write(t.Context(), rolesNamespace, state.Put("acme", rosterKey, full)))
+	refused(t, "one admin too many", f.change(f.owner, bo, "", auth.Admin), ErrLimit)
+	ok(t, f.change(f.owner, bo, "", auth.Viewer))
 }
 
 func TestAGivenRoleThePolicyDroppedGivesNothing(t *testing.T) {

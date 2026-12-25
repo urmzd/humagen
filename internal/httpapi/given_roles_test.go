@@ -95,6 +95,37 @@ func (g *givenRoles) want(t *testing.T, c *http.Client, method, path, body strin
 	return out
 }
 
+// exerciseRoleGrants answers what the contract documents for giving roles, on
+// a server that keeps them, where a person signs in from the command line.
+func exerciseRoleGrants(c *contract) {
+	c.t.Helper()
+	g := newGivenRoles(c.t)
+	on := &contract{t: c.t, f: g.fixture, spec: c.spec, seen: c.seen}
+	token := func(name string) string {
+		c.t.Helper()
+		secret, err := g.authn.signIns().startCLI(auth.Kept{Subject: name, Claims: map[string]any{"iss": g.iss.URL, "aud": clientID, "org": "acme", "name": name}}, time.Now())
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		return cliTokenPrefix + strings.TrimPrefix(secret, cliTokenPrefix)
+	}
+	const grant, list = "/api/v1/role-grants/{person}", "/api/v1/people"
+	ada, bo := token("ada"), token("bo")
+	_, id := g.as(c.t, "acme", "bo")
+	on.call(ada, "GET", list, list+"?view=waiting", "", http.StatusOK)
+	on.call(ada, "PUT", grant, grantOf(id), `{"role":"admin"}`, http.StatusNoContent)
+	on.call(ada, "GET", list, list, "", http.StatusOK)
+	on.call(ada, "PUT", grant, grantOf(id), `{"role":"root"}`, http.StatusBadRequest)
+	on.call(ada, "PUT", grant, grantOf(id), `{"unknown_field":1}`, http.StatusBadRequest)
+	on.call(ada, "PUT", grant, grantOf("person:ghost"), `{"role":"viewer"}`, http.StatusNotFound)
+	on.call(ada, "DELETE", grant, grantOf("person:ghost"), "", http.StatusNotFound)
+	if err := people.DisableSignIn(c.t.Context(), g.st, "acme", g.ada); err != nil {
+		c.t.Fatal(err)
+	}
+	on.call(bo, "PUT", grant, grantOf(id), `{"role":"viewer"}`, http.StatusConflict)
+	on.call(bo, "DELETE", grant, grantOf(id), "", http.StatusConflict)
+}
+
 func grantOf(id string) string { return "/api/v1/role-grants/" + id }
 
 func TestAnAdminLetsInSomeoneWaiting(t *testing.T) {

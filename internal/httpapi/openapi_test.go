@@ -3514,6 +3514,10 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		if !strings.HasPrefix(op.path, "/api/") || len(params) == 0 {
 			continue
 		}
+		if op.path == "/api/v1/role-grants/{person}" {
+			// This server keeps no given roles. exerciseRoleGrants has one that does.
+			continue
+		}
 		path := op.path
 		for _, name := range params {
 			v := cmp.Or(ids[name], "x")
@@ -3631,6 +3635,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "POST", "/api/v1/runs", "/api/v1/runs", `{"agent":"helper","text":"more","after":"`+inLaunch+`"}`, http.StatusConflict)
 	c.call(acme, "DELETE", "/api/v1/agents/{name}/memory/{id}", "/api/v1/agents/ghost/memory/m1", "", http.StatusNotFound)
 
+	exerciseRoleGrants(c)
+
 	// Every status code the contract documents was answered at least once,
 	// or is listed in unexercised with the reason it is not.
 	for key, op := range c.spec.ops {
@@ -3682,6 +3688,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 // it is documented anyway. Keep it short: an entry is a code the server can
 // send that is hard to provoke in a test, never a guess.
 var unexercised = map[string]string{
+	"PUT /api/v1/role-grants/{person} 429":                            "a workspace gives at most 500 people the admin role, covered by TestGivenAdminsAreBounded in pkg/people",
 	"PUT /api/v1/me/app-state 429":                                    "a new key in a group of 1000 records, covered by TestAProgramsAppStateIsBounded",
 	"POST /api/v1/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
 	"POST /api/v1/files/shares 409":                                   "an opaque share ID collided during its atomic creation",

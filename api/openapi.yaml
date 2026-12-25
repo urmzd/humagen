@@ -6083,12 +6083,6 @@ paths:
         "500": {$ref: "#/components/responses/ServerError"}
 
   /api/v1/role-grants/{person}:
-    parameters:
-      - name: person
-        in: path
-        required: true
-        description: The person ID sign-in gave them, which is the `subject` of the directory and of the people waiting.
-        schema: {type: string, maxLength: 200}
     put:
       operationId: giveRole
       tags: [people]
@@ -6103,6 +6097,12 @@ paths:
         Under Tailscale, development and mock sign-in the policy sets every
         role, and this is 403.
       x-permission: people:write
+      parameters:
+        - name: person
+          in: path
+          required: true
+          description: The person ID sign-in gave them, which is the `subject` of the directory and of the people waiting.
+          schema: {type: string, maxLength: 200}
       requestBody:
         required: true
         content:
@@ -6132,6 +6132,12 @@ paths:
         their next request, and their open streams end. The rules are those of
         giving a role. Someone who was given none answers 204.
       x-permission: people:write
+      parameters:
+        - name: person
+          in: path
+          required: true
+          description: The person ID sign-in gave them, which is the `subject` of the directory and of the people waiting.
+          schema: {type: string, maxLength: 200}
       responses:
         "204": {description: Taken away.}
         "401": {$ref: "#/components/responses/Unauthorized"}
