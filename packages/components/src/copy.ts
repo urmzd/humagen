@@ -5647,6 +5647,7 @@ export const defaultCopy = {
     proceed: "Continue",
     /** Moves on without an answer, where agents can do without one. */
     skip: "Skip",
+    /** Names the left arrow. */
     back: "Back",
     /** The sidebar tip's count: "2 of 6". */
     progress: (done: number, total: number) => `${done} of ${total}`,
@@ -5660,7 +5661,7 @@ export const defaultCopy = {
     /** The tip while the sidebar is a rail: what it opens. */
     next: (step: string) => `Get Started: ${step}`,
     hide: "Hide Get Started",
-    /** Leaves the guide for New. It stops opening by itself; the sidebar keeps the way back. */
+    /** Names the cross. Leaves the guide for New. It stops opening by itself; the sidebar keeps the way back. */
     later: "Do This Later",
     finish: "New Session",
     nothing: "Nothing to set up",

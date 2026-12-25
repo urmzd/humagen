@@ -1,9 +1,11 @@
 import { defaultCopy } from "@humagen/components";
+import { ArrowLeftIcon, XIcon } from "@humagen/renderweb";
+import { buttonVariants } from "@humagen/renderweb/ui/button";
 import { ExpandButton } from "@humagen/web";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import type { SetupStep } from "./route.ts";
 import type { SetupState } from "./setupSteps.ts";
-import { boxedRows, button, primary } from "./ui.tsx";
+import { boxedRows, primary } from "./ui.tsx";
 
 const words = defaultCopy.getStarted;
 const fold = defaultCopy.fold;
@@ -26,8 +28,14 @@ export const setupActions =
   "sticky bottom-0 -mx-4 -my-3 grid gap-2 bg-aui-bg px-4 py-3 sm:auto-cols-fr sm:grid-flow-col [[data-keyboard]_&]:static";
 
 /**
- * The frame every screen stands in: Back and Do This Later at the top, and at
- * the bottom a dot for each step, which opens it.
+ * The ways out of a screen: an icon alone, no box, so Continue is the one
+ * button that stands out. Its drawing, not its edge, lines up with the column.
+ */
+const wayOut = `${buttonVariants({ variant: "ghost", size: "icon" })} text-aui-muted`;
+
+/**
+ * The frame every screen stands in: a left arrow back and a cross to leave at
+ * the top, and at the bottom a dot for each step, which opens it.
  */
 export function SetupFrame({
   steps,
@@ -51,15 +59,27 @@ export function SetupFrame({
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
         {onBack ? (
-          <button type="button" className={button} onClick={onBack}>
-            {words.back}
+          <button
+            type="button"
+            aria-label={words.back}
+            title={words.back}
+            className={`${wayOut} -ml-3 pointer-coarse:-ml-4`}
+            onClick={onBack}
+          >
+            <ArrowLeftIcon className="size-5" />
           </button>
         ) : (
           <span />
         )}
         {onLater && (
-          <button type="button" className={button} onClick={onLater}>
-            {words.later}
+          <button
+            type="button"
+            aria-label={words.later}
+            title={words.later}
+            className={`${wayOut} -mr-3 pointer-coarse:-mr-4`}
+            onClick={onLater}
+          >
+            <XIcon className="size-5" />
           </button>
         )}
       </header>
@@ -178,7 +198,7 @@ export function SetupActions({
       </button>
       {children}
       {onSkip && (
-        <button type="button" className={button} onClick={onSkip}>
+        <button type="button" className={buttonVariants({ variant: "ghost" })} onClick={onSkip}>
           {words.skip}
         </button>
       )}

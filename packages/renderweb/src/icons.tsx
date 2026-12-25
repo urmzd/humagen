@@ -165,6 +165,7 @@ export const BrainIcon = icon(
   "BrainIcon",
 );
 export const ArrowUpIcon = icon(<path d="m5 12 7-7 7 7M12 19V5" />, "ArrowUpIcon");
+export const ArrowLeftIcon = icon(<path d="m12 19-7-7 7-7M19 12H5" />, "ArrowLeftIcon");
 export const ArrowDownIcon = icon(<path d="M12 5v14M19 12l-7 7-7-7" />, "ArrowDownIcon");
 export const PaperclipIcon = icon(
   <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />,

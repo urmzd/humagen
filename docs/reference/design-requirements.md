@@ -3804,7 +3804,8 @@ little chevron drop down and should never have it - it looks weird".
   as a caption. A verb has an edge, a way back has an underline.
 - **A row that opens a drawer or a page has no mark at its end.** The whole row is
   the control and lights under the pointer. A right arrow stays only on a link to
-  another page in a list of links.
+  another page in a list of links, and a left arrow alone is Back in a guide that has
+  the window to itself (DES-200).
 - **A fold holds no fold.**
 
 ### DES-197: Stores
@@ -3873,7 +3874,16 @@ continues; look at linear as an example".
 - **It ends in the product.** The last screen is a first question, and asking it
   opens a session. It was the fourth step, with four more after it that nobody saw
   who asked.
-- **Nothing moves but the question.** Back, Do This Later, the heading and the dots
+- **The ways out are quiet.** The owner, of Back and Do This Later as two boxed
+  buttons: "can we improve it to be more modern" (2026-12-25). Back is a left arrow
+  and leaving is a cross, icons alone, as every panel here closes. Do This Later is
+  the cross's name, on hover and for a screen reader: as words it read as a second
+  Skip. Skip has no edge. Seen in the onboarding of
+  [Linear](https://www.saasframe.io/flows/linear-onboarding),
+  [Exa](https://www.saasframe.io/examples/exa-onboarding-use-case-choice) and
+  [Conduit](https://www.saasframe.io/examples/conduit-onboarding-connect-your-tools),
+  where only the main action has a filled button.
+- **Nothing moves but the question.** The arrow, the cross, the heading and the dots
   keep their places. Actions stay in view under a long screen, and give way to a
   phone's keyboard.
 - **The window is the guide's alone**: no sidebar, no bar, no places.

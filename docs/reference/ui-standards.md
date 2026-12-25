@@ -80,6 +80,9 @@ requirement behind it. The parts are listed in full under Console patterns in
   called Save here, or Set Up here and Connect there.
 - **Skip where a person can do without an answer.** Where they cannot, there is no
   Skip, and Do This Later leaves with the way back kept.
+- **The ways out are quiet.** A left arrow goes back and a cross leaves: icons alone,
+  no box, their drawing on the column's edges. Skip is a word with no edge under or
+  beside Continue, the same width. Nothing else is as loud as Continue.
 - **Choose, then give.** What there is to choose from is one screen, each a
   `SetupPick` with a radio button at its end. What the choice takes is the next.
 - **Nothing moves but the question.** The heading, Back, Do This Later and the dots

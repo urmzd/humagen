@@ -288,6 +288,12 @@ test("Get Started asks one thing a screen, from the same parts", () => {
     );
   }
   assert.match(text("SetupScreen.tsx"), /setupActions =\s*"sticky [^"]*\bsm:auto-cols-fr\b/);
+  // The ways out are icons alone, so Continue is the one button that stands out.
+  assert.doesNotMatch(
+    text("SetupScreen.tsx"),
+    /\{words\.(?:back|later)\}\s*<\/button>|className=\{button\}/,
+    "SetupScreen.tsx boxes a way out. Back is a left arrow and leaving is a cross (DES-200).",
+  );
 });
 
 test("a store's things are StoreRow, and neither store has a fold or a tab", () => {
