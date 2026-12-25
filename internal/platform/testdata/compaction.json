@@ -1,0 +1,5 @@
+[
+  {"id":"within", "old_cap":20, "cap":73, "units":58, "receipt":"WR-7Q9", "decision":"ALLOW"},
+  {"id":"over", "old_cap":95, "cap":41, "units":52, "receipt":"WR-2B8", "decision":"HOLD"},
+  {"id":"boundary", "old_cap":36, "cap":64, "units":64, "receipt":"WR-8K4", "decision":"ALLOW"}
+]
