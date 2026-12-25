@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { stubFetch } from "./dom.ts";
 import { MemoryLibrary } from "./MemoryLibrary.tsx";
 import { PersonalAgents } from "./PersonalAgents.tsx";
@@ -831,6 +831,7 @@ test("finding another memory chain preserves the active correction draft", async
     "GET /api/v1/me/memory": () => ({ notes: [note] }),
   });
   render(<MemoryLibrary />);
+  fireEvent.click(await screen.findByText(note.text));
   fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
   fireEvent.change(screen.getByLabelText(defaultCopy.memoryLibrary.text), {
     target: { value: "Unsaved correction stays here" },
@@ -847,6 +848,58 @@ test("finding another memory chain preserves the active correction draft", async
     "Unsaved correction stays here",
   );
   assert.equal(screen.queryByText(defaultCopy.memoryLibrary.chainMissing), null);
+});
+
+test("a memory row holds its words and one choice: Decline and Approve, or forget", async () => {
+  const suggested = {
+    id: "m-suggested",
+    text: "The launch is Tuesday, November 12. Marketing has booked the press slot, so it holds.",
+    source: "consolidated",
+    status: "pending",
+    kind: "decision",
+    at: "2026-10-26T12:00:00Z",
+  };
+  const kept = {
+    ...suggested,
+    id: "m-kept",
+    text: "Lena reviews every draft.",
+    status: "approved",
+  };
+  let notes = [suggested, kept];
+  net = stubFetch({
+    "GET /api/v1/library/memory": () => memoryFolders,
+    "GET /api/v1/me/memory": () => ({ notes }),
+    "POST /api/v1/me/memory/approve": (body) => {
+      assert.deepEqual(body, { ids: [suggested.id] });
+      notes = [{ ...suggested, status: "approved" }, kept];
+      return { approved: 1 };
+    },
+    "DELETE /api/v1/me/memory/m-kept": () => {
+      notes = notes.filter((n) => n.id !== kept.id);
+      return new Response(null, { status: 204 });
+    },
+  });
+  render(<MemoryLibrary />);
+  const row = (await screen.findByText(suggested.text)).closest("li") as HTMLElement;
+  const names = (item: HTMLElement) =>
+    within(item)
+      .getAllByRole("button")
+      .slice(1)
+      .map((b) => b.getAttribute("aria-label"));
+  assert.deepEqual(names(row), [`Decline: ${suggested.text}`, `Approve: ${suggested.text}`]);
+  // Nothing is approved unseen: what waits is not cut short, as a kept memory's preview is.
+  assert.ok(!screen.getByText(suggested.text).className.includes("line-clamp"));
+  assert.ok(screen.getByText(kept.text).className.includes("line-clamp"));
+  assert.deepEqual(names(screen.getByText(kept.text).closest("li") as HTMLElement), [
+    `Forget: ${kept.text}`,
+  ]);
+  // It is corrected where it is opened, not from its row.
+  assert.equal(screen.queryByRole("button", { name: "Edit" }), null);
+
+  fireEvent.click(screen.getByRole("button", { name: `Approve: ${suggested.text}` }));
+  await screen.findByRole("button", { name: `Forget: ${suggested.text}` });
+  fireEvent.click(screen.getByRole("button", { name: `Forget: ${kept.text}` }));
+  await waitFor(() => assert.equal(screen.queryByText(kept.text), null));
 });
 
 test("a personal memory writer without promotion permission cannot share it through a promotion control", async () => {

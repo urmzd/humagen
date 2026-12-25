@@ -12,11 +12,11 @@ import (
 )
 
 func TestBuiltinNamesAndReviewGrants(t *testing.T) {
-	want := []string{"humagen-writer", "humagen-analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "skill-runner", "approver", "housekeeper", "humagen-coder"}
+	want := []string{"writer", "analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "skill-runner", "approver", "housekeeper", "coder"}
 	if !slices.Equal(platform.Builtins(), want) {
 		t.Fatalf("builtins = %v, want %v", platform.Builtins(), want)
 	}
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 	if err := p.EnsureBuiltins(context.Background(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, "acme", "humagen/core")
+	install(t, p, "acme", platform.BuiltinPackage)
 	revs, _, err := p.AgentDirectory(context.Background(), "acme", wire.Page{Size: 100})
 	if err != nil {
 		t.Fatal(err)
@@ -58,12 +58,12 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 			t.Fatalf("%s may spawn %v", r.Spec.Name, r.Spec.Access.Spawn)
 		}
 		// The approval agent decides calls; it takes no messages and calls nothing.
-		if r.Spec.Name == platform.BuiltinApprover && (len(r.Spec.Tools) != 0 || !r.Spec.TaggedOnly || r.Spec.Package == nil || r.Spec.Package.Name != "humagen/system") {
+		if r.Spec.Name == platform.BuiltinApprover && (len(r.Spec.Tools) != 0 || !r.Spec.TaggedOnly || r.Spec.Package == nil || r.Spec.Package.Name != platform.BuiltinPackage) {
 			t.Fatalf("approver = %+v", r.Spec)
 		}
 		// The housekeeper answers the housekeeping it is assigned, with no
 		// tools, beside the approval agent.
-		if r.Spec.Name == platform.BuiltinHousekeeper && (len(r.Spec.Tools) != 0 || !r.Spec.TaggedOnly || r.Spec.Effort != "low" || r.Spec.Package == nil || r.Spec.Package.Name != "humagen/system") {
+		if r.Spec.Name == platform.BuiltinHousekeeper && (len(r.Spec.Tools) != 0 || !r.Spec.TaggedOnly || r.Spec.Effort != "low" || r.Spec.Package == nil || r.Spec.Package.Name != platform.BuiltinPackage) {
 			t.Fatalf("housekeeper = %+v", r.Spec)
 		}
 		if r.Spec.Name == platform.BuiltinCoder {
@@ -73,7 +73,7 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 			tools := append([]string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status",
 				platform.ToolFileRead, platform.ToolFileList, "github_read_context", "github_read_file", platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill}, platform.WebTools()...)
 			slices.Sort(tools)
-			if r.Spec.Package == nil || r.Spec.Package.Name != "humagen/core" || !slices.Equal(r.Spec.Tools, tools) {
+			if r.Spec.Package == nil || r.Spec.Package.Name != platform.BuiltinPackage || !slices.Equal(r.Spec.Tools, tools) {
 				t.Fatalf("coding package has unexpected permissions: %+v", r.Spec)
 			}
 		}
@@ -96,15 +96,12 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 // Platform-owned review grants are restored, while unchanged specs stay pinned.
 func TestBuiltinReviewGrantsFollowThePlatform(t *testing.T) {
 	ctx := context.Background()
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
-	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
-		t.Fatal(err)
-	}
-	install(t, p, "acme", "humagen/core")
+	install(t, p, "acme", platform.BuiltinPackage)
 	for _, name := range platform.Builtins()[3:] {
 		r, err := p.Agents.Get(ctx, "acme", name, 0)
 		if err != nil {
@@ -153,15 +150,17 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := platform.New(platform.Config{Backends: first, Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+		if _, err := first.Agents.Create(ctx, "acme", wire.AgentSpec{Name: platform.BuiltinBuilder, Provider: "offline", Model: "offline", SystemPrompt: "Old instructions"}, "platform"); err != nil {
+			t.Fatal(err)
+		}
+		p, err := platform.New(platform.Config{Backends: first, Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 			t.Fatal(err)
 		}
-		// A workspace from before the store has every package.
-		install(t, p, "acme", "humagen/core")
+		install(t, p, "acme", platform.BuiltinPackage)
 		pinned, err := p.Agents.Get(ctx, "acme", "humagen-analyst", original.Rev)
 		if err != nil || pinned.Hash != original.Hash || pinned.Spec.SystemPrompt != original.Spec.SystemPrompt {
 			t.Fatalf("saved revision changed: %+v, %v", pinned, err)
@@ -169,7 +168,7 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 		if err := p.Close(); err != nil {
 			t.Fatal(err)
 		}
-		p, err = platform.New(platform.Config{Backends: again(), Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+		p, err = platform.New(platform.Config{Backends: again(), Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,11 +176,16 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 		if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"humagen-analyst", "humagen-writer", "humagen-builder"} {
+		// The agent keeps the name the workspace knows it by, and the old
+		// builder's handle still answers, unlisted.
+		for _, name := range []string{"humagen-analyst", "humagen-builder", "writer"} {
 			rev, err := p.Agents.Get(ctx, "acme", name, 0)
-			if err != nil || rev.Spec.Name != name || !platform.IsBuiltin(name) {
+			if err != nil || rev.Spec.Name != name || !platform.IsBuiltin(name) || rev.Spec.SystemPrompt == original.Spec.SystemPrompt {
 				t.Fatalf("compatibility handle %s: %+v, %v", name, rev, err)
 			}
+		}
+		if _, err := p.Agents.Get(ctx, "acme", platform.BuiltinAnalyst, 0); !errors.Is(err, wire.ErrNotFound) {
+			t.Fatalf("a second analyst was made: %v", err)
 		}
 		pinned, err = p.Agents.Get(ctx, "acme", "humagen-analyst", original.Rev)
 		if err != nil || pinned.Hash != original.Hash {
@@ -194,60 +198,55 @@ func TestBuiltinCompatibilitySurvivesRestart(t *testing.T) {
 	})
 }
 
+// An agent of the workspace's own keeps its name and its work, whether the
+// name is one the platform gives an agent now or gave it before. The rest of
+// the package goes in beside it.
 func TestBuiltinRenameNeverOverwritesACustomAgent(t *testing.T) {
 	ctx := context.Background()
-	store := wire.NewMemoryAgents()
-	old, err := store.Create(ctx, "acme", wire.AgentSpec{Name: "humagen-analyst", Provider: "offline", Model: "offline", SystemPrompt: "My custom work"}, "ada")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := platform.New(platform.Config{Backends: platform.Backends{Agents: store}, Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.Close() })
-	// A store agent's name is the workspace's until it installs the
-	// package, which is refused while one of its own agents holds it.
-	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := p.InstallPackage(ctx, installer, "humagen/core"); !errors.Is(err, platform.ErrStoreConflict) {
-		t.Fatalf("install over a custom agent = %v", err)
-	}
-	got, err := store.Get(ctx, "acme", old.Spec.Name, 0)
-	if err != nil || got.Hash != old.Hash || got.Rev != old.Rev {
-		t.Fatalf("custom agent changed: %+v, %v", got, err)
-	}
-	// An agent every workspace has is never written over either.
-	mine, err := store.Create(ctx, "globex", wire.AgentSpec{Name: platform.BuiltinApprover, Provider: "offline", Model: "offline", SystemPrompt: "Mine"}, "ada")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := p.EnsureBuiltins(ctx, "globex"); err == nil {
-		t.Fatal("custom approver overwritten")
-	}
-	if got, err := store.Get(ctx, "globex", mine.Spec.Name, 0); err != nil || got.Hash != mine.Hash {
-		t.Fatalf("custom approver changed: %+v, %v", got, err)
+	for _, name := range []string{"humagen-analyst", platform.BuiltinAnalyst, platform.BuiltinQAReviewer, platform.BuiltinApprover} {
+		store := wire.NewMemoryAgents()
+		old, err := store.Create(ctx, "acme", wire.AgentSpec{Name: name, Provider: "offline", Model: "offline", SystemPrompt: "My custom work"}, "ada")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := platform.New(platform.Config{Backends: platform.Backends{Agents: store}, Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = p.Close() })
+		if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.InstallPackage(ctx, installer, platform.BuiltinPackage); err != nil {
+			t.Fatalf("install beside a custom %s = %v", name, err)
+		}
+		got, err := store.Get(ctx, "acme", name, 0)
+		if err != nil || got.Hash != old.Hash || got.Rev != old.Rev {
+			t.Fatalf("custom %s changed: %+v, %v", name, got, err)
+		}
+		if _, err := store.Get(ctx, "acme", platform.BuiltinWriter, 0); err != nil {
+			t.Fatalf("a custom %s kept the writer out: %v", name, err)
+		}
 	}
 }
 
 func TestBuiltinRoutingUsesTheProjectGrant(t *testing.T) {
 	ctx := context.Background()
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
-	install(t, p, "acme", "humagen/core")
-	_, err = p.SetProjectAgents(ctx, "acme", "~", projects.Writer{By: "ada", Govern: true}, platform.AgentsInput{Enable: []string{"humagen-analyst"}, Allow: []string{"humagen-analyst"}})
+	install(t, p, "acme", platform.BuiltinPackage)
+	_, err = p.SetProjectAgents(ctx, "acme", "~", projects.Writer{By: "ada", Govern: true}, platform.AgentsInput{Enable: []string{platform.BuiltinAnalyst}, Allow: []string{platform.BuiltinAnalyst}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	ds, err := p.Route(ctx, "acme", "", "runs failures alerts")
-	if err != nil || len(ds) != 1 || ds[0].Agent != "humagen-analyst" {
+	if err != nil || len(ds) != 1 || ds[0].Agent != platform.BuiltinAnalyst {
 		t.Fatalf("routing grant = %+v, %v", ds, err)
 	}
-	if err := p.Available("acme", "", "humagen-writer"); err == nil {
+	if err := p.Available("acme", "", platform.BuiltinWriter); err == nil {
 		t.Fatal("the project grant allowed another agent")
 	}
 }

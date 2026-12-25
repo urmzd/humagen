@@ -180,7 +180,7 @@ func TestARunWhoseSettingsCannotBeReadIsRetried(t *testing.T) {
 }
 
 func TestStoreAgentRunsOnWorkspaceAlias(t *testing.T) {
-	p := startWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true,
+	p := startWith(t, platform.Config{ConfiguredModelsOnly: true, PreinstallBuiltins: true, ShipBuiltins: true,
 		ModelKinds: platform.ModelKinds{Build: func(_, name string, _ spec.ModelBlock, _ platform.KeyFunc) native.ProviderFunc {
 			return func(s native.Spec) (sdktypes.Provider, error) {
 				return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse(name + "/" + s.Model)}}, nil
@@ -192,7 +192,7 @@ func TestStoreAgentRunsOnWorkspaceAlias(t *testing.T) {
 	if _, err := p.SetModelProvider(ctx, who, "local", platform.ModelProviderInput{Kind: platform.KindOpenAI, BaseURL: "http://127.0.0.1:8000/v1", Model: "qwen3", ModelCapabilities: spec.ModelCapabilities{"qwen3": {"streaming", "tools", "structured_output"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.InstallPackage(ctx, who, "core"); err != nil {
+	if _, err := p.InstallPackage(ctx, who, platform.BuiltinPackage); err != nil {
 		t.Fatal(err)
 	}
 	r, err := p.Converse(ctx, tenant, platform.Turn{ID: "store-local", Agent: platform.BuiltinWriter, Text: "hello"})

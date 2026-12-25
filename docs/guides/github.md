@@ -64,14 +64,15 @@ humagenctl install github --org acme --webhook-url https://hooks.example.com/con
 ## Use it
 
 Open a pull request in a repository the app is installed on. The default
-agent, `humagen-coder`, reviews it when it is ready for review. To ask a
+agent, `coder`, reviews it when it is ready for review. To ask a
 question, write `@humagen` in a comment, and name an agent right after it to
-ask that agent: `@humagen ask humagen-coder to look at the retry path`. Add the
+ask that agent: `@humagen ask coder to look at the retry path`. Add the
 `humagen` GitHub account as a collaborator so GitHub offers the name as you
 type ([who a comment asks](../reference/github.md#who-a-comment-asks)).
 
-`humagen-coder` comes from the Core pack. If the command says to install
-it, open **Store** in the console and install **Core**. A review only reads:
+`coder` is a built-in agent. If the command says to add it, open **Agents**,
+**Built-in** in the console, or run `humagenctl builtin install coder`; its
+three reviewers come with it. A review only reads:
 it is offered no shell, and nothing that writes to your repository.
 
 ## Options
@@ -81,7 +82,7 @@ it is offered no shell, and nothing that writes to your repository.
 | `--webhook-url URL` | Required. The public address of `/connectors/github`. |
 | `--org LOGIN` | Register the app under an organization. |
 | `--app-name NAME` | The app's name on GitHub. Names are unique across GitHub, so the default is Humagen and a few random letters. |
-| `--agent NAME` | The agent that answers. The default is `humagen-coder`. |
+| `--agent NAME` | The agent that answers. The default is `coder`. |
 | `--repo OWNER/NAME` | A repository that another surface, such as Slack, may read. Repeat it for more. |
 | `--name NAME` | The client's name in Humagen. The default is `github`. |
 | `--force` | Replace the client that has this name. |

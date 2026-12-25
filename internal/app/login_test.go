@@ -193,8 +193,8 @@ func TestEveryCommandUsesTheSignIn(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := storeCmd([]string{"list", "--server", server}, &out); err != nil || !strings.Contains(out.String(), "The store has no packages") {
-		t.Fatalf("store list: %v\n%s", err, &out)
+	if err := builtinCmd([]string{"list", "--server", server}, &out); err != nil || !strings.Contains(out.String(), "no built-in agents") {
+		t.Fatalf("builtin list: %v\n%s", err, &out)
 	}
 	out.Reset()
 	if err := apiCmd([]string{"/api/v1/me", "--server", strings.ToUpper(server[:4]) + server[4:]}, nil, &out); err != nil || !strings.Contains(out.String(), "mock-admin") {

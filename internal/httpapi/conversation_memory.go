@@ -15,6 +15,7 @@ func (s *Server) conversationMemoryRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/sessions/{id}/memory", s.authed(auth.RunsRead, s.seenSession(s.listConversationMemory)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/memory", s.authed(auth.RunsWrite, s.seenSession(s.addConversationMemory)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/memory/approve", s.authed(auth.RunsWrite, s.seenSession(s.approveConversationMemory)))
+	mux.HandleFunc("PUT /api/v1/sessions/{id}/memory/{note}", s.authed(auth.RunsWrite, s.seenSession(s.editConversationMemory)))
 	mux.HandleFunc("DELETE /api/v1/sessions/{id}/memory/{note}", s.authed(auth.RunsWrite, s.seenSession(s.forgetConversationMemory)))
 }
 
@@ -97,6 +98,21 @@ func (s *Server) approveConversationMemory(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	ok(w, http.StatusOK, map[string]int{"approved": n})
+}
+
+// editConversationMemory corrects a note or a proposal of a session's memory,
+// for whoever may approve and remove them.
+func (s *Server) editConversationMemory(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	id, note := r.PathValue("id"), r.PathValue("note")
+	if err := s.P.MayChangeConversationNotes(who, id); err != nil {
+		s.problem(w, err)
+		return
+	}
+	change, found := s.conversationChange(w, r, who, "memory.edit", note, "PUT /api/v1/sessions/{id}/memory/{note}")
+	if !found {
+		return
+	}
+	s.editMemory(w, r, who, memory.ConversationOwner(id), note, *change)
 }
 
 func (s *Server) forgetConversationMemory(w http.ResponseWriter, r *http.Request, who auth.Principal) {

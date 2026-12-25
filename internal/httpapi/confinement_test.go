@@ -853,7 +853,7 @@ func (h hidden) value(path, param string) (string, bool) {
 			return h.sessionMessage, h.sessionMessage != ""
 		}
 	case "note":
-		if prefix("/api/sessions/") {
+		if prefix("/api/sessions/") || prefix("/api/v1/sessions/") {
 			return h.sessionNote, h.sessionNote != ""
 		}
 	case "n":

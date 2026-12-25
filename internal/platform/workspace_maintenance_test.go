@@ -60,6 +60,7 @@ func maintainedWorkspace(t *testing.T, cfg Config, agents ...string) *maintained
 	t.Helper()
 	clock := &maintenanceClock{at: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	cfg.Workspace, cfg.Now = t.TempDir(), clock.now
+	cfg.PreinstallBuiltins = true
 	cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"
 	p, err := New(cfg)
 	if err != nil {

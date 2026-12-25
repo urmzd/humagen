@@ -265,13 +265,13 @@ func TestASessionsPreviousCoordinatorHoldsOnEveryPage(t *testing.T) {
 // platform's reviewers are no roles, and a workspace's own agent that held a
 // role's name first is not one either.
 func TestASessionIsNeverHandedToAPlatformRole(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	ctx := t.Context()
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.InstallPackage(ctx, installer, "humagen/core"); err != nil {
+	if _, err := p.InstallPackage(ctx, installer, platform.BuiltinPackage); err != nil {
 		t.Fatal(err)
 	}
 	root, err := p.StartSession(ctx, admin, platform.SessionInput{Project: "Field", Agent: "lead", Text: "Begin"})
@@ -297,7 +297,7 @@ func TestASessionIsNeverHandedToAPlatformRole(t *testing.T) {
 // A workspace that named its own agent housekeeper before the platform had
 // one keeps it, and may hand a session to it as to any agent.
 func TestAWorkspacesOwnHousekeeperTakesAHandoff(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	ctx := t.Context()
 	own := wire.AgentSpec{Name: platform.BuiltinHousekeeper, Model: "offline", Provider: "offline", SystemPrompt: "Keep the house."}

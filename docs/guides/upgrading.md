@@ -28,6 +28,66 @@ Slack app answered in channels without keeping anything. See
 - An app that calls the API itself: `POST /api/v1/sessions` with a `surface` no
   longer answers with `public_reply`. It answers with the session and its runs.
 
+## Built-in agents
+
+The agent store is now one list, **Built-in**, and a workspace has the built-in
+agents someone chose. Workspaces you already have keep every agent they have.
+
+- **A new workspace starts with no agents.** After a model provider, Get Started
+  asks for one: the built-in coordinator, `humagen`, or an agent of your own.
+  The approver and the housekeeper are recommended with it, and the rest are
+  optional. To start every workspace with the coordinator, the approver and the
+  housekeeper instead, set `preinstall_builtins: true` in the System document's
+  `spec`, or pass `-preinstall-builtins`. Set it if a script creates a workspace
+  and asks it something straight away.
+- **You can remove any of them**, the coordinator and the approver too, and no
+  restart brings one back. With no coordinator and no default agent, the first
+  agent offered answers.
+- **Each is added and removed by itself**, in the console, with
+  `humagenctl builtin install NAME`, or by asking the coordinator. An older
+  workspace gets the housekeeper this way. `humagenctl store` still works.
+- **The API** keeps its paths. `GET /api/v1/store/packages` now lists one
+  package, `built-in`, and each agent says its `part`. Install and remove take
+  `agent`, once for each agent. The names `core`, `review` and `code` still
+  install; `humagen/entry` and `humagen/system` are gone.
+- `ready` on `GET /api/v1/me` has a new cause, `no_agents`.
+
+### Move to the new names
+
+`humagen-writer`, `humagen-analyst` and `humagen-coder` are now `writer`,
+`analyst` and `coder`. A workspace that has them keeps the former names, and
+nothing breaks, until you move them. Back up the database, then:
+
+```sh
+humagenctl migrate builtin-names -state postgres          # prints what would change
+humagenctl migrate builtin-names -state postgres -apply
+```
+
+`-tenant NAME` does one workspace. Running it again is safe.
+
+- **What moves:** each agent with its settings, memory, call policy, pauses,
+  spend limits and look, and every setting that names it: workspace and project
+  defaults, apps, repositories, schedules and evals.
+- **What stays under the former name:** past runs, conversations, the audit log
+  and usage. The former name still reaches the agent, so old conversations go on
+  with the same memory and call policy.
+- **What you change yourself:** names in your platform file and in your
+  authorization policy file. The command lists your own agents that call one by
+  its former name; those calls work.
+- A spend limit counts from zero under the new name.
+- An agent is left whole, and the command says so, when its new name is taken by
+  one of your agents or people. Rename that one, then run it again.
+
+### Wording keys that are gone
+
+If you set any of these in `branding.copy`, remove them: the server does not
+start on a key it does not know. Under `agentStore`: `agents`,
+`everyAgentTools`, `install`, `installed`, `installing`, `kindFilter`, `kinds`,
+`restore`, `search`, `showAll` and `uses`. Under `getStarted.agents`:
+`addMissing`, `grants`, `install`, `installed`, `installing` and `notAdded`.
+Under `preferences.platformAgents.roles`: `humagen-analyst`, `humagen-coder` and
+`humagen-writer`, which are now `analyst`, `coder` and `writer`.
+
 ## Apps follow the workspace's default agent
 
 A Slack or GitHub app that names no default agent now uses the workspace's,

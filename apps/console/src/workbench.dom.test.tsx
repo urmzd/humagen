@@ -70,7 +70,7 @@ const tab = (id: WorkbenchTab["id"], more: Partial<WorkbenchTab> = {}): Workbenc
   view: id === "details" ? DetailsTab : Probe,
   ...more,
 });
-test("Workbench links to each specialist's own conversation", () => {
+test("Workbench links to each specialist's own conversation", async () => {
   render(
     <SessionWorkbench
       runs={[]}
@@ -85,7 +85,7 @@ test("Workbench links to each specialist's own conversation", () => {
       ]}
     />,
   );
-  const list = screen.getByRole("list", { name: words.coordination.specialists });
+  const list = await screen.findByRole("list", { name: words.coordination.specialists });
   assert.equal(
     within(list).getByRole("link", { name: "Ops" }).getAttribute("href"),
     "/messages/s_ops",
@@ -96,7 +96,7 @@ test("Workbench links to each specialist's own conversation", () => {
   );
 });
 
-test("a specialist at work for several people has a row for each of its threads, told apart", () => {
+test("a specialist at work for several people has a row for each of its threads, told apart", async () => {
   render(
     <SessionWorkbench
       runs={[]}
@@ -112,7 +112,7 @@ test("a specialist at work for several people has a row for each of its threads,
       ]}
     />,
   );
-  const list = screen.getByRole("list", { name: words.coordination.specialists });
+  const list = await screen.findByRole("list", { name: words.coordination.specialists });
   assert.deepEqual(
     within(list)
       .getAllByRole("link")

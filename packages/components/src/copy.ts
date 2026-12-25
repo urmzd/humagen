@@ -140,10 +140,10 @@ export const defaultCopy = {
     },
     follow: (what: string) => `App default (${what})`,
     noAgent: "No agent",
-    /** Automatic review is on, and the store agent that reviews is not installed. */
-    notInstalled: (agent: string) => `@${agent} not installed`,
-    /** Opens its package in the Store, where Install adds it. */
-    install: (pkg: string) => `Open ${pkg} in the Store`,
+    /** Automatic review is on, and the agent that reviews is not in the workspace. */
+    notInstalled: (agent: string) => `@${agent} not added`,
+    /** Opens Built-in, where Add adds it. */
+    install: "Open Built-in",
     readable: "Readable",
     ownRuns: "Own runs only",
     preview: {
@@ -281,7 +281,7 @@ export const defaultCopy = {
     thisWeek: "This week",
     untitled: "Untitled conversation",
     empty: "Nothing matches these filters.",
-    emptyHint: "Start a conversation, or add agents from the Store, under Agents.",
+    emptyHint: "Start a conversation, or add agents from Built-in, under Agents.",
     loading: "Loading…",
     more: "Show More",
   },
@@ -696,59 +696,56 @@ export const defaultCopy = {
       failed: "Needs Attention",
     },
   },
+  /** The Built-in page: the platform's own agents, each added and removed by itself. */
   agentStore: {
-    title: "Store",
-    search: "Search the Store",
-    searchAmong: (n: number) => `Find among ${n} ${n === 1 ? "item" : "items"}`,
-    /** What an item is: one agent, or a team of agents installed together. */
-    kindFilter: "Kind",
-    kinds: { all: "All", agent: "Agents", team: "Teams" },
-    kindTag: (agents: number) => (agents === 1 ? "Agent" : `Team of ${agents} agents`),
-    noMatch: (query: string) =>
-      query ? `Nothing in the Store matches “${query}”` : "Nothing in the Store of this kind",
-    showAll: "Show All",
-    /** A system by its name alone, in "Connect GitHub". */
-    surface: (surface: string) =>
-      ({ github: "GitHub", slack: "Slack" })[surface] ??
-      surface.charAt(0).toUpperCase() + surface.slice(1),
-    installed: "Installed",
-    install: "Install",
-    restore: "Add Missing",
-    installing: "Installing…",
+    title: "Built-in",
+    lede: "Agents that come with the platform. The workspace has only the ones you add.",
+    /** The list's groups, in their order: what each agent is for in a workspace. */
+    parts: {
+      coordinator: {
+        title: "Coordinator",
+        hint: "The one to start with. It answers when nobody is named and brings in the others.",
+      },
+      recommended: {
+        title: "Recommended",
+        hint: "They keep the workspace healthy: approvals, upkeep and fixing what breaks.",
+      },
+      optional: { title: "Optional", hint: "Add these when there is work for them." },
+    },
+    count: (have: number, all: number) => `${have} of ${all} added`,
+    added: "Added",
+    add: "Add",
+    addAll: "Add All",
+    adding: "Adding…",
     remove: "Remove",
     removing: "Removing…",
-    failed: "The store could not be read. Reload to try again.",
-    empty: "Nothing in the Store yet",
-    version: (version: string) => `Version ${version.replace(/^sha256:/, "").slice(0, 7)}`,
-    missing: (names: string[]) => `Missing: ${names.join(", ")}.`,
-    taken: (names: string[]) =>
-      `${names.join(", ")} ${names.length === 1 ? "is the name of one of your agents" : "are names of your agents"}. Rename ${names.length === 1 ? "it" : "them"} to install.`,
-    customized: (names: string[]) =>
-      `${names.join(", ")} ${names.length === 1 ? "has" : "have"} changes made in this workspace.`,
-    removeQuestion: (title: string, customized: string[]) =>
-      `Remove ${title}? Its agents are retired; their history stays.${customized.length ? ` Changes to ${customized.join(", ")} stay in ${customized.length === 1 ? "its" : "their"} history too.` : ""}`,
-    installedNote: (names: string[]) => `Added ${names.join(", ")}.`,
-    removedNote: (names: string[]) => `Retired ${names.join(", ")}. Their history stays.`,
-    uses: "What each agent is granted",
+    /** What the buttons do, for one who hears them: "Add Writer". */
+    addNamed: (agent: string) => `Add ${agent}`,
+    removeNamed: (agent: string) => `Remove ${agent}`,
+    failed: "The built-in agents could not be read. Reload to try again.",
+    empty: "This server has no built-in agents",
+    taken: "One of your agents or people has this name. Rename it to add this one.",
+    changed: "Changed Here",
+    nameTaken: "Name Taken",
+    noModel: "Needs a Model",
+    removeQuestion: (agent: string, customized: boolean) =>
+      `Remove ${agent}? ${customized ? "Its history and your changes stay" : "Its history stays"}, and you can add it again.`,
+    addedNote: (names: string[]) => `Added ${names.join(", ")}.`,
+    removedNote: (names: string[]) => `Removed ${names.join(", ")}. Their history stays.`,
+    /** The agents one agent calls, which are added with it. */
+    brings: (names: string[]) => `Comes with ${names.join(", ")}`,
+    details: "Model and tools",
+    runsOn: "Runs on",
+    tools: "May use",
+    noTools: "No tools",
     needs: "Needs",
     modelName: (provider: string, model: string) => `${provider} / ${model}`,
+    /** A model and the ones tried after it, in order. */
+    modelChain: (names: string[]) => names.join(", then "),
     connector: (surface: string) =>
       ({ github: "GitHub connection", slack: "Slack connection" })[surface] ??
       `${surface} connection`,
     toolServer: (name: string) => `${name} tool server`,
-    // The catalog and a package's own page.
-    notFound: (name: string) => `The store has no package named ${name}.`,
-    /** A package some of whose agents the workspace has, by choice or from before it held them. */
-    some: (have: number, all: number) => `${have} of ${all} agents`,
-    changed: "Changed Here",
-    nameTaken: "Name Taken",
-    agentCount: (n: number) => `${n} ${n === 1 ? "agent" : "agents"}`,
-    agents: "Agents",
-    runsOn: "Runs on",
-    // One line for a model and the ones tried after it, in order.
-    modelChain: (names: string[]) => names.join(", then "),
-    everyAgentTools: "Every agent may use",
-    callsNamed: (names: string[]) => `Hands work to ${names.map((n) => `@${n}`).join(", ")}`,
   },
   agentSetup: {
     title: "New Agent",
@@ -883,9 +880,9 @@ export const defaultCopy = {
       specialist: "Specialist",
       roles: {
         approver: "Approval",
-        "humagen-writer": "Writing",
-        "humagen-analyst": "Analysis",
-        "humagen-coder": "Code",
+        writer: "Writing",
+        analyst: "Analysis",
+        coder: "Code",
         "code-reviewer": "Code review",
         "security-reviewer": "Security review",
         "architect-reviewer": "Architecture review",
@@ -1401,7 +1398,7 @@ export const defaultCopy = {
     artifacts: "Artifacts",
     skills: "Skills",
     knowledge: "Knowledge",
-    store: "Store",
+    store: "Built-in",
     memory: "Memory",
     needsYou: "Needs You",
     agents: "Agents",
@@ -2909,7 +2906,7 @@ export const defaultCopy = {
       follows: (agent: string) => `Follows the workspace, whose default is ${agent}.`,
       followsEntry: (agent: string) => `The workspace names no default, so ${agent} answers.`,
       nobody:
-        "Nobody answers a message that names no agent: the workspace's default is not one this app may reach.",
+        "Nobody answers a message that names no agent: the workspace has no default this app may reach.",
       /** The entry agent takes a chat first wherever the app may reach it. */
       entryFirst: (entry: string, agent: string) =>
         `${entry} takes each chat first and calls ${agent} when it fits. To have ${agent} answer directly, limit this app to it.`,
@@ -3588,7 +3585,7 @@ export const defaultCopy = {
         `On, ${agent} is sent these notes in each conversation, and new ones are proposed after a turn.`,
       offHint: "Off, the notes are kept but not sent, and nothing new is proposed.",
       writer: "Written by",
-      writerHint: "Proposes notes after each turn. Each one waits for a person to keep it.",
+      writerHint: "Proposes notes after each turn. Each one waits for a person to approve it.",
       noWriter: "No agent",
       changeWriter: "Change",
       deleteAll: "Delete all memory",
@@ -3597,7 +3594,7 @@ export const defaultCopy = {
     personal: {
       remember: "Remember things about you",
       rememberHint:
-        "Humagen proposes notes from your private conversations. Each one waits for you to keep it.",
+        "Humagen proposes notes from your private conversations. Each one waits for you to approve it.",
       summary: "What Humagen remembers",
       summaryHint: (n: number, updated: string) =>
         n === 0 ? "Nothing yet." : `${n} ${n === 1 ? "note" : "notes"}, updated ${updated}`,
@@ -3623,6 +3620,111 @@ export const defaultCopy = {
     },
     close: "Close",
     deleted: "Memory deleted.",
+  },
+  /** A window that lists what is kept beside the chosen one, whole (DES-187). */
+  listWindow: {
+    close: "Close",
+    /** A phone's way back to the list, by the window's title. */
+    back: (title: string) => `Back to ${title}`,
+    edit: "Edit",
+    remove: "Delete",
+    save: "Save",
+    saving: "Saving",
+    cancel: "Cancel",
+    count: (n: number, limit: number) => `${n.toLocaleString()} / ${limit.toLocaleString()}`,
+    saveFailed: "That could not be saved. Try again.",
+    removeFailed: "That could not be deleted. Try again.",
+  },
+  /** Memory in that window, from a session's Details and a project's page. */
+  memoryWindow: {
+    title: "Memory",
+    sessionHint: "What is kept for this session, its project, its agents and you.",
+    projectHint: "What is kept for the sessions in this project.",
+    workspaceHint: "What is kept for every session in the workspace.",
+    /** The groups of the list, a place each. */
+    session: "This session",
+    /** What an agent keeps for one project alone: "Writer in Launch". */
+    inProject: (agent: string, project: string) => `${agent} in ${project}`,
+    personal: "You",
+    personalOnly: "Only you see this",
+    used: "Used in this session",
+    empty: "Nothing kept yet.",
+    failed: (places: string) => `Memory could not be read for ${places}.`,
+    retry: "Try Again",
+    add: "Add Memory",
+    /** The one being written. */
+    fresh: "New memory",
+    waits: (where: string) => `${where} reviews it before it is used`,
+    field: "Memory",
+    /** What a memory is, over its words. */
+    kind: {
+      decision: "Decision",
+      fact: "Fact",
+      preference: "Preference",
+      person: "Person",
+      risk: "Risk",
+    },
+    /** Over a proposal to change or to forget a kept one. */
+    change: "Change a memory",
+    wouldForget: "Forget a memory",
+    /** Read out before the two sides of a change; red and green say it to the eye. */
+    was: "Was",
+    now: "Now",
+    review: "Review",
+    proposed: "Proposed",
+    proposedAt: (ago: string) => `Proposed ${ago}`,
+    savedAt: (ago: string, by?: string) => (by ? `Saved ${ago} by ${by}` : `Saved ${ago}`),
+    from: "From",
+    expires: (when: string) => `Expires ${when}`,
+    /** Which agents are sent a memory, by the place that keeps it. */
+    reach: {
+      session: "Every agent in this session",
+      project: (title: string) => `Every session in ${title}`,
+      workspace: "Every session in the workspace",
+      agent: (agent: string) => `${agent}, in every session`,
+      agentIn: (agent: string, project: string) => `${agent}, in ${project}`,
+      agentOff: (agent: string) => `Not sent while ${agent}’s memory is off`,
+      you: "Agents answering you, where nobody else reads the answer",
+      youNotHere: "Agents answering you outside projects",
+    },
+    history: "History",
+    event: { added: "Added", proposed: "Proposed", approved: "Approved", changed: "Changed" },
+    by: (name: string) => `by ${name}`,
+    deleteAsk: "Delete this memory?",
+    changeFailed: "That change was not kept. Try again.",
+    read: "Read in this session",
+    wrote: "Written in this session",
+    usedOnly: "Only its name is recorded here.",
+    settings: "Memory Settings",
+  },
+  /** Instructions in the same window. */
+  instructionsWindow: {
+    title: "Instructions",
+    sessionHint: "What agents in this session are told before they start.",
+    projectHint: "What agents in this project are told before they start.",
+    workspaceHint: "What every agent in the workspace is told before it starts.",
+    /** The groups of the list. */
+    projects: "Workspace and project",
+    agents: "Agents",
+    /** How the reader asked agents to brief them (Settings, Profile). */
+    personal: "Personal",
+    you: "You",
+    toYou: "Agents answering you, where nobody else reads the answer",
+    repository: "From the repository",
+    none: "None",
+    noneYet: "No instructions yet.",
+    add: "Add Instructions",
+    field: "Instructions",
+    everywhere: "Every session in the workspace",
+    inProject: (project: string) => `Every session in ${project}`,
+    byAgent: (agent: string) => `Wherever ${agent} answers`,
+    revision: (n: number) => `Revision ${n}`,
+    builtin: "Built in",
+    /** For an agent whose page asks something more before a change is used. */
+    editOnPage: "Edit on Its Page",
+    fromFile: "Set in a file",
+    readBy: (agent: string) => `Read by ${agent}`,
+    empty: "No instructions yet.",
   },
   memoryLibrary: {
     chains: "Memory Chains",
@@ -5544,20 +5646,22 @@ export const defaultCopy = {
       failed: "The provider could not be saved. Try again.",
     },
     agents: {
-      title: "Core pack",
-      hint: "Agents anyone here can ask to write, analyze, code and review.",
-      installed: "Installed",
-      install: "Install Core",
-      /** An older workspace, or one that retired some, has part of Core. */
-      addMissing: "Add Missing Agents",
-      notAdded: "Not added",
-      installing: "Installing…",
-      /** The agents one of Core's agents calls, on its row. */
-      brings: (names: string[]) => `With ${names.join(", ")}`,
-      /** What each of Core's agents is granted, folded under the list. */
-      grants: "Tools each agent is granted",
-      tools: (tools: string[]) => (tools.length ? tools.join(", ") : "No tools"),
-      failed: "Core could not be installed. Try again.",
+      title: "Coordinator",
+      hint: "One agent answers, and helps you set up everything else.",
+      /** The built-in coordinator, with the helpers chosen beside it. */
+      recommended: "Recommended",
+      recommendedHint: "They keep the workspace healthy and fix what breaks.",
+      optional: "Optional",
+      optionalHint: "The coordinator can add these later, when there is work for them.",
+      setUp: "Set Up Coordinator",
+      settingUp: "Setting Up…",
+      /** Starts from a blank agent in place of the built-in one. */
+      own: "Make My Own Instead",
+      /** What answers once the step is done. */
+      coordinates: (name: string) => `${name} coordinates`,
+      ownAnswers: "Your own agents answer",
+      more: "Open Built-in",
+      failed: "The agents could not be added. Try again.",
     },
     spend: {
       title: "Spend limit",
@@ -5970,9 +6074,9 @@ export const defaultCopy = {
     /** Home's suggestions, as a list. */
     suggestions: "Suggested prompts",
     /**
-     * The + menu's starters into the entry agent, which every workspace has:
-     * each writes its words in the chat bar (RFC 0019). Core's and Review's
-     * starters follow once the Store package is installed.
+     * The + menu's starters into the coordinator, where the workspace has it:
+     * each writes its words in the chat bar (RFC 0019). The other built-in
+     * agents' starters follow once each is added.
      */
     starters: {
       build: { label: "Build an Agent", text: "Build an agent that " },
@@ -6256,6 +6360,8 @@ export const defaultCopy = {
       failed: "Failed",
     } as Record<string, string>,
     working: "Working",
+    /** Its run waits on the person it works for. */
+    needsYou: "Needs you",
     every: (every: string) => `Every ${every}`,
     checks: (runs: number) => (runs === 1 ? "1 check" : `${runs} checks`),
     turns: (runs: number, limit: number) => `Turn ${runs} of ${limit}`,
@@ -6797,9 +6903,6 @@ export const defaultCopy = {
         addLabel: "Add Instructions",
         editLabel: "Edit Instructions",
         viewLabel: "View Instructions",
-        /** Under the editor: "120 / 4,000". */
-        count: (n: number) => `${n.toLocaleString()} / 4,000`,
-        failed: "The instructions could not be saved. Try again.",
       },
       context: {
         title: "Context",
@@ -6824,25 +6927,14 @@ export const defaultCopy = {
       },
       memory: {
         title: "Memory",
-        /** The card: "3 notes, 1 waiting". */
-        summary: (notes: number, waiting: number) =>
-          [
-            `${notes} ${notes === 1 ? "note" : "notes"}`,
-            ...(waiting > 0 ? [`${waiting} waiting`] : []),
-          ].join(", "),
+        /** The row: "3 kept, 1 waiting". */
+        summary: (kept: number, waiting: number) =>
+          [`${kept} kept`, ...(waiting > 0 ? [`${waiting} waiting`] : [])].join(", "),
         view: "View",
         viewLabel: "View Memory",
-        /** The row's action while there are no notes yet. */
+        /** The row's action while nothing is kept yet. */
         addRow: "Add",
         addLabel: "Add Memory",
-        none: "No notes",
-        waiting: "Waiting for approval",
-        kept: "Notes",
-        forget: "Forget",
-        forgetLabel: (text: string) => `Forget note: ${text}`,
-        note: "New note",
-        add: "Add Note",
-        failed: "The notes could not be changed. Try again.",
       },
       scheduled: {
         title: "Scheduled",
@@ -7135,19 +7227,18 @@ export const defaultCopy = {
       copyFailed: "Could not copy the session ID",
       manageEnvironments: "Manage Environments",
     },
-    /** Environment. */
-    sandbox: "Sandbox",
+    /** Environment: the row that says where the session runs, and whether that is a sandbox. */
     sandboxState: {
-      isolated: "Isolated",
-      host: "On this server",
-      none: "Not started",
+      isolated: "Sandbox",
+      host: "Not sandboxed",
+      none: "Sandbox",
       unreachable: "Unreachable",
       loading: "Checking",
     },
-    sandboxHint: {
-      none: "Starts when a tool needs it",
-      unreachable: "Could not be reached",
-    },
+    /** What the row is named where there is no sandbox, and so no image. */
+    thisServer: "This server",
+    /** In the row, opened: no run has started the sandbox yet. */
+    sandboxStarts: "It starts when a tool needs it.",
     retry: "Try Again",
     openTerminal: "Open Session Commands",
     files: "Files",
@@ -7161,9 +7252,7 @@ export const defaultCopy = {
     context: "Context",
     contextPercent: (percent: number) => `${percent}% used`,
     contextOf: (used: string, window: string) => `${used} / ${window}`,
-    contextNone: "Not reported",
     repositoryGuidance: {
-      title: "Repository guidance",
       ref: (repository: string, ref: string) => `${repository} @ ${ref}`,
       source: "Repository file",
       cut: "Cut",
@@ -7200,7 +7289,7 @@ export const defaultCopy = {
     /** The working files shared by the session, and their size. */
     workingFiles: "Working files",
     bytes: (bytes: string) => `${bytes} bytes`,
-    /** The Sandbox row opened: how this session's tools are isolated. */
+    /** The Environment row opened: how this session's tools are isolated. */
     isolation: {
       isolated:
         "Each run gets its own sandbox instance. Session files can carry over between runs.",
@@ -7210,14 +7299,8 @@ export const defaultCopy = {
     },
     /** Memory: what this session keeps for every agent answering in it. */
     memory: "Memory",
-    memoryEmpty: "Nothing kept yet",
-    memoryPlaceholder: "Add a note",
-    memoryAdd: "Add",
-    memoryProposed: "Proposed",
+    memoryToReview: (n: number) => `${n} to review`,
     memoryRemove: "Remove",
-    memoryFailed: "Memory could not be read.",
-    memorySaveFailed: "That change was not kept. Try again.",
-    memoryCount: (n: number) => `${n} kept`,
     /** Over the usage each agent reported for itself. */
     contextByAgent: "Each agent’s own calls",
     /** Connectors. */
@@ -7418,7 +7501,6 @@ export const defaultCopy = {
   workbench: {
     tabs: "Session pane",
     coordination: {
-      title: "Who coordinates",
       default: "Workspace default",
       hint: "Gathers context for untagged requests and calls the specialists it needs.",
       specialists: "Specialist threads",
@@ -7690,6 +7772,19 @@ export const defaultCopy = {
     stopAll: "Stop",
     stopAllLabel: "Stop everything running in this session",
     stopAllHint: "Stop everything running in this session",
+    /** The same Stop where it is known what runs: who, then how much background work. */
+    stopAllOf: (agents: readonly string[], tasks: number) => {
+      const named = agents.length > 3 ? agents.slice(0, 2) : agents;
+      const parts = [
+        ...named,
+        ...(agents.length > named.length ? [`${agents.length - named.length} more agents`] : []),
+        ...(tasks > 0 ? [tasks === 1 ? "1 background task" : `${tasks} background tasks`] : []),
+      ];
+      const what =
+        parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+      const all = "Stop everything running in this session";
+      return what ? `${all}: ${what}` : all;
+    },
     stoppingAll: "Stopping everything in this session",
     stopAllFailed: "Some of the work could not be stopped. Try Stop again.",
     /** One running item's own Stop: an agent, a call to another agent, a step or background work. */
@@ -7758,6 +7853,15 @@ export const defaultCopy = {
     working: "Jump to latest, answer in progress",
     /** Something arrived out of view and has not been seen. */
     unseen: "Jump to latest, new content",
+    /** What several agents and people said out of view: who, what, and which way. */
+    from: (who: string) => `New from ${who}`,
+    failed: (who: string) => `${who} failed`,
+    needs: (who: string, more: number) =>
+      more > 0 ? `${who} needs you, ${more} more new` : `${who} needs you`,
+    many: (n: number, failed: number) =>
+      failed > 0 ? `${n} new messages, ${failed} failed` : `${n} new messages`,
+    above: "Go up to it",
+    below: "Go down to it",
   },
   /**
    * Supervising work from where it is listed: Stop on a session's row and on

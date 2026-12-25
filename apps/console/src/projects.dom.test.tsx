@@ -263,7 +263,7 @@ test("a new project leads with its setup as steps to get started, each done or n
   assert.equal((await row("Instructions")).dataset.done, "true");
   assert.ok(within(await row("Instructions")).getByText("Done"));
   assert.match((await row("Instructions")).textContent ?? "", /Never promise dates\./);
-  assert.match((await row("Memory")).textContent ?? "", /1 note/);
+  assert.match((await row("Memory")).textContent ?? "", /1 kept/);
   assert.match((await row("Context")).textContent ?? "", /1 corpus/);
   assert.equal((await row("Scheduled")).dataset.done, "false");
 });
@@ -310,7 +310,7 @@ test("once everything is set up the setup reads as a summary, with no count of s
   assert.deepEqual(states, [
     "InstructionsNever promise dates.",
     "Context1 corpus",
-    "Memory2 notes",
+    "Memory2 kept",
     "Files1 file",
     "Scheduled1 schedule",
     "External references1 channel",
@@ -567,15 +567,22 @@ test("Instructions: the row shows their first line, and Edit saves them as a who
   assert.match(instructions.textContent ?? "", /Never promise dates\./);
   assert.doesNotMatch(instructions.textContent ?? "", /Answer in English/, "one line");
   fireEvent.click(within(instructions).getByRole("button", { name: "Edit Instructions" }));
-  const sheet = await screen.findByRole("dialog", { name: "Instructions" });
-  const box = within(sheet).getByRole("textbox", { name: "Instructions" }) as HTMLTextAreaElement;
+  // A window over the page, already in the field, as Edit was pressed (DES-187).
+  const over = await screen.findByRole("dialog", { name: "Instructions" });
+  const box = await within(over).findByRole<HTMLTextAreaElement>("textbox", {
+    name: "Instructions",
+  });
+  assert.equal(box.value, instructed.instructions);
   assert.equal(box.maxLength, 4000);
   fireEvent.change(box, { target: { value: "Never promise dates." } });
-  fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+  fireEvent.click(within(over).getByRole("button", { name: "Save" }));
   await waitFor(() => assert.equal(puts.length, 1));
   const put = puts[0] as { instructions: string; version: number; title?: string };
   assert.equal(put.instructions, "Never promise dates.");
   assert.equal(put.version, globex.version);
+  // Saved, it is read again in its place, and the window stays until it is closed.
+  await waitFor(() => assert.ok(!within(over).queryByRole("textbox")));
+  fireEvent.click(within(over).getByRole("button", { name: "Close" }));
   await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
   // One with none offers Add.
   cleanup();
@@ -636,7 +643,7 @@ test("Context on a server without corpora is empty, with nothing to add", async 
   assert.ok(!within(context).queryByRole("button"));
 });
 
-test("Memory: the row counts the notes and what waits, and an owner keeps a waiting one from the sheet", async () => {
+test("Memory: the row counts what is kept and what waits, and an owner approves a waiting one in the window", async () => {
   const approved: unknown[] = [];
   let notes = [note("n1", "Renewals close in March."), note("n2", "Prefers email.", "pending")];
   open(
@@ -649,17 +656,30 @@ test("Memory: the row counts the notes and what waits, and an owner keeps a wait
           notes = notes.map((n) => ({ ...n, status: "approved" }));
           return { approved: 1 };
         },
+        "POST /api/v1/projects/Globex/memory": (body) => {
+          const added = note("n3", (body as { text: string }).text);
+          notes = [...notes, added];
+          return added;
+        },
       },
     },
   );
   const memory = await row("Memory");
-  assert.ok(within(memory).getByText("1 note, 1 waiting"));
+  assert.ok(within(memory).getByText("1 kept, 1 waiting"));
   fireEvent.click(within(memory).getByRole("button", { name: "View Memory" }));
-  const sheet = await screen.findByRole("dialog", { name: "Memory" });
-  await within(sheet).findByText("Prefers email.");
-  fireEvent.click(within(sheet).getByRole("button", { name: "Approve: Prefers email." }));
+  const over = await screen.findByRole("dialog", { name: "Memory" });
+  await within(over).findByRole("button", { name: /^Prefers email\..*Review$/ });
+  fireEvent.click(within(over).getByRole("button", { name: "Approve: Prefers email." }));
   await waitFor(() => assert.deepEqual(approved, [{ ids: ["n2"] }]));
-  await waitFor(() => assert.ok(!within(sheet).queryByText("Waiting for approval")));
+  await waitFor(() => assert.ok(!within(over).queryByText("Review")));
+  // One is added here, on the project's own page, in the same window.
+  fireEvent.click(within(over).getByRole("button", { name: "Add Memory" }));
+  fireEvent.change(within(over).getByRole("textbox", { name: "Memory" }), {
+    target: { value: "Ships on Fridays." },
+  });
+  fireEvent.click(within(over).getByRole("button", { name: "Save" }));
+  await within(over).findByRole("button", { name: "Ships on Fridays." });
+  assert.equal(within(over).getByTestId("detail-text").textContent, "Ships on Fridays.");
 });
 
 test("Scheduled lists only this project's schedules in words, and Add files a new one in it", async () => {
@@ -935,9 +955,9 @@ test("a reader who may not edit the project sees what it holds and no way to cha
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   fireEvent.click(within(side).getByRole("button", { name: "View Memory" }));
   const sheet = await screen.findByRole("dialog", { name: "Memory" });
-  await within(sheet).findByText("Prefers email.");
-  assert.ok(!within(sheet).queryByRole("button", { name: /^Keep note/ }));
-  assert.ok(!within(sheet).queryByRole("button", { name: "Add Note" }));
+  await within(sheet).findByRole("button", { name: /^Prefers email\..*Proposed$/ });
+  assert.ok(!within(sheet).queryByRole("button", { name: /^(Approve|Decline)/ }));
+  assert.ok(!within(sheet).queryByRole("button", { name: /^(Edit|Delete|Add Memory)$/ }));
 });
 
 test("a reader who may not edit the project still reads which corpora it attaches", async () => {

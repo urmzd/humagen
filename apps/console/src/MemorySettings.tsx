@@ -223,7 +223,7 @@ const personalAccess: MemoryAccess = {
   add: (text, kind) => api.rememberPersonal({ text, ...(kind ? { kind } : {}) }),
   edit: (n, text) => api.editPersonalMemory(n.id, { text, kind: n.kind }),
   remove: (n) => api.forgetPersonal(n.id),
-  keep: (n) => api.approvePersonal([n.id]),
+  approve: (n) => api.approvePersonal([n.id]),
 };
 
 /** When a memory last changed: its newest note, kept or proposed. */
@@ -268,13 +268,17 @@ export function PersonalMemorySettings({
   const save = (patch: Partial<NonNullable<Preferences["personal"]>>) => {
     if (!read || !mine) return;
     setProblem("");
+    // Read again first: the briefing may have been written from a session since this page was read.
     api
-      .savePreferences({
-        display_name: prefs.display_name,
-        theme: prefs.theme,
-        accent: prefs.accent,
-        personal: { ...mine, ...patch },
-      })
+      .preferences()
+      .then((now) =>
+        api.savePreferences({
+          display_name: now.display_name,
+          theme: now.theme,
+          accent: now.accent,
+          personal: { ...(now.personal ?? mine), ...patch },
+        }),
+      )
       .then(onPrefs)
       .catch((e: unknown) => setProblem(e instanceof ApiError ? e.message : personal.saveFailed));
   };

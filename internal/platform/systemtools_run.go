@@ -172,6 +172,7 @@ func (p *Platform) registerRunTools() error {
 		reads(SystemTool{Name: ToolListAgents, Key: runToolKey(ToolListAgents), Category: read, Run: builtin(ToolListAgents)}),
 		reads(SystemTool{Name: ToolReadAgent, Category: read, Run: builtin(ToolReadAgent)}),
 		{Name: ToolSaveAgent, Category: write, Run: builtin(ToolSaveAgent)},
+		{Name: ToolAddBuiltin, Category: other, Approval: builderApproval(), Run: of(p.addBuiltinTool)},
 		{Name: ToolPauseAgent, Category: other, Approval: builderApproval(), Run: of(func(r runtime.Request) sdktypes.Tool { return p.builderLifecycleTool(r, false) })},
 		{Name: ToolRetireAgent, Category: other, Approval: builderApproval(), Run: of(func(r runtime.Request) sdktypes.Tool { return p.builderLifecycleTool(r, true) })},
 		{Name: ToolWriteEval, Category: other, Approval: builderApproval(), Run: of(p.builderWriteEvalTool)},

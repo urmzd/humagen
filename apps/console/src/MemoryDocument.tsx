@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, XIcon } from "@humagen/renderweb";
+import { XIcon } from "@humagen/renderweb";
+import { DecisionPair } from "@humagen/web";
 import { cssTime } from "@humagen/web/cssTime";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, type Note } from "./api.ts";
@@ -27,10 +28,10 @@ const rowKey = (n: Note) => `${n.id}:${n.status}:${n.text}`;
 export interface MemoryAccess {
   add: (text: string, kind?: Kind) => Promise<unknown>;
   edit: (n: Note, text: string) => Promise<unknown>;
-  /** Forget a note, or discard a proposal. */
+  /** Forget a note, or decline a proposal. */
   remove: (n: Note) => Promise<unknown>;
-  /** Keep a proposal. */
-  keep: (n: Note) => Promise<unknown>;
+  /** Approve a proposal. */
+  approve: (n: Note) => Promise<unknown>;
 }
 
 /**
@@ -38,12 +39,12 @@ export interface MemoryAccess {
  * under a heading for each kind (Decisions, Facts, People...), each note a
  * line that saves when it is changed and left, and a line at the end of each
  * heading to add another. The Journal shows the same notes by the day they
- * were written. Proposals wait on top, each kept or discarded on its own
+ * were written. Proposals wait on top, each approved or declined on its own
  * line; one that changes or forgets a note says so. Search narrows both,
  * since a memory grows.
  *
- * A note that arrives rises in, and one that leaves (forgotten, discarded or
- * kept) closes up, so a person sees where it went. The first read draws
+ * A note that arrives rises in, and one that leaves (forgotten, declined or
+ * approved) closes up, so a person sees where it went. The first read draws
  * everything still.
  */
 export function MemoryDocument({
@@ -134,7 +135,7 @@ export function MemoryDocument({
       });
   };
   const remove = (n: Note) => away(n, access.remove, "The note could not be removed.");
-  const keep = (n: Note) => away(n, access.keep, "The note could not be kept.");
+  const approve = (n: Note) => away(n, access.approve, "The note could not be approved.");
   const row = (n: Note) => ({
     leaving: leaving.has(n.id),
     arriving: fresh.has(rowKey(n)),
@@ -172,7 +173,7 @@ export function MemoryDocument({
             <Section
               title="Proposed"
               count={proposed.length}
-              hint="Not used until someone keeps it."
+              hint="Not used until someone approves it."
             >
               <ul className={boxedRows}>
                 {proposed.map((n) => (
@@ -182,8 +183,8 @@ export function MemoryDocument({
                     replaces={n.replaces ? byId.get(n.replaces) : undefined}
                     editable={canWrite}
                     {...row(n)}
-                    onKeep={() => keep(n)}
-                    onDiscard={() => remove(n)}
+                    onApprove={() => approve(n)}
+                    onDecline={() => remove(n)}
                   />
                 ))}
               </ul>
@@ -345,15 +346,15 @@ function Row({
   );
 }
 
-/** A proposal: what it would add, change or forget, with Keep and Discard. */
+/** A proposal: what it would add, change or forget, with Decline and Approve (DES-177). */
 function ProposalLine({
   note,
   replaces,
   editable,
   arriving,
   leaving,
-  onKeep,
-  onDiscard,
+  onApprove,
+  onDecline,
 }: {
   note: Note;
   /** The note it changes or forgets, while it is kept. */
@@ -361,38 +362,37 @@ function ProposalLine({
   editable: boolean;
   arriving: boolean;
   leaving: boolean;
-  onKeep: () => void;
-  onDiscard: () => void;
+  onApprove: () => void;
+  onDecline: () => void;
 }) {
   const words = defaultCopy.memoryKeeping.proposal;
   const what = note.forget ? words.forget : note.replaces ? words.change : "";
   return (
     <Row arriving={arriving} leaving={leaving}>
-      <div className="flex items-start gap-2 px-3 py-2">
-        <Bullet />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere text-aui-sm text-aui-fg">
-          <span>
-            {what && <span className="mr-2 font-medium">{what}</span>}
-            <span className={note.forget ? "text-aui-muted line-through" : ""}>{note.text}</span>
-          </span>
-          {replaces && !note.forget && (
-            <span className="text-aui-xs text-aui-muted">
-              {words.was}: {replaces.text}
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2">
+        {/* The words keep their width: on a phone the two answers take the next line. */}
+        <span className="flex min-w-0 flex-1 basis-80 items-start gap-2">
+          <Bullet />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5 wrap-anywhere text-aui-sm text-aui-fg">
+            <span>
+              {what && <span className="mr-2 font-medium">{what}</span>}
+              <span className={note.forget ? "text-aui-muted line-through" : ""}>{note.text}</span>
             </span>
-          )}
-          <Meta note={note} />
+            {replaces && !note.forget && (
+              <span className="text-aui-xs text-aui-muted">
+                {words.was}: {replaces.text}
+              </span>
+            )}
+            <Meta note={note} />
+          </span>
         </span>
         {editable && (
-          <span className="flex shrink-0 gap-1">
-            <IconButton label={`Keep: ${what ? `${what} ` : ""}${note.text}`} onClick={onKeep}>
-              <CheckIcon size={14} />
-            </IconButton>
-            <IconButton
-              label={`Discard: ${what ? `${what} ` : ""}${note.text}`}
-              onClick={onDiscard}
-            >
-              <XIcon size={14} />
-            </IconButton>
+          <span className="ml-auto">
+            <DecisionPair
+              about={`${what ? `${what} ` : ""}${note.text}`}
+              onDecline={onDecline}
+              onApprove={onApprove}
+            />
           </span>
         )}
       </div>
@@ -437,13 +437,13 @@ function NoteLine({
   return (
     <Row arriving={arriving} leaving={leaving}>
       <div className="group flex items-start gap-2 rounded-aui py-0.5 pl-1 hover:bg-aui-hover/50">
-        <Bullet />
+        <Bullet className={editable ? fieldLine : "py-0.5"} />
         <span className="flex min-w-0 flex-1 items-center gap-3">
           {editable ? (
             <textarea
               rows={1}
               aria-label="Note"
-              className="w-full min-w-0 resize-none field-sizing-content rounded-aui-sm bg-transparent px-1 py-0.5 text-aui-sm text-aui-fg outline-none focus-visible:bg-aui-bg focus-visible:outline-2 focus-visible:outline-aui-accent"
+              className={`w-full min-w-0 resize-none field-sizing-content rounded-aui-sm bg-transparent px-1 ${fieldLine} text-aui-sm text-aui-fg outline-none focus-visible:bg-aui-bg focus-visible:outline-2 focus-visible:outline-aui-accent`}
               value={text}
               maxLength={300}
               onChange={(e) => setText(e.target.value)}
@@ -486,7 +486,7 @@ function AddLine({ label, onAdd }: { label: string; onAdd: (text: string) => Pro
   const [busy, setBusy] = useState(false);
   return (
     <li className="flex items-start gap-2 py-0.5 pl-1">
-      <Bullet faint />
+      <Bullet faint className={fieldLine} />
       <input
         aria-label={label}
         placeholder={label}
@@ -538,12 +538,17 @@ function Meta({ note, tag }: { note: Note; tag?: string }) {
   );
 }
 
-function Bullet({ faint = false }: { faint?: boolean }) {
+/** The room above and below a note's field: a line's worth, or 44px in all for a finger. */
+const fieldLine = "py-0.5 pointer-coarse:py-3";
+
+/** In the middle of the first line of its words: `className` is the room those words have above them. */
+function Bullet({ faint = false, className = "" }: { faint?: boolean; className?: string }) {
   return (
-    <span
-      aria-hidden
-      className={`mt-[11px] size-1.5 shrink-0 rounded-full ${faint ? "bg-aui-muted/40" : "bg-aui-muted"}`}
-    />
+    <span aria-hidden className={`shrink-0 text-aui-sm ${className}`}>
+      <span className="flex h-[1lh] items-center">
+        <span className={`size-1.5 rounded-full ${faint ? "bg-aui-muted/40" : "bg-aui-muted"}`} />
+      </span>
+    </span>
   );
 }
 

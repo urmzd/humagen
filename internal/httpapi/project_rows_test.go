@@ -60,7 +60,7 @@ func TestProjectRowsCountOnlyTheReadersVisibleUnreadUpdates(t *testing.T) {
 }
 
 func TestCompanyRowsOfferOnlyCurrentBuiltinNames(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	token := f.machine(t, "acme", everything...)
 	want(t, f, token, "GET", "/api/agents", "", http.StatusOK)
 	// A workspace with every package from the store.
@@ -90,7 +90,7 @@ func TestCompanyRowsOfferOnlyCurrentBuiltinNames(t *testing.T) {
 	if strings.Contains(string(raw), `"humagen-builder"`) {
 		t.Fatalf("compatibility aliases offered as current agents: %s", raw)
 	}
-	if home, ok := f.p.ProjectTree("acme").Home("humagen-analyst"); !ok || home != "" {
+	if home, ok := f.p.ProjectTree("acme").Home("analyst"); !ok || home != "" {
 		t.Fatal("current-choice filtering changed the built-in's home")
 	}
 	found := want(t, f, token, "GET", "/api/find-help?q=runs", "", http.StatusOK)

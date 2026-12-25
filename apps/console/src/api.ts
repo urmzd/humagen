@@ -71,9 +71,6 @@ import type {
   SessionPostInput,
   SkillUsage,
   SourceDependencies,
-  StoreInstall,
-  StorePackage,
-  StoreRemoval,
   ThreadCommand,
   ThreadFollowup,
   ThreadImport,
@@ -132,8 +129,6 @@ export type {
   ProjectUpdate,
   ProjectView,
   SourceDependencies,
-  StoreAgent,
-  StorePackage,
   ThreadFollowup,
 } from "../../../packages/client/src/generated/types.ts";
 
@@ -1493,18 +1488,6 @@ export const api = {
       look,
       ...(hue === undefined ? {} : { hue }),
     }),
-  /** The agent store's packages, and what the workspace has of each. */
-  storePackages: () =>
-    call<{ packages: StorePackage[] }>("GET", "/api/v1/store/packages").then((r) => r.packages),
-  /** Adds a package's missing agents. Installing an installed package adds nothing. */
-  installStorePackage: (name: string) =>
-    call<StoreInstall>("POST", `/api/v1/store/packages/${encodeURIComponent(name)}/install`),
-  /** Retires a package's agents; `force` retires those changed in the workspace too. */
-  removeStorePackage: (name: string, force = false) =>
-    call<StoreRemoval>(
-      "DELETE",
-      `/api/v1/store/packages/${encodeURIComponent(name)}${force ? "?force=true" : ""}`,
-    ),
   createAgent: (spec: AgentSpec) => call<Revision>("POST", "/api/v1/agents", spec),
   /** The goals a new agent can start from, blank first, and the model it starts on. */
   agentTemplates: () => call<AgentTemplateCatalog>("GET", "/api/v1/agent-templates"),

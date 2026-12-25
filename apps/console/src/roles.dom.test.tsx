@@ -452,13 +452,13 @@ const draft = {
   id: "d-1",
   kind: "announcement",
   subject: "Field shipped two fixes",
-  from: { kind: "agent", name: "humagen-analyst" },
+  from: { kind: "agent", name: "analyst" },
   at: "2026-10-21T09:00:00Z",
   updated_at: "2026-10-21T09:00:00Z",
   severity: "info",
   state: "open",
   unread: false,
-  source: { project: "Field", run: "r1", agent: "humagen-analyst" },
+  source: { project: "Field", run: "r1", agent: "analyst" },
   parts: [
     {
       id: "p1",
@@ -467,7 +467,7 @@ const draft = {
       actions: ["publish", "discard"],
       draft: {
         project: "Field",
-        agent: "humagen-analyst",
+        agent: "analyst",
         run: "r1",
         subject: "Field shipped two fixes",
         text: "The export is faster.",

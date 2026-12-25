@@ -12,8 +12,6 @@ const auto = defaultCopy.auto;
 
 /** The default that lets every agent available decide for itself whether to answer. It is never an agent. */
 export const AUTO = "*";
-/** Every platform agent, alone in an enable list. */
-export const EVERYONE = "*";
 
 /** The agents of `all` that may run where `view` was read, in the order given. */
 export function availableOf(

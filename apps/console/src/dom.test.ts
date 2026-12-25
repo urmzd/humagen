@@ -21,6 +21,7 @@ import { loadTests } from "./testload.ts";
 // may still be running the tests after this module returns.
 GlobalRegistrator.register({ url: "http://localhost:5173/" });
 await loadTests([
+  "/src/arrivals.dom.test.tsx",
   "/src/share-skill.dom.test.tsx",
   "/src/title-card.dom.test.tsx",
   "/src/sign-in-methods.dom.test.tsx",
@@ -40,6 +41,7 @@ await loadTests([
   "/src/session-context-panel.dom.test.tsx",
   "/src/session-compact.dom.test.tsx",
   "/src/session-memory.dom.test.tsx",
+  "/src/instructions-window.dom.test.tsx",
   "/src/memory-ask.dom.test.tsx",
   "/src/session-setup.dom.test.tsx",
   "/src/image-settings.dom.test.tsx",
@@ -55,7 +57,7 @@ await loadTests([
   "/src/conversation-overview.dom.test.tsx",
   "/src/github-tab.dom.test.tsx",
   "/src/model-providers.dom.test.tsx",
-  "/src/agent-store.dom.test.tsx",
+  "/src/builtin-agents.dom.test.tsx",
   "/src/agent-effort.dom.test.tsx",
   "/src/agent-review-settings.dom.test.tsx",
   "/src/agent-look.dom.test.tsx",

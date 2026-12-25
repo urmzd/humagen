@@ -813,8 +813,10 @@ export function hueOf(name: string): number {
   if (assigned !== undefined) return assigned;
   // Use the same preferred colors as the server's agent color store.
   switch (name) {
+    case "writer":
     case "humagen-writer":
       return 120;
+    case "analyst":
     case "humagen-analyst":
       return 240;
     case "humagen":

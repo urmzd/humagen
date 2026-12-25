@@ -14,6 +14,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/evals"
+	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/threads"
 )
 
@@ -80,49 +81,179 @@ func storePackage(t *testing.T, p *platform.Platform, name string) platform.Stor
 var (
 	workAgents   = []string{platform.BuiltinWriter, platform.BuiltinAnalyst}
 	reviewAgents = []string{platform.BuiltinCoder, platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer, platform.BuiltinSkillRunner}
-	// coreAgents is everything the one pack holds, in the order it ships them.
+	// coreAgents are the ones people ask, or their work brings in.
 	coreAgents = append(slices.Clone(workAgents), reviewAgents...)
+	// allAgents is everything Built-in holds, in the order it lists them.
+	allAgents = append(append([]string{platform.BuiltinEntry}, coreAgents...), platform.BuiltinApprover, platform.BuiltinHousekeeper)
 )
 
-// A new workspace has the entry agent, the approval agent and the
-// housekeeper, and the rest wait in the store, not installed.
-func TestANewWorkspaceHasOnlyTheEntryAndApprovalAgents(t *testing.T) {
+// A new workspace has no agents: Built-in waits, not installed, for someone
+// to choose it over making their own.
+func TestANewWorkspaceHasNoAgents(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	if got := directory(t, p); !slices.Equal(got, []string{platform.BuiltinApprover, platform.BuiltinHousekeeper, platform.BuiltinEntry}) {
+	if got := directory(t, p); len(got) != 0 {
 		t.Fatalf("a new workspace has %v", got)
 	}
 	all, err := p.StorePackages(t.Context(), tenant)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) != 1 || all[0].Name != "humagen/core" {
-		t.Fatalf("store = %+v", all)
+	if len(all) != 1 || all[0].Name != "built-in" || all[0].Title != "Built-in" {
+		t.Fatalf("packages = %+v", all)
 	}
-	if pkg := all[0]; pkg.Installed || !slices.Equal(pkg.Missing, coreAgents) || pkg.Title == "" || pkg.Description == "" || !strings.HasPrefix(pkg.Version, "sha256:") || len(pkg.Agents) != len(coreAgents) {
-		t.Fatalf("core = %+v", pkg)
+	if pkg := all[0]; pkg.Installed || !slices.Equal(pkg.Missing, allAgents) || pkg.Description == "" || !strings.HasPrefix(pkg.Version, "sha256:") || len(pkg.Agents) != len(allAgents) {
+		t.Fatalf("built-in = %+v", pkg)
 	}
-	// Ensuring again adds nothing from the store.
+	// Ensuring again adds nothing.
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	if got := directory(t, p); len(got) != 3 {
+	if got := directory(t, p); len(got) != 0 {
 		t.Fatalf("ensuring added %v", got)
 	}
 }
 
-// Installing Core adds exactly its agents, as platform revisions on the
-// package's current version; installing again adds nothing.
-func TestInstallingCoreAddsExactlyItsAgents(t *testing.T) {
+// A workspace set up by hand answers with its own agents: a message that
+// names nobody reaches one, an agent of its own may go by an ordinary name
+// the platform's also uses, and nothing of the platform's appears beside it.
+func TestAWorkspaceSetUpByHandRunsOnItsOwnAgents(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	core, err := p.InstallPackage(t.Context(), installer, "humagen/core")
+	for _, name := range []string{platform.BuiltinWriter, "planner"} {
+		if err := p.CheckAgentName(tenant, name); err != nil {
+			t.Fatalf("@%s is refused: %v", name, err)
+		}
+		if _, err := p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: name, Provider: "offline", Model: "offline", Description: "Ours", SystemPrompt: "Ours."}, "ada"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The names the platform does its own work under stay its own.
+	for _, name := range []string{platform.BuiltinEntry, platform.BuiltinBuilder, platform.BuiltinApprover, platform.BuiltinHousekeeper, platform.BuiltinSkillRunner} {
+		if err := p.CheckAgentName(tenant, name); !errors.Is(err, platform.ErrNameTaken) {
+			t.Fatalf("@%s may be taken: %v", name, err)
+		}
+	}
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Good morning"})
+	if err != nil || !slices.Contains([]string{platform.BuiltinWriter, "planner"}, v.Agent) {
+		t.Fatalf("a message that names nobody came to %q, %v", v.Agent, err)
+	}
+	if got := directory(t, p); !slices.Equal(got, []string{"planner", platform.BuiltinWriter}) {
+		t.Fatalf("the workspace has %v", got)
+	}
+	mine, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(core.Added, coreAgents) || !core.Package.Installed || len(core.Package.Missing) != 0 {
+	if got := p.PlatformAgents(t.Context(), tenant, []wire.Revision{mine}); len(got) != 0 {
+		t.Fatalf("the workspace's own writer is taken for the platform's: %v", got)
+	}
+	if r := p.PackageRevision(mine); r.Spec.Package != nil || r.Package != nil || r.UpdateAvailable {
+		t.Fatalf("the workspace's own writer reads as a package's: %+v", r)
+	}
+	if err := p.RetireAgent(t.Context(), installer, platform.BuiltinWriter, 0); err != nil {
+		t.Fatalf("the workspace may not retire its own writer: %v", err)
+	}
+}
+
+// A deployment may start every workspace with the coordinator and what is
+// recommended with it. The rest waits to be asked for, and what a workspace
+// removes stays removed.
+func TestAPreinstalledWorkspaceKeepsWhatItRemovesAway(t *testing.T) {
+	p := shipping(t, platform.Config{PreinstallBuiltins: true})
+	started := []string{platform.BuiltinApprover, platform.BuiltinHousekeeper, platform.BuiltinEntry}
+	if got := directory(t, p); !slices.Equal(got, started) {
+		t.Fatalf("a new workspace has %v", got)
+	}
+	if out, err := p.RemovePackage(t.Context(), installer, platform.BuiltinPackage, false); err != nil || len(out.Retired) != len(started) {
+		t.Fatalf("remove = %+v, %v", out, err)
+	}
+	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
+		t.Fatal(err)
+	}
+	if got := directory(t, p); len(got) != 0 {
+		t.Fatalf("ensuring restored %v", got)
+	}
+}
+
+// A workspace needs one agent, the coordinator, and takes the others by name
+// as it wants them. Each says which part it plays, and one it takes back
+// leaves the rest as they are.
+func TestAgentsAreTakenOneAtATime(t *testing.T) {
+	p := shipping(t, platform.Config{})
+	parts := map[string][]string{}
+	for _, a := range pkgOf(t, p, "built-in").Agents {
+		parts[a.Part] = append(parts[a.Part], a.Name)
+	}
+	if !slices.Equal(parts[platform.PartCoordinator], []string{platform.BuiltinEntry}) ||
+		!slices.Equal(parts[platform.PartRecommended], []string{platform.BuiltinApprover, platform.BuiltinHousekeeper}) ||
+		!slices.Equal(parts[platform.PartOptional], coreAgents) {
+		t.Fatalf("parts = %v", parts)
+	}
+
+	out, err := p.InstallPackage(t.Context(), installer, "built-in", platform.BuiltinEntry)
+	if err != nil || !slices.Equal(out.Added, []string{platform.BuiltinEntry}) || !out.Package.Installed || len(out.Package.Missing) != len(allAgents)-1 {
+		t.Fatalf("the coordinator alone = %+v, %v", out, err)
+	}
+	if got := directory(t, p); !slices.Equal(got, []string{platform.BuiltinEntry}) {
+		t.Fatalf("the workspace has %v", got)
+	}
+	// By any name each has had. One the workspace has is left as it is.
+	// The code agent comes with the reviewers it calls.
+	reviewers := []string{platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer}
+	out, err = p.InstallPackage(t.Context(), installer, "built-in", "@coder", "humagen-writer", platform.BuiltinEntry)
+	if err != nil || !slices.Equal(out.Added, append([]string{platform.BuiltinWriter, platform.BuiltinCoder}, reviewers...)) {
+		t.Fatalf("two more = %+v, %v", out, err)
+	}
+	entry, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinEntry, 0)
+	if err != nil || !slices.Contains(entry.Spec.Access.Spawn, platform.BuiltinWriter) || !slices.Contains(entry.Spec.Access.Spawn, platform.BuiltinCoder) {
+		t.Fatalf("the coordinator may call %v, %v", entry.Spec.Access.Spawn, err)
+	}
+
+	// One it calls may still go: it is called no more, and the code agent
+	// goes on without it.
+	gone, err := p.RemovePackage(t.Context(), installer, "built-in", false, platform.BuiltinWriter, platform.BuiltinQAReviewer)
+	if err != nil || !slices.Equal(gone.Retired, []string{platform.BuiltinWriter, platform.BuiltinQAReviewer}) || !gone.Package.Installed {
+		t.Fatalf("remove one = %+v, %v", gone, err)
+	}
+	left := []string{platform.BuiltinArchitectReviewer, platform.BuiltinCoder, platform.BuiltinEntry, platform.BuiltinSecurityReviewer}
+	if got := directory(t, p); !slices.Equal(got, left) {
+		t.Fatalf("after removing two: %v", got)
+	}
+	coder, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinCoder, 0)
+	if err != nil || !slices.Equal(slices.Sorted(slices.Values(coder.Spec.Access.Spawn)), slices.Sorted(slices.Values(reviewers[:2]))) || coder.CreatedBy != "platform" {
+		t.Fatalf("the code agent may call %v, %v", coder.Spec.Access.Spawn, err)
+	}
+	if entry, err = p.Agents.Get(t.Context(), tenant, platform.BuiltinEntry, 0); err != nil || slices.Contains(entry.Spec.Access.Spawn, platform.BuiltinWriter) || !slices.Contains(entry.Spec.Access.Spawn, platform.BuiltinCoder) {
+		t.Fatalf("the coordinator still calls the writer: %v, %v", entry.Spec.Access.Spawn, err)
+	}
+
+	// A name Built-in does not have, and one that is the workspace's own,
+	// refuse the whole request.
+	if _, err := p.InstallPackage(t.Context(), installer, "built-in", platform.BuiltinAnalyst, "poet"); !errors.Is(err, wire.ErrNotFound) {
+		t.Fatalf("an agent nobody ships = %v", err)
+	}
+	if _, err := p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: platform.BuiltinAnalyst, Provider: "offline", Model: "offline", SystemPrompt: "Ours."}, "ada"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.InstallPackage(t.Context(), installer, "built-in", platform.BuiltinSkillRunner, platform.BuiltinAnalyst); !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "@"+platform.BuiltinAnalyst) {
+		t.Fatalf("a taken name = %v", err)
+	}
+	if got := directory(t, p); !slices.Equal(got, slices.Sorted(slices.Values(append(left, platform.BuiltinAnalyst)))) {
+		t.Fatalf("a refused request added something: %v", got)
+	}
+}
+
+// Installing Built-in adds exactly its agents, as platform revisions on the
+// package's current version; installing again adds nothing.
+func TestInstallingAddsExactlyItsAgents(t *testing.T) {
+	p := shipping(t, platform.Config{})
+	core, err := p.InstallPackage(t.Context(), installer, platform.BuiltinPackage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(core.Added, allAgents) || !core.Package.Installed || len(core.Package.Missing) != 0 {
 		t.Fatalf("install core = %+v", core)
 	}
-	want := append(slices.Clone(coreAgents), platform.BuiltinApprover, platform.BuiltinHousekeeper, platform.BuiltinEntry)
-	slices.Sort(want)
+	want := slices.Sorted(slices.Values(allAgents))
 	if got := directory(t, p); !slices.Equal(got, want) {
 		t.Fatalf("after core: %v, want %v", got, want)
 	}
@@ -132,7 +263,7 @@ func TestInstallingCoreAddsExactlyItsAgents(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.CreatedBy != "platform" || r.Spec.Package == nil || r.Spec.Package.Name != core.Package.Name || r.Spec.Package.Version != core.Package.Version || !a.Installed || a.Customized {
+		if r.CreatedBy != "platform" || r.Spec.Package == nil || r.Spec.Package.Name != core.Package.Name || !strings.HasPrefix(r.Spec.Package.Version, "sha256:") || !a.Installed || a.Customized {
 			t.Fatalf("%s = %+v, %+v", a.Name, r, a)
 		}
 		revs[a.Name] = r.Rev
@@ -149,7 +280,7 @@ func TestInstallingCoreAddsExactlyItsAgents(t *testing.T) {
 			t.Fatalf("the entry agent may not call %s: %v", name, entry.Spec.Access.Spawn)
 		}
 	}
-	// The short name is the same package.
+	// A name an older script knows it by is the same package.
 	again, err := p.InstallPackage(t.Context(), installer, "core")
 	if err != nil || len(again.Added) != 0 || !again.Package.Installed {
 		t.Fatalf("install again = %+v, %v", again, err)
@@ -178,25 +309,23 @@ func TestInstallingCoreAddsExactlyItsAgents(t *testing.T) {
 // their history reads as before, and installing again brings them back.
 func TestRemovingAPackageRetiresItsAgentsAndInstallingAgainRestoresThem(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	writer, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	removed, err := p.RemovePackage(t.Context(), installer, "humagen/core", false)
+	removed, err := p.RemovePackage(t.Context(), installer, platform.BuiltinPackage, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(removed.Retired, coreAgents) || len(removed.Customized) != 0 || removed.Package.Installed || !slices.Equal(removed.Package.Missing, coreAgents) {
+	if !slices.Equal(removed.Retired, allAgents) || len(removed.Customized) != 0 || removed.Package.Installed || !slices.Equal(removed.Package.Missing, allAgents) {
 		t.Fatalf("remove = %+v", removed)
 	}
-	if got := directory(t, p); !slices.Equal(got, []string{platform.BuiltinApprover, platform.BuiltinHousekeeper, platform.BuiltinEntry}) {
-		t.Fatalf("after removing core: %v", got)
+	if got := directory(t, p); len(got) != 0 {
+		t.Fatalf("after removing: %v", got)
 	}
-	for _, name := range []string{platform.BuiltinWriter, "humagen-writer"} {
-		if _, err := p.Agents.Get(t.Context(), tenant, name, 0); !errors.Is(err, wire.ErrNotFound) {
-			t.Fatalf("%s is still current: %v", name, err)
-		}
+	if _, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, 0); !errors.Is(err, wire.ErrNotFound) {
+		t.Fatalf("the writer is still current: %v", err)
 	}
 	if pinned, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, writer.Rev); err != nil || pinned.Hash != writer.Hash {
 		t.Fatalf("pinned revision after removal: %+v, %v", pinned, err)
@@ -204,28 +333,24 @@ func TestRemovingAPackageRetiresItsAgentsAndInstallingAgainRestoresThem(t *testi
 	if history, err := p.Agents.History(t.Context(), tenant, platform.BuiltinWriter); err != nil || len(history) == 0 {
 		t.Fatalf("history after removal: %v, %v", history, err)
 	}
-	entry, _ := p.Agents.Get(t.Context(), tenant, platform.BuiltinEntry, 0)
-	if slices.Contains(entry.Spec.Access.Spawn, platform.BuiltinWriter) {
-		t.Fatalf("the entry agent still calls the writer: %v", entry.Spec.Access.Spawn)
-	}
 	// Ensuring never brings a removed package back.
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	if got := directory(t, p); len(got) != 3 {
+	if got := directory(t, p); len(got) != 0 {
 		t.Fatalf("ensuring restored %v", got)
 	}
 	// Removing again retires nothing.
-	if again, err := p.RemovePackage(t.Context(), installer, "humagen/core", false); err != nil || len(again.Retired) != 0 {
+	if again, err := p.RemovePackage(t.Context(), installer, platform.BuiltinPackage, false); err != nil || len(again.Retired) != 0 {
 		t.Fatalf("remove again = %+v, %v", again, err)
 	}
-	back, err := p.InstallPackage(t.Context(), installer, "humagen/core")
-	if err != nil || !slices.Equal(back.Added, coreAgents) {
+	back, err := p.InstallPackage(t.Context(), installer, platform.BuiltinPackage)
+	if err != nil || !slices.Equal(back.Added, allAgents) {
 		t.Fatalf("reinstall = %+v, %v", back, err)
 	}
-	for _, name := range []string{platform.BuiltinWriter, "humagen-writer", platform.BuiltinAnalyst, "humagen-analyst"} {
+	for _, name := range []string{platform.BuiltinWriter, platform.BuiltinAnalyst} {
 		r, err := p.Agents.Get(t.Context(), tenant, name, 0)
-		if err != nil || r.CreatedBy != "platform" || r.Spec.Package == nil || *r.Spec.Package != *writer.Spec.Package {
+		if err != nil || r.CreatedBy != "platform" || r.Spec.Package == nil || name == platform.BuiltinWriter && *r.Spec.Package != *writer.Spec.Package {
 			t.Fatalf("%s after reinstall = %+v, %v", name, r, err)
 		}
 	}
@@ -239,28 +364,28 @@ func TestRemovingAPackageRetiresItsAgentsAndInstallingAgainRestoresThem(t *testi
 // the removal says so; installing again starts it from the package's base.
 func TestRemovingACustomizedAgentTakesForce(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	base, _ := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, 0)
 	custom := base.Spec.Clone()
 	custom.SystemPrompt = "Write in the house style."
 	if _, err := p.Agents.Revise(t.Context(), tenant, custom, base.Rev, "ana"); err != nil {
 		t.Fatal(err)
 	}
-	if a := storePackage(t, p, "humagen/core").Agents[0]; !a.Customized || !a.Installed {
+	if a := storePackage(t, p, platform.BuiltinPackage).Agents[1]; !a.Customized || !a.Installed {
 		t.Fatalf("customized writer reads %+v", a)
 	}
-	_, err := p.RemovePackage(t.Context(), installer, "humagen/core", false)
-	if !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "@humagen-writer has changes made in this workspace") {
+	_, err := p.RemovePackage(t.Context(), installer, platform.BuiltinPackage, false)
+	if !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "@writer has changes made in this workspace") {
 		t.Fatalf("unforced removal = %v", err)
 	}
 	if got := directory(t, p); !slices.Contains(got, platform.BuiltinWriter) || !slices.Contains(got, platform.BuiltinAnalyst) {
 		t.Fatalf("a refused removal retired something: %v", got)
 	}
-	removed, err := p.RemovePackage(t.Context(), installer, "humagen/core", true)
-	if err != nil || !slices.Equal(removed.Retired, coreAgents) || !slices.Equal(removed.Customized, []string{platform.BuiltinWriter}) {
+	removed, err := p.RemovePackage(t.Context(), installer, platform.BuiltinPackage, true)
+	if err != nil || !slices.Equal(removed.Retired, allAgents) || !slices.Equal(removed.Customized, []string{platform.BuiltinWriter}) {
 		t.Fatalf("forced removal = %+v, %v", removed, err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	r, _ := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, 0)
 	if r.CreatedBy != "platform" || !r.Spec.SameContent(base.Spec) {
 		t.Fatalf("reinstalled writer = %+v", r)
@@ -273,10 +398,10 @@ func TestRemovingACustomizedAgentTakesForce(t *testing.T) {
 }
 
 // A workspace that has every agent keeps them: ensuring keeps them current
-// and the store reads Core as installed.
+// and Built-in reads as installed.
 func TestAWorkspaceWithEveryAgentKeepsThem(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	writer, _ := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, 0)
 	older := writer.Spec.Clone()
 	older.Package.Version = "sha256:previous"
@@ -289,7 +414,6 @@ func TestAWorkspaceWithEveryAgentKeepsThem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Core's seven, and the entry agent, the approval agent and the housekeeper.
 	if got := directory(t, p); len(got) != 10 {
 		t.Fatalf("directory = %v", got)
 	}
@@ -297,7 +421,7 @@ func TestAWorkspaceWithEveryAgentKeepsThem(t *testing.T) {
 	if !upgraded.Spec.SameContent(writer.Spec) || *upgraded.Spec.Package != *writer.Spec.Package {
 		t.Fatalf("an installed agent was not kept current: %+v", upgraded)
 	}
-	if pkg := storePackage(t, p, "humagen/core"); !pkg.Installed || len(pkg.Missing) != 0 {
+	if pkg := storePackage(t, p, platform.BuiltinPackage); !pkg.Installed || len(pkg.Missing) != 0 {
 		t.Fatalf("core = %+v", pkg)
 	}
 }
@@ -306,34 +430,34 @@ func TestAWorkspaceWithEveryAgentKeepsThem(t *testing.T) {
 // agent missing, and installing again restores only it.
 func TestInstallingRestoresAPartlyRemovedPackage(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	qa, _ := p.Agents.Get(t.Context(), tenant, platform.BuiltinQAReviewer, 0)
 	if err := p.Agents.Delete(t.Context(), tenant, platform.BuiltinQAReviewer, qa.Rev); err != nil {
 		t.Fatal(err)
 	}
-	pkg := storePackage(t, p, "humagen/core")
+	pkg := storePackage(t, p, platform.BuiltinPackage)
 	if !pkg.Installed || !slices.Equal(pkg.Missing, []string{platform.BuiltinQAReviewer}) {
 		t.Fatalf("partly removed = %+v", pkg)
 	}
-	out, err := p.InstallPackage(t.Context(), installer, "humagen/core")
+	out, err := p.InstallPackage(t.Context(), installer, platform.BuiltinPackage)
 	if err != nil || !slices.Equal(out.Added, []string{platform.BuiltinQAReviewer}) || len(out.Package.Missing) != 0 {
 		t.Fatalf("restore = %+v, %v", out, err)
 	}
 }
 
-// Installing and removing take agents:write; a name one of the workspace's
-// own agents holds refuses the install before anything is added, and is
-// never retired.
+// Installing and removing take agents:write. A name one of the workspace's
+// own agents or a person holds stays theirs: the rest is installed beside it,
+// and it is never retired.
 func TestTheStoreKeepsToPermissionsAndNamesTheWorkspaceOwns(t *testing.T) {
 	p := shipping(t, platform.Config{})
 	reader := auth.Principal{Tenant: tenant, Subject: "rae", Scopes: []auth.Permission{auth.AgentsRead}}
-	if _, err := p.InstallPackage(t.Context(), reader, "humagen/core"); !errors.Is(err, auth.ErrForbidden) {
+	if _, err := p.InstallPackage(t.Context(), reader, platform.BuiltinPackage); !errors.Is(err, auth.ErrForbidden) {
 		t.Fatalf("a reader installed: %v", err)
 	}
-	if _, err := p.RemovePackage(t.Context(), reader, "humagen/core", true); !errors.Is(err, auth.ErrForbidden) {
+	if _, err := p.RemovePackage(t.Context(), reader, platform.BuiltinPackage, true); !errors.Is(err, auth.ErrForbidden) {
 		t.Fatalf("a reader removed: %v", err)
 	}
-	for _, name := range []string{"humagen/system", "humagen/entry", "nope"} {
+	for _, name := range []string{"", "humagen", "nope"} {
 		if _, err := p.InstallPackage(t.Context(), installer, name); !errors.Is(err, wire.ErrNotFound) {
 			t.Fatalf("install %s = %v", name, err)
 		}
@@ -342,18 +466,25 @@ func TestTheStoreKeepsToPermissionsAndNamesTheWorkspaceOwns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkg := storePackage(t, p, "humagen/core")
-	if pkg.Installed || !pkg.Agents[2].Taken || slices.Contains(pkg.Missing, platform.BuiltinCoder) {
+	pkg := storePackage(t, p, platform.BuiltinPackage)
+	if pkg.Installed || !pkg.Agents[3].Taken || slices.Contains(pkg.Missing, platform.BuiltinCoder) {
 		t.Fatalf("a taken name reads %+v", pkg)
 	}
-	if _, err := p.InstallPackage(t.Context(), installer, "humagen/core"); !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "@humagen-coder is one of this workspace's own agents") {
-		t.Fatalf("install over a taken name = %v", err)
+	// Someone has gone by @writer since before the platform had an agent of
+	// that name: a tag must name one of them.
+	if p.People, err = people.Open(nil); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinSecurityReviewer, 0); !errors.Is(err, wire.ErrNotFound) {
-		t.Fatalf("a refused install added a specialist: %v", err)
+	if who, err := p.People.Seen(tenant, people.Sighting{Subject: "wren", Name: "Writer", Source: people.SignIn}, time.Now()); err != nil || who.Handle != platform.BuiltinWriter {
+		t.Fatalf("a person's handle = %+v, %v", who, err)
 	}
-	if out, err := p.RemovePackage(t.Context(), installer, "humagen/core", true); err != nil || len(out.Retired) != 0 {
-		t.Fatalf("remove over a taken name = %+v, %v", out, err)
+	rest := slices.DeleteFunc(slices.Clone(allAgents), func(n string) bool { return n == platform.BuiltinCoder || n == platform.BuiltinWriter })
+	out, err := p.InstallPackage(t.Context(), installer, platform.BuiltinPackage)
+	if err != nil || !slices.Equal(out.Added, rest) || !out.Package.Installed || len(out.Package.Missing) != 0 || !out.Package.Agents[1].Taken || !out.Package.Agents[3].Taken {
+		t.Fatalf("install beside taken names = %+v, %v", out, err)
+	}
+	if out, err := p.RemovePackage(t.Context(), installer, platform.BuiltinPackage, true); err != nil || !slices.Equal(out.Retired, rest) {
+		t.Fatalf("remove beside a taken name = %+v, %v", out, err)
 	}
 	if got, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinCoder, 0); err != nil || got.Hash != mine.Hash {
 		t.Fatalf("the workspace's own agent changed: %+v, %v", got, err)
@@ -362,7 +493,7 @@ func TestTheStoreKeepsToPermissionsAndNamesTheWorkspaceOwns(t *testing.T) {
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	// A server that ships no agents of its own has an empty store.
+	// A server that ships no agents of its own offers no package.
 	bare, err := platform.New(platform.Config{Workspace: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
@@ -371,18 +502,18 @@ func TestTheStoreKeepsToPermissionsAndNamesTheWorkspaceOwns(t *testing.T) {
 	if all, err := bare.StorePackages(t.Context(), tenant); err != nil || len(all) != 0 {
 		t.Fatalf("bare store = %+v, %v", all, err)
 	}
-	if _, err := bare.InstallPackage(t.Context(), installer, "humagen/core"); !errors.Is(err, wire.ErrNotFound) {
+	if _, err := bare.InstallPackage(t.Context(), installer, platform.BuiltinPackage); !errors.Is(err, wire.ErrNotFound) {
 		t.Fatalf("bare install = %v", err)
 	}
 }
 
-// A run for one of the store's agents that the workspace has not installed
-// is refused saying which package to install, and a schedule's refusal
+// A run for one of the platform's agents that the workspace has not installed
+// is refused saying what to install, and a schedule's refusal
 // reaches a person as an alert.
 func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 	p := shipping(t, platform.Config{})
 	_, err := p.Invoke(t.Context(), wire.NewEvent(wire.Raise{ID: "ask-writer", Tenant: tenant, Agent: platform.BuiltinWriter, Origin: "api", Text: "Write a report"}))
-	if !errors.Is(err, platform.ErrNotAvailable) || !strings.Contains(err.Error(), "@humagen-writer is not installed: install the Core pack from the Store") {
+	if !errors.Is(err, platform.ErrNotAvailable) || !strings.Contains(err.Error(), "@writer is not installed: add it from Built-in") {
 		t.Fatalf("a run for an uninstalled writer = %v", err)
 	}
 	_, err = p.Invoke(t.Context(), wire.NewEvent(wire.Raise{ID: "scheduled", Tenant: tenant, Agent: platform.BuiltinAnalyst, Origin: "cron", At: time.Now(), Text: "Recap", Context: map[string]string{wire.MetaCronSchedule: "weekly-recap"}}))
@@ -394,25 +525,25 @@ func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(all, func(a alerts.Alert) bool {
-		return strings.Contains(a.Title, "weekly-recap could not start: @humagen-analyst is not installed: install the Core pack from the Store")
+		return strings.Contains(a.Title, "weekly-recap could not start: @analyst is not installed: add it from Built-in")
 	}) {
 		t.Fatalf("no alert says what to install: %+v", all)
 	}
-	if why := p.NotInstalled(t.Context(), tenant, "humagen-analyst"); !strings.Contains(why, "Core pack") {
+	if why := p.NotInstalled(t.Context(), tenant, "humagen-analyst"); !strings.Contains(why, "add it from Built-in") {
 		t.Fatalf("an old handle = %q", why)
 	}
-	if why := p.NotInstalled(t.Context(), tenant, platform.BuiltinApprover); why != "" {
-		t.Fatalf("the approval agent = %q", why)
+	if why := p.NotInstalled(t.Context(), tenant, "someone-else"); why != "" {
+		t.Fatalf("an agent nobody ships = %q", why)
 	}
 	// An eval of one says the same, and starts nothing.
 	suite := evals.Suite{Name: "writer-checks", Target: evals.Agent, Subject: platform.BuiltinWriter, Cases: []evals.Case{{ID: "c1", Input: "hello", Checks: []evals.Check{{Kind: evals.Contains, Value: "offline"}}}}}
 	if err := p.Evals.Put(tenant, suite, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.StartEval(t.Context(), tenant, suite.Name, "ada"); !errors.Is(err, wire.ErrNotFound) || !strings.Contains(err.Error(), "install the Core pack from the Store") {
+	if _, err := p.StartEval(t.Context(), tenant, suite.Name, "ada"); !errors.Is(err, wire.ErrNotFound) || !strings.Contains(err.Error(), "add it from Built-in") {
 		t.Fatalf("an eval of an uninstalled writer = %v", err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	if why := p.NotInstalled(t.Context(), tenant, platform.BuiltinWriter); why != "" {
 		t.Fatalf("an installed writer = %q", why)
 	}
@@ -424,8 +555,8 @@ func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 // both work once the package is installed.
 func TestAMentionOrACallOfAnUninstalledStoreAgentSaysWhatToInstall(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	const hint = "@humagen-writer is not installed: install the Core pack from the Store"
-	first := startThread(t, p, operator, platform.ThreadInput{Text: "@humagen-writer draft the launch plan, with @nobody-here"})
+	const hint = "@writer is not installed: add it from Built-in"
+	first := startThread(t, p, operator, platform.ThreadInput{Text: "@writer draft the launch plan, with @nobody-here"})
 	var told, noOne bool
 	for _, mn := range first.Refused {
 		told = told || mn.Name == platform.BuiltinWriter && strings.Contains(mn.Refused, hint)
@@ -440,6 +571,13 @@ func TestAMentionOrACallOfAnUninstalledStoreAgentSaysWhatToInstall(t *testing.T)
 		}
 	}
 
+	install(t, p, tenant, platform.BuiltinPackage)
+	if err := p.Agents.Delete(t.Context(), tenant, platform.BuiltinWriter, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
+		t.Fatal(err)
+	}
 	asked, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "api-entry", Agent: platform.BuiltinEntry, Text: "Plan the launch"})
 	if err != nil {
 		t.Fatal(err)
@@ -449,8 +587,8 @@ func TestAMentionOrACallOfAnUninstalledStoreAgentSaysWhatToInstall(t *testing.T)
 		t.Fatalf("a call to an uninstalled writer = %v", err)
 	}
 
-	install(t, p, tenant, "humagen/core")
-	again := startThread(t, p, operator, platform.ThreadInput{Text: "@humagen-writer draft the launch plan"})
+	install(t, p, tenant, platform.BuiltinPackage)
+	again := startThread(t, p, operator, platform.ThreadInput{Text: "@writer draft the launch plan"})
 	for _, mn := range again.Refused {
 		if mn.Name == platform.BuiltinWriter {
 			t.Fatalf("an installed writer was refused: %+v", mn)
@@ -466,8 +604,8 @@ func TestAMentionOrACallOfAnUninstalledStoreAgentSaysWhatToInstall(t *testing.T)
 // agents it may call, read from the spec the package ships.
 func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	core := storePackage(t, p, "humagen/core")
-	if core.Installed || len(core.Agents) != len(coreAgents) {
+	core := storePackage(t, p, platform.BuiltinPackage)
+	if core.Installed || len(core.Agents) != len(allAgents) {
 		t.Fatalf("core = %+v", core)
 	}
 	for _, a := range core.Agents {
@@ -501,7 +639,7 @@ func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 	}
 	// The writer's tools act through no connection: its files, and the
 	// public web.
-	writer := core.Agents[0]
+	writer := core.Agents[1]
 	if writer.Name != platform.BuiltinWriter || !slices.Equal(writer.Tools, append(platform.FileTools(), platform.WebTools()...)) || len(writer.Connectors) != 0 || len(writer.Access.Spawn) != 0 {
 		t.Fatalf("writer = %+v", writer)
 	}
@@ -517,7 +655,7 @@ func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 	if _, err := p.Agents.Revise(t.Context(), tenant, spec, have.Rev, "ada"); err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range storePackage(t, p, "humagen/core").Agents {
+	for _, a := range storePackage(t, p, platform.BuiltinPackage).Agents {
 		if a.Name == platform.BuiltinQAReviewer && (!a.Customized || len(a.Tools) != 4) {
 			t.Fatalf("a changed agent's listing = %+v", a)
 		}
@@ -538,8 +676,8 @@ func oldReview(t *testing.T, p *platform.Platform) []string {
 	return have
 }
 
-// A workspace that installed Review before it became part of Core keeps its
-// agents, code-reviewer among them, moved to Core and as read-only as they
+// A workspace that installed Review before it became part of Built-in keeps
+// its agents, code-reviewer among them, moved to Built-in and as read-only as they
 // were. It is given no agent it did not ask for, the one that writes least of
 // all, and an agent someone changed is left as it is.
 func TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents(t *testing.T) {
@@ -555,8 +693,8 @@ func TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents(t *testing.T) {
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	pkg := storePackage(t, p, "humagen/core")
-	rest := append(slices.Clone(workAgents), platform.BuiltinCoder)
+	pkg := storePackage(t, p, platform.BuiltinPackage)
+	rest := append(append([]string{platform.BuiltinEntry}, workAgents...), platform.BuiltinCoder, platform.BuiltinApprover, platform.BuiltinHousekeeper)
 	if !pkg.Installed || !slices.Equal(pkg.Missing, rest) {
 		t.Fatalf("core = installed %v, missing %v", pkg.Installed, pkg.Missing)
 	}
@@ -571,7 +709,7 @@ func TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents(t *testing.T) {
 			}
 			continue
 		}
-		if r.Spec.Package.Name != "humagen/core" || r.Spec.Package.Version != pkg.Version || r.Spec.SystemPrompt == "As it shipped." {
+		if r.Spec.Package.Name != platform.BuiltinPackage || r.Spec.Package.Version == "sha256:before" || r.Spec.SystemPrompt == "As it shipped." {
 			t.Fatalf("%s was not kept current: %+v", name, r.Spec)
 		}
 		for _, tool := range []string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR} {
@@ -588,51 +726,67 @@ func TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents(t *testing.T) {
 	if _, err := p.Agents.Get(t.Context(), tenant, platform.BuiltinCodeReviewer, 0); err != nil {
 		t.Fatalf("installing the rest took code-reviewer away: %v", err)
 	}
-	// Removing Core retires it too, and nothing brings it back: the code
+	// Removing Built-in retires it too, and nothing brings it back: the code
 	// agent does its work, and whoever asks for it is told so.
-	removed, err := p.RemovePackage(t.Context(), installer, "core", true)
+	removed, err := p.RemovePackage(t.Context(), installer, platform.BuiltinPackage, true)
 	if err != nil || !slices.Contains(removed.Retired, platform.BuiltinCodeReviewer) {
 		t.Fatalf("remove = %+v, %v", removed, err)
 	}
 	why := p.NotInstalled(t.Context(), tenant, platform.BuiltinCodeReviewer)
-	if !strings.Contains(why, "@humagen-coder reviews code now; @humagen-coder is not installed: install the Core pack") {
+	if !strings.Contains(why, "@coder reviews code now; @coder is not installed: add it from Built-in") {
 		t.Fatalf("code-reviewer is not installed: %q", why)
 	}
 	back, err := p.InstallPackage(t.Context(), installer, "core")
-	if err != nil || !slices.Equal(back.Added, coreAgents) {
+	if err != nil || !slices.Equal(back.Added, allAgents) {
 		t.Fatalf("install again = %+v, %v", back, err)
 	}
-	if why := p.NotInstalled(t.Context(), tenant, platform.BuiltinCodeReviewer); why != "@code-reviewer is not installed: @humagen-coder reviews code now" {
+	if why := p.NotInstalled(t.Context(), tenant, platform.BuiltinCodeReviewer); why != "@code-reviewer is not installed: @coder reviews code now" {
 		t.Fatalf("with the code agent installed: %q", why)
 	}
 }
 
-// The names of the packages Core took in still install it, since scripts and
+// The names of the packages Built-in took in still install it, since scripts and
 // links hold them. Removing by one is refused: it would retire far more than
 // the person named.
-func TestAnOldPackNameInstallsCoreAndRemovesNothing(t *testing.T) {
-	for _, name := range []string{"review", "humagen/review", "code", "humagen/code"} {
+func TestAnOldPackNameInstallsBuiltinAndRemovesNothing(t *testing.T) {
+	for _, name := range []string{"core", "humagen/core", "review", "humagen/review", "code", "humagen/code"} {
 		p := shipping(t, platform.Config{})
 		out, err := p.InstallPackage(t.Context(), installer, name)
-		if err != nil || out.Package.Name != "humagen/core" || !slices.Equal(out.Added, coreAgents) {
+		if err != nil || out.Package.Name != platform.BuiltinPackage || !slices.Equal(out.Added, allAgents) {
 			t.Fatalf("install %s = %+v, %v", name, out, err)
 		}
 		_, err = p.RemovePackage(t.Context(), installer, name, true)
-		if !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "part of the Core pack now") || !strings.Contains(err.Error(), "remove humagen/core") {
+		if !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "part of Built-in now") || !strings.Contains(err.Error(), "remove built-in to do so") {
 			t.Fatalf("remove %s = %v", name, err)
 		}
-		if pkg := storePackage(t, p, "humagen/core"); len(pkg.Missing) != 0 {
+		if pkg := storePackage(t, p, platform.BuiltinPackage); len(pkg.Missing) != 0 {
 			t.Fatalf("remove %s retired %v", name, pkg.Missing)
 		}
 	}
 }
 
-// Each of the store's agents says what it is for when it is not installed.
+// Each of the platform's agents says what it is for when it is not installed.
 func TestEachMissingAgentSaysWhatInstallingGives(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	for _, name := range coreAgents {
-		if why := p.NotInstalled(t.Context(), tenant, name); !strings.Contains(why, "install the Core pack from the Store to ") {
+	for _, name := range allAgents {
+		if why := p.NotInstalled(t.Context(), tenant, name); !strings.Contains(why, "add it from Built-in to ") {
 			t.Errorf("%s: %q", name, why)
 		}
 	}
+}
+
+// pkgOf is a package as the workspace has it.
+func pkgOf(t *testing.T, p *platform.Platform, name string) platform.StorePackage {
+	t.Helper()
+	all, err := p.StorePackages(t.Context(), tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range all {
+		if pkg.Name == name {
+			return pkg
+		}
+	}
+	t.Fatalf("there is no package %s", name)
+	return platform.StorePackage{}
 }

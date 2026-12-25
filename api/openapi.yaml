@@ -940,6 +940,30 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
   /api/v1/sessions/{id}/memory/{note}:
+    put:
+      operationId: editSessionMemory
+      tags: [sessions]
+      summary: Correct a note or a proposal of a session's memory, keeping its provenance
+      description: Takes posting in the session, as approving and removing do. A proposal stays a proposal.
+      x-permission: runs:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: note, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NoteInput'}
+      responses:
+        '200':
+          description: The corrected note
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Note'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
     delete:
       operationId: forgetSessionMemory
       tags: [sessions]
@@ -4696,29 +4720,30 @@ paths:
     get:
       operationId: listStorePackages
       tags: [agents]
-      summary: List the agent store's packages and what this workspace has of each
+      summary: List the built-in agents and what this workspace has of them
       description: |
-        The store holds the platform's optional agents as packages, each a
-        versioned base definition: Core (the writer and the analyst) and
-        Review (the code reviewer and its security, architecture and test
-        specialists). The entry agent and the approval agent are in every
-        workspace and are not in the store.
+        The platform's own agents are one package, `built-in`. A new
+        workspace has none of them unless the deployment sets
+        `preinstall_builtins`: it takes the ones it wants, or makes its own.
+        Each agent's `part` says what it is for: the `coordinator`, which
+        answers when nobody is named and is the one agent a workspace needs;
+        those `recommended` with it, which keep the workspace in order; and
+        the `optional` rest.
 
-        Whether a package is installed is read from the workspace's agents:
-        it is installed while any of its agents is there, not retired.
-        `missing` names the agents installing would add. A server that
-        ships no agents of its own lists no packages.
+        Whether the package is installed is read from the workspace's
+        agents: it is installed while any of its agents is there, not
+        retired. `missing` names the agents installing would add. A server
+        that ships no agents of its own lists no packages.
 
         Each agent says what installing grants it: its model, its tools,
         the connectors and tool servers those tools need, and the agents it
-        may call. These come from the spec the package ships, so they are
-        the same for every workspace. The store's packages are built in and
-        few, so the listing is not paged.
+        may call. These come from the spec the package ships, with this
+        workspace's model choices. The listing is not paged.
       x-permission: agents:read
       x-readonly: true
       responses:
         "200":
-          description: The store's packages.
+          description: The packages of built-in agents.
           content:
             application/json:
               schema:
@@ -4736,21 +4761,23 @@ paths:
     post:
       operationId: installStorePackage
       tags: [agents]
-      summary: Install a package from the agent store
+      summary: Install built-in agents
       description: |
-        Adds the package's missing agents, each a platform revision at the
-        package's current version. A retired name is revived: its versions
-        continue, and every pinned revision stays as it was. Installing an
-        installed package adds nothing, so a package with an agent retired
-        is restored by installing it again.
+        Adds the agents `agent` names, or every one the workspace lacks,
+        each a platform revision at its current version. A retired name is
+        revived: its versions continue, and every pinned revision stays as
+        it was. An agent the workspace has already is left as it is.
 
-        Refused with 409, before anything is added, while one of the
-        workspace's own agents (not based on the package) holds one of its
-        names; the message names it.
+        A name one of the workspace's own agents or a person's handle holds
+        stays theirs, and an agent no configured model can run waits until
+        one can. Installing the whole package adds the others, and is
+        refused with 409 only when it could add none; naming such an agent
+        is refused with 409, before anything is added, saying why.
       x-permission: agents:write
       x-idempotent: true
       parameters:
         - {$ref: "#/components/parameters/StorePackageName"}
+        - {$ref: "#/components/parameters/StoreAgents"}
       responses:
         "200":
           description: What installing added, and the package as the workspace has it now.
@@ -4766,12 +4793,12 @@ paths:
     delete:
       operationId: removeStorePackage
       tags: [agents]
-      summary: Remove a package from this workspace
+      summary: Remove built-in agents from this workspace
       description: |
-        Retires the package's agents, the way any agent is retired: its
-        history, pinned revisions and the runs they answered stay readable,
-        and installing the package again brings it back. A name one of the
-        workspace's own agents holds is never retired.
+        Retires the agents `agent` names, or all the package's, the way any
+        agent is retired: its history, pinned revisions and the runs they
+        answered stay readable, and installing it again brings it back. A
+        name one of the workspace's own agents holds is never retired.
 
         An agent someone in the workspace changed is retired only with
         `force=true`. Without it the removal is refused with 409, naming
@@ -4782,6 +4809,7 @@ paths:
       x-idempotent: true
       parameters:
         - {$ref: "#/components/parameters/StorePackageName"}
+        - {$ref: "#/components/parameters/StoreAgents"}
         - name: force
           in: query
           required: false
@@ -15062,8 +15090,19 @@ components:
       name: name
       in: path
       required: true
-      description: The package's name (`humagen/core`, path-escaped), or its last part (`core`). The names of the packages Core took in (`humagen/review`, `humagen/code`) still install Core, and are refused with 409 on a removal.
+      description: The package's name, `built-in`. The names of the packages it took in (`core`, `review`, `code`, with or without `humagen/`, path-escaped) still install it, and are refused with 409 on a removal.
       schema: {type: string}
+    StoreAgents:
+      name: agent
+      in: query
+      required: false
+      description: Only this agent of the package. Repeat it for several; leave it out for all of them. A name the package does not have is refused with 404.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 32
+        items: {type: string}
     RunID:
       name: id
       in: path
@@ -16560,7 +16599,8 @@ components:
       description: |
         Whether the workspace's agents can answer now, said before anyone
         sends a message. Any signed-in caller reads it. It asks what a turn
-        of the entry agent would find before its first model call, whether
+        of the entry agent, or in a workspace without one the first of its
+        agents that can run, would find before its first model call, whether
         a provider it would run on has a key that can be read, and the
         sandbox, and calls no provider.
       type: object
@@ -16569,13 +16609,14 @@ components:
         ok: {type: boolean}
         cause:
           description: |
-            Why not, the first found of: `no_provider`, none of the entry
-            agent's models runs on a provider that is set up and on;
+            Why not, the first found of: `no_provider`, none of its models
+            runs on a provider that is set up and on; `no_agents`, a provider
+            is set up and the workspace has no agent of any kind;
             `key_unreadable`, a provider is set up but no key it would run on
             can be read; `sandbox_down`, the sandbox cannot start the
             instances tools run in. Absent when `ok`.
           type: string
-          enum: [no_provider, key_unreadable, sandbox_down]
+          enum: [no_provider, no_agents, key_unreadable, sandbox_down]
     AdminsTold:
       description: What telling the admins came to.
       type: object
@@ -16584,7 +16625,7 @@ components:
         cause:
           description: Why agents cannot answer, as `ready` says it.
           type: string
-          enum: [no_provider, key_unreadable, sandbox_down]
+          enum: [no_provider, no_agents, key_unreadable, sandbox_down]
         at:
           description: When the caller told the admins, now or earlier within the day.
           type: string
@@ -16724,7 +16765,7 @@ components:
         version: {type: string}
         latest: {type: string}
     StorePackage:
-      description: One of the agent store's packages, as the workspace has it.
+      description: The platform's own agents as a package, as the workspace has it.
       type: object
       additionalProperties: false
       required: [name, title, description, version, installed, agents, missing]
@@ -16748,13 +16789,17 @@ components:
           type: array
           items: {type: string}
     StoreAgent:
-      description: One agent of a store package, as the workspace has it.
+      description: One built-in agent, as the workspace has it.
       type: object
       additionalProperties: false
-      required: [name, description, installed, customized, update_available, taken, provider, model, fallbacks, tools, access, connectors, tool_servers]
+      required: [name, description, part, installed, customized, update_available, taken, provider, model, fallbacks, tools, access, connectors, tool_servers]
       properties:
         name: {type: string}
         description: {type: string}
+        part:
+          description: "What it is for in a workspace: the coordinator, which answers when nobody is named and is the one agent a workspace needs, one recommended with it, or optional."
+          type: string
+          enum: [coordinator, recommended, optional]
         installed:
           description: The workspace has it, from this package.
           type: boolean
@@ -16765,10 +16810,10 @@ components:
           description: It is customized and based on an older version than the package's current one.
           type: boolean
         taken:
-          description: One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed.
+          description: One of the workspace's own agents, not based on this package, or a person's handle holds the name. It stays theirs, and this agent is not installed until it is free.
           type: boolean
         model_issue:
-          description: Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes.
+          description: Why no configured model meets this agent's requirements. It is not installed until one does.
           type: string
         provider:
           description: |
@@ -16798,18 +16843,18 @@ components:
           type: array
           items: {type: string}
     StoreInstall:
-      description: What installing a package added.
+      description: What installing added.
       type: object
       additionalProperties: false
       required: [package, added]
       properties:
         package: {$ref: "#/components/schemas/StorePackage"}
         added:
-          description: The agents created or restored. Empty when the package was installed already.
+          description: The agents created or restored. Empty when the workspace had them already.
           type: array
           items: {type: string}
     StoreRemoval:
-      description: What removing a package retired.
+      description: What removing retired.
       type: object
       additionalProperties: false
       required: [package, retired, customized]
@@ -24792,7 +24837,8 @@ components:
           description: |
             Who answers what the client raises that names no agent: its own
             default (`from: client`), else the workspace's (`project:~`), else
-            the entry agent (`entry`). An inherited default is held to
+            the entry agent (`entry`), or for a chat app allowed any agent in
+            a workspace without one, the first of its agents. An inherited default is held to
             `agents` as the client's own is. Absent when nobody answers, and
             when it is an agent the caller may not read.
           allOf:

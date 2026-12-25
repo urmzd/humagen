@@ -42,6 +42,9 @@ func (p *Platform) recordWatch(ctx context.Context, who auth.Principal, pr proje
 		if !who.Can(auth.RunsWrite) && !remove {
 			return nil, auth.ErrForbidden
 		}
+		if why := p.NotInstalled(ctx, who.Tenant, p.cfg.EntryAgent); why != "" && !remove {
+			return nil, fmt.Errorf("%w: %s", ErrNotAvailable, why)
+		}
 		w.Agent = p.cfg.EntryAgent
 	default:
 		return nil, records.ErrInvalid

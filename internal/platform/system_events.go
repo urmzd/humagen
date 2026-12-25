@@ -10,7 +10,6 @@ import (
 
 	"github.com/urmzd/humagen-sdk/orchestration/bus"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/approve"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -493,7 +492,10 @@ func (p *Platform) EventsActedOn(tenant string) map[string][]string {
 		if v.Off || v.Agent == "" {
 			continue
 		}
-		name := legacy.BuiltinAgent(wire.NormalizeName(v.Agent))
+		name := wire.NormalizeName(v.Agent)
+		if current, err := p.currentAgent(tenant, name); err == nil {
+			name = current
+		}
 		out[name] = append(out[name], info.Key)
 	}
 	return out

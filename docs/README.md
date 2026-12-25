@@ -39,7 +39,7 @@ go run ./cmd/humagenctl start
 ```
 
 1. Follow the first-start questions in the terminal. Open <http://127.0.0.1:8080>.
-2. In **Settings → Model providers**, enable a provider and configure a model the entry agent can use. This step needs access to the chosen model.
+2. In **Settings → Model providers**, enable a provider and configure a model the coordinator can use. This step needs access to the chosen model. Then choose **Set Up Coordinator** in **Get Started**.
 3. Open a new session and send `@humagen What can you help me do in this workspace?`. Open **Activity** in the session to inspect the run.
 
 The default local workspace keeps conversations in memory. To retain work across restarts, use the [deployment guide](guides/deploy.md). To use your agents where you work, follow the [Slack](guides/slack.md) and [GitHub](guides/github.md) guides.

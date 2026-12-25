@@ -190,7 +190,7 @@ export function Composer({
     setMenu(false);
     (menuOrigin.current ?? input.current)?.focus();
   };
-  // Anything at work in the session: the bar shows Stop, and Enter sends now.
+  // Anything at work in the session: the bar shows Stop.
   const running = queue.running || Boolean(stopAll?.busy);
   const stopping = Boolean(stopAll?.pending) || queue.state.status === "stopping";
   const stopEverything = () => {
@@ -1181,20 +1181,29 @@ export function Composer({
               )}
             </button>
           )}
-          {running ? (
-            // While anything in the session runs, Send is Stop, for all of it.
+          {running && (
+            // While anything in the session runs an empty box has Stop where Send
+            // was, for all of it. With words in the box both are there: someone is
+            // nearly always at work in a session of several agents, and a person
+            // has to be able to send. Send keeps the end of the row, so work that
+            // ends by itself never puts it under a press meant for Stop.
             <button
               type="button"
               data-layer="stop-all"
-              className={`${tool} humagen-composer-submit disabled:cursor-progress`}
-              aria-label={stopping ? defaultCopy.dock.stoppingAll : defaultCopy.dock.stopAllLabel}
-              title={defaultCopy.dock.stopAllHint}
+              className={`${tool} humagen-composer-submit ${ready ? "bg-aui-fg/10! text-aui-fg!" : ""} disabled:cursor-progress`}
+              aria-label={
+                stopping
+                  ? defaultCopy.dock.stoppingAll
+                  : (stopAll?.label ?? defaultCopy.dock.stopAllLabel)
+              }
+              title={stopAll?.label ?? defaultCopy.dock.stopAllHint}
               disabled={stopping}
               onClick={stopEverything}
             >
               <span aria-hidden className="size-3 rounded-[2px] bg-current" />
             </button>
-          ) : (
+          )}
+          {(!running || ready) && (
             <button
               type="submit"
               data-layer="send"

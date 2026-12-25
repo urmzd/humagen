@@ -36,11 +36,6 @@ export function takeDeparture(): Departure | null {
   return d;
 }
 
-/** Forget a departure nobody took, such as when the send failed. */
-export function forgetDeparture(): void {
-  departure = null;
-}
-
 /**
  * Slides `el` from where Home's bar was to where it is laid out. Returns the
  * picture Home left, to draw in its place while the conversation loads.

@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"github.com/urmzd/humagen/pkg/alerts"
@@ -115,7 +116,12 @@ func (p *Platform) raiseOnlineHealth(run runs.Run, result evals.Online) error {
 		if !p.openWork(run.Tenant, run.Project)(run) && owner == "" {
 			return nil
 		}
-		a.Session, err = p.EnsureAlertSession(context.Background(), run.Tenant, p.cfg.EntryAgent, run.Project, owner, "Agent health: "+run.Agent)
+		// With the agent that speaks for the project, else the one that failed.
+		host, err := p.standIn(context.Background(), run.Tenant, run.Project, nil)
+		if err != nil {
+			return err
+		}
+		a.Session, err = p.EnsureAlertSession(context.Background(), run.Tenant, cmp.Or(host, run.Agent), run.Project, owner, "Agent health: "+run.Agent)
 		if err != nil {
 			return err
 		}

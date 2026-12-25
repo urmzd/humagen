@@ -1217,14 +1217,14 @@ function screens(ids: Ids, call: Call): Screen[] {
           version,
           enable,
           allow,
-          default: "humagen-analyst",
+          default: "analyst",
         });
         await page.reload({ waitUntil: "domcontentloaded" });
         await page.emulateMedia({ colorScheme: "dark" });
-        const agent = page.getByRole("button", { name: /^humagen-analyst(?:\s|$)/ });
+        const agent = page.getByRole("button", { name: /^analyst(?:\s|$)/ });
         await agent.waitFor();
         await agent.getByText("Workspace default", { exact: true }).waitFor();
-        const packageLabel = agent.getByText("humagen/core", { exact: true });
+        const packageLabel = agent.getByText("built-in", { exact: true });
         await packageLabel.waitFor();
         const labels = packageLabel.or(agent.getByText("Workspace default", { exact: true }));
         // The row now uses muted labels rather than outlined status badges.
@@ -1258,10 +1258,12 @@ function screens(ids: Ids, call: Call): Screen[] {
       name: "humagen-builtins",
       path: "/agents",
       act: async (page) => {
-        await page.getByRole("searchbox", { name: "Find an agent" }).fill("humagen");
-        // The entry agent, humagen, builds agents: the builder is folded into it.
-        for (const name of ["humagen-analyst", "humagen-writer", "humagen"])
+        const find = page.getByRole("searchbox", { name: "Find an agent" });
+        // The coordinator, humagen, builds agents: the builder is folded into it.
+        for (const name of ["analyst", "writer", "humagen"]) {
+          await find.fill(name);
           await page.getByText(name, { exact: true }).first().waitFor();
+        }
       },
     },
     {
@@ -1550,7 +1552,7 @@ async function seedModels(call: Call): Promise<void> {
     name: "Launch",
     description: "Everything for the Q4 launch",
   });
-  await call("POST", "/api/store/packages/core/install");
+  await call("POST", "/api/store/packages/built-in/install");
   const fixture = { provider: "screens-native", model: "screens-native" };
   for (const a of [
     {
@@ -2005,7 +2007,12 @@ async function shoot(
   const inspectorClose = page
     .locator("dialog[data-layer='inspector'][open] > header button")
     .last();
-  if (await inspectorClose.count()) await inspectorClose.click({ trial: true, timeout: 5_000 });
+  // A window opened from the inspector covers it, as it should: then there is nothing to reach.
+  const covered = await page
+    .locator("dialog[aria-modal='true'][open]:not([data-layer='inspector'])")
+    .count();
+  if (!covered && (await inspectorClose.count()))
+    await inspectorClose.click({ trial: true, timeout: 5_000 });
   await sleep(300);
   const file = join(out, vp.name, `${s.name}.png`);
   await page.screenshot({ path: file });

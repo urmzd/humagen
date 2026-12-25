@@ -66,6 +66,11 @@ export interface WorkbenchTabProps extends WorkbenchSession {
   /** Who coordinates the session: the agent that answers it, and where that is set (RFC 0019). */
   coordinator?: { agent: string; from: string };
   /**
+   * The workspace, then each project down to the one the session is filed in,
+   * by what people see for it: where its instructions and memory come from.
+   */
+  places?: readonly { name: string; title: string }[];
+  /**
    * Stages an activity above the composer for review. Only selected items
    * go with the next message. Private computers never stage activities.
    */

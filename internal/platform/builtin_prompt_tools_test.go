@@ -31,7 +31,7 @@ func toolNamesIn(prompt string, names []string) []string {
 // every example agent's, names only tools the agent has, or the session
 // tools every run is offered.
 func TestAPromptNamesOnlyToolsItsAgentHas(t *testing.T) {
-	p, err := New(Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := New(Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}

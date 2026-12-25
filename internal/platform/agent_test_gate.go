@@ -3,7 +3,6 @@ package platform
 import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/operations"
 )
@@ -59,14 +58,14 @@ func (p *Platform) operationAdmissionRequest(req runtime.Request) error {
 	if workspace.Paused {
 		return operations.ErrPaused
 	}
-	agent, err := p.Operations.Control(req.Tenant, legacy.BuiltinAgent(req.Agent()))
+	agent, err := p.AgentControl(req.Tenant, req.Agent())
 	if err != nil {
 		return err
 	}
 	// A run a skill was loaded for stops with its caller: a paused caller
 	// does not go on working through it.
 	if caller, ok := p.loadedCaller(req.Tenant, req.RunID); ok && !agent.Paused {
-		held, err := p.Operations.Control(req.Tenant, legacy.BuiltinAgent(caller))
+		held, err := p.AgentControl(req.Tenant, caller)
 		if err != nil {
 			return err
 		}

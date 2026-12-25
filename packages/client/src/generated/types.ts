@@ -846,25 +846,27 @@ the caller to keep as their display name. Absent otherwise.
 
 /** Whether the workspace's agents can answer now, said before anyone
 sends a message. Any signed-in caller reads it. It asks what a turn
-of the entry agent would find before its first model call, whether
+of the entry agent, or in a workspace without one the first of its
+agents that can run, would find before its first model call, whether
 a provider it would run on has a key that can be read, and the
 sandbox, and calls no provider.
  */
 export interface AgentReadiness {
   ok: boolean;
-  /** Why not, the first found of: `no_provider`, none of the entry
-agent's models runs on a provider that is set up and on;
+  /** Why not, the first found of: `no_provider`, none of its models
+runs on a provider that is set up and on; `no_agents`, a provider
+is set up and the workspace has no agent of any kind;
 `key_unreadable`, a provider is set up but no key it would run on
 can be read; `sandbox_down`, the sandbox cannot start the
 instances tools run in. Absent when `ok`.
  */
-  cause?: "no_provider" | "key_unreadable" | "sandbox_down";
+  cause?: "no_provider" | "no_agents" | "key_unreadable" | "sandbox_down";
 }
 
 /** What telling the admins came to. */
 export interface AdminsTold {
   /** Why agents cannot answer, as `ready` says it. */
-  cause: "no_provider" | "key_unreadable" | "sandbox_down";
+  cause: "no_provider" | "no_agents" | "key_unreadable" | "sandbox_down";
   /** When the caller told the admins, now or earlier within the day. */
   at: string;
 }
@@ -959,7 +961,7 @@ export interface AgentPackage {
   latest: string;
 }
 
-/** One of the agent store's packages, as the workspace has it. */
+/** The platform's own agents as a package, as the workspace has it. */
 export interface StorePackage {
   /** The package's name, the one its agents record in `package.name`. */
   name: string;
@@ -974,19 +976,21 @@ export interface StorePackage {
   missing: string[];
 }
 
-/** One agent of a store package, as the workspace has it. */
+/** One built-in agent, as the workspace has it. */
 export interface StoreAgent {
   name: string;
   description: string;
+  /** What it is for in a workspace: the coordinator, which answers when nobody is named and is the one agent a workspace needs, one recommended with it, or optional. */
+  part: "coordinator" | "recommended" | "optional";
   /** The workspace has it, from this package. */
   installed: boolean;
   /** Someone in the workspace changed it since the platform last wrote it. */
   customized: boolean;
   /** It is customized and based on an older version than the package's current one. */
   update_available: boolean;
-  /** One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed. */
+  /** One of the workspace's own agents, not based on this package, or a person's handle holds the name. It stays theirs, and this agent is not installed until it is free. */
   taken: boolean;
-  /** Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes. */
+  /** Why no configured model meets this agent's requirements. It is not installed until one does. */
   model_issue?: string;
   /** The provider selected for this workspace at install time.
 Provider and model are empty when model_issue is present.
@@ -1006,14 +1010,14 @@ An installed agent someone customized may differ.
   tool_servers: string[];
 }
 
-/** What installing a package added. */
+/** What installing added. */
 export interface StoreInstall {
   package: StorePackage;
-  /** The agents created or restored. Empty when the package was installed already. */
+  /** The agents created or restored. Empty when the workspace had them already. */
   added: string[];
 }
 
-/** What removing a package retired. */
+/** What removing retired. */
 export interface StoreRemoval {
   package: StorePackage;
   /** The agents retired. Their history and pinned revisions stay readable. */
@@ -6520,7 +6524,8 @@ caller may not read.
   default_agent?: string;
   /** Who answers what the client raises that names no agent: its own
 default (`from: client`), else the workspace's (`project:~`), else
-the entry agent (`entry`). An inherited default is held to
+the entry agent (`entry`), or for a chat app allowed any agent in
+a workspace without one, the first of its agents. An inherited default is held to
 `agents` as the client's own is. Absent when nobody answers, and
 when it is an agent the caller may not read.
  */

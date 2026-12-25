@@ -10,9 +10,9 @@ import (
 	"github.com/urmzd/humagen/pkg/spec"
 )
 
-func TestStoreChecksRequirementsBeforeInstallingAnyAgent(t *testing.T) {
+func TestInstallingLeavesOutAgentsNoModelCanRun(t *testing.T) {
 	ctx, who := t.Context(), admin("acme")
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	set := func(name, model string) {
 		t.Helper()
 		if _, err := p.SetModelProvider(ctx, who, name, ModelProviderInput{Kind: KindOpenAI, Model: model, Key: "test"}); err != nil {
@@ -26,7 +26,7 @@ func TestStoreChecksRequirementsBeforeInstallingAnyAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, a := range packages[0].Agents {
-		if a.Name == BuiltinSkillRunner {
+		if a.Name == BuiltinSkillRunner || a.Name == BuiltinApprover {
 			if !strings.Contains(a.ModelIssue, "structured output") || a.Provider != "" || a.Model != "" {
 				t.Fatalf("blocked agent %+v", a)
 			}
@@ -34,18 +34,23 @@ func TestStoreChecksRequirementsBeforeInstallingAnyAgent(t *testing.T) {
 			t.Fatalf("unexpected chain %+v", a)
 		}
 	}
-	if _, err = p.InstallPackage(ctx, who, "core"); !errors.Is(err, ErrStoreConflict) || !strings.Contains(err.Error(), BuiltinSkillRunner) || !strings.Contains(err.Error(), "structured output") {
-		t.Fatalf("install: %v", err)
+	// The agents a configured model can run are installed; the others wait,
+	// saying why.
+	out, err := p.InstallPackage(ctx, who, BuiltinPackage)
+	if err != nil || len(out.Added) != len(packages[0].Agents)-2 || !out.Package.Installed {
+		t.Fatalf("install: %+v, %v", out, err)
 	}
-	if _, err = p.Catalog().Get(ctx, who.Tenant, BuiltinWriter, 0); !errors.Is(err, wire.ErrNotFound) {
-		t.Fatalf("partial install: %v", err)
+	for _, name := range []string{BuiltinSkillRunner, BuiltinApprover} {
+		if _, err = p.Catalog().Get(ctx, who.Tenant, name, 0); !errors.Is(err, wire.ErrNotFound) {
+			t.Fatalf("@%s was installed with no model to run it: %v", name, err)
+		}
 	}
 	// The first compatible model for structured output lies beyond the fallback limit.
 	for _, name := range []string{"second", "third", "fourth", "fifth"} {
 		set(name, "gpt-4-turbo")
 	}
 	set("schema", "gpt-4.1")
-	installForTest(t, p, who.Tenant, "core")
+	installForTest(t, p, who.Tenant, BuiltinPackage)
 	for _, name := range []string{BuiltinSkillRunner, BuiltinApprover, BuiltinWriter} {
 		r, err := p.Catalog().Get(ctx, who.Tenant, name, 0)
 		if err != nil {
@@ -65,14 +70,14 @@ func TestStoreChecksRequirementsBeforeInstallingAnyAgent(t *testing.T) {
 	if _, err = p.ResetAgent(ctx, who, BuiltinSkillRunner, 0); !errors.Is(err, ErrModelProvider) {
 		t.Fatalf("reset: %v", err)
 	}
-	if _, err = p.RemovePackage(ctx, who, "core", false); err != nil {
+	if _, err = p.RemovePackage(ctx, who, BuiltinPackage, false); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestPinnedModelRequirements(t *testing.T) {
 	ctx, who := t.Context(), admin("acme")
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	if _, err := p.SetModelProvider(ctx, who, "team", ModelProviderInput{Kind: KindOpenAI, Key: "test"}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +109,7 @@ func TestPinnedModelRequirements(t *testing.T) {
 
 func TestPrivateModelCapabilitiesStayWithProviderAndWorkspace(t *testing.T) {
 	ctx := t.Context()
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	in := ModelProviderInput{Kind: KindOpenAI, BaseURL: "http://localhost:8000/v1", Model: "private"}
 	set := func(tenant, name string, in ModelProviderInput) {
 		t.Helper()
@@ -128,10 +133,10 @@ func TestPrivateModelCapabilitiesStayWithProviderAndWorkspace(t *testing.T) {
 	if _, err = p.resolveModel(runtime.Request{Tenant: "globex", Definition: def}); !errors.Is(err, ErrModelProvider) {
 		t.Fatalf("undeclared model: %v", err)
 	}
-	if _, err = p.InstallPackage(ctx, admin("globex"), "core"); !errors.Is(err, ErrStoreConflict) {
+	if _, err = p.InstallPackage(ctx, admin("globex"), BuiltinPackage); !errors.Is(err, ErrStoreConflict) {
 		t.Fatalf("cross-workspace declaration: %v", err)
 	}
-	installForTest(t, p, "acme", "core")
+	installForTest(t, p, "acme", BuiltinPackage)
 	in.Model = "gpt-4-turbo"
 	in.ModelCapabilities = spec.ModelCapabilities{in.Model: {"streaming", "tools", "structured_output"}}
 	set("acme", "second", in)

@@ -463,7 +463,7 @@ func TestTheApprovalGroupResumesAHeldCallAfterAPostgresRestart(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = release() })
 	cfg := platform.Config{
-		Backends: b, Bus: b.Bus, OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
+		Backends: b, Bus: b.Bus, OfflineHooks: true, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
 		AgentOptions: []native.Option{native.WithProvider(native.ProviderOffline, func(spec native.Spec) (sdktypes.Provider, error) {
 			answer := "Done."
 			if spec.Name == platform.BuiltinApprover {

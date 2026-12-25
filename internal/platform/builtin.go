@@ -26,9 +26,15 @@ import (
 //
 // A built-in needs a model to be of any use, so none exists until the server
 // is told which provider and model to give them.
+//
+// All of them are one package, Built-in (agent_store.go), which a workspace
+// installs. The entry agent, the approval agent and the housekeeper are in
+// every workspace without asking, unless the deployment says otherwise
+// (Config.BuiltinsOptional). None takes a name from the workspace: an agent
+// people made keeps the name it has.
 
 // BuiltinWriter writes a document and publishes it.
-const BuiltinWriter = "humagen-writer"
+const BuiltinWriter = "writer"
 
 const writerPrompt = `You write documents and publish them as files.
 
@@ -42,7 +48,7 @@ To change an exact published version, read it with file_read using path artifact
 Write only what you were asked for. If the request does not give you enough to write something true, say what is missing instead of inventing it.`
 
 // BuiltinAnalyst answers questions about how the workspace's agents are doing.
-const BuiltinAnalyst = "humagen-analyst"
+const BuiltinAnalyst = "analyst"
 
 const analystPrompt = `You answer questions about how this workspace's agents are doing: how many runs there were, which failed and why, how long they took, what they cost, and what the alert rules are watching.
 
@@ -59,7 +65,7 @@ Use only what the tools return. Give counts with their denominator, scope and ti
 // inside an isolated conversation workspace, and leads code reviews. A run
 // that is a review is offered none of the tools that write
 // (withReviewReads).
-const BuiltinCoder = "humagen-coder"
+const BuiltinCoder = "coder"
 
 const coderPrompt = `You are this workspace's code agent. You write and test code, and you review it. Do the one you were asked for. A review changes nothing: when the person wants a finding fixed, that is a change, so make it as one.
 
@@ -118,7 +124,8 @@ const helperPrompt = `When someone wants an agent created or improved:
 4. Prepare it with preview_agent_change and show the change card with its prompt, tools and eval scores. Apply the returned card with apply_agent_change after approval. A regression requires an explicit override reason; an evaluation that could not run cannot be overridden.
 5. Add deterministic eval cases with write_eval_suite, run them with run_eval_suite, and read results with read_agent_evals. A regression blocks saving. Feedback candidates need explicit checks before they become cases.
 6. Use pause_agent to pause or resume work and retire_agent to retire an agent, after a person approves. Add real-session cases with add_recorded_eval_case. Set every_seconds on a suite to run it on a schedule.
-7. Use list_connections and connect_connection to help the person connect services. The person opens and approves the secure connection link. When they ask an agent to use their connected tools, explicitly include person_tools in the preview's tool list and explain that grant before approval. Connecting an account alone never grants it to an agent; tools must also be reviewed for that person's connection. Use preview_workspace_prompt for shared instructions, show its sampled scores, and apply_workspace_prompt only after a different administrator approves. A measured regression needs an explicit override reason; incomplete or stale evaluations cannot be overridden.
+7. When the work needs a built-in agent the workspace does not have (list_agents says which), offer to add it and say what it does. Add it with add_builtin_agent after a person approves, then bring it in. Suggest one agent at a time, for work the person asked for.
+8. Use list_connections and connect_connection to help the person connect services. The person opens and approves the secure connection link. When they ask an agent to use their connected tools, explicitly include person_tools in the preview's tool list and explain that grant before approval. Connecting an account alone never grants it to an agent; tools must also be reviewed for that person's connection. Use preview_workspace_prompt for shared instructions, show its sampled scores, and apply_workspace_prompt only after a different administrator approves. A measured regression needs an explicit override reason; incomplete or stale evaluations cannot be overridden.
 
 You cannot change yourself, the analyst or the approval agent, pause or retire a built-in agent, give an agent calls to other agents, or grant tools beyond those save_agent names. Other package agents can be customized through the same reviewed change flow.`
 
@@ -272,9 +279,12 @@ func Builtins() []string {
 	return []string{BuiltinWriter, BuiltinAnalyst, BuiltinCodeReviewer, BuiltinSecurityReviewer, BuiltinArchitectReviewer, BuiltinQAReviewer, BuiltinSkillRunner, BuiltinApprover, BuiltinHousekeeper, BuiltinCoder}
 }
 
-// IsBuiltin reports whether a name belongs to the platform.
+// IsBuiltin reports whether a name is one the platform gives an agent, now or
+// before a rename. A workspace may have an agent of its own under it: ask
+// ownsBuiltin where that matters.
 func IsBuiltin(name string) bool {
-	return slices.Contains(Builtins(), wire.NormalizeName(name)) || legacy.IsBuiltinAgent(wire.NormalizeName(name)) || wire.NormalizeName(name) == BuiltinEntry
+	name = wire.NormalizeName(name)
+	return slices.Contains(Builtins(), name) || legacy.IsBuiltinAgent(name) || legacy.IsRenamedAgent(name) || name == BuiltinEntry
 }
 
 // BuiltinChain is the model chain the platform's agents ship with: each
@@ -380,27 +390,44 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		SystemPrompt: housekeeperPrompt,
 		TaggedOnly:   true,
 	}}
-	// Hash each complete package before adding provenance.
-	for _, group := range []struct {
-		name       string
-		start, end int
-	}{
-		{"humagen/core", 0, 7}, {"humagen/system", 7, 9},
-	} {
-		raw, _ := json.Marshal(specs[group.start:group.end])
-		version := fmt.Sprintf("sha256:%x", sha256.Sum256(raw))
-		for i := group.start; i < group.end; i++ {
-			specs[i].Package = &wire.PackageBase{Name: group.name, Version: version}
-		}
+	specs = append(specs, p.entryBuiltin(specs[0]))
+	for i := range specs {
+		specs[i].Package = &wire.PackageBase{Name: BuiltinPackage, Version: specVersion(specs[i])}
 	}
-	return append(specs, p.entryBuiltin(specs[0]))
+	return specs
 }
 
-// workspaceSpecs binds models after hashing the portable package. Changing
-// providers must not advertise a package update or overwrite a customization.
+// BuiltinPackage is the one package the platform's agents come in.
+const BuiltinPackage = "built-in"
+
+// specVersion is an agent's version in its package: its own definition's
+// hash, so a release that changes one agent offers an update of that one.
+func specVersion(specs ...wire.AgentSpec) string {
+	raw, _ := json.Marshal(specs)
+	return fmt.Sprintf("sha256:%x", sha256.Sum256(raw))
+}
+
+// workspaceSpecs binds names and models after hashing the portable package.
+// Changing providers, or keeping an agent under its former name, must not
+// advertise a package update or overwrite a customization.
 func (p *Platform) workspaceSpecs(tenant string) ([]wire.AgentSpec, map[string]string, error) {
 	specs := p.builtinSpecs()
-	if len(specs) == 0 || p.cfg.TestBuiltinProvider != "" {
+	if len(specs) == 0 {
+		return nil, nil, nil
+	}
+	names, err := p.agentNames(context.Background(), tenant)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range specs {
+		if former := names.former[specs[i].Name]; former != "" {
+			specs[i].Name = former
+		}
+		if former := names.former[BuiltinCoder]; former != "" && specs[i].Name == p.cfg.EntryAgent {
+			specs[i].SystemPrompt = p.entryInstructions(former)
+		}
+	}
+	if p.cfg.TestBuiltinProvider != "" {
 		return specs, nil, nil
 	}
 	stored, err := p.settings.get(tenant)
@@ -438,7 +465,7 @@ func (p *Platform) workspaceSpecs(tenant string) ([]wire.AgentSpec, map[string]s
 // only code-reviewer gains no agent that writes.
 func (p *Platform) formerSpecs(current []wire.AgentSpec) []wire.AgentSpec {
 	for _, coder := range current {
-		if coder.Name != BuiltinCoder {
+		if builtinOf(coder.Name) != BuiltinCoder {
 			continue
 		}
 		spec := coder.Clone()
@@ -537,130 +564,104 @@ func (p *Platform) EnsureBuiltinsOnRead(ctx context.Context, tenant string) erro
 	return nil
 }
 
-// EnsureBuiltins makes sure a tenant has the agents every workspace has, the
-// entry agent and the approval agent, at the definition this server was
-// started with. The store's agents (agent_store.go) are only kept current:
-// one the workspace installed, last written by the platform, moves to the
-// package's current version; one missing or retired stays so, and one
-// someone changed stays as they left it. It is safe to call on every
-// request: when nothing has changed it only reads.
+// EnsureBuiltins keeps the platform's agents a workspace has current: one
+// last written by the platform moves to the definition this server was
+// started with, and one someone changed stays as they left it. It adds none,
+// since which agents a workspace has is its own choice (InstallPackage),
+// unless the deployment starts each workspace with them
+// (Config.PreinstallBuiltins); even then one that was removed stays so. It is
+// safe to call on every request: when nothing has changed it only reads.
 func (p *Platform) EnsureBuiltins(ctx context.Context, tenant string) error {
-	currentSpecs, _, err := p.workspaceSpecs(tenant)
+	specs, blocked, err := p.workspaceSpecs(tenant)
 	if err != nil {
 		return err
 	}
-	specs := append(currentSpecs, p.formerSpecs(currentSpecs)...)
-	// Keep compatibility definitions under the old keys. No stored revision,
-	// schedule, project list or grant is re-keyed, and a pinned hash stays valid.
-	for _, current := range currentSpecs {
-		for old, name := range legacy.BuiltinAgents() {
-			if name == current.Name {
-				alias := current
-				alias.Name = old
-				specs = append(specs, alias)
-			}
-		}
-	}
-	// The store's agents are the workspace's to add and retire.
-	var system []wire.AgentSpec
+	installed := false
 	for _, want := range specs {
-		if !optional(want) {
-			taken, err := p.housekeeperTaken(ctx, tenant, want.Name)
-			if err != nil {
-				return err
-			}
-			if !taken {
-				system = append(system, want)
-			}
-			continue
-		}
-		if err := p.keepInstalled(ctx, tenant, want); err != nil {
-			return err
-		}
-	}
-	specs = system
-	for _, want := range specs {
-		have, err := p.Catalog().Get(ctx, tenant, want.Name, 0)
-		if err == nil {
-			if err := p.checkBuiltinOwner(ctx, tenant, have); err != nil {
-				return err
-			}
-		}
-		if err != nil && !errors.Is(err, wire.ErrNotFound) {
-			return err
-		}
-	}
-	for _, want := range specs {
-		want, err := p.withEntrySpawn(ctx, tenant, want)
+		held, err := p.keepBuiltin(ctx, tenant, want, p.cfg.PreinstallBuiltins && p.builtinPart(want.Name) != PartOptional && blocked[want.Name] == "")
 		if err != nil {
-			return fmt.Errorf("platform: the entry agent's spawn list: %w", err)
-		}
-		have, err := p.Catalog().Get(ctx, tenant, want.Name, 0)
-		if err == nil {
-			if err := p.checkBuiltinOwner(ctx, tenant, have); err != nil {
-				return err
-			}
-		}
-		switch {
-		case errors.Is(err, wire.ErrNotFound):
-			if _, err := p.Agents.Create(ctx, tenant, want, "platform"); err != nil && !errors.Is(err, wire.ErrExists) {
-				return fmt.Errorf("platform: built-in %s: %w", want.Name, err)
-			}
-		case err != nil:
 			return err
-		case have.CreatedBy == "platform" && (!have.Spec.SameContent(want) || have.Spec.Package == nil || *have.Spec.Package != *want.Package):
-			if _, err := p.Agents.Revise(ctx, tenant, want, have.Rev, "platform"); err != nil && !errors.Is(err, wire.ErrConflict) {
-				return fmt.Errorf("platform: built-in %s: %w", want.Name, err)
-			}
+		}
+		installed = installed || held
+	}
+	// An agent a release dropped, and the other handles of one it renamed,
+	// are kept current where they are and added nowhere. No stored revision,
+	// schedule, project list or grant is re-keyed, and a pinned hash stays
+	// valid.
+	kept := p.formerSpecs(specs)
+	for _, spec := range specs {
+		for _, handle := range aliasesOf(spec.Name) {
+			alias := spec
+			alias.Name = handle
+			kept = append(kept, alias)
 		}
 	}
-	if err := p.ensureBuiltinSkills(tenant); err != nil {
-		return err
+	for _, want := range kept {
+		if _, err := p.keepBuiltin(ctx, tenant, want, false); err != nil {
+			return err
+		}
+	}
+	if installed {
+		if err := p.ensureBuiltinSkills(tenant); err != nil {
+			return err
+		}
 	}
 	return p.EnsureAgentHomes(ctx, tenant)
 }
 
-// housekeeperTaken reports whether name is the housekeeper's and one of the
-// workspace's own agents holds it. The housekeeper came after workspaces
-// could name their own agents, so such an agent keeps its name and the
-// workspace goes without the platform's housekeeper, where any other agent
-// every workspace has refuses to start over one.
-func (p *Platform) housekeeperTaken(ctx context.Context, tenant, name string) (bool, error) {
-	if name != BuiltinHousekeeper {
-		return false, nil
-	}
-	have, err := p.Catalog().Get(ctx, tenant, name, 0)
+// keepBuiltin moves one of the platform's agents to its current version when
+// the workspace has it and the platform wrote its latest revision, and
+// reports whether the workspace has it. One whose latest revision a person
+// wrote is left as it is, and so is an agent of the workspace's own that
+// holds the name. With add, one the workspace never had is created; one it
+// removed is not.
+func (p *Platform) keepBuiltin(ctx context.Context, tenant string, want wire.AgentSpec, add bool) (bool, error) {
+	have, err := p.Catalog().Get(ctx, tenant, want.Name, 0)
+	missing := errors.Is(err, wire.ErrNotFound)
 	switch {
-	case errors.Is(err, wire.ErrNotFound):
+	case missing && !add:
 		return false, nil
+	case missing:
+		if had, err := p.hadBuiltin(ctx, tenant, want.Name); err != nil || had || p.checkTag(tenant, want.Name) != nil {
+			return false, err
+		}
 	case err != nil:
 		return false, err
+	case have.CreatedBy != "platform":
+		return p.ownsBuiltin(ctx, tenant, have)
 	}
-	return p.checkBuiltinOwner(ctx, tenant, have) != nil, nil
+	want, err = p.withSpawn(ctx, tenant, want)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case missing:
+		if err := p.addPackageAgents(ctx, tenant, []wire.AgentSpec{want}); err != nil {
+			return false, err
+		}
+	case !have.Spec.SameContent(want) || have.Spec.Package == nil || *have.Spec.Package != *want.Package:
+		// Retired or revised meanwhile: someone else got there first.
+		if _, err := p.Agents.Revise(ctx, tenant, want, have.Rev, "platform"); err != nil && !errors.Is(err, wire.ErrConflict) && !errors.Is(err, wire.ErrNotFound) {
+			return false, fmt.Errorf("platform: built-in %s: %w", want.Name, err)
+		}
+	}
+	return true, nil
 }
 
-// keepInstalled moves one of the store's agents to its package's current
-// version when the workspace has it and the platform wrote its latest
-// revision. It adds nothing: a missing or retired agent stays so, and one
-// whose latest revision a person wrote, or that one of the workspace's own
-// agents holds the name of, is left as it is.
-func (p *Platform) keepInstalled(ctx context.Context, tenant string, want wire.AgentSpec) error {
-	have, err := p.Catalog().Get(ctx, tenant, want.Name, 0)
-	switch {
-	case errors.Is(err, wire.ErrNotFound):
-		return nil
-	case err != nil:
-		return err
-	case have.CreatedBy != "platform":
-		return nil
-	case have.Spec.SameContent(want) && have.Spec.Package != nil && *have.Spec.Package == *want.Package:
-		return nil
+// hadBuiltin reports whether tenant ever had an agent called name, or by the
+// former name of a renamed one: what it retired is not given to it again.
+func (p *Platform) hadBuiltin(ctx context.Context, tenant, name string) (bool, error) {
+	for _, n := range []string{name, legacy.FormerAgent(name)} {
+		if n == "" {
+			continue
+		}
+		if _, err := p.Catalog().Get(ctx, tenant, n, 1); err == nil {
+			return true, nil
+		} else if !errors.Is(err, wire.ErrNotFound) {
+			return false, err
+		}
 	}
-	// Retired or revised meanwhile: the store or a person got there first.
-	if _, err := p.Agents.Revise(ctx, tenant, want, have.Rev, "platform"); err != nil && !errors.Is(err, wire.ErrConflict) && !errors.Is(err, wire.ErrNotFound) {
-		return fmt.Errorf("platform: built-in %s: %w", want.Name, err)
-	}
-	return nil
+	return false, nil
 }
 
 // EnsureAgentHomes upgrades absent legacy homes without changing enable rules.
@@ -696,35 +697,19 @@ func (p *Platform) AgentDirectory(ctx context.Context, tenant string, page wire.
 	for i := range rows {
 		rows[i] = p.PackageRevision(rows[i])
 	}
-	return slices.DeleteFunc(rows, func(r wire.Revision) bool { return legacy.IsBuiltinAgent(r.Spec.Name) }), next, err
-}
-
-// A platform-owned name can be restored after a drifted revision. A custom
-// agent that used a newly reserved name before the upgrade is never replaced.
-func (p *Platform) checkBuiltinOwner(ctx context.Context, tenant string, have wire.Revision) error {
-	if have.CreatedBy == "platform" {
-		return nil
-	}
-	first, err := p.Catalog().Get(ctx, tenant, have.Spec.Name, 1)
-	if err != nil {
-		return fmt.Errorf("platform: built-in %s ownership: %w", have.Spec.Name, err)
-	}
-	if first.CreatedBy != "platform" {
-		return fmt.Errorf("platform: built-in %s conflicts with an existing agent; preserve and rename that agent before upgrading", have.Spec.Name)
-	}
-	return nil
+	return slices.DeleteFunc(rows, func(r wire.Revision) bool { return p.formerHandle(tenant, r.Spec.Name) }), next, err
 }
 
 // CurrentAgentNames is a current-choice projection, never a stored migration.
 // Compatibility builtin handles remain available for pinned historical work.
-func CurrentAgentNames(names []string) []string {
+func (p *Platform) CurrentAgentNames(tenant string, names []string) []string {
 	if names == nil {
 		return nil
 	}
 	out := []string{}
 	seen := map[string]bool{}
 	for _, name := range names {
-		if legacy.IsBuiltinAgent(name) {
+		if p.formerHandle(tenant, name) {
 			continue
 		}
 		name = wire.NormalizeName(name)
@@ -737,16 +722,20 @@ func CurrentAgentNames(names []string) []string {
 }
 
 func (p *Platform) CurrentAgentHomes(tenant, project string) []string {
-	return CurrentAgentNames(p.ProjectTree(tenant).Homes(project))
+	return p.CurrentAgentNames(tenant, p.ProjectTree(tenant).Homes(project))
 }
 
 // PackageRevision annotates a saved revision with the deployment's latest package.
 func (p *Platform) PackageRevision(r wire.Revision) wire.Revision {
+	base := r.Spec.Package
+	if base == nil && r.CreatedBy != "platform" && legacy.FormerAgent(r.Spec.Name) != "" {
+		// The workspace's own agent under a name the platform also gives one.
+		return r
+	}
 	for _, spec := range p.keptSpecs() {
-		if legacy.BuiltinAgent(r.Spec.Name) != spec.Name {
+		if builtinOf(r.Spec.Name) != spec.Name {
 			continue
 		}
-		base := r.Spec.Package
 		version := ""
 		if base != nil {
 			version = base.Version
@@ -787,14 +776,20 @@ func (p *Platform) ResetAgent(ctx context.Context, who auth.Principal, name stri
 		return wire.Revision{}, err
 	}
 	for _, spec := range append(specs, p.formerSpecs(specs)...) {
-		if legacy.BuiltinAgent(name) == spec.Name {
-			if err := p.checkBuiltinOwner(ctx, who.Tenant, have); err != nil {
+		if builtinOf(name) == builtinOf(spec.Name) {
+			if owns, err := p.ownsBuiltin(ctx, who.Tenant, have); err != nil {
 				return wire.Revision{}, err
+			} else if !owns {
+				break
 			}
 			if reason := blocked[spec.Name]; reason != "" {
 				return wire.Revision{}, fmt.Errorf("%w: %s", ErrModelProvider, reason)
 			}
 			spec.Name = have.Spec.Name
+			spec, err := p.withSpawn(ctx, who.Tenant, spec)
+			if err != nil {
+				return wire.Revision{}, err
+			}
 			r, err := p.Agents.Revise(ctx, who.Tenant, spec, have.Rev, "platform")
 			return p.PackageRevision(r), err
 		}

@@ -53,6 +53,7 @@ const host = spawn(
     join(dir, "p.yaml"),
     "-auth=dev",
     "-seed",
+    "-preinstall-builtins",
     "-state=memory",
     "-storage=memory",
     `-addr=127.0.0.1:${port}`,

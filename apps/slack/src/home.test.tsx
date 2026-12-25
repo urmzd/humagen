@@ -353,7 +353,7 @@ test("an agent's draft waits in Needs you, counted as humagen counts it, and is 
   const needs = under(blocks, defaultCopy.home.needsYou);
   const rows = needs.filter((b) => b.type === "section").map((b) => b.text?.text ?? "");
   assert.equal(rows.length, 2, JSON.stringify(needs));
-  assert.match(rows[0] ?? "", /^\*humagen-analyst\* Field shipped two fixes @here/);
+  assert.match(rows[0] ?? "", /^\*analyst\* Field shipped two fixes @here/);
   assert.match(rows[0] ?? "", /https:\/\/humagen\.test\/inbox\?message=m-draft/);
   assert.match(rows[1] ?? "", /^\*Ana\* mentioned you in #renewals/);
   // Two need her, and both are shown: nothing more is counted.

@@ -198,6 +198,8 @@ before(async () => {
       personas,
       "-f",
       spec,
+      // The coordinator is an agent a workspace adds; these conversations need it.
+      "-preinstall-builtins",
       "-sandbox=unisolated",
       "-workspace",
       join(dir, "workspace"),

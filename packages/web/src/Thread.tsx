@@ -7,6 +7,8 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { type Arrival, NewsButton, useArrivals } from "./Arrivals.tsx";
+import type { NewLine } from "./arrivalState.ts";
 import { LatestButton, useLatest } from "./Latest.tsx";
 import { TurnRail, type TurnRailEntry } from "./TurnRail";
 
@@ -35,7 +37,17 @@ export function Thread({
   initialApproval,
   directDecisions = false,
   footer,
+  arrivals,
+  onNewLine,
 }: {
+  /**
+   * Every turn as something that may be new, for a conversation that several
+   * write in: the list then says who said what while its reader was elsewhere
+   * in it, and goes to each. Omit it for a list with one writer.
+   */
+  arrivals?: readonly Arrival[];
+  /** Told where the line over what is new belongs, as that changes. */
+  onNewLine?: (line: NewLine | undefined) => void;
   /**
    * What floats over the bottom of the conversation: its composer. The
    * messages are one surface that scrolls underneath it, behind a soft fade,
@@ -62,7 +74,7 @@ export function Thread({
   /** Shows a thin indeterminate bar at the top while a turn is in flight. */
   busy?: boolean;
 }) {
-  const { scroller, content, look, onScroll, jump, release, stuck } = useLatest({
+  const { scroller, content, look, onScroll, jump, release, stuck, glide } = useLatest({
     working: busy,
     follow: true,
     startAtEnd: !focus,
@@ -72,6 +84,21 @@ export function Thread({
   const root = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const docked = footer !== undefined && footer !== null && footer !== false;
+  const {
+    news,
+    onScroll: onNewsScroll,
+    go,
+  } = useArrivals({
+    turns: arrivals,
+    scroller,
+    content,
+    dock,
+    release,
+    glide,
+    onLine: onNewLine,
+  });
+  // What is new is named beside it, so the way back needs no dot of its own.
+  const back = news && look === "unseen" ? "plain" : look;
 
   useComposerDock({
     enabled: docked,
@@ -161,7 +188,10 @@ export function Thread({
         // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable region must be keyboard reachable
         tabIndex={0}
         data-jump={docked && look ? look : undefined}
-        onScroll={onScroll}
+        onScroll={() => {
+          onScroll();
+          onNewsScroll();
+        }}
         // Reached by keyboard to scroll it, the log shows a thin neutral line along
         // its top edge: the conversation is one surface under the composer, so a
         // ring round the whole log would box the page in again.
@@ -180,8 +210,11 @@ export function Thread({
         <ComposerDock
           ref={dock}
           above={
-            look ? (
-              <LatestButton look={look} onJump={jump} scroller={scroller} fade={false} inFlow />
+            look || news ? (
+              <>
+                {news && <NewsButton news={news} onGo={go} scroller={scroller} />}
+                <LatestButton look={back} onJump={jump} scroller={scroller} fade={false} inFlow />
+              </>
             ) : undefined
           }
         >
@@ -189,7 +222,14 @@ export function Thread({
         </ComposerDock>
       ) : (
         <div className="pointer-events-none absolute inset-0 z-(--aui-z-composer)">
-          <LatestButton look={look} onJump={jump} scroller={scroller} />
+          {news ? (
+            <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2 px-4">
+              <NewsButton news={news} onGo={go} scroller={scroller} />
+              <LatestButton look={back} onJump={jump} scroller={scroller} fade={false} inFlow />
+            </div>
+          ) : (
+            <LatestButton look={look} onJump={jump} scroller={scroller} />
+          )}
         </div>
       )}
     </div>
@@ -260,7 +300,7 @@ export const ComposerDock = forwardRef<HTMLDivElement, { children: ReactNode; ab
         />
         {above && (
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-full flex h-14 items-center justify-center"
+            className="pointer-events-none absolute inset-x-0 bottom-full flex h-14 items-center justify-center gap-2 px-4"
             data-layer="composer-above"
           >
             {above}

@@ -55,6 +55,7 @@ export function SessionWorkbench({
   active: working,
   specialists,
   coordinator,
+  places,
   onAsk,
   loader,
   files,
@@ -83,6 +84,8 @@ export function SessionWorkbench({
   specialists?: readonly { id: string; agent: string }[];
   /** Who coordinates the session, from the session's view. */
   coordinator?: { agent: string; from: string };
+  /** The workspace, then each project down to the session's own. */
+  places?: readonly { name: string; title: string }[];
   /** Puts words in the composer for the reader to send. */
   onAsk?: (text: string) => void;
   loader?: TraceLoader;
@@ -129,6 +132,7 @@ export function SessionWorkbench({
         active={working}
         specialists={specialists}
         coordinator={coordinator}
+        places={places}
         record={record}
         ask={canPost ? onAsk : undefined}
         expanded={expanded}

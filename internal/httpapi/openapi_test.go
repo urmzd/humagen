@@ -1202,7 +1202,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixtureWith(t, platform.Config{ConnectionCheckHTTP: &http.Client{Transport: slackSays{team: "T0SERVED", bot: "xoxb-1", app: "xapp-1"}}, Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
+	f := newFixtureWith(t, platform.Config{ConnectionCheckHTTP: &http.Client{Transport: slackSays{team: "T0SERVED", bot: "xoxb-1", app: "xapp-1"}}, Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
 		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
 			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
@@ -1574,13 +1574,20 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if err := f.p.EnsureBuiltins(t.Context(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	// The agent store: Core, installed, removed and refused.
+	// Built-in: installed whole and by name, removed and refused.
 	install, remove := "/api/store/packages/{name}/install", "/api/store/packages/{name}"
-	if store := c.call(acme, "GET", "/api/v1/store/packages", "/api/v1/store/packages", "", http.StatusOK); !strings.Contains(string(store.raw), `"missing":["humagen-writer","humagen-analyst","humagen-coder"`) {
-		t.Errorf("a new workspace's store = %s", store.raw)
+	if store := c.call(acme, "GET", "/api/v1/store/packages", "/api/v1/store/packages", "", http.StatusOK); !strings.Contains(string(store.raw), `"missing":["writer","analyst","coder"`) {
+		t.Errorf("a new workspace's built-in agents = %s", store.raw)
 	}
-	if added := c.call(acme, "POST", install, "/api/store/packages/humagen%2Fcore/install", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["humagen-writer","humagen-analyst","humagen-coder"`) {
-		t.Errorf("install core = %s", added.raw)
+	if added := c.call(acme, "POST", install, "/api/store/packages/built-in/install?agent=humagen&agent=writer", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["writer"]`) {
+		t.Errorf("install two = %s", added.raw)
+	}
+	if gone := c.call(acme, "DELETE", remove, "/api/store/packages/built-in?agent=writer", "", http.StatusOK); !strings.Contains(string(gone.raw), `"retired":["writer"]`) {
+		t.Errorf("remove one = %s", gone.raw)
+	}
+	c.call(acme, "POST", install, "/api/store/packages/built-in/install?agent=poet", "", http.StatusNotFound)
+	if added := c.call(acme, "POST", install, "/api/store/packages/humagen%2Fcore/install", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["writer","analyst","coder"`) {
+		t.Errorf("install the rest = %s", added.raw)
 	}
 	c.call(acme, "POST", install, "/api/store/packages/review/install", "", http.StatusOK)
 	c.call(acme, "POST", install, "/api/store/packages/system/install", "", http.StatusNotFound)
@@ -1594,18 +1601,18 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		}
 	}
 	c.call(acme, "DELETE", remove, "/api/store/packages/review?force=true", "", http.StatusConflict)
-	c.call(acme, "DELETE", remove, "/api/store/packages/core", "", http.StatusConflict)
-	c.call(acme, "DELETE", remove, "/api/store/packages/core?force=maybe", "", http.StatusBadRequest)
+	c.call(acme, "DELETE", remove, "/api/store/packages/built-in", "", http.StatusConflict)
+	c.call(acme, "DELETE", remove, "/api/store/packages/built-in?force=maybe", "", http.StatusBadRequest)
 	c.call(acme, "DELETE", remove, "/api/store/packages/nope", "", http.StatusNotFound)
-	if removed := c.call(acme, "DELETE", remove, "/api/store/packages/core?force=true", "", http.StatusOK); !strings.Contains(string(removed.raw), `"customized":["qa-reviewer"]`) {
+	if removed := c.call(acme, "DELETE", remove, "/api/store/packages/built-in?force=true", "", http.StatusOK); !strings.Contains(string(removed.raw), `"customized":["qa-reviewer"]`) {
 		t.Errorf("forced removal = %s", removed.raw)
 	}
-	c.call(globex, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"humagen-coder","provider":"offline","model":"offline","system_prompt":"Ours."}`, http.StatusCreated)
-	c.call(globex, "POST", install, "/api/store/packages/core/install", "", http.StatusConflict)
+	c.call(globex, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"coder","provider":"offline","model":"offline","system_prompt":"Ours."}`, http.StatusCreated)
+	c.call(globex, "POST", install, "/api/store/packages/built-in/install?agent=coder", "", http.StatusConflict)
 	c.call(acme, "POST", install, "/api/store/packages/core/install", "", http.StatusOK)
-	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":0}`, http.StatusOK)
-	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":999}`, http.StatusConflict)
-	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":"bad"}`, http.StatusBadRequest)
+	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/writer/reset", `{"expected_rev":0}`, http.StatusOK)
+	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/writer/reset", `{"expected_rev":999}`, http.StatusConflict)
+	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/writer/reset", `{"expected_rev":"bad"}`, http.StatusBadRequest)
 	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/ghost/reset", `{"expected_rev":0}`, http.StatusNotFound)
 	c.call(acme, "GET", "/api/v1/agent-templates", "/api/v1/agent-templates", "", http.StatusOK)
 	c.call(acme, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"retiree","model":"offline","provider":"offline","system_prompt":"Leave."}`, http.StatusCreated)
@@ -2008,7 +2015,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// What uses an agent holds no change of its home back.
 	c.call(acme, "PUT", home, "/api/agents/helper/home", `{"project":"Launch"}`, http.StatusOK)
 	c.call(acme, "PUT", home, "/api/agents/helper/home", `{"project":"~"}`, http.StatusOK)
-	c.call(acme, "PUT", home, "/api/agents/humagen-writer/home", `{"project":"Field"}`, http.StatusBadRequest)
+	c.call(acme, "PUT", home, "/api/agents/writer/home", `{"project":"Field"}`, http.StatusBadRequest)
 	c.call(acme, "PUT", home, "/api/agents/ghost/home", `{"project":"Field"}`, http.StatusNotFound)
 	look := "/api/agents/{name}/look"
 	c.call(acme, "GET", look, "/api/agents/helper/look", "", http.StatusOK)
@@ -3368,6 +3375,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/sessions/{id}/memory":                                 {"id": sessionContract["id"]},
 		"/api/sessions/{id}/memory/approve":                         {"id": sessionContract["id"]},
 		"/api/sessions/{id}/memory/{note}":                          {"id": sessionContract["id"]},
+		"/api/v1/sessions/{id}/memory/{note}":                       {"id": sessionContract["id"], "note": sessionContract["note"]},
 		"/api/alerts/{id}":                                          {"id": sessionContract["alert"]},
 		"/api/alerts/{id}/review":                                   {"id": sessionContract["alert"]},
 		"/api/alerts/{id}/triage":                                   {"id": sessionContract["alert"]},
@@ -3541,7 +3549,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		}
 		if refusesUnknownFields(op) {
 			caller := acme
-			if op.path == computersRoute || strings.HasPrefix(op.path, "/api/sessions/") || strings.HasPrefix(op.path, "/api/messages/") || op.path == "/api/alerts/{id}" || op.path == "/api/alerts/{id}/triage" {
+			if op.path == computersRoute || strings.HasPrefix(op.path, "/api/sessions/") || strings.HasPrefix(op.path, "/api/messages/") || op.path == "/api/v1/sessions/{id}/memory/{note}" || op.path == "/api/alerts/{id}" || op.path == "/api/alerts/{id}/triage" {
 				caller = sessionContract["token"]
 			}
 			if strings.HasPrefix(op.path, "/api/me/memory") || strings.HasPrefix(op.path, "/api/agent-setups/") || strings.HasSuffix(op.path, "/skill-draft") || strings.HasSuffix(op.path, "/decision-memory") {

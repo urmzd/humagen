@@ -26,6 +26,7 @@ import (
 // them, on the offline model.
 func withEntry(t *testing.T, cfg platform.Config) *platform.Platform {
 	t.Helper()
+	cfg.PreinstallBuiltins = true
 	cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"
 	p := startWith(t, cfg)
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
@@ -33,7 +34,7 @@ func withEntry(t *testing.T, cfg platform.Config) *platform.Platform {
 	}
 	// A workspace with every package from the store, as every workspace
 	// had before there was one.
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	return p
 }
 
@@ -42,7 +43,7 @@ func TestFirstSessionCanNameTheCoordinator(t *testing.T) {
 		{Project: "~", Text: "@humagen Hello"},
 		{Project: "~", Agent: platform.BuiltinEntry, Text: "Hello"},
 	} {
-		p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+		p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 		v, err := p.StartSession(t.Context(), admin, in)
 		if err != nil || v.Agent != platform.BuiltinEntry {
 			t.Fatalf("first session %+v: agent %q, error %v", in, v.Agent, err)
@@ -94,11 +95,11 @@ func TestTheCoordinatorRecordsAnOptionalNextAction(t *testing.T) {
 func TestTheCoordinatorOwnsMentionsAndNamedDefaults(t *testing.T) {
 	p := withEntry(t, platform.Config{})
 	specialists(t, p)
-	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@analyst what did it cost?"})
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@costs what did it cost?"})
 	if err != nil || v.Agent != platform.BuiltinEntry {
 		t.Fatalf("a mention went to %q (%v), want coordinator", v.Agent, err)
 	}
-	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "writer"})
+	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "drafter"})
 	v, err = p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Why did the deploy fail?"})
 	if err != nil || v.Agent != platform.BuiltinEntry {
 		t.Fatalf("with a named default, answered by %q (%v), want coordinator", v.Agent, err)
@@ -125,7 +126,7 @@ func TestTheEntryAgentMayCallEveryOtherAgentAndFollowsNewOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	spawn := r.Spec.Access.Spawn
-	for _, want := range []string{"ops", "analyst", "writer", "lead", "helper", platform.BuiltinCoder} {
+	for _, want := range []string{"ops", "costs", "drafter", "lead", "helper", platform.BuiltinCoder} {
 		if !slices.Contains(spawn, want) {
 			t.Fatalf("the entry agent may not call %s: %v", want, spawn)
 		}
@@ -172,19 +173,19 @@ func entryCast(entry [][]sdktypes.Delta, others map[string][][]sdktypes.Delta) *
 	says := map[string][][]sdktypes.Delta{platform.BuiltinEntry: entry}
 	maps.Copy(says, others)
 	return &cast{says: says, continues: true, shape: map[string]func(*wire.AgentSpec){
-		"ops":     func(s *wire.AgentSpec) { s.SystemPrompt = "You run deployments and explain why a deploy failed." },
-		"analyst": func(s *wire.AgentSpec) { s.SystemPrompt = "You answer questions about cost and spend." },
+		"ops":   func(s *wire.AgentSpec) { s.SystemPrompt = "You run deployments and explain why a deploy failed." },
+		"costs": func(s *wire.AgentSpec) { s.SystemPrompt = "You answer questions about cost and spend." },
 	}}
 }
 
 func stageEntry(t *testing.T, c *cast) *platform.Platform {
 	t.Helper()
-	p := stage(t, c, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	p := stage(t, c, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "*"})
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	return p
 }
 
@@ -307,7 +308,7 @@ func TestTheEntryAgentAnswersInOneRunAndCallsASpecialistWithTheAgentTool(t *test
 	if sent := c.requests("ops"); len(sent) != 2 || !strings.Contains(sent[1], "A migration was missing.") || !strings.Contains(sent[1], "Verify the follow-up deployment.") {
 		t.Fatalf("specialist did not continue its own history: %v", sent)
 	}
-	if sent := c.requests("analyst"); len(sent) != 0 {
+	if sent := c.requests("costs"); len(sent) != 0 {
 		t.Fatalf("an uncalled agent ran: %v", sent)
 	}
 
@@ -399,13 +400,13 @@ func lastPersonMessage(t *testing.T, p *platform.Platform, session string) strin
 // calls it made, with the answer to write: each result as given, under its
 // own heading, then what it adds.
 func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(t *testing.T) {
-	want := "## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost **three** dollars.\n\nBoth point at the migration."
+	want := "## @ops\n\nA migration was missing.\n\n## @costs\n\nIt cost **three** dollars.\n\nBoth point at the migration."
 	c := entryCast([][]sdktypes.Delta{say(want)}, map[string][][]sdktypes.Delta{
-		"ops":     {say("A migration was missing.")},
-		"analyst": {say("It cost **three** dollars.")},
+		"ops":   {say("A migration was missing.")},
+		"costs": {say("It cost **three** dollars.")},
 	})
 	p := stageEntry(t, c)
-	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @costs why did the deploy fail and what did it cost?"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +424,7 @@ func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(
 	noPick(t, p, v.ID)
 	// Each mentioned agent ran as an agent call of the root, in the order
 	// written, under the platform's ids.
-	for i, agent := range []string{"ops", "analyst"} {
+	for i, agent := range []string{"ops", "costs"} {
 		child := called(t, p, root.ID, agent, runs.Completed)
 		if child.Parent != root.ID || child.CallID != fmt.Sprintf("htu_%s_%d", root.ID, i+1) || child.Thread != v.ID {
 			t.Fatalf("%s ran as parent %q call %q thread %q", agent, child.Parent, child.CallID, child.Thread)
@@ -438,7 +439,7 @@ func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(
 	if len(sent) != 1 {
 		t.Fatalf("the entry agent's model was called %d times: %v", len(sent), sent)
 	}
-	for _, part := range []string{`<answer agent="ops">`, "A migration was missing.", `<answer agent="analyst">`, "It cost **three** dollars.", "exactly as it is given", `"## @name"`, "why did the deploy fail and what did it cost?"} {
+	for _, part := range []string{`<answer agent="ops">`, "A migration was missing.", `<answer agent="costs">`, "It cost **three** dollars.", "exactly as it is given", `"## @name"`, "why did the deploy fail and what did it cost?"} {
 		if !strings.Contains(sent[0], part) {
 			t.Fatalf("the entry agent was not sent %q: %s", part, sent[0])
 		}
@@ -456,7 +457,7 @@ func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(
 		t.Fatalf("trace = %+v", trace.Nodes)
 	}
 	n := trace.Nodes[0]
-	if n.Run != root.ID || n.Pick == nil || !slices.Equal(n.Pick.Agents, []string{"ops", "analyst"}) || !strings.Contains(n.Pick.Reason, "were mentioned") || n.Answer != want {
+	if n.Run != root.ID || n.Pick == nil || !slices.Equal(n.Pick.Agents, []string{"ops", "costs"}) || !strings.Contains(n.Pick.Reason, "were mentioned") || n.Answer != want {
 		t.Fatalf("root node = %+v, pick %+v", n, n.Pick)
 	}
 	if len(n.Tools) != 2 || n.Tools[0].Name != platform.ToolAgent || n.Tools[0].ID != "htu_"+root.ID+"_1" || n.Tools[0].Output != "A migration was missing." || n.Tools[1].ID != "htu_"+root.ID+"_2" || n.Tools[1].Output != "It cost **three** dollars." {
@@ -466,7 +467,7 @@ func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(
 	if err := json.Unmarshal(n.Tools[0].Input, &in); err != nil || in.Agent != "ops" || in.Title == "" || len([]rune(in.Title)) > platform.MaxAgentCallTitle || !strings.Contains(in.Brief, "why did the deploy fail") {
 		t.Fatalf("the call's input = %s (%v)", n.Tools[0].Input, err)
 	}
-	if len(n.Children) != 2 || n.Children[0].Agent != "ops" || n.Children[1].Agent != "analyst" {
+	if len(n.Children) != 2 || n.Children[0].Agent != "ops" || n.Children[1].Agent != "costs" {
 		t.Fatalf("root children = %+v", n.Children)
 	}
 	// What the agents spent is the root's spending too.
@@ -478,15 +479,15 @@ func TestSeveralMentionedAgentsAreCalledByThePlatformBeforeTheEntryAgentAnswers(
 // A mentioned agent that cannot be asked never runs: the entry agent is told
 // it did not answer and why, and the others still answer.
 func TestAMentionedAgentThatCannotBeAskedIsToldToTheEntryAgent(t *testing.T) {
-	c := entryCast([][]sdktypes.Delta{say("## @ops\n\n@ops did not answer.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
-		"ops":     {say("This is never said.")},
-		"analyst": {say("It cost three dollars.")},
+	c := entryCast([][]sdktypes.Delta{say("## @ops\n\n@ops did not answer.\n\n## @costs\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
+		"ops":   {say("This is never said.")},
+		"costs": {say("It cost three dollars.")},
 	})
 	p := stageEntry(t, c)
 	if _, err := p.SetCallPolicy(t.Context(), tenant, "ops", "test", callpolicy.Policy{Agent: "ops", Callers: callpolicy.Nobody, Approval: callpolicy.Never}); err != nil {
 		t.Fatal(err)
 	}
-	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @costs why did the deploy fail and what did it cost?"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -494,9 +495,9 @@ func TestAMentionedAgentThatCannotBeAskedIsToldToTheEntryAgent(t *testing.T) {
 	if len(c.requests("ops")) != 0 {
 		t.Fatal("an agent whose policy refuses the call ran")
 	}
-	called(t, p, root.ID, "analyst", runs.Completed)
+	called(t, p, root.ID, "costs", runs.Completed)
 	sent := c.requests(platform.BuiltinEntry)
-	if len(sent) != 1 || !strings.Contains(sent[0], `<answer agent="ops" failed="true">`) || !strings.Contains(sent[0], "@ops did not answer: ") || !strings.Contains(sent[0], "<answer agent=\"analyst\">\nIt cost three dollars.") {
+	if len(sent) != 1 || !strings.Contains(sent[0], `<answer agent="ops" failed="true">`) || !strings.Contains(sent[0], "@ops did not answer: ") || !strings.Contains(sent[0], "<answer agent=\"costs\">\nIt cost three dollars.") {
 		t.Fatalf("the entry agent was sent %v", sent)
 	}
 	trace, err := p.MessageTrace(t.Context(), admin, v.ID)
@@ -531,7 +532,7 @@ func TestAMentionSentThroughTheMessagesAPIAnswersInThePlacesRoot(t *testing.T) {
 // are a model policy the workspace does not have.
 func unreachableEntry(t *testing.T, c *cast) *platform.Platform {
 	t.Helper()
-	p := stage(t, c, platform.Config{TestBuiltinProvider: platform.PolicyProvider, TestBuiltinModel: "gone", Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	p := stage(t, c, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: platform.PolicyProvider, TestBuiltinModel: "gone", Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "*"})
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
@@ -540,7 +541,7 @@ func unreachableEntry(t *testing.T, c *cast) *platform.Platform {
 }
 
 func TestUnavailableCoordinatorNeverTransfersWork(t *testing.T) {
-	c := entryCast(nil, map[string][][]sdktypes.Delta{"ops": {say("unexpected")}, "analyst": {say("unexpected")}})
+	c := entryCast(nil, map[string][][]sdktypes.Delta{"ops": {say("unexpected")}, "costs": {say("unexpected")}})
 	p := unreachableEntry(t, c)
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Why did the deploy fail last night?"})
 	if err != nil {
@@ -549,13 +550,13 @@ func TestUnavailableCoordinatorNeverTransfersWork(t *testing.T) {
 	if v.Agent != platform.BuiltinEntry {
 		t.Fatalf("owner %s", v.Agent)
 	}
-	for _, text := range []string{"Why did the deploy fail last night?", "@ops what failed?", "@ops @analyst what failed?"} {
+	for _, text := range []string{"Why did the deploy fail last night?", "@ops what failed?", "@ops @costs what failed?"} {
 		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: text})
 		if err != nil || len(posted.Runs) != 0 || !strings.Contains(posted.Reason, "model policy") {
 			t.Fatalf("runs %d reason %q err %v", len(posted.Runs), posted.Reason, err)
 		}
 	}
-	if len(c.requests("ops"))+len(c.requests("analyst")) > 0 {
+	if len(c.requests("ops"))+len(c.requests("costs")) > 0 {
 		t.Fatal("coordinator bypassed")
 	}
 }
@@ -564,12 +565,12 @@ func TestUnavailableCoordinatorNeverTransfersWork(t *testing.T) {
 // run with it, before the entry agent's model is ever called.
 func TestStoppingTheRootStopsTheMentionedAgentsItWaitsOn(t *testing.T) {
 	c := entryCast([][]sdktypes.Delta{say("unreachable")}, map[string][][]sdktypes.Delta{
-		"ops":     {},
-		"analyst": {say("It cost three dollars.")},
+		"ops":   {},
+		"costs": {say("It cost three dollars.")},
 	})
 	c.talks = map[string]talk{"ops": {after: 0, text: "Looking at the"}}
 	p := stageEntry(t, c)
-	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @costs why did the deploy fail and what did it cost?"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -599,13 +600,13 @@ func TestAMentionedAgentWhoseCallsAreHeldWaitsForApproval(t *testing.T) {
 			name = "approved"
 		}
 		t.Run(name, func(t *testing.T) {
-			c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
-				"ops":     {say("A migration was missing.")},
-				"analyst": {say("It cost three dollars.")},
+			c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @costs\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
+				"ops":   {say("A migration was missing.")},
+				"costs": {say("It cost three dollars.")},
 			})
 			p := stageEntry(t, c)
 			setPolicy(t, p, "ops", callpolicy.Policy{Callers: callpolicy.Anyone, Approval: callpolicy.Always, Approvers: []string{"role:admin"}, SelfApproval: true})
-			v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+			v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @costs why did the deploy fail and what did it cost?"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -628,7 +629,7 @@ func TestAMentionedAgentWhoseCallsAreHeldWaitsForApproval(t *testing.T) {
 			if tree, _ := p.Runs.Tree(tenant, run.ID); len(tree) != 1 {
 				t.Fatalf("a mentioned agent started before anyone approved: %+v", tree)
 			}
-			if len(c.requests(platform.BuiltinEntry))+len(c.requests("ops"))+len(c.requests("analyst")) != 0 {
+			if len(c.requests(platform.BuiltinEntry))+len(c.requests("ops"))+len(c.requests("costs")) != 0 {
 				t.Fatal("a model was called before the approval")
 			}
 			// The approval is at the call, by the platform's id.
@@ -647,7 +648,7 @@ func TestAMentionedAgentWhoseCallsAreHeldWaitsForApproval(t *testing.T) {
 				t.Fatal(err)
 			}
 			done := await(t, p, run.ID, runs.Completed)
-			called(t, p, done.ID, "analyst", runs.Completed)
+			called(t, p, done.ID, "costs", runs.Completed)
 			sent := c.requests(platform.BuiltinEntry)
 			if len(sent) != 1 {
 				t.Fatalf("the entry agent's model was called %d times", len(sent))
@@ -683,14 +684,14 @@ func TestAMentionedAgentSomeReadersMayNotReadIsNotAskedThere(t *testing.T) {
 			answer += " It cost three dollars."
 		}
 		c := entryCast([][]sdktypes.Delta{say("Hello."), say(answer)}, map[string][][]sdktypes.Delta{
-			"ops":     {say("A migration was missing."), say("It is fixed.")},
-			"analyst": {say("It cost three dollars.")},
+			"ops":   {say("A migration was missing."), say("It is fixed.")},
+			"costs": {say("It cost three dollars.")},
 		})
 		p := stageEntry(t, c)
 		if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "olu"}, in); err != nil {
 			t.Fatal(err)
 		}
-		if err := p.SetAgentHome(t.Context(), tenant, "analyst", in.Name, govern); err != nil {
+		if err := p.SetAgentHome(t.Context(), tenant, "costs", in.Name, govern); err != nil {
 			t.Fatal(err)
 		}
 		v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "Hello there"})
@@ -702,44 +703,44 @@ func TestAMentionedAgentSomeReadersMayNotReadIsNotAskedThere(t *testing.T) {
 	}
 	t.Run("everyone reads where it lives", func(t *testing.T) {
 		c, p, v := stageHome(t, platform.ProjectInput{Name: "Finance"})
-		if !p.Seer(operator).Agent("analyst") {
-			t.Fatal("the test needs analyst read by everyone")
+		if !p.Seer(operator).Agent("costs") {
+			t.Fatal("the test needs costs read by everyone")
 		}
-		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops @costs why did the deploy fail and what did it cost?"})
 		if err != nil || len(posted.Runs) != 1 || posted.Runs[0].Agent != platform.BuiltinEntry || len(posted.Refused) != 0 {
 			t.Fatalf("posted: runs %+v, refused %+v, %v", posted.Runs, posted.Refused, err)
 		}
 		root := await(t, p, posted.Runs[0].ID, runs.Completed)
-		called(t, p, root.ID, "analyst", runs.Completed)
-		if sent := c.requests(platform.BuiltinEntry); !strings.Contains(sent[len(sent)-1], "<answer agent=\"analyst\">\nIt cost three dollars.") {
+		called(t, p, root.ID, "costs", runs.Completed)
+		if sent := c.requests(platform.BuiltinEntry); !strings.Contains(sent[len(sent)-1], "<answer agent=\"costs\">\nIt cost three dollars.") {
 			t.Fatalf("the entry agent was sent %s", sent[len(sent)-1])
 		}
 	})
 	t.Run("not everyone reads where it lives", func(t *testing.T) {
 		c, p, v := stageHome(t, platform.ProjectInput{Name: "Vault", Kind: projects.Account})
-		if !p.Seer(admin).Agent("analyst") || p.Seer(operator).Agent("analyst") {
-			t.Fatal("the test needs analyst read by the admin and not by the operator")
+		if !p.Seer(admin).Agent("costs") || p.Seer(operator).Agent("costs") {
+			t.Fatal("the test needs costs read by the admin and not by the operator")
 		}
 		// The coordinator asks only the readable agent, and the poster
-		// is told why analyst was not asked and where it can be.
-		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+		// is told why costs was not asked and where it can be.
+		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops @costs why did the deploy fail and what did it cost?"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(posted.Runs) != 1 || posted.Runs[0].Agent != platform.BuiltinEntry {
 			t.Fatalf("expected a coordinator response, got %d runs", len(posted.Runs))
 		}
-		if len(posted.Refused) != 1 || posted.Refused[0].Name != "analyst" || !strings.Contains(posted.Refused[0].Refused, "not everyone who reads") || !strings.Contains(posted.Refused[0].Refused, "cannot answer here. Ask it in Vault") {
+		if len(posted.Refused) != 1 || posted.Refused[0].Name != "costs" || !strings.Contains(posted.Refused[0].Refused, "not everyone who reads") || !strings.Contains(posted.Refused[0].Refused, "cannot answer here. Ask it in Vault") {
 			t.Fatalf("refused = %+v", posted.Refused)
 		}
 		await(t, p, posted.Runs[0].ID, runs.Completed)
 		called(t, p, posted.Runs[0].ID, "ops", runs.Completed)
 		// Mentioned alone, it is not asked either, and nobody answers for it.
-		alone, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@analyst what did it cost?"})
-		if err != nil || len(alone.Runs) != 0 || len(alone.Refused) != 1 || alone.Refused[0].Name != "analyst" {
+		alone, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@costs what did it cost?"})
+		if err != nil || len(alone.Runs) != 0 || len(alone.Refused) != 1 || alone.Refused[0].Name != "costs" {
 			t.Fatalf("mentioned alone: runs %+v, refused %+v, %v", alone.Runs, alone.Refused, err)
 		}
-		if len(c.requests("analyst")) != 0 {
+		if len(c.requests("costs")) != 0 {
 			t.Fatal("an agent not every reader of the conversation may read ran there")
 		}
 		view, err := p.ReadSession(t.Context(), admin, v.ID, "", "", false)
@@ -747,7 +748,7 @@ func TestAMentionedAgentSomeReadersMayNotReadIsNotAskedThere(t *testing.T) {
 			t.Fatal(err)
 		}
 		if raw, _ := json.Marshal(view.Messages); strings.Contains(string(raw), "three dollars") {
-			t.Fatalf("analyst's answer is in the conversation: %s", raw)
+			t.Fatalf("costs's answer is in the conversation: %s", raw)
 		}
 	})
 	// Asked for by the platform, it is refused the same way when where it
@@ -758,21 +759,21 @@ func TestAMentionedAgentSomeReadersMayNotReadIsNotAskedThere(t *testing.T) {
 			if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "olu"}, platform.ProjectInput{Name: "Vault", Kind: projects.Account}); err != nil {
 				t.Error(err)
 			}
-			if err := p.SetAgentHome(t.Context(), tenant, "analyst", "Vault", govern); err != nil {
+			if err := p.SetAgentHome(t.Context(), tenant, "costs", "Vault", govern); err != nil {
 				t.Error(err)
 			}
 		})
-		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+		posted, err := p.PostMessage(t.Context(), admin, v.ID, platform.MessageInput{Text: "@ops @costs why did the deploy fail and what did it cost?"})
 		if err != nil || len(posted.Runs) != 1 || posted.Runs[0].Agent != platform.BuiltinEntry {
 			t.Fatalf("posted: runs %+v, %v", posted.Runs, err)
 		}
 		root := await(t, p, posted.Runs[0].ID, runs.Completed)
 		called(t, p, root.ID, "ops", runs.Completed)
-		if len(c.requests("analyst")) != 0 {
+		if len(c.requests("costs")) != 0 {
 			t.Fatal("an agent not every reader of the conversation may read ran there")
 		}
 		sent := c.requests(platform.BuiltinEntry)
-		if last := sent[len(sent)-1]; !strings.Contains(last, `<answer agent="analyst" failed="true">`) || !strings.Contains(last, "cannot answer here. Ask it in Vault") || strings.Contains(last, "three dollars") {
+		if last := sent[len(sent)-1]; !strings.Contains(last, `<answer agent="costs" failed="true">`) || !strings.Contains(last, "cannot answer here. Ask it in Vault") || strings.Contains(last, "three dollars") {
 			t.Fatalf("the entry agent was sent %s", last)
 		}
 	})

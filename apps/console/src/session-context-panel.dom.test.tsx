@@ -343,10 +343,10 @@ function environment(answer: () => unknown, summary = summaryWithPulls()) {
   return { opened, fetch };
 }
 
-test("Environment: the sandbox explains isolation before opening Terminal, its files the Workspace, and the repo and branch link out", async () => {
+test("Environment: one row says it is a sandbox and explains it before opening Terminal; files open the Workspace, and the repo and branch link out", async () => {
   const { opened, fetch } = environment(() => boxes());
-  const sandbox = await screen.findByTestId("panel-sandbox");
-  await waitFor(() => assert.match(sandbox.textContent ?? "", /Isolated/));
+  const sandbox = await screen.findByTestId("panel-environment");
+  await waitFor(() => assert.equal(sandbox.textContent, "Sandbox"));
   fireEvent.click(sandbox);
   assert.deepEqual(opened.tab, []);
   assert.ok(screen.getByText(/Each run gets its own/));
@@ -370,7 +370,7 @@ test("Environment: the sandbox explains isolation before opening Terminal, its f
 test("Terminal follows command access independently of sandbox isolation", async () => {
   for (const commands of [true, false]) {
     const { fetch } = environment(() => boxes({ isolated: false, commands }));
-    const row = await screen.findByTestId("panel-sandbox");
+    const row = await screen.findByTestId("panel-environment");
     await waitFor(() =>
       assert.equal(row.querySelector("[data-state]")?.getAttribute("data-state"), "host"),
     );
@@ -381,11 +381,13 @@ test("Terminal follows command access independently of sandbox isolation", async
   }
 });
 
-test("Environment: a sandbox not started yet says it starts with the first tool that needs it", async () => {
+test("Environment: a sandbox not started yet is still a sandbox, and says inside when it starts", async () => {
   const { fetch } = environment(() => boxes({ files: 0 }, 0), summarize([], {}));
-  const sandbox = await screen.findByTestId("panel-sandbox");
-  await waitFor(() => assert.match(sandbox.textContent ?? "", /Not started/));
-  assert.match(sandbox.textContent ?? "", new RegExp(words.sandboxHint.none));
+  const sandbox = await screen.findByTestId("panel-environment");
+  await waitFor(() => assert.equal(sandbox.textContent, "Sandbox"));
+  assert.equal(screen.queryByText(words.sandboxStarts), null);
+  fireEvent.click(sandbox);
+  assert.ok(screen.getByText(words.sandboxStarts));
   assert.equal(screen.queryByTestId("panel-files"), null);
   assert.equal(screen.queryByTestId("panel-repo"), null);
   fetch.restore();
@@ -399,12 +401,12 @@ test("Environment: an unreachable sandbox says so and reads it again on Try Agai
       ? new Response(JSON.stringify({ error: "sandbox unreachable" }), { status: 503 })
       : boxes();
   });
-  const sandbox = await screen.findByTestId("panel-sandbox");
+  const sandbox = await screen.findByTestId("panel-environment");
   await waitFor(() => assert.match(sandbox.textContent ?? "", /Unreachable/));
   assert.equal(screen.queryByTestId("panel-files"), null);
   fireEvent.click(screen.getByRole("button", { name: words.retry }));
   await waitFor(() =>
-    assert.match(screen.getByTestId("panel-sandbox").textContent ?? "", /Isolated/),
+    assert.match(screen.getByTestId("panel-environment").textContent ?? "", /Sandbox/),
   );
   assert.equal(calls, 2);
   fetch.restore();
@@ -416,8 +418,6 @@ test("Context: the fill is in view without a tap, in words and on a meter, and u
   assert.equal(fill.textContent, "70% used89.7K / 128K");
   const meter = within(fill).getByRole("meter", { name: words.context });
   assert.match(meter.getAttribute("aria-valuetext") ?? "", /89,688 of 128,000/);
-  // Whose call it was, and on what model.
-  assert.match(screen.getByTestId("panel-context-agent").textContent ?? "", /Billing Dev.*gpt-4o/);
   const usage = screen.getByTestId("panel-context-usage");
   assert.equal(usage.getAttribute("aria-expanded"), "false");
   assert.match(usage.textContent ?? "", /\$1\.36/);
@@ -425,6 +425,8 @@ test("Context: the fill is in view without a tap, in words and on a meter, and u
   fireEvent.click(usage);
   assert.equal(usage.getAttribute("aria-expanded"), "true");
   assert.match(screen.getByTestId("panel-context-breakdown").textContent ?? "", /535,004/);
+  // Whose call the fill is, and on what model.
+  assert.match(screen.getByTestId("panel-context-agent").textContent ?? "", /Billing Dev.*gpt-4o/);
 });
 
 test("Context: tokens with no window to measure them against draw no meter", () => {
@@ -437,14 +439,18 @@ test("Context: tokens with no window to measure them against draw no meter", () 
   assert.equal(screen.queryByRole("meter"), null);
 });
 
-test("Context: a session that has reported nothing says so and opens nothing", () => {
-  render(<ContextSection runs={[run({})]} />);
-  assert.equal(screen.getByTestId("panel-context").textContent, words.contextNone);
+test("Context: a session that has reported nothing has no Context, and on a phone shows only what limits it", () => {
+  const { container } = render(<ContextSection runs={[run({})]} />);
+  assert.equal(container.childElementCount, 0);
+  cleanup();
+  render(<ContextSection runs={[run({})]} limits={<p>Daily spend 40%</p>} />);
+  assert.ok(screen.getByText("Daily spend 40%"));
+  assert.equal(screen.queryByTestId("panel-context"), null);
   assert.equal(screen.queryByRole("meter"), null);
   assert.equal(screen.queryByRole("button"), null);
 });
 
-test("Connectors: what this session used, then what is connected; the rest is one closed row", async () => {
+test("Connectors: what this session used, then what is connected; the last row leads to the rest and counts it", async () => {
   const fetch = stubFetch({
     "GET /api/v1/me/credentials": () => ({
       providers: [
@@ -462,13 +468,10 @@ test("Connectors: what this session used, then what is connected; the rest is on
     screen.getAllByTestId("panel-connector").map((r) => r.textContent),
     [`GitHub${words.connectorUsed}`, "linear"],
   );
-  const off = screen.getByTestId("panel-connectors-off");
-  assert.match(off.textContent ?? "", new RegExp(words.connectorsOff(1)));
   assert.equal(screen.queryByText("jira"), null);
-  fireEvent.click(off);
-  assert.ok(screen.getByText("jira"));
-  const section = screen.getByRole("region", { name: words.connectors });
-  assert.ok(within(section).getByRole("link", { name: words.manageConnectors }));
+  const manage = screen.getByTestId("panel-connectors-manage");
+  assert.equal(manage.textContent, `${words.manageConnectors}${words.connectorsOff(1)}`);
+  assert.ok(manage.getAttribute("href"));
   fetch.restore();
 });
 
@@ -559,7 +562,7 @@ test("Details in the workbench draws the sections, and their rows open the workb
       })}
     />,
   );
-  const sandbox = await screen.findByTestId("panel-sandbox");
+  const sandbox = await screen.findByTestId("panel-environment");
   fireEvent.click(sandbox);
   fireEvent.click(screen.getByRole("button", { name: words.openTerminal }));
   assert.deepEqual(views.at(-1), { panel: "details", bench: "terminal" });
@@ -570,12 +573,12 @@ test("Details in the workbench draws the sections, and their rows open the workb
   await waitFor(() =>
     assert.deepEqual(
       [...document.querySelectorAll("[data-section]")].map((s) => s.getAttribute("data-section")),
-      ["environment", "context", "connectors", "memory"],
+      ["environment", "context", "connectors"],
     ),
   );
   // Every section has a heading a person can see, in one style.
   const headings = [...document.querySelectorAll("[data-section] h3")];
-  assert.equal(headings.length, 4);
+  assert.equal(headings.length, 3);
   assert.equal(new Set(headings.map((h) => h.className)).size, 1);
   assert.doesNotMatch(headings[0]?.className ?? "", /sr-only/);
   fetch.restore();
@@ -641,7 +644,11 @@ test("Details reads pinned repository guidance from the run's trace", async () =
         }}
       />,
     );
-    const guidance = within(await screen.findByRole("region", { name: "Repository guidance" }));
+    // In the Instructions window, after what is set in Humagen (DES-187).
+    fireEvent.click(await screen.findByTestId("panel-instructions"));
+    const over = within(await screen.findByRole("dialog", { name: "Instructions" }));
+    fireEvent.click(await over.findByRole("button", { name: "acme/billing @ aaaaaaa" }));
+    const guidance = within(over.getByTestId("repository-guidance"));
     assert.equal(
       guidance.getByRole("link", { name: "acme/billing @ aaaaaaa" }).getAttribute("href"),
       `https://github.com/acme/billing/commit/${sha}`,
@@ -908,13 +915,13 @@ test("Details separates the latest subagent window from rolled-up usage and indi
     await waitFor(() =>
       assert.equal(screen.getByTestId("panel-context").textContent, "20% used12 / 60"),
     );
+    const used = screen.getByTestId("panel-context-usage");
+    assert.match(used.textContent ?? "", /Session usage \(partial\)7 calls/);
+    fireEvent.click(used);
     assert.match(
       screen.getByTestId("panel-context-agent").textContent ?? "",
       /Editor.*small-model/,
     );
-    const used = screen.getByTestId("panel-context-usage");
-    assert.match(used.textContent ?? "", /Session usage \(partial\)7 calls/);
-    fireEvent.click(used);
     const info = screen.getByTestId("panel-context-breakdown");
     assert.match(info.textContent ?? "", /Model calls7/);
     assert.match(info.textContent ?? "", /Editor1 call/);
@@ -940,8 +947,9 @@ test("host-backed files do not imply isolation or offer a new command", async ()
     summarize([], {}),
   );
   try {
-    const row = screen.getByTestId("panel-sandbox");
-    await waitFor(() => assert.match(row.textContent ?? "", /On this server/));
+    const row = screen.getByTestId("panel-environment");
+    // No image is named: the tools do not run in one.
+    await waitFor(() => assert.equal(row.textContent, "This serverNot sandboxed"));
     fireEvent.click(row);
     assert.ok(screen.getByText(/no isolated instance/));
     assert.equal(screen.queryByRole("button", { name: words.openTerminal }), null);

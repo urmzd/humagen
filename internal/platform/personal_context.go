@@ -56,9 +56,10 @@ func (p *Platform) recordContextUse(tag event.Envelope, project string) {
 	if wire.Origin(tag) != runs.OriginAPI && wire.Origin(tag) != runs.OriginManual && wire.Origin(tag) != "cron" {
 		return
 	}
-	owners := []string{tag.Agent}
+	notes := p.NotesAgent(tag.Tenant, tag.Agent)
+	owners := []string{notes}
 	if project != "" {
-		owners = append(owners, memory.AgentOwnerIn(project, tag.Agent))
+		owners = append(owners, memory.AgentOwnerIn(project, notes))
 	}
 	for _, pr := range p.Projects.Tree(tag.Tenant).Chain(project) {
 		owners = append(owners, memory.ProjectOwner(pr.Name))

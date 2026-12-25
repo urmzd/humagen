@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -96,11 +97,22 @@ func (p *Platform) SeeGranted(tenant string, grants []Grant) error {
 	return errors.Join(errs...)
 }
 
-// CheckAgentName refuses a name a new agent cannot take: the built-in router,
-// the experts' tag, and any handle a person in the workspace goes by, since a
-// tag must name one of them.
+// CheckAgentName refuses a name a new agent of the workspace's cannot take: the
+// built-in router, the experts' tag, any handle a person in the workspace goes
+// by, since a tag must name one of them, and the names the platform does its
+// own work under, which no other agent may answer to. The rest of the
+// platform's agents have ordinary names (writer, coder), free to take.
 func (p *Platform) CheckAgentName(tenant, name string) error {
 	name = wire.NormalizeName(strings.TrimSpace(name))
+	if name == p.cfg.EntryAgent || name == BuiltinEntry || legacy.IsBuiltinAgent(name) || slices.Contains(platformRoles, name) {
+		return fmt.Errorf("%w: @%s is kept for the platform's own agent of that name", ErrNameTaken, name)
+	}
+	return p.checkTag(tenant, name)
+}
+
+// checkTag refuses a name a tag could not tell from another: a reserved word,
+// or a person's handle.
+func (p *Platform) checkTag(tenant, name string) error {
 	if people.IsReserved(name) {
 		return fmt.Errorf("%w: @%s is reserved: it is never an agent's name", ErrNameTaken, name)
 	}

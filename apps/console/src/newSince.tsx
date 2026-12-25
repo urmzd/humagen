@@ -59,13 +59,18 @@ export function useNewSince(
   return placed?.id === id ? placed.turn : undefined;
 }
 
-/** A named, non-interactive boundary. Streaming must not announce it repeatedly. */
-export function NewSinceRule() {
-  const words = defaultCopy.supervision.newSince;
+/**
+ * A named, non-interactive boundary. Streaming must not announce it repeatedly.
+ * With `by` only that one's words are new, and it says whose. It stands in the
+ * space between two turns and takes none of its own, so one that is drawn
+ * above the reader never moves what they are reading.
+ */
+export function NewSinceRule({ by }: { by?: string } = {}) {
+  const words = by ? defaultCopy.latest.from(by) : defaultCopy.supervision.newSince;
   return (
     <div
-      data-new-since=""
-      className="flex items-center gap-3 font-medium text-[var(--humagen-unread)] text-aui-xs"
+      data-new-since={by ?? ""}
+      className="-mt-5 -mb-5 flex h-5 items-center gap-3 font-medium text-[var(--humagen-unread)] text-aui-xs"
     >
       <span aria-hidden className="h-px min-w-6 flex-1 bg-[var(--humagen-unread)] opacity-60" />
       <hr aria-label={words} className="sr-only" />

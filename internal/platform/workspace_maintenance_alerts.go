@@ -625,9 +625,6 @@ func (p *Platform) missingReviewers(ctx context.Context, tenant string) (map[str
 				return out, nil
 			}
 			action := "/agent-store"
-			if l, ok := p.storeMember(agent); ok {
-				action += "/" + l.name
-			}
 			if agent == BuiltinCodeReviewer {
 				// Nothing to install: the connection names an agent that is gone.
 				action = "/settings/apps/github/" + url.PathEscape(c.ID) + "/repositories"

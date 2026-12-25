@@ -69,10 +69,10 @@ func (p *Platform) conversationRead(who auth.Principal, id string) (threads.Thre
 	return th, err
 }
 
-// mayChangeConversationNotes reports whether who may change a conversation's
+// MayChangeConversationNotes reports whether who may change a conversation's
 // notes: whoever may post in it, as a person (MayPost), with runs:write. A
 // read-only archive's notes are kept as they are.
-func (p *Platform) mayChangeConversationNotes(who auth.Principal, id string) error {
+func (p *Platform) MayChangeConversationNotes(who auth.Principal, id string) error {
 	if !who.Can(auth.RunsWrite) || who.Kind != auth.User {
 		return fmt.Errorf("%w: only a person who may post here changes its notes", ErrForbidden)
 	}
@@ -96,13 +96,13 @@ func (p *Platform) ConversationNotes(who auth.Principal, id string) (Conversatio
 	if notes == nil {
 		notes = []memory.Note{}
 	}
-	return ConversationNotesView{Notes: notes, CanWrite: p.mayChangeConversationNotes(who, id) == nil}, nil
+	return ConversationNotesView{Notes: notes, CanWrite: p.MayChangeConversationNotes(who, id) == nil}, nil
 }
 
 // RememberInConversation keeps a note a person wrote in a conversation's
 // memory, in use at once.
 func (p *Platform) RememberInConversation(who auth.Principal, id, text string, details memory.Details) (memory.Note, error) {
-	if err := p.mayChangeConversationNotes(who, id); err != nil {
+	if err := p.MayChangeConversationNotes(who, id); err != nil {
 		return memory.Note{}, err
 	}
 	return p.Memory.AddDetailed(who.Tenant, memory.ConversationOwner(id), text, memory.Person, memory.Approved, who.Subject, p.now(), details)
@@ -110,7 +110,7 @@ func (p *Platform) RememberInConversation(who auth.Principal, id, text string, d
 
 // ApproveConversationNotes puts the named proposals of a conversation in use.
 func (p *Platform) ApproveConversationNotes(who auth.Principal, id string, ids []string) (int, error) {
-	if err := p.mayChangeConversationNotes(who, id); err != nil {
+	if err := p.MayChangeConversationNotes(who, id); err != nil {
 		return 0, err
 	}
 	return p.Memory.Approve(who.Tenant, memory.ConversationOwner(id), ids, memory.Review{By: who.Subject, At: p.now()})
@@ -119,7 +119,7 @@ func (p *Platform) ApproveConversationNotes(who auth.Principal, id string, ids [
 // ForgetConversationNote removes a note or a proposal from a conversation's
 // memory.
 func (p *Platform) ForgetConversationNote(who auth.Principal, id, note string) error {
-	if err := p.mayChangeConversationNotes(who, id); err != nil {
+	if err := p.MayChangeConversationNotes(who, id); err != nil {
 		return err
 	}
 	return p.Memory.Remove(who.Tenant, memory.ConversationOwner(id), note)

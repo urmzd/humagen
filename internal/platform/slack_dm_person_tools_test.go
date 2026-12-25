@@ -60,7 +60,7 @@ func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 	p, err := New(Config{
 		Workspace: t.TempDir(), RequirePrimaryPerson: true, Backends: Backends{Shared: st}, Policy: pol,
 		ConnectionAuth: consent, PersonalHTTP: mcpClient, ProtectedChat: registry,
-		TestBuiltinProvider: KindAnthropic, TestBuiltinModel: "claude-sonnet-5-5",
+		PreinstallBuiltins: true, TestBuiltinProvider: KindAnthropic, TestBuiltinModel: "claude-sonnet-5-5",
 	})
 	if err != nil {
 		t.Fatal(err)

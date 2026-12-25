@@ -25,7 +25,7 @@ func TestARunningCommandsOutputIsRead(t *testing.T) {
 		agenttest.TextResponse("Built."),
 	}}
 	p := startWith(t, platform.Config{
-		TestBuiltinProvider: "coding-test", TestBuiltinModel: "coding-test",
+		PreinstallBuiltins: true, TestBuiltinProvider: "coding-test", TestBuiltinModel: "coding-test",
 		Sandbox: isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}},
 		AgentOptions: []native.Option{native.WithProvider("coding-test", func(native.Spec) (types.Provider, error) {
 			return model, nil

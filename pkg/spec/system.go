@@ -75,15 +75,19 @@ type SystemSpec struct {
 	Connections *ConnectionAuthorization `json:"connections,omitempty"`
 	A2APeers    map[string]A2APeer       `json:"a2a_peers,omitempty"`
 	// Branding is the deployment's look and name in the console.
-	Branding      Branding             `json:"branding,omitzero"`
-	Notifications NotificationSettings `json:"notifications,omitzero"`
-	Server        Server               `json:"server,omitzero"`
-	Telemetry     Telemetry            `json:"telemetry,omitzero"`
-	Auth          Auth                 `json:"auth,omitzero"`
-	Stores        Slot                 `json:"stores,omitzero"`
-	Bus           Slot                 `json:"bus,omitzero"`
-	Blobs         Slot                 `json:"blobs,omitzero"`
-	Audit         AuditLimits          `json:"audit,omitzero"`
+	Branding Branding `json:"branding,omitzero"`
+	// PreinstallBuiltins starts every workspace with the built-in coordinator
+	// and the agents recommended with it. Left out, a workspace starts with
+	// no agents, and the person setting it up chooses them.
+	PreinstallBuiltins bool                 `json:"preinstall_builtins,omitempty"`
+	Notifications      NotificationSettings `json:"notifications,omitzero"`
+	Server             Server               `json:"server,omitzero"`
+	Telemetry          Telemetry            `json:"telemetry,omitzero"`
+	Auth               Auth                 `json:"auth,omitzero"`
+	Stores             Slot                 `json:"stores,omitzero"`
+	Bus                Slot                 `json:"bus,omitzero"`
+	Blobs              Slot                 `json:"blobs,omitzero"`
+	Audit              AuditLimits          `json:"audit,omitzero"`
 	// Knowledge is how knowledge sources are searched (RFC 0005).
 	Knowledge Knowledge `json:"knowledge,omitzero"`
 	// Memory is how memory and files are searched on each server.

@@ -432,10 +432,12 @@ func TestAnAgentIsTheSameAgentUnderEverySpellingOfItsName(t *testing.T) {
 }
 
 func TestThePlatformsOwnAgentsLiveNowhere(t *testing.T) {
-	p := start(t, call.Limits{})
+	p := withEntry(t, platform.Config{})
 	field(t, p)
-	if err := p.SetAgentHome(t.Context(), tenant, platform.BuiltinWriter, "Field", ada); !errors.Is(err, projects.ErrInvalid) {
-		t.Fatalf("homing %s = %v", platform.BuiltinWriter, err)
+	for _, name := range []string{platform.BuiltinEntry, platform.BuiltinWriter} {
+		if err := p.SetAgentHome(t.Context(), tenant, name, "Field", ada); !errors.Is(err, projects.ErrInvalid) {
+			t.Fatalf("homing %s = %v", name, err)
+		}
 	}
 }
 

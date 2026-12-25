@@ -15,7 +15,7 @@ import {
   DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,
-  ListChecksIcon,
+  PanelRightIcon,
   ReplyIcon,
   WebSurface,
   ZapIcon,
@@ -29,6 +29,7 @@ import {
   MessageActionRow,
   MessageFacts,
   NameTime,
+  type NewLine,
   type RetryCall,
   RetryCallContext,
   type RetryCalls,
@@ -70,6 +71,7 @@ import {
   type ThreadSummary,
   type ThreadTurn,
 } from "./api.ts";
+import { arrivalsOf } from "./arrivals.tsx";
 import { askedOf, asksOf, copyFor, type Refusal, stillAsks } from "./asks.ts";
 import { answersLine } from "./availability.ts";
 import {
@@ -147,7 +149,7 @@ import { type Alert, openAlert } from "./sessionCenter.ts";
 import { availableConnections, type SessionHints, sessionHints } from "./sessionHints.ts";
 import { useSessionOptions } from "./sessionOptions.ts";
 import { useSessionStops } from "./sessionStops.tsx";
-import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
+import { useItemStops, useSessionBackground, useSessionStop, workGoing } from "./stops.tsx";
 import { topicsOf } from "./topics.ts";
 import { mergeTurns, repliesOutOfPlace, saidTogether } from "./turns.ts";
 import {
@@ -192,6 +194,20 @@ const words = defaultCopy.threads;
  * starting runs, and a project whose role is not known here is the
  * server's to decide.
  */
+/** The workspace, then each project down to `name`, each by what people see for it. */
+function placesOf(
+  projects: ProjectView[],
+  name: string,
+  workspace: string,
+  personalProject?: string,
+): { name: string; title: string }[] {
+  const steps = projects.find((p) => p.name === name)?.path.map((step) => step.name) ?? [name];
+  return ["", ...steps.filter(Boolean)].map((step) => ({
+    name: step,
+    title: projectTitle(projects, step, workspace, personalProject),
+  }));
+}
+
 /**
  * The wave down a thread's left edge: a tick per message and per answer, as
  * long as what it says. A message previews its own words; an answer, its
@@ -297,6 +313,7 @@ function RoomComposer({
   sessionRuns = [],
   background = [],
   onBackgroundChanged,
+  working = [],
   footer,
   sessionAgents,
   hints,
@@ -315,6 +332,8 @@ function RoomComposer({
   /** The reader's background work started from this session, which Stop also ends. */
   background?: BackgroundTask[];
   onBackgroundChanged?: () => void;
+  /** The agents that have not finished, by name: what Stop says it stops. */
+  working?: readonly string[];
   /** The row under the box. */
   footer?: ReactNode;
   sessionAgents?: string[];
@@ -541,7 +560,12 @@ function RoomComposer({
         hold={(text, files) => commandHold(text, files, commands)}
         stopAll={
           thread
-            ? { busy: session.busy, pending: session.pending, onStop: () => void stopAll() }
+            ? {
+                busy: session.busy,
+                pending: session.pending,
+                onStop: () => void stopAll(),
+                label: defaultCopy.dock.stopAllOf(working, background.filter(workGoing).length),
+              }
             : undefined
         }
       />
@@ -1461,7 +1485,7 @@ export function ThreadRoom({
         : !started && !owner
           ? defaultCopy.chat.projectStarter
           : undefined;
-  const shareButton = useRef<HTMLButtonElement>(null);
+  const shareButton = useRef<HTMLButtonElement | null>(null);
   // What sharing did: who was told, and who was not added and why.
   const [shareNote, setShareNote] = useState("");
   // The Share address of a conversation that can't be shared is the conversation's.
@@ -1490,6 +1514,19 @@ export function ThreadRoom({
     asks: new Map(turns.flatMap((turn) => (turn.run ? [[turn.run.id, asksOf(turn)]] : []))),
     retryLabels,
   });
+  // What each turn holds that the reader may not have seen, and the line over it.
+  const arrivals = useMemo(
+    () =>
+      arrivalsOf({
+        turns,
+        hidden: chains.hidden,
+        mine: (by) => by === me || (!!handle && by === handle),
+        waiting: active.rows,
+      }),
+    [turns, chains.hidden, me, handle, active.rows],
+  );
+  const [newLine, setNewLine] = useState<NewLine>();
+  const line = newLine ?? (newSince === undefined ? undefined : { id: newSince });
   // A delegated call that failed is asked again as the next message, tagging
   // its own agent alone: other agents its brief names are words, not tags, so
   // Retry wakes nobody the call did not. A refusal is said under the
@@ -1798,6 +1835,8 @@ export function ThreadRoom({
           focus={focus ?? (initialApproval ? undefined : newSince)}
           initialApproval={initialApproval}
           directDecisions={posts}
+          arrivals={arrivals}
+          onNewLine={setNewLine}
           footer={
             <div ref={dock} className="mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 pb-3">
               <Problem message={problem} />
@@ -1841,6 +1880,7 @@ export function ThreadRoom({
                   sessionRuns={sessionRuns}
                   background={background.items}
                   onBackgroundChanged={background.refresh}
+                  working={[...new Set(active.rows.map((row) => agentShown(row.agent)))]}
                   runs={turns.flatMap((turn) =>
                     turn.run && actedFor(turn.run) === me ? [turn.run] : [],
                   )}
@@ -1950,7 +1990,7 @@ export function ThreadRoom({
           />
           {turns.map((t, i) => (
             <Fragment key={t.announcement?.id ?? t.message?.id ?? t.run?.id}>
-              {newSince !== undefined && newSince === turnKey(t) && <NewSinceRule />}
+              {line?.id === turnKey(t) && <NewSinceRule by={line.by} />}
               {t.announcement ? (
                 <AnnouncementView key={`a:${t.announcement.id}`} a={t.announcement} />
               ) : t.message ? (
@@ -2084,7 +2124,7 @@ export function ThreadRoom({
                           project={th.project}
                           agents={answering}
                           version={usageVersion}
-                          fallback={<ListChecksIcon size={18} />}
+                          fallback={<PanelRightIcon size={18} />}
                         />
                       ) : undefined
                     }
@@ -2347,6 +2387,7 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    places={placesOf(projects, th.project, workspaceName, personalProject)}
                     active={
                       active.rows.length > 0 && (
                         <ActiveRuns active={active} canStop={posts} onLeave={() => openPanel()} />

@@ -25,6 +25,13 @@ import (
 // environment whose one model key a test may clear, and a clock it moves.
 func readyPlatform(t *testing.T, cfg Config) (p *Platform, key *atomic.Value, now *atomic.Int64) {
 	t.Helper()
+	cfg.PreinstallBuiltins = true
+	return newReadyPlatform(t, cfg)
+}
+
+// newReadyPlatform is readyPlatform in a workspace that has chosen no agents.
+func newReadyPlatform(t *testing.T, cfg Config) (p *Platform, key *atomic.Value, now *atomic.Int64) {
+	t.Helper()
 	key, now = &atomic.Value{}, &atomic.Int64{}
 	key.Store("sk-env")
 	now.Store(time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC).UnixNano())
@@ -90,6 +97,37 @@ func TestReadinessSaysWhyAgentsCannotAnswer(t *testing.T) {
 	// Another workspace has set nothing up.
 	if got := p.Readiness(ctx, "globex"); got.Cause != ReadyNoProvider {
 		t.Fatalf("another workspace = %+v", got)
+	}
+}
+
+// A workspace that has chosen no agents says so once a provider is set, and
+// either choice answers: Built-in, or an agent of its own.
+func TestReadinessSaysAWorkspaceHasNoAgents(t *testing.T) {
+	for name, set := range map[string]func(*testing.T, *Platform){
+		"built-in": func(t *testing.T, p *Platform) { installForTest(t, p, "acme", BuiltinPackage) },
+		"its own": func(t *testing.T, p *Platform) {
+			spec := wire.AgentSpec{Name: "planner", Provider: BuiltinChain[0].Provider, Model: BuiltinChain[0].Model, SystemPrompt: "Plan."}
+			if _, err := p.Agents.Create(t.Context(), "acme", spec, "ada"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, _, _ := newReadyPlatform(t, Config{})
+			if got := p.Readiness(t.Context(), "acme"); got.OK || got.Cause != ReadyNoProvider {
+				t.Fatalf("no provider = %+v", got)
+			}
+			if _, err := p.SetModelProvider(t.Context(), admin("acme"), KindAnthropic, ModelProviderInput{Kind: KindAnthropic, KeyRef: "env:ANTHROPIC_API_KEY"}); err != nil {
+				t.Fatal(err)
+			}
+			if got := p.Readiness(t.Context(), "acme"); got.OK || got.Cause != ReadyNoAgents {
+				t.Fatalf("a provider and no agents = %+v", got)
+			}
+			set(t, p)
+			if got := p.Readiness(t.Context(), "acme"); !got.OK || got.Cause != "" {
+				t.Fatalf("with an agent = %+v", got)
+			}
+		})
 	}
 }
 
@@ -163,7 +201,7 @@ func TestHealthSaysWhereToolsRunAndWhatIsLostOnRestart(t *testing.T) {
 // role:admin, whoever asks, at most once a day for each person, and it
 // resolves itself once agents can answer.
 func TestTellingTheAdminsRaisesOneAlertThatResolvesItself(t *testing.T) {
-	p, _, now := readyPlatform(t, Config{})
+	p, _, now := newReadyPlatform(t, Config{})
 	ctx := t.Context()
 	viewer := func(subject string) auth.Principal {
 		return auth.Principal{Tenant: "acme", Subject: subject, Kind: auth.User, Roles: []auth.Role{auth.Viewer}}
@@ -212,6 +250,7 @@ func TestTellingTheAdminsRaisesOneAlertThatResolvesItself(t *testing.T) {
 	if _, err := p.SetModelProvider(ctx, admin("acme"), KindAnthropic, ModelProviderInput{Kind: KindAnthropic, KeyRef: "env:ANTHROPIC_API_KEY"}); err != nil {
 		t.Fatal(err)
 	}
+	installForTest(t, p, "acme", BuiltinPackage)
 	if ready := p.Readiness(ctx, "acme"); !ready.OK {
 		t.Fatalf("ready = %+v", ready)
 	}

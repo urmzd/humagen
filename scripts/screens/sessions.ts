@@ -270,11 +270,10 @@ async function filesReady(page: Page): Promise<void> {
 }
 
 /**
- * DES-076: from 1024px a session's pane has one width for every tab, so the
- * header keeps its view buttons beside any of them. Opens Details, then each
- * view the header offers (the Workspace, Terminal, Browser, then Changes, the
- * state captured), and checks the switcher stays wide and neither the pane
- * nor the conversation moves. Under 1024px the pane is a sheet over the page.
+ * DES-076: from 1024px a session's pane has one width for every tab. Opens
+ * Details, then each tab its strip offers, then the Workspace's files from ⋮,
+ * and checks that neither the pane nor the conversation moves. Ends on
+ * Changes, the state captured. Under 1024px the pane is a sheet over the page.
  */
 async function paneTabsReady(page: Page): Promise<void> {
   await readySession(page);
@@ -332,22 +331,55 @@ async function paneTabsReady(page: Page): Promise<void> {
 }
 
 /** A bounded acceptance set. Every state is captured at each configured width and theme. */
+/** Details at rest. The fixture's model reports no window, so how full it is is answered in the browser. */
+async function detailsReady(page: Page): Promise<void> {
+  await page.route(/\/api\/v1\/sessions\/[^/]+\/usage$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.context = {
+      run: body.context?.run ?? "",
+      agent: "screens-writer",
+      model: "screens-model",
+      tokens: 66_560,
+      window: 128_000,
+    };
+    body.compaction = { status: "ready" };
+    await route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await readySession(page);
+  const details = page.getByTestId("session-panel").first();
+  // A phone's header has the reading, so its Details does not repeat it.
+  const phone = (page.viewportSize()?.width ?? 0) < 768;
+  await (phone
+    ? details.getByTestId("panel-memory")
+    : details.getByRole("meter", { name: "Context" })
+  ).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/** The window a row of Details or of a project opens, showing one of its lines whole. */
+async function listWindowReady(page: Page, title: string, line: RegExp): Promise<void> {
+  const over = page.getByRole("dialog", { name: title, exact: true });
+  await over.getByRole("navigation", { name: title }).getByRole("button", { name: line }).click();
+  await over.getByTestId("list-window-detail").waitFor();
+  // The window has its size before its lists are read, and nothing in it is cut off sideways.
+  const cut = await over.evaluate((el) => el.scrollWidth - el.clientWidth);
+  assert.ok(cut <= 1, `${title} is ${cut}px wider than its window`);
+  await page.evaluate(() => document.fonts.ready);
+}
+
 /**
- * A session's Details with its Memory section in view. Two notes are kept
- * through the session's real memory route; a proposal, which only the memory
- * agent makes, is added in the browser. A console from before the section
- * shows Details as it was, so the same state captures both.
+ * A session's Memory, in the window its row in Details opens. Two notes are kept
+ * through the session's real memory route; a proposal to change one, which only
+ * the memory agent makes, and the other's correction are added in the browser.
  */
 async function memoryReady(page: Page, session: string): Promise<void> {
   await readySession(page);
-  const section = page.locator('[data-section="memory"]');
+  const row = page.getByTestId("panel-memory");
   const details = page.getByTestId("session-panel").first();
   await details.waitFor();
   await page.locator('[data-section="environment"]').first().waitFor();
-  if ((await section.count()) === 0) {
-    await page.waitForTimeout(500);
-    if ((await section.count()) === 0) return;
-  }
   const id = session.split("/").pop() ?? "";
   const origin = new URL(page.url()).origin;
   const path = `/api/sessions/${id}/memory`;
@@ -368,9 +400,13 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.route(new RegExp(`/api/v1/sessions/${id}/memory$`), async (route) => {
     const response = await route.fetch();
     const body = await response.json();
+    const kept = (words: RegExp) => body.notes.find((n: { text: string }) => words.test(n.text));
+    const launch = kept(/launch on November 12/);
+    if (launch) launch.edited_at = new Date(Date.parse(launch.at) + 60_000).toISOString();
     body.notes.push({
       id: "m_screens_proposal",
-      text: "Open question: does the press kit need the pricing page?",
+      text: "The developer owns the briefing; review the draft with Lena on Friday.",
+      replaces: kept(/with Lena on Monday/)?.id,
       source: "consolidated",
       status: "pending",
       at: new Date().toISOString(),
@@ -386,10 +422,97 @@ async function memoryReady(page: Page, session: string): Promise<void> {
   await page.reload();
   await readySession(page);
   await page.evaluate(() => localStorage.removeItem("humagen.sidebar"));
-  // The proposed memory asks for a yes or a no.
-  await section.getByRole("button", { name: /^Approve/ }).waitFor();
-  await section.scrollIntoViewIfNeeded();
+  // A row that says what waits, and a window with a yes or a no for the proposed memory.
+  await row.getByText("1 to review").waitFor();
+  await row.click();
+  await listWindowReady(page, "Memory", /with Lena on Friday/);
+  await page
+    .getByRole("dialog", { name: "Memory", exact: true })
+    .getByRole("button", { name: /^Approve/ })
+    .waitFor();
+}
+
+/** The same window at a kept memory, with what happened to it open under its words. */
+async function memoryHistoryReady(page: Page, session: string): Promise<void> {
+  await memoryReady(page, session);
+  const back = page.getByRole("button", { name: "Back to Memory", exact: true });
+  if (await back.isVisible()) await back.click();
+  await listWindowReady(page, "Memory", /launch on November 12/);
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.getByTestId("memory-history").getByText("Changed", { exact: true }).waitFor();
+}
+
+/** A session's Instructions, in the window its row in Details opens: the answering agent's, or a phone's list. */
+async function instructionsReady(page: Page): Promise<void> {
+  await readySession(page);
+  await page.getByTestId("session-panel").first().waitFor();
+  await page.getByTestId("panel-instructions").click();
+  await listWindowReady(page, "Instructions", /Screens Writer/);
+  const back = page.getByRole("button", { name: "Back to Instructions", exact: true });
+  // A phone shows the list or the chosen one; its list is what this state shows there.
+  if (await back.isVisible()) await back.click();
+}
+
+const SUGGESTED =
+  "The launch is Tuesday, November 12. Marketing has booked the press slot, so the date holds.";
+
+/**
+ * Suggested memories in a list, each with its Decline and Approve (DES-177).
+ * Only the memory agent makes one, so the notes are answered in the browser.
+ * The words are read whole and keep their width: where the answers do not fit
+ * beside them, they stand under them, at the end.
+ */
+async function suggestedMemoriesReady(page: Page, notes: RegExp): Promise<void> {
+  const note = (id: string, text: string, status: string, kind: string) => ({
+    id,
+    text,
+    status,
+    kind,
+    source: "consolidated",
+    source_name: "Launch planning",
+    at: new Date(Date.now() - 86_400_000).toISOString(),
+  });
+  await page.route(notes, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({
+          json: {
+            notes: [
+              note("m_screens_1", SUGGESTED, "pending", "decision"),
+              note("m_screens_2", "Prefers short answers.", "pending", "preference"),
+              note(
+                "m_screens_3",
+                "Lena reviews every draft before it goes out.",
+                "approved",
+                "fact",
+              ),
+            ],
+          },
+        })
+      : route.continue(),
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const approve = page.getByRole("button", { name: `Approve: ${SUGGESTED}`, exact: true });
+  await approve.waitFor();
+  await approve.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
+  const words = page.getByText(SUGGESTED, { exact: true }).first();
+  const row = page.locator("li").filter({ has: approve });
+  const [text, line, yes] = await Promise.all([
+    words.boundingBox(),
+    row.boundingBox(),
+    approve.boundingBox(),
+  ]);
+  assert.ok(text && line && yes);
+  assert.ok(
+    text.width >= Math.min(260, line.width * 0.7),
+    `A suggested memory has ${Math.round(text.width)}px of a ${Math.round(line.width)}px row`,
+  );
+  assert.equal(
+    await words.evaluate((el) => el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0),
+    false,
+    "A suggested memory is not cut short",
+  );
+  assert.ok(line.x + line.width - yes.x - yes.width <= 16, "Approve stands at the end of the row");
 }
 
 export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
@@ -1603,9 +1726,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: async (page) => {
         await readySession(page);
         await page.getByRole("button", { name: /^Details(?:,|$)/ }).click();
-        await page
-          .getByRole("region", { name: defaultCopy.workbench.coordination.title })
-          .waitFor();
+        await page.getByRole("region", { name: defaultCopy.details.agents, exact: true }).waitFor();
         // The pane's one strip leads to its other views (DES-188). Wait for the dock to settle.
         await page.locator('[role=tab][data-pane-tab="changes"]').waitFor({ state: "attached" });
         if ((page.viewportSize()?.width ?? 0) >= 1024) {
@@ -1717,6 +1838,20 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
+      // DES-188: every tab of the pane, then what can be done, in the header's one menu.
+      name: "session-more-views",
+      path: session,
+      act: async (page) => {
+        await readySession(page);
+        const header = page.locator("header.humagen-conversation-header");
+        assert.equal(await header.locator("[data-alert-jump]").isVisible(), true);
+        await header.getByRole("button", { name: "Session actions", exact: true }).click();
+        const menu = page.getByRole("menu", { name: "Session actions", exact: true });
+        for (const row of ["Files", "Changes", "My Computer", "Artifacts"])
+          await menu.getByRole("menuitem", { name: row, exact: true }).waitFor();
+      },
+    },
+    {
       name: "session-feedback",
       path: session,
       act: async (page) => {
@@ -1751,10 +1886,58 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: paneTabsReady,
     },
     {
-      // DES-093: a session's own memory, in its Details.
+      // DES-080: Details itself, at rest: plain rows, one bar, and what opens.
+      name: "session-details",
+      path: `${session}?panel=details`,
+      act: detailsReady,
+    },
+    {
+      // DES-093, DES-187: a session's memory, in the window its row in Details opens.
       name: "session-details-memory",
       path: `${session}?panel=details`,
       act: (page) => memoryReady(page, session),
+    },
+    {
+      // DES-187: what happened to a kept memory, open under it.
+      name: "session-details-memory-history",
+      path: `${session}?panel=details`,
+      act: (page) => memoryHistoryReady(page, session),
+    },
+    {
+      // DES-187: what a session is told, in the same window.
+      name: "session-details-instructions",
+      path: `${session}?panel=details`,
+      act: instructionsReady,
+    },
+    {
+      // DES-187: the same window from a project's page, opened ready to write.
+      name: "project-instructions",
+      path: "/projects/Launch",
+      act: async (page) => {
+        const show = page.getByRole("button", { name: "Show", exact: true });
+        const add = page.getByRole("button", { name: /^(Add|Edit) Instructions$/ });
+        await add.or(show).first().waitFor();
+        // Under Recents' width the setup is folded.
+        if (await show.isVisible()) await show.click();
+        await add.click();
+        await page
+          .getByRole("dialog", { name: "Instructions", exact: true })
+          .getByRole("textbox", { name: "Instructions", exact: true })
+          .fill(
+            "Keep the November 12 date. Name an owner for every step.\n\nWrite for people who have not seen the plan: say what changed, who decides, and by when.",
+          );
+        await page.evaluate(() => document.fonts.ready);
+      },
+    },
+    {
+      name: "memory-suggested",
+      path: "/library/memory",
+      act: (page) => suggestedMemoriesReady(page, /\/api\/v1\/me\/memory$/),
+    },
+    {
+      name: "agent-memory-suggested",
+      path: "/agents/screens-writer/memory",
+      act: (page) => suggestedMemoriesReady(page, /\/api\/v1\/agents\/screens-writer\/memory$/),
     },
     {
       name: "session-approval",

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/credref"
 )
@@ -23,7 +24,7 @@ import (
 const createUsage = `usage: humagenctl create KIND [flags]
 
 Kinds:
-  github  Connect a GitHub App installation (default agent: humagen-coder, from the Core pack)
+  github  Connect a GitHub App installation (default agent: coder, from the built-in agents)
   slack   Connect a Slack Events API app (default agent: workspace default)
 
 Common flags: --server URL, --token REF, --name NAME, --agent NAME, --force, --json
@@ -33,7 +34,7 @@ type createOptions struct {
 	kind, name, agent, server, token                               string
 	appID, privateKey, installation, botToken, signingSecret, team string
 	repos, owners                                                  []string
-	force, json, explicitToken                                     bool
+	force, json, explicitToken, explicitAgent                      bool
 }
 
 var createRepo = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
@@ -62,7 +63,7 @@ func parseCreate(args []string, out io.Writer) (createOptions, error) {
 	fs.StringVar(&c.name, "name", c.kind, "client name")
 	defaultAgent := ""
 	if c.kind == "github" {
-		defaultAgent = "humagen-coder"
+		defaultAgent = githubAgent
 	}
 	fs.StringVar(&c.agent, "agent", defaultAgent, "agent to answer messages; empty uses the workspace default")
 	fs.StringVar(&c.server, "server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
@@ -92,6 +93,9 @@ func parseCreate(args []string, out io.Writer) (createOptions, error) {
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "token" {
 			c.explicitToken = true
+		}
+		if f.Name == "agent" {
+			c.explicitAgent = true
 		}
 	})
 	if fs.NArg() != 0 {
@@ -302,6 +306,9 @@ func createCmd(args []string, out io.Writer) error {
 		method, path, verb = http.MethodPut, "/api/v1/clients/"+url.PathEscape(old.ID), "Updated"
 		break
 	}
+	if c.kind == "github" && c.agent == githubAgent && !c.explicitAgent {
+		c.agent, _ = builtinAgent(request, githubAgent)
+	}
 	body := createClientBody{Name: c.name, Surface: clients.Surface(c.kind), Identity: clients.Identity{AppID: c.appID}, DefaultAgent: c.agent}
 	body.Credentials.SigningSecret = clients.SecretInput{Ref: c.signingSecret}
 	if c.kind == "github" {
@@ -348,44 +355,41 @@ func createCmd(args []string, out io.Writer) error {
 	if c.kind == "github" {
 		next = "mention " + answer + " on a pull request"
 	}
-	if title := storePackageFor(request, created.DefaultAgent); title != "" {
-		next = "install the " + title + " pack from the Store, then " + next
+	if _, missing := builtinAgent(request, created.DefaultAgent); missing {
+		next = "run humagenctl builtin install " + created.DefaultAgent + ", then " + next
 	}
 	_, err = fmt.Fprintf(out, "%s %s client %s (id %s), answered by %s\nNext: %s\n", verb, c.kind, created.Name, created.ID, answer, next)
 	return err
 }
 
-// storePackageFor is the title of the store package that holds agent when
-// the workspace has not installed it, such as Core for humagen-coder, the
-// GitHub default. It is "" for any other agent, and when the server cannot
-// say: one with no store answers as it always did.
-func storePackageFor(request func(method, path string, body any) (json.RawMessage, error), agent string) string {
+// githubAgent is the built-in agent a GitHub client answers with unless told
+// otherwise.
+const githubAgent = "coder"
+
+// builtinAgent is the name the workspace has a built-in agent under, which is
+// its former one until the workspace is migrated, and whether the workspace
+// has yet to install it. Any other agent, and one of a server that cannot
+// say, is itself and not missing.
+func builtinAgent(request func(method, path string, body any) (json.RawMessage, error), agent string) (name string, missing bool) {
 	if agent == "" {
-		return ""
+		return "", false
 	}
 	raw, err := request(http.MethodGet, "/api/v1/store/packages", nil)
 	if err != nil {
-		return ""
+		return agent, false
 	}
-	var store struct {
-		Packages []struct {
-			Title  string `json:"title"`
-			Agents []struct {
-				Name      string `json:"name"`
-				Installed bool   `json:"installed"`
-				Taken     bool   `json:"taken"`
-			} `json:"agents"`
-		} `json:"packages"`
+	var list struct {
+		Packages []builtinListing `json:"packages"`
 	}
-	if json.Unmarshal(raw, &store) != nil {
-		return ""
+	if json.Unmarshal(raw, &list) != nil {
+		return agent, false
 	}
-	for _, pkg := range store.Packages {
+	for _, pkg := range list.Packages {
 		for _, a := range pkg.Agents {
-			if a.Name == agent && !a.Installed && !a.Taken {
-				return pkg.Title
+			if a.Name == agent || a.Name == legacy.FormerAgent(agent) {
+				return a.Name, !a.Installed && !a.Taken
 			}
 		}
 	}
-	return ""
+	return agent, false
 }

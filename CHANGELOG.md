@@ -1,5 +1,43 @@
 # Changelog
 
+<!-- sr:release 0.336.1 -->
+## 0.336.1 (2026-12-24)
+
+### Bug Fixes
+
+- **deps**: update humagen-sdk to v0.90.1 (#1020) ([a0b3803](https://github.com/urmzd/humagen/commit/a0b38030387fc8e73cfb451895194e19d2e68069))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.336.0...v0.336.1)
+
+
+<!-- sr:release 0.336.0 -->
+## 0.336.0 (2026-12-24)
+
+### Features
+
+- **console**: a simpler session header and Details, and suggested memories read whole (#1012) ([f3a9c6b](https://github.com/urmzd/humagen/commit/f3a9c6b5bd5293b8e86e3db083c37c173d5ee2c8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.335.0...v0.336.0)
+
+
+<!-- sr:release 0.335.0 -->
+## 0.335.0 (2026-12-24)
+
+### Features
+
+- **ops**: inventory historical Slack DM placement and readership (#1017) ([a8d9632](https://github.com/urmzd/humagen/commit/a8d963205931f32dd6af83d1881be7a393fc66ae))
+- **console**: show what happened and where in an open alert (#1011) ([b0a7d51](https://github.com/urmzd/humagen/commit/b0a7d5153fe3634c14b57c7233a503bffa9dc99b))
+- **auth**: sign in with Google, GitHub, Slack or an email code, and from humagenctl (#1015) ([5504b6b](https://github.com/urmzd/humagen/commit/5504b6b8f8440a26ff9b8d60ba81caa7073fea13))
+
+### Misc
+
+- **console**: drop three exports nothing uses, so Home fits its budget (#1019) ([c24eebf](https://github.com/urmzd/humagen/commit/c24eebfabfae68e9655e83781141a2e2135cf7fe))
+- **platform**: keep parked review wrap-up approvals fail-closed (#1018) ([b94e0e7](https://github.com/urmzd/humagen/commit/b94e0e762f23a301fde3f6d52781102fa8d8cc78))
+- **screens**: publish a reviewed copy and exercise the legacy timeline (#1014) ([44115cc](https://github.com/urmzd/humagen/commit/44115ccf5f792c4f2c6eda2fc6679b2dafce53f2))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.334.1...v0.335.0)
+
+
 <!-- sr:release 0.334.0 -->
 ## 0.334.0 (2026-12-24)
 

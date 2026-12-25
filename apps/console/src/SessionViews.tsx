@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ListChecksIcon } from "@humagen/renderweb";
+import { PanelRightIcon } from "@humagen/renderweb";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { SessionProgress } from "./ActiveRuns.tsx";
 
@@ -48,7 +48,7 @@ export function DetailsButton({
       title={label}
       {...rest}
     >
-      {mark ?? <ListChecksIcon size={18} />}
+      {mark ?? <PanelRightIcon size={18} />}
       {open > 0 && <span className="text-aui-xs tabular-nums">{open}</span>}
     </button>
   );
