@@ -1,7 +1,8 @@
 import { defaultCopy } from "@humagen/components";
 import { UndoNote } from "@humagen/web";
 import { useState } from "react";
-import { ApiError, api } from "./api.ts";
+import { ApiError } from "./api.ts";
+import { setRole } from "./rolesApi.ts";
 import { Menu, type Option } from "./ui.tsx";
 
 const words = defaultCopy.directory;
@@ -38,8 +39,7 @@ export function useRoleChange(onChanged: (change: RoleChange) => void) {
     if (busy) return;
     setBusy(next.id);
     setProblem(null);
-    api
-      .setRole(next.id, next.role)
+    setRole(next.id, next.role)
       .then(() => {
         setDone(undoing ? null : { ...next, mine });
         onChanged(next);

@@ -193,7 +193,7 @@ test("People: a role the server sets is shown and never offered to be changed", 
   assert.ok(within(row("cy")).getByText(give.fixed));
   pick(/Role for Cy Lund/, "Manager");
   await screen.findByText(give.done("Cy Lund", "Manager"));
-  assert.ok(within(row("cy")).getByText("Viewer"), "the server's role stays");
+  assert.match(row("cy").textContent ?? "", new RegExp(`Viewer, ${give.fixed}`));
   assert.equal(screen.queryByText(defaultCopy.directory.rolesSet), null);
 });
 

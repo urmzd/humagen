@@ -13,6 +13,7 @@ import {
 import { Reference, Tag } from "./cards.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { mayGive, type RoleChange, RolePicker, useRoleChange } from "./PersonRole.tsx";
+import type { RolesOffered } from "./rolesApi.ts";
 import { href } from "./route.ts";
 import {
   ago,
@@ -69,7 +70,7 @@ export function DirectoryPage({
     if (!readable || !tabbed) return;
     let live = true;
     api.peopleWaiting().then(
-      (r) =>
+      (r: Awaited<ReturnType<typeof api.peopleWaiting>> & RolesOffered) =>
         live &&
         setWaiting({
           people: r.waiting ?? [],
@@ -214,7 +215,9 @@ function Waiting({
                   .filter(Boolean)
                   .join(" | ")}
               </span>
-              <Problem message={roles.problem?.id === p.subject ? (roles.problem?.message ?? null) : null} />
+              <Problem
+                message={roles.problem?.id === p.subject ? (roles.problem?.message ?? null) : null}
+              />
             </span>
             {p.subject && waiting.toGive && mayGive(waiting.toGive, p.subject) && (
               <RolePicker
@@ -290,7 +293,7 @@ function People({
     const timer = window.setTimeout(() => {
       api
         .people({ q: q.trim() || undefined })
-        .then((page) => {
+        .then((page: Awaited<ReturnType<typeof api.people>> & RolesOffered) => {
           if (!live) return;
           setPeople(page.people);
           setNext(page.next);
