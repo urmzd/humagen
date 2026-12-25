@@ -234,6 +234,9 @@ export function accountOf(a: ProjectAccount | undefined): ProjectAccount | undef
   return Object.keys(kept).length > 0 ? (kept as ProjectAccount) : undefined;
 }
 
+/** The most characters a project's instructions hold. */
+export const INSTRUCTIONS_LIMIT = 4000;
+
 /**
  * What PUT /api/v1/projects/{name} is sent: every field a person may change, from
  * the version read, with `change` over them. The platform clears a field left

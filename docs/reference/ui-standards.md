@@ -89,6 +89,11 @@ requirement behind it. The parts are listed in full under Console patterns in
   stand at one place, and the actions stay in view under a long screen.
 - **The window is the guide's alone.** No sidebar, no bar and no places beside it.
 - **Every screen has an address**, so the browser's Back is the same as Back.
+- **A page that needs setting up has one Set Up button**, never a list of Add buttons.
+  It opens the guide, which moves by `useSetupFlow` (`setupFlow.ts`): Get Started for
+  the workspace, `ProjectSetup` for a project. What is set up already is listed under
+  the button, each with Edit or View (DES-082).
+- **Leave out a step with nothing to answer**: nothing to pick from, or no right to.
 
 ## Showing and hiding
 

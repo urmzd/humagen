@@ -3,15 +3,14 @@ import { ArrowLeftIcon, XIcon } from "@humagen/renderweb";
 import { buttonVariants } from "@humagen/renderweb/ui/button";
 import { ExpandButton } from "@humagen/web";
 import { type ReactNode, useEffect, useId, useRef } from "react";
-import type { SetupStep } from "./route.ts";
-import type { SetupState } from "./setupSteps.ts";
+import type { FlowStep } from "./setupFlow.ts";
 import { boxedRows, primary } from "./ui.tsx";
 
 const words = defaultCopy.getStarted;
 const fold = defaultCopy.fold;
 
 /*
- * Get Started's screens (DES-200): one question each, in one column at one
+ * The screens of Get Started and of a project's setup (DES-200): one question each, in one column at one
  * place, so nothing moves from a screen to the next but what is asked. The
  * heading, the answer, then the actions, which start with Continue.
  */
@@ -37,21 +36,27 @@ const wayOut = `${buttonVariants({ variant: "ghost", size: "icon" })} text-aui-m
  * The frame every screen stands in: a left arrow back and a cross to leave at
  * the top, and at the bottom a dot for each step, which opens it.
  */
-export function SetupFrame({
+export function SetupFrame<K extends string>({
+  title,
   steps,
   at,
   onStep,
   onBack,
   onLater,
+  later = words.later,
   children,
 }: {
-  steps: SetupState[];
-  at?: SetupStep;
-  onStep: (step: SetupStep) => void;
+  /** What is being set up, where it is not the workspace: a project's name. */
+  title?: string;
+  steps: FlowStep<K>[];
+  at?: K;
+  onStep: (step: K) => void;
   /** Without it there is nothing before this screen. */
   onBack?: () => void;
   /** Leaves the guide with steps left. */
   onLater?: () => void;
+  /** Names the cross. */
+  later?: string;
   children: ReactNode;
 }) {
   const done = steps.filter((s) => s.done).length;
@@ -69,13 +74,17 @@ export function SetupFrame({
             <ArrowLeftIcon className="size-5" />
           </button>
         ) : (
-          <span />
+          // As wide as the arrow, so the title keeps its place.
+          <span className="-ml-3 size-9 pointer-coarse:-ml-4 pointer-coarse:size-11" />
+        )}
+        {title && (
+          <p className="min-w-0 flex-1 truncate text-center text-aui-muted text-aui-sm">{title}</p>
         )}
         {onLater && (
           <button
             type="button"
-            aria-label={words.later}
-            title={words.later}
+            aria-label={later}
+            title={later}
             className={`${wayOut} -mr-3 pointer-coarse:-mr-4`}
             onClick={onLater}
           >
@@ -95,14 +104,14 @@ export function SetupFrame({
         >
           <ol className="flex justify-center">
             {steps.map((s) => {
-              const name = `${words[s.key].title}, ${s.done ? words.done : words.notDone}`;
+              const name = `${s.title}, ${s.done ? words.done : words.notDone}`;
               const here = s.key === at;
               return (
                 <li key={s.key} data-step={s.key} data-done={String(s.done)}>
                   <button
                     type="button"
                     aria-label={name}
-                    title={words[s.key].title}
+                    title={s.title}
                     aria-current={here ? "step" : undefined}
                     className="group flex h-9 min-w-7 items-center justify-center focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:h-11 pointer-coarse:min-w-9"
                     onClick={() => onStep(s.key)}

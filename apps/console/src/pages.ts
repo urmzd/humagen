@@ -278,6 +278,10 @@ export const GetStarted = lazyPage(
   (m) => m.GetStarted,
   { title: () => defaultCopy.getStarted.title },
 );
+export const ProjectSetup = lazyPage(
+  () => import("./ProjectSetup.tsx"),
+  (m) => m.ProjectSetup,
+);
 /** The sidebar's tip toward Get Started, read only while there is something left to do. */
 export const SetupTip = lazyPage(
   () => import("./SetupTip.tsx"),
@@ -330,6 +334,8 @@ function viewsOf(route: Route): Preloads {
       return [ProjectsPage];
     case "project":
       return [ProjectPage];
+    case "project-setup":
+      return [ProjectSetup];
     case "agents":
       return [Agents];
     case "agent-store":

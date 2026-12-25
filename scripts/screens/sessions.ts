@@ -1469,6 +1469,15 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
+      // DES-082: a project is set up the same way, a question a screen.
+      name: "project-setup",
+      path: "/projects/Launch/setup",
+      act: async (page) => {
+        await page.locator("[data-setup]").getByRole("heading", { level: 1 }).waitFor();
+        assert.equal(await page.getByRole("complementary", { name: "Navigation" }).count(), 0);
+      },
+    },
+    {
       name: "get-started",
       path: "/get-started",
       act: async (page) => {

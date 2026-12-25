@@ -6943,14 +6943,19 @@ export const defaultCopy = {
       /** The title row's trail, for assistive technology. */
       where: "Breadcrumb",
       recents: "Recents",
-      /** The project's setup: steps to get started, or a summary beside Recents. */
+      /**
+       * The project's setup: a summary beside Recents, and in a project with no
+       * sessions yet one row that opens its guide, a question a screen (DES-200).
+       */
       setup: {
         title: "Setup",
-        steps: "Get started",
-        /** How many steps are done: "2 of 5 set up". */
+        /** The row for what is left, and its button. */
+        start: "Set up this project",
+        begin: "Set Up",
+        /** How much is done: "2 of 5 set up". */
         progress: (done: number, total: number) => `${done} of ${total} set up`,
-        done: "Done",
-        notDone: "Not set up",
+        /** Names the guide's cross once every step is done. */
+        close: "Close",
         show: "Show",
         hide: "Hide",
       },
@@ -6995,6 +7000,13 @@ export const defaultCopy = {
       },
       files: {
         title: "Files",
+        /** The guide's screen. */
+        ask: "Add files to work from",
+        hint: "Kept with the project, ready to attach to a message.",
+        choose: "Choose Files",
+        leaveOut: (file: string) => `Leave Out ${file}`,
+        exists: (file: string) => `The project already has a file named ${file}.`,
+        failed: "The files could not be added. Try again.",
         /** How many files it holds: "3 files". */
         count: (n: number) => `${n} ${n === 1 ? "file" : "files"}`,
         add: "Add",
@@ -7009,6 +7021,11 @@ export const defaultCopy = {
       },
       instructions: {
         title: "Instructions",
+        /** The guide's screen. */
+        ask: "How should agents work here?",
+        notSaved: "The instructions could not be saved. Try again.",
+        stale:
+          "Someone changed this project since you opened it. Your words are kept: press Continue again to save them.",
         add: "Add",
         edit: "Edit",
         view: "View",
@@ -7018,6 +7035,10 @@ export const defaultCopy = {
       },
       context: {
         title: "Context",
+        /** The guide's screen. */
+        ask: "What should agents know?",
+        /** Attaching a corpus gives no agent the tool to search it, so this says which can. */
+        hint: "Agents here with the corpus search tool can search what you pick.",
         /** How many corpora it attaches: "3 corpora". */
         count: (n: number) => `${n} ${n === 1 ? "corpus" : "corpora"}`,
         /** A corpus in the list a reader sees: "HR policies, 3 sources". */
@@ -7050,6 +7071,16 @@ export const defaultCopy = {
       },
       scheduled: {
         title: "Scheduled",
+        /** The guide's screens. */
+        ask: "Run something on a schedule",
+        hint: "Each run is a session in this project.",
+        askOwn: "What should run, and when?",
+        /** Under Weekly Update: "Mondays at 8:17. An owner publishes it." */
+        weeklyHint: (when: string) => `${when}. An owner publishes it.`,
+        own: "Your own",
+        ownHint: "Choose what to ask, who answers and when.",
+        /** Above the choices, once something is scheduled. */
+        another: "Add another",
         /** How many schedules it has: "2 schedules". */
         count: (n: number) => `${n} ${n === 1 ? "schedule" : "schedules"}`,
         add: "Add",
@@ -7075,6 +7106,9 @@ export const defaultCopy = {
       slack: {
         /** Every link out of Humagen; Slack channels are the kind a project keeps today. */
         title: "External references",
+        /** The guide's screen. */
+        ask: "Link a Slack channel",
+        hint: "Sessions started there are kept in this project.",
         /** How many it links: "2 Slack channels". */
         count: (n: number) => `${n} ${n === 1 ? "channel" : "channels"}`,
         add: "Add",

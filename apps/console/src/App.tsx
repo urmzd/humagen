@@ -86,6 +86,7 @@ import {
   NotificationsPanel,
   PersonalPreferences,
   ProjectPage,
+  ProjectSetup,
   ProjectsPage,
   preloadLink,
   preloadRoute,
@@ -1685,7 +1686,7 @@ function Console({
                       onOpen={openProject}
                       onCreated={(project) => {
                         loadProjects();
-                        openProject(project.name);
+                        go({ page: "project-setup", name: project.name });
                       }}
                     />
                   )}
@@ -1749,6 +1750,18 @@ function Console({
                         loadProjects();
                         go({ page: "projects" }, { replace: true });
                       }}
+                    />
+                  )}
+                  {route.page === "project-setup" && (
+                    <ProjectSetup
+                      key={route.name}
+                      {...route}
+                      workspaceName={workspaceName}
+                      agents={agents}
+                      can={can}
+                      zone={prefs.personal?.timezone}
+                      onNavigate={go}
+                      onChanged={loadProjects}
                     />
                   )}
                   {route.page === "project" && (

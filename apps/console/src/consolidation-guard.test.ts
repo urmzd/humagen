@@ -275,9 +275,9 @@ test("a control never looks like a caption, and a list of tools is never a run o
   onlyAllowed("tool names in a run", count(/\btools\b[^\n;]*\.join\(", "\)/), {});
 });
 
-test("Get Started asks one thing a screen, from the same parts", () => {
+test("Get Started and a project's setup ask one thing a screen, from the same parts", () => {
   const text = (file: string) => sources.find((s) => s.file === file)?.text ?? "";
-  for (const file of ["GetStarted.tsx", "SetupIntegrations.tsx"]) {
+  for (const file of ["GetStarted.tsx", "ProjectSetup.tsx", "SetupIntegrations.tsx"]) {
     assert.match(text(file), /<SetupScreen\b/, `${file}: a screen of its own (DES-200)`);
     // Continue comes first and every action is one width: SetupActions draws them.
     assert.match(text(file), /<SetupActions\b/, `${file}: actions of one width (DES-199)`);
@@ -287,6 +287,10 @@ test("Get Started asks one thing a screen, from the same parts", () => {
       `${file} draws its own heading or main button. Use SetupScreen and SetupActions (DES-200).`,
     );
   }
+  // Every guide moves the same way, and a page to set up has one button into its guide.
+  for (const file of ["GetStarted.tsx", "ProjectSetup.tsx"])
+    assert.match(text(file), /\buseSetupFlow\b/, `${file} moves by useSetupFlow (DES-200)`);
+  assert.match(text("Projects.tsx"), /page: "project-setup"/, "one Set Up button (DES-082)");
   assert.match(text("SetupScreen.tsx"), /setupActions =\s*"sticky [^"]*\bsm:auto-cols-fr\b/);
   // The ways out are icons alone, so Continue is the one button that stands out.
   assert.doesNotMatch(

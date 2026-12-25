@@ -1,5 +1,16 @@
 # Upgrading
 
+## A new project is set up one thing a screen
+
+A project with no sessions yet has one Set Up button in place of a list of Add
+buttons. It opens a guide at `/projects/<name>/setup`, which New Project opens too:
+instructions, context, files, a schedule and a Slack channel, each of which may be
+skipped. A project with sessions keeps its summary beside Recents.
+
+- `projects.page.setup.done`, `projects.page.setup.notDone` and
+  `projects.page.setup.steps` are gone from the console. The server still starts
+  with them in `branding.copy`, and their words are not shown.
+
 ## Get Started asks one thing a screen
 
 The console's Get Started guide is no longer a list of steps. It fills the window

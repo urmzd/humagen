@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { BotIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import {
   ApiError,
   api,
@@ -36,6 +36,7 @@ import {
   setupFields,
 } from "./SetupScreen.tsx";
 import { noteSetupLeft } from "./settingsLinks.tsx";
+import { useSetupFlow } from "./setupFlow.ts";
 import { NEEDED, useSetup } from "./setupSteps.ts";
 import { button, field, Label, Problem, SkeletonRows, textAction } from "./ui.tsx";
 import { SPEND_DRAFT } from "./usage.ts";
@@ -115,56 +116,33 @@ export function GetStarted({
   onPrefs?: (next: Preferences) => void;
 }) {
   const { reading, unsure, steps, changed, setPrefs, facts } = useSetup(me);
-  const [here, setHere] = useState<{ step?: SetupStep; part?: string }>({ step, part });
-  useEffect(() => setHere({ step, part }), [step, part]);
-  const open = useCallback(
-    (to?: SetupStep, within?: string, replace = false) => {
-      setHere({ step: to, part: within });
-      onNavigate?.(
-        { page: "get-started", ...(to && { step: to }), ...(within && { part: within }) },
-        { replace },
-      );
-    },
-    [onNavigate],
-  );
-
-  const first = steps.find((s) => !s.done)?.key;
-  // Opened with no step, or one that is not this person's: the first not done, in its place.
-  const now = steps.find((s) => s.key === here.step) ?? steps.find((s) => s.key === first);
-  const at = now?.key;
-  useEffect(() => {
-    if (!reading && at && at !== here.step) open(at, undefined, true);
-  }, [reading, at, here.step, open]);
-
   const leave = () => {
     noteSetupLeft();
     onNavigate?.({ page: "new" });
   };
-  const advance = () => {
-    const from = steps.findIndex((s) => s.key === at);
-    const left = steps.filter((s) => !s.done && s.key !== at);
-    const later = left.find((s) => steps.indexOf(s) > from);
-    // No agent can take a question while one of these is left.
-    const needed = left.find((s) => NEEDED.includes(s.key));
-    const next = !later || later.key === "session" ? (needed ?? later) : later;
-    if (next) open(next.key);
-    else if (left.length) leave();
-    else open();
-  };
-  // A step done here moves on by itself; one opened again, done, waits for Continue.
-  const was = useRef<{ key?: SetupStep; done?: boolean }>({});
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only when the step's own state changes
-  useEffect(() => {
-    if (reading) return;
-    const before = was.current;
-    was.current = { key: at, done: now?.done };
-    if (now?.done && before.key === at && before.done === false) advance();
-  }, [reading, at, now?.done]);
-
-  const before = at && steps[steps.findIndex((s) => s.key === at) - 1]?.key;
-  const back = here.part
-    ? () => open(at, here.part?.endsWith(MORE) ? here.part.slice(0, -MORE.length) : undefined)
-    : before && (() => open(before));
+  const go = useCallback(
+    (to: SetupStep | undefined, within: string | undefined, replace: boolean) =>
+      onNavigate?.(
+        { page: "get-started", ...(to && { step: to }), ...(within && { part: within }) },
+        { replace },
+      ),
+    [onNavigate],
+  );
+  const named = steps.map((s) => ({ ...s, title: words[s.key].title }));
+  const flow = useSetupFlow<SetupStep>({
+    steps: named,
+    reading,
+    step,
+    part,
+    // No agent can take a question while a needed step is left.
+    after: (next, left) =>
+      !next || next === "session" ? (left.find((key) => NEEDED.includes(key)) ?? next) : next,
+    within: (from) => (from.endsWith(MORE) ? from.slice(0, -MORE.length) : undefined),
+    onOpen: go,
+    onLeave: leave,
+    onEnd: () => flow.open(),
+  });
+  const { at, now, open, advance } = flow;
   const skip = now && !now.done && !NEEDED.includes(now.key) ? advance : undefined;
   /** What was saved is read again. A step that was done already has nothing to wait for. */
   const saved = () => {
@@ -208,7 +186,7 @@ export function GetStarted({
           </SetupScreen>
         ) : (
           <Provider
-            part={here.part}
+            part={flow.part}
             onPart={(id) => open("provider", id)}
             found={facts.providers?.key_refs ?? []}
             sources={facts.providers?.identity_sources ?? []}
@@ -245,7 +223,7 @@ export function GetStarted({
       case "integrations":
         return (
           <SetupIntegrations
-            part={here.part}
+            part={flow.part}
             onPart={(id) => open("integrations", id)}
             clients={facts.clients ?? []}
             presets={facts.presets ?? null}
@@ -332,20 +310,20 @@ export function GetStarted({
 
   return (
     <SetupFrame
-      steps={reading ? [] : steps}
+      steps={reading ? [] : named}
       at={at}
       onStep={(key) => open(key)}
-      onBack={back || undefined}
-      onLater={first ? leave : undefined}
+      onBack={flow.back}
+      onLater={flow.left ? leave : undefined}
     >
       {reading ? (
         <SkeletonRows count={4} />
       ) : at ? (
-        <div key={`${at}/${here.part ?? ""}`} data-setup={at}>
+        <div key={`${at}/${flow.part ?? ""}`} data-setup={at}>
           {screen(at)}
         </div>
       ) : (
-        !first && (
+        !flow.left && (
           <SetupScreen
             title={unsure ? words.unread : steps.length ? words.allDone : words.nothing}
             hint={unsure ? words.unreadHint : undefined}

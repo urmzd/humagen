@@ -177,6 +177,15 @@ export const SETUP_STEPS = [
   "session",
 ] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
+/** The steps of a project's own guide, in their order. */
+export const PROJECT_STEPS = [
+  "instructions",
+  "context",
+  "files",
+  "scheduled",
+  "references",
+] as const;
+export type ProjectStep = (typeof PROJECT_STEPS)[number];
 
 export type ConversationPanel =
   | "overview"
@@ -378,6 +387,8 @@ export type Route =
   /** The guide to a first answer and a workspace of one's own; `step` is the one opened, else the first not done. */
   /** `part`: what the step connects, on a screen of its own. */
   | { page: "get-started"; step?: SetupStep; part?: string }
+  /** A project's own guide, a question a screen, at `/projects/<name>/setup`. */
+  | { page: "project-setup"; name: string; step?: ProjectStep; part?: string }
   /** A new agent: its goal, then with `template` how it looks. */
   | { page: "agent-create"; template?: string }
   /** A new conversation, optionally with an agent picked and a first message written for it. */
@@ -521,6 +532,7 @@ const PAGE_TITLES: Record<Page, string> = {
   you: "You",
   "agent-setup": "New Agent",
   "get-started": defaultCopy.getStarted.title,
+  "project-setup": defaultCopy.getStarted.title,
   "agent-create": "New Agent",
   notifications: "Notifications",
   new: "New",
@@ -810,6 +822,10 @@ export function href(r: Route): string {
       if (r.fork) return `${base}/fork`;
       return r.sheet ? `${base}?sheet=${r.sheet}` : base;
     }
+    case "project-setup":
+      return [href({ page: "project", name: r.name }), "setup", r.step, r.part]
+        .filter(Boolean)
+        .join("/");
     case "channel":
       return href({ page: "sessions", project: r.project });
     case "automations":
@@ -1288,10 +1304,15 @@ function read(pathname: string, search: string): Route {
         };
       // A project is one page. Its old tabs (context, agents, people, limits,
       // inbox, overview, schedules, history) and its old channel pages open it.
-      if (b === "fork") return { page: "project", name: a === "~" ? "" : a, fork: true };
+      const name = a === "~" ? "" : a;
+      if (b === "fork") return { page: "project", name, fork: true };
+      if (b === "setup") {
+        const step = oneOf(parts[3], PROJECT_STEPS);
+        return { page: "project-setup", name, step, ...(step && parts[4] && { part: parts[4] }) };
+      }
       return {
         page: "project",
-        name: a === "~" ? "" : a,
+        name,
         sheet: q.get("sheet") === "scheduled" ? ("scheduled" as const) : undefined,
       };
     }

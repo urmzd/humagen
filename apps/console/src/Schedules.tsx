@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { GitHubIcon, SlackIcon } from "@humagen/renderweb";
 import { toast } from "@humagen/renderweb/ui/sonner";
 import { Switch } from "@humagen/renderweb/ui/switch";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import type { Run } from "./adapter.ts";
 import {
   ApiError,
@@ -124,6 +124,7 @@ export function ScheduleForm({
   zone,
   project,
   sheet = false,
+  footer,
   agents,
   projects,
   onClose,
@@ -138,9 +139,11 @@ export function ScheduleForm({
   project?: string;
   /** Drawn in a side sheet, which has its own heading: no card and no title of its own. */
   sheet?: boolean;
+  /** Its actions, where they are not Cancel and Create Schedule: a guide's Continue. */
+  footer?: (saving: boolean) => ReactNode;
   agents: Revision[];
   projects: ProjectRef[];
-  onClose: () => void;
+  onClose?: () => void;
   onSaved: (name: string) => void;
 }) {
   const [draft, setDraft] = useState<Schedule>(
@@ -314,14 +317,16 @@ export function ScheduleForm({
         set={set}
       />
       <Problem message={problem} />
-      <div className="flex justify-end gap-2">
-        <button type="button" className={button} onClick={onClose}>
-          Cancel
-        </button>
-        <button type="submit" className={primary} disabled={saving}>
-          {editing ? "Save Changes" : "Create Schedule"}
-        </button>
-      </div>
+      {footer?.(saving) ?? (
+        <div className="flex justify-end gap-2">
+          <button type="button" className={button} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className={primary} disabled={saving}>
+            {editing ? "Save Changes" : "Create Schedule"}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

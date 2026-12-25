@@ -190,9 +190,9 @@ body {
   }
 }
 
-/* Get Started has the window to itself: one question a screen, with nothing beside it (DES-200). */
-.humagen-shell:has(> [data-page="get-started"]) > :is(.humagen-sidebar, .humagen-sidebar-scrim, .humagen-notifications),
-.humagen-content[data-page="get-started"] > :is(.humagen-phone-bar, .humagen-phone-tabs) { display: none; }
+/* A guide has the window to itself: one question a screen, with nothing beside it (DES-200). */
+.humagen-shell:has(> :is([data-page="get-started"], [data-page="project-setup"])) > :is(.humagen-sidebar, .humagen-sidebar-scrim, .humagen-notifications),
+.humagen-content:is([data-page="get-started"], [data-page="project-setup"]) > :is(.humagen-phone-bar, .humagen-phone-tabs) { display: none; }
 
 /* Home's first screen: on a phone the greeting sits in the middle and the composer at the lower edge. */
 .humagen-home-layout { height: 100%; }
@@ -215,7 +215,7 @@ body {
   .humagen-home-greeting { margin-block: 0; padding-top: 0; }
   .humagen-home-prompt { padding-bottom: clamp(0.75rem, 3dvh, 2rem); }
   .humagen-home [data-composer-context] { border-color: transparent; }
-  .humagen-content:is(:has(> .humagen-home), [data-page="get-started"]) {
+  .humagen-content:is(:has(> .humagen-home), [data-page="get-started"], [data-page="project-setup"]) {
     margin: 0;
     border: 0;
     border-radius: 0;

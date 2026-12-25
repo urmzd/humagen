@@ -4,7 +4,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { api, type ProjectView, type Revision } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { ListWindow, type WindowGroup, type WindowItem, WrittenDetail } from "./ListWindow.tsx";
-import { updateOf } from "./projects.ts";
+import { INSTRUCTIONS_LIMIT, updateOf } from "./projects.ts";
 import { GuidanceDetail, guidanceRows } from "./RepositoryFiles.tsx";
 import type { RunGuidance } from "./RepositoryGuidance.tsx";
 import { href } from "./route.ts";
@@ -12,8 +12,7 @@ import { AgentMark } from "./ui.tsx";
 
 const words = defaultCopy.instructionsWindow;
 
-/** The most characters a project's instructions hold, and how a person asks to be briefed. */
-const LIMIT = 4000;
+/** The most characters how a person asks to be briefed holds. */
 const BRIEFING_LIMIT = 500;
 
 /** A project instructions come from, "" for the workspace, by what people see for it. */
@@ -256,7 +255,7 @@ export function InstructionsWindow({
             ...(p.managed === "file" ? [words.fromFile] : []),
           ],
           text,
-          limit: LIMIT,
+          limit: INSTRUCTIONS_LIMIT,
           save: canEdit
             ? (next) => api.updateProject(p.name, updateOf(p, { instructions: next }))
             : undefined,

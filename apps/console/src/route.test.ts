@@ -436,6 +436,15 @@ test("a project's Scheduled sheet has an address, the one a weekly update sugges
   });
   // A sheet no page opens is no sheet, and opening one stays on the same screen.
   assert.deepEqual(at("/projects/Globex?sheet=other"), { page: "project", name: "Globex" });
+  // Its guide has an address for each screen, and a step's second one.
+  const setup = { page: "project-setup", name: "Q4 launch" } as const;
+  assert.equal(href(setup), "/projects/Q4%20launch/setup");
+  const own = { ...setup, step: "scheduled", part: "own" } as const;
+  assert.equal(href(own), "/projects/Q4%20launch/setup/scheduled/own");
+  assert.deepEqual(at("/projects/Q4%20launch/setup/scheduled/own"), own);
+  assert.equal(at("/projects/~/setup/files").page, "project-setup");
+  const unknown = at("/projects/Launch/setup/other/x");
+  assert.deepEqual(unknown, { page: "project-setup", name: "Launch" });
   assert.equal(screenOf(scheduled), screenOf({ page: "project", name: "Q4 launch" }));
 });
 test("the Projects page keeps its search, kind and sort in its address, last activity left out", () => {
