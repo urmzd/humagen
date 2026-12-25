@@ -318,9 +318,12 @@ export function App({
  * page's, so the console draws into a frame already there rather than over a
  * blank page. It shows only after a beat, so a fast start never flashes it.
  */
-/** Signed in, and no rule grants a role: Splash, in place of the console. */
+/** Signed in, and no rule grants a role, or opening an invite: Splash, in place of the console. */
 function noRole(me: Pick<Me, "permissions" | "principal">): boolean {
-  return (me.permissions ?? []).length === 0 && me.principal.kind === "user";
+  return (
+    window.location.pathname === "/join" ||
+    ((me.permissions ?? []).length === 0 && me.principal.kind === "user")
+  );
 }
 
 function ShellLoading() {

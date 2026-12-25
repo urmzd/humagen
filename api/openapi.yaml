@@ -3467,6 +3467,115 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "500": {$ref: "#/components/responses/ServerError"}
 
+  /api/v1/me/invite:
+    post:
+      operationId: showOwnInvite
+      tags: [session]
+      summary: The invite whose link the caller holds
+      description: |
+        Reads it and changes nothing. The token is posted so that it is in no
+        address. An invite that is not open, or is another workspace's, is 404
+        with code `invite_over`. A caller who holds a role is 409 with code
+        `invite_role_held`, and one whose role was taken away is 403 with code
+        `invite_refused`.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: What follows `#` in the invite's link.
+                  type: string
+      responses:
+        "200":
+          description: The invite.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OwnInvite"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/me/invite/code:
+    post:
+      operationId: sendInviteCode
+      tags: [session]
+      summary: Email a code to the invited address
+      description: |
+        For a caller whose sign-in does not carry the invited address,
+        verified. The code works for 10 minutes and for this caller alone, and
+        replaces the one before it. The limits are those of a sign-in code: 5
+        an hour for one address, and 429 with code `sign_in_code_limit` past
+        them.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: What follows `#` in the invite's link.
+                  type: string
+      responses:
+        "204": {description: Sent.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503":
+          description: This server sends no email, or the code could not be sent, code `invite_code_unsent`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+  /api/v1/me/invite/join:
+    post:
+      operationId: joinByInvite
+      tags: [session]
+      summary: Join with an invite
+      description: |
+        Gives the caller the invite's role and ends the invite. The caller's
+        sign-in carries the invited address, verified by the provider, or
+        `code` is the one sent there: 403 with code `invite_address_unproven`
+        or `sign_in_code_wrong` otherwise. A code works for 5 tries. An invite
+        whose admin may no longer give the role is 404 with code
+        `invite_over`.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: What follows `#` in the invite's link.
+                  type: string
+                code: {type: string, maxLength: 16}
+      responses:
+        "204": {description: Joined.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/me/sign-ins:
     get:
       operationId: listOwnSignIns
@@ -6176,6 +6285,147 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites:
+    get:
+      operationId: listInvites
+      tags: [people]
+      summary: The open invites
+      description: |
+        The invites nobody has used, the newest first, and whether this server
+        emails them. An invite that was used, cancelled or has expired is not
+        kept. The caller is a person holding the admin role. Under Tailscale,
+        development and mock sign-in there are no invites, and this is 403.
+      x-permission: people:write
+      responses:
+        "200":
+          description: The open invites.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invites, emails]
+                properties:
+                  invites:
+                    type: array
+                    items: {$ref: "#/components/schemas/Invite"}
+                  emails:
+                    description: Whether this server sends email. Without it, every link is for the admin to pass on.
+                    type: boolean
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    post:
+      operationId: createInvite
+      tags: [people]
+      summary: Invite someone by email address
+      description: |
+        Whoever proves the address is theirs may join with `role`, once,
+        within 7 days. The role is one of `roles_to_give`, and the caller must
+        still be able to give it when they join. An address has one open
+        invite at a time: another is 409 with code `invite_open`. The server
+        emails the link, or answers it when it cannot. An invite lets nobody
+        past the server's sign-in settings.
+      x-permission: people:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address, role]
+              properties:
+                address: {type: string, format: email, maxLength: 254}
+                role:
+                  description: One of `roles_to_give` from `GET /api/v1/people`.
+                  type: string
+      responses:
+        "201":
+          description: Invited.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SentInvite"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites/check:
+    post:
+      operationId: checkInviteAddress
+      tags: [people]
+      summary: Whether the sign-in settings keep an address out
+      description: |
+        `blocked` is true only when the server's own settings tell, as when it
+        signs in the accounts of one Google domain. False says nothing: the
+        identity provider may still refuse the person. Nothing is said of
+        whether the address is known here.
+      x-permission: people:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: {type: string, format: email, maxLength: 254}
+      responses:
+        "200":
+          description: What the settings say.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocked]
+                properties:
+                  blocked: {type: boolean}
+                  domain:
+                    description: The one domain whose accounts sign in here, when the address is not in it.
+                    type: string
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites/{invite}/resend:
+    post:
+      operationId: resendInvite
+      tags: [people]
+      summary: Send an invite again
+      description: |
+        Under a new link that works for 7 days. The link before it stops
+        working, and the role is now given by the caller.
+      x-permission: people:write
+      parameters:
+        - {name: invite, in: path, required: true, description: "The `id` of an open invite.", schema: {type: string, maxLength: 200}}
+      responses:
+        "200":
+          description: Sent again.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SentInvite"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites/{invite}:
+    delete:
+      operationId: cancelInvite
+      tags: [people]
+      summary: Cancel an invite
+      description: Its link stops working, and its address is deleted.
+      x-permission: people:write
+      parameters:
+        - {name: invite, in: path, required: true, description: "The `id` of an open invite.", schema: {type: string, maxLength: 200}}
+      responses:
+        "204": {description: Cancelled.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/runs:
     get:
@@ -21679,6 +21929,48 @@ components:
       properties:
         text: {type: string, maxLength: 8000}
         language: {type: string}
+    Invite:
+      description: An open invite, as an admin sees it.
+      type: object
+      required: [id, address, role, invited_at, expires_at]
+      properties:
+        id: {type: string}
+        address: {type: string, format: email}
+        role: {type: string}
+        invited_at:
+          description: When its link was last sent.
+          type: string
+          format: date-time
+        expires_at: {type: string, format: date-time}
+    SentInvite:
+      description: An invite just made or sent again.
+      type: object
+      required: [invite, emailed]
+      properties:
+        invite: {$ref: "#/components/schemas/Invite"}
+        emailed: {type: boolean}
+        link:
+          description: The invite's link, for the admin to pass on, when it was not emailed. It is answered this once.
+          type: string
+          format: uri
+    OwnInvite:
+      description: An invite, as whoever opened its link sees it.
+      type: object
+      required: [role, address, proof, expires_at]
+      properties:
+        role: {type: string}
+        address:
+          description: The invited address with its name cut to one letter.
+          type: string
+        proof:
+          description: |
+            How the caller shows the address is theirs. `sign_in`: their
+            sign-in carries it already. `code`: a code this server emails
+            there. `none`: they cannot here, and an admin gives them a role
+            instead.
+          type: string
+          enum: [sign_in, code, none]
+        expires_at: {type: string, format: date-time}
     Person:
       description: |
         One person in the directory. No email address is shown: a subject

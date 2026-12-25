@@ -1,5 +1,23 @@
 # Changelog
 
+<!-- sr:release 0.338.0 -->
+## 0.338.0 (2026-12-25)
+
+### Breaking
+
+- **console**: manage Memory and Instructions in a window of their own (#1024) ([b23e03e](https://github.com/urmzd/humagen/commit/b23e03eab31b05f6b20210ab168a2c3d96cb7e5e))
+
+### Features
+
+- let admins give and change roles in the console (#1027) ([4206f4c](https://github.com/urmzd/humagen/commit/4206f4c858caea155cffdae50a5595ffd2d108a1))
+
+### Misc
+
+- **platform**: count only discovery's own reads (#1025) ([93584f5](https://github.com/urmzd/humagen/commit/93584f5509bb0e8cf187d7f8ce82d2f99467b8f4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.337.0...v0.338.0)
+
+
 <!-- sr:release 0.337.0 -->
 ## 0.337.0 (2026-12-25)
 

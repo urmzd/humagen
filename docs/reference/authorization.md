@@ -240,6 +240,41 @@ them and the one an admin gave them.
 the policy file, since nobody can give a role before there is one. Under
 Tailscale, development and mock sign-in the file and flags alone set roles.
 
+## Invites
+
+On the same servers an admin invites someone by email address: People > Invite,
+with one of the roles they may give. The person opens the link, signs in, sees
+the workspace and the role, and presses Join. Opening the link changes nothing.
+
+- **The link works once, for 7 days.** The server emails it when the System
+  document has `notifications.email`. Without it, or when the mail fails, the
+  admin is shown the link once, to pass on.
+- **The link is not enough.** The person's sign-in must carry the invited
+  address, verified by the provider: `email_verified` in an OIDC token, or the
+  address GitHub, Slack or Google vouches for. A Google account outside
+  gmail.com counts only when it belongs to a Workspace domain, under IAP too.
+  Otherwise a one-time code is emailed to the address, under the limits of a
+  sign-in code. When that cannot be done they are in People > Waiting, where an
+  admin gives them a role.
+- **It gives what its admin may give when it is used.** The rules above are
+  checked again at Join, for the admin who made the invite or last sent it
+  again. One who is no longer an admin, or whose own roles no longer cover the
+  role, lets nobody in.
+- **It changes no role and gives none back.** Someone who holds a role keeps it.
+  Someone whose role was taken away is let in by an admin alone.
+- **It lets nobody past sign-in.** An invite does not admit an address the
+  identity provider or the sign-in settings refuse. With `-iap-domain` the
+  console warns of an address outside that domain. No other setting tells.
+- **It joins no accounts.** The role goes to the person who is signed in, and to
+  no other sign-in with the same address.
+- **An address has one open invite.** An admin sends it again, which ends the
+  link before, or cancels it. A workspace has at most 200.
+- **The address is deleted when the invite ends**: when it is used or cancelled,
+  and within 10 minutes of when it expires.
+- **Each step is audited**: `invite.create`, `invite.resend`, `invite.cancel`,
+  `invite.code`, `invite.join` and `invite.expire`, by the invite's ID and never
+  its address. Joining is recorded as `person.role` too.
+
 ## Debug with Explain
 
 `authz.Policy.Explain(identity, permission)` returns the outcome (`allowed`,

@@ -224,12 +224,7 @@ func (a *Authn) handleEmailCode(w http.ResponseWriter, r *http.Request) {
 		a.signInProblem(w, r, "unavailable", "sign-in is unavailable, try again", http.StatusServiceUnavailable)
 		return
 	}
-	typed := strings.Map(func(c rune) rune {
-		if c < '0' || c > '9' {
-			return -1
-		}
-		return c
-	}, r.PostFormValue("code"))
+	typed := digits(r.PostFormValue("code"))
 	kept, admitted := email.Proven(l.Code.Address)
 	wrong := !hmac.Equal([]byte(codeDigest(secret, l.Code.Address, typed)), []byte(l.Code.Digest)) || admitted != nil
 	switch {
@@ -263,18 +258,24 @@ func (a *Authn) mailCode(ctx context.Context, email *emailSignIn, l login, addre
 	if !email.Admits(address) {
 		return
 	}
-	n, err := a.signIns().countMailed(mailedKey("all", now))
-	if err == nil && n > mailedInAll {
-		err = errors.New("the deployment sent as many as it does in an hour")
-	}
-	if err == nil {
-		ctx, cancel := context.WithTimeout(ctx, emailSendTime)
-		defer cancel()
-		err = email.sender.Send(ctx, a.codeMail(l, address, code))
-	}
-	if err != nil {
+	if err := a.send(ctx, email.sender, a.codeMail(l, address, code), now); err != nil {
 		a.logger().Error("httpapi: a sign-in code could not be mailed", "error", err)
 	}
+}
+
+// send mails one message and counts it among those this deployment sends to
+// addresses it was only told of.
+func (a *Authn) send(ctx context.Context, sender notifications.EmailSender, msg notifications.EmailMessage, now time.Time) error {
+	n, err := a.signIns().countMailed(mailedKey("all", now))
+	if err != nil {
+		return err
+	}
+	if n > mailedInAll {
+		return errors.New("the deployment sent as many as it does in an hour")
+	}
+	ctx, cancel := context.WithTimeout(ctx, emailSendTime)
+	defer cancel()
+	return sender.Send(ctx, msg)
 }
 
 // codeMail says what the code is for, so a person who is asked for one they
@@ -300,6 +301,16 @@ Enter this code to %s. It works once, for %d minutes, and only in the browser th
 Give it to nobody: whoever asks you for it wants to sign in as you. If you did not ask for it, ignore this message.
 `, code[:emailCodeDigits/2], code[emailCodeDigits/2:], what, int(loginTTL.Minutes())),
 	}
+}
+
+// digits is a typed code without what a person put between its digits.
+func digits(typed string) string {
+	return strings.Map(func(c rune) rune {
+		if c < '0' || c > '9' {
+			return -1
+		}
+		return c
+	}, typed)
 }
 
 func newEmailCode() string {
