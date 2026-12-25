@@ -32,9 +32,11 @@ type proxyAuth struct {
 	tenant string
 	host   string
 	policy *auth.Policy
+	// domain, when set, is the only Google domain whose accounts are let in.
+	domain string
 	// person identifies the person the proxy vouched for. The peer is already
 	// known to be loopback and the Host to be the public one.
-	person func(*http.Request) (auth.Principal, error)
+	person func(*http.Request) (identity, error)
 	// ready reports whether people can sign in now; nil is always.
 	ready func(context.Context) error
 }
@@ -108,17 +110,17 @@ func (a *Authn) MintMachine(tenant, subject, name string, scopes []auth.Permissi
 	return tok, nil
 }
 
-func (t *proxyAuth) authenticate(r *http.Request) (auth.Principal, error) {
+func (t *proxyAuth) authenticate(r *http.Request) (identity, error) {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
-		return auth.Principal{}, auth.ErrUnauthenticated
+		return identity{}, auth.ErrUnauthenticated
 	}
 	// The listener the proxy forwards to takes people only.
 	if _, ok := r.Header["Authorization"]; ok {
-		return auth.Principal{}, auth.ErrUnauthenticated
+		return identity{}, auth.ErrUnauthenticated
 	}
 	if normalHost(r.Host) != t.host {
-		return auth.Principal{}, auth.ErrUnauthenticated
+		return identity{}, auth.ErrUnauthenticated
 	}
 	return t.person(r)
 }

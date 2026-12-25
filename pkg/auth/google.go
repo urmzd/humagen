@@ -27,6 +27,18 @@ type GoogleConfig struct {
 	Issuer string
 }
 
+// GoogleAddress is the address of a Google account when Google says whose it
+// is now, and "" otherwise: a Workspace account's, which carries its domain
+// hd, or one at gmail.com. Google checked any other address once, and does not
+// say who has it since.
+func GoogleAddress(email, hd string, verified bool) string {
+	address, ok := Mailbox(email)
+	if !ok || !verified || hd == "" && !strings.HasSuffix(address, "@gmail.com") {
+		return ""
+	}
+	return address
+}
+
 // NewGoogle returns Sign in with Google. There are three kinds of Google
 // account, and an address tells them apart less well than it seems:
 //
@@ -75,10 +87,7 @@ func NewGoogle(ctx context.Context, c GoogleConfig) (*Provider, error) {
 			if err != nil {
 				return providerPerson{}, err
 			}
-			address, ok := Mailbox(claims.Email)
-			if !ok || !claims.Verified || claims.Domain == "" && !strings.HasSuffix(address, "@gmail.com") {
-				address = ""
-			}
+			address := GoogleAddress(claims.Email, claims.Domain, claims.Verified)
 			if !slices.Contains(in.domains, strings.ToLower(claims.Domain)) && !slices.Contains(in.addresses, address) {
 				return providerPerson{}, ErrNotAdmitted
 			}

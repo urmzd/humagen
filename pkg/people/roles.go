@@ -28,6 +28,8 @@ import (
 //	             the version it read first, so a workspace's changes happen
 //	             one after another whatever process makes them, and each is
 //	             decided on what the one before it left.
+//
+// and the open invites (invites.go).
 const (
 	rolesNamespace = "people.roles"
 	rosterKey      = index + "roster"
@@ -168,6 +170,12 @@ func MayGive(pol *auth.Policy, roles []auth.Role, role auth.Role) bool {
 // By is an admin who may still sign in, the role allows nothing By may not
 // do, and an admin who may still sign in is left.
 func (s *Store) ChangeRole(ctx context.Context, pol *auth.Policy, c RoleChange) error {
+	return s.changeRole(ctx, pol, c, nil)
+}
+
+// changeRole is ChangeRole with what else must hold and be written with the
+// change: also is asked again each time the change is decided.
+func (s *Store) changeRole(ctx context.Context, pol *auth.Policy, c RoleChange, also func(context.Context) ([]state.Op, error)) error {
 	if c.Tenant == "" || !ValidPersonID(c.By) || !ValidPersonID(c.Person) {
 		return fmt.Errorf("%w: a role is given to a person who signed in", ErrInvalid)
 	}
@@ -183,6 +191,12 @@ func (s *Store) ChangeRole(ctx context.Context, pol *auth.Policy, c RoleChange) 
 		rosterAt, err := s.lookupIn(ctx, rolesNamespace, c.Tenant, rosterKey, &roster)
 		if err != nil {
 			return fmt.Errorf("people: read roles: %w", err)
+		}
+		var ops []state.Op
+		if also != nil {
+			if ops, err = also(ctx); err != nil {
+				return err
+			}
 		}
 		mine, err := s.activeRoles(ctx, pol, c.Tenant, c.By)
 		if err != nil {
@@ -234,11 +248,15 @@ func (s *Store) ChangeRole(ctx context.Context, pol *auth.Policy, c RoleChange) 
 			}
 			roster.Admins = append(others, c.Person)
 		}
-		change := state.DeleteAt(c.Tenant, c.Person, hadAt)
+		ops = append(ops, put(c.Tenant, rosterKey, roster, rosterAt))
 		if c.Role != "" {
-			change = put(c.Tenant, c.Person, GivenRole{Role: c.Role, By: c.By, At: c.At}, hadAt)
+			ops = append(ops, put(c.Tenant, c.Person, GivenRole{Role: c.Role, By: c.By, At: c.At}, hadAt))
+		} else {
+			// Kept so that no invite gives it back (invites.go).
+			raw, _ := json.Marshal(GivenRole{Role: had.Role, By: c.By, At: c.At})
+			ops = append(ops, state.DeleteAt(c.Tenant, c.Person, hadAt), state.Put(c.Tenant, removedKey+c.Person, raw))
 		}
-		if err := s.st.Write(ctx, rolesNamespace, put(c.Tenant, rosterKey, roster, rosterAt), change); err != nil {
+		if err := s.st.Write(ctx, rolesNamespace, ops...); err != nil {
 			return writeErr(err)
 		}
 		return nil

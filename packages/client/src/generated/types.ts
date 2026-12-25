@@ -4116,6 +4116,38 @@ export interface VoiceTranscript {
   language?: string;
 }
 
+/** An open invite, as an admin sees it. */
+export interface Invite {
+  id: string;
+  address: string;
+  role: string;
+  /** When its link was last sent. */
+  invited_at: string;
+  expires_at: string;
+}
+
+/** An invite just made or sent again. */
+export interface SentInvite {
+  invite: Invite;
+  emailed: boolean;
+  /** The invite's link, for the admin to pass on, when it was not emailed. It is answered this once. */
+  link?: string;
+}
+
+/** An invite, as whoever opened its link sees it. */
+export interface OwnInvite {
+  role: string;
+  /** The invited address with its name cut to one letter. */
+  address: string;
+  /** How the caller shows the address is theirs. `sign_in`: their
+sign-in carries it already. `code`: a code this server emails
+there. `none`: they cannot here, and an admin gives them a role
+instead.
+ */
+  proof: "sign_in" | "code" | "none";
+  expires_at: string;
+}
+
 /** One person in the directory. No email address is shown: a subject
 that holds one, as a Tailscale login does, is left out.
  */
@@ -8700,6 +8732,19 @@ export interface CallA2aBody {
   params: unknown;
 }
 
+export interface ShowOwnInviteBody {
+  token: string;
+}
+
+export interface SendInviteCodeBody {
+  token: string;
+}
+
+export interface JoinByInviteBody {
+  token: string;
+  code?: string;
+}
+
 export interface ListOwnSignInsResponse {
   sign_ins: OwnSignIn[];
 }
@@ -8847,6 +8892,25 @@ export interface PreviewJoinResponse {
 
 export interface GiveRoleBody {
   role: string;
+}
+
+export interface ListInvitesResponse {
+  invites: Invite[];
+  emails: boolean;
+}
+
+export interface CreateInviteBody {
+  address: string;
+  role: string;
+}
+
+export interface CheckInviteAddressResponse {
+  blocked: boolean;
+  domain?: string;
+}
+
+export interface CheckInviteAddressBody {
+  address: string;
 }
 
 export interface DraftSkillFromOutcomeBody {

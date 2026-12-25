@@ -210,6 +210,21 @@ func (v *Verifier) Recall(k Kept) (Principal, error) {
 	return v.person(k.Subject, k.Claims)
 }
 
+// ProvenAddress is the address a session's sign-in verified as the person's,
+// or "" when the issuer did not say it did. An address it only passes on is
+// one anybody could have typed.
+func (v *Verifier) ProvenAddress(k Kept) string {
+	verified, _ := k.Claims["email_verified"].(bool)
+	if v.cfg.Issuer == googleIssuer {
+		return GoogleAddress(str(k.Claims["email"]), str(k.Claims["hd"]), verified)
+	}
+	address, ok := Mailbox(str(k.Claims["email"]))
+	if !ok || !verified {
+		return ""
+	}
+	return address
+}
+
 // issued reports whether iss names this verifier's issuer. Google writes its
 // own without the scheme at times, which go-oidc accepts, and so does this.
 func (v *Verifier) issued(iss string) bool {

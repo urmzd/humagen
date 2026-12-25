@@ -64,6 +64,12 @@ with the same status, and it does not change.
 | <a id="internal_error"></a>`internal_error` | `500` | A failure on the server. It is logged, and the answer says no more. |
 | <a id="invalid_json"></a>`invalid_json` | `400` | The body is not JSON, or it has a field the route does not know. |
 | <a id="invalid_request"></a>`invalid_request` | `400` | The request is not valid. `detail` says why. |
+| <a id="invite_address_unproven"></a>`invite_address_unproven` | `403` | The caller's sign-in does not carry the invited address, verified, and no right code was typed. |
+| <a id="invite_code_unsent"></a>`invite_code_unsent` | `503` | The code that proves the invited address could not be sent. An admin can give the person a role instead. |
+| <a id="invite_open"></a>`invite_open` | `409` | The address has an open invite. Send it again or cancel it. |
+| <a id="invite_over"></a>`invite_over` | `404` | The invite is not open: it was used, cancelled, sent again under a new link, expired, or never made in this workspace. |
+| <a id="invite_refused"></a>`invite_refused` | `403` | The person had a role that was taken away. An invite does not give it back; an admin does. |
+| <a id="invite_role_held"></a>`invite_role_held` | `409` | The person holds a role already. An invite does not change it. |
 | <a id="last_admin"></a>`last_admin` | `409` | The change would leave the workspace no admin. Make someone else an admin first. |
 | <a id="library_invalid"></a>`library_invalid` | `400` | The library change is not valid. `detail` says why. |
 | <a id="library_limit"></a>`library_limit` | `429` | The library is at a limit. `detail` names it. |

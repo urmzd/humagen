@@ -811,6 +811,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	// name and a person whose handle would be it gets a suffix.
 	if primarySignIn && authn != nil {
 		authn.UsePrimarySignIn(p.People)
+		authn.MailInvites(ac.mail)
 	}
 	// A browser's sign-in is kept where every server process reads it, so
 	// a deploy, a restart or another replica does not sign anyone out.

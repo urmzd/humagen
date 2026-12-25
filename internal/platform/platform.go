@@ -2246,6 +2246,9 @@ func (p *Platform) Run(ctx context.Context) error {
 			}
 		},
 	}
+	if p.cfg.RequirePrimaryPerson {
+		singletons["invites"] = p.sweepInvites
+	}
 	if p.cfg.RequirePrimaryPerson && p.ConnectionAuth != nil {
 		singletons["credential offboarding"] = p.runCredentialOffboarding
 	}
