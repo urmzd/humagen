@@ -574,13 +574,17 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 	project, channel := "", ""
 	switch {
 	case c != nil && origin.Type == RefSlack:
-		at, err := p.filedAt(who, *c, origin.Channel)
-		if err != nil {
+		ref := SurfaceRef{Channel: origin.Channel, Audience: origin.Audience}
+		at := filing{}
+		if resource, ok := slackResource(origin.Channel); ok && !verified {
+			at = p.filedOutside(*c, resource, p.slackChannelPlace(*c, ref, humanSubject(who), projects.OpenUnknown), false)
+		} else if at, err = p.filedAt(who, *c, ref, projects.OpenUnknown); err != nil {
 			return threads.Thread{}, false, err
 		}
 		project, channel = at.project, at.channel
 	case c != nil && origin.Type == RefGitHub:
-		project, channel = p.repositoryPlace(*c, origin.Repo)
+		at := p.repositoryFiled(*c, repositoryResource(origin.Repo), "", humanSubject(who), verified)
+		project, channel = at.project, at.channel
 	case c != nil:
 		h := c.HomeOf()
 		project, channel = h.Project, h.Channel
@@ -709,7 +713,7 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 		return threads.Thread{}, false, threads.ErrNotFound
 	}
 	if !adopted && !created && vis == threads.Private && origin.Audience != nil && len(origin.Audience.Members) > 0 {
-		if err := p.keepAudience(who.Tenant, th, people); err != nil {
+		if err := p.keepAudience(who.Tenant, th, people, origin.Audience.Partial); err != nil {
 			return threads.Thread{}, false, err
 		}
 	}

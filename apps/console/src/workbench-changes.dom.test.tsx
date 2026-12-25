@@ -7,6 +7,7 @@ import {
   type ResponseState,
   type ResponseTool,
 } from "@humagen/core";
+import { diffRows } from "@humagen/web";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { stubFetch } from "./dom.ts";
@@ -28,6 +29,7 @@ import {
 } from "./workbenchChanges.ts";
 
 const words = defaultCopy.workbenchChanges;
+const diffWords = defaultCopy.editor;
 const thread = "s_changes";
 const base = `/api/v1/sessions/${thread}`;
 let net: ReturnType<typeof stubFetch> | undefined;
@@ -184,14 +186,15 @@ test("a comparison numbers its lines, folds long unchanged runs and is cut for t
   const diff = fileDiff(long.join("\n"), edited.join("\n"), "a.txt");
   assert.equal(diff.added, 2);
   assert.equal(diff.removed, 2);
-  const fold = diff.rows.find((r) => r.kind === "fold");
-  assert.ok(fold && fold.kind === "fold" && fold.count > 20);
-  const removed = diff.rows.find((r) => r.kind === "remove");
-  assert.ok(removed && removed.kind === "remove" && removed.oldLine === 2);
+  assert.ok(diff.file);
+  // The long unchanged run between the two is one row.
+  const gaps = diffRows(diff.file).flatMap((r) => (r.kind === "gap" ? [r.gap.count] : []));
+  assert.deepEqual(gaps, [30]);
+  assert.equal(diff.file.lines.find((line) => line.kind === "remove")?.oldLine, 2);
   assert.equal(diffText(diff), "-2: line 2\n+2: line two\n-39: line 39\n+39: line thirty-nine");
   const cut = diffText(diff, 30);
   assert.ok(cut.endsWith("(2 more changed lines)"), cut);
-  assert.deepEqual(fileDiff("same", "same", "a.txt").rows, []);
+  assert.equal(fileDiff("same", "same", "a.txt").file, undefined);
 });
 
 test("the tab is in the registry, and is offered once the session wrote a file", () => {
@@ -308,7 +311,7 @@ test("a changed file opens at its address and shows added and removed lines with
   fireEvent.click(row);
   assert.equal(screen.getByTestId("selection").textContent, "report.md");
   const diff = await screen.findByTestId("changes-diff");
-  assert.equal(diff.getAttribute("aria-label"), words.diffFor("report.md"));
+  assert.ok(within(diff).getByRole("table", { name: words.diffFor("report.md") }));
   // The last change: one line replaced, one added.
   const lines = [...diff.querySelectorAll("tr[data-line]")].map((tr) => [
     tr.getAttribute("data-line"),
@@ -317,13 +320,13 @@ test("a changed file opens at its address and shows added and removed lines with
   assert.deepEqual(
     lines.filter((l) => l[0] !== "context"),
     [
-      ["remove", "3", "", `−${words.lineRemoved}`, "Revenue rose."],
-      ["add", "", "3", `+${words.lineAdded}`, "Revenue rose 4%."],
-      ["add", "", "5", `+${words.lineAdded}`, "Margin widened."],
+      ["remove", "3", `−${diffWords.removed}`, "Revenue rose."],
+      ["add", "3", `+${diffWords.added}`, "Revenue rose 4%."],
+      ["add", "5", `+${diffWords.added}`, "Margin widened."],
     ],
   );
-  assert.ok(screen.getByText(words.linesAdded(2)));
-  assert.ok(screen.getByText(words.linesRemoved(1)));
+  assert.ok(screen.getByText(diffWords.additions(2)));
+  assert.ok(screen.getByText(diffWords.deletions(1)));
   // The whole file, against nothing known before it.
   fireEvent.click(screen.getByRole("button", { name: words.compareAll }));
   await waitFor(() =>

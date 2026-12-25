@@ -399,7 +399,7 @@ function partLine(part: MessagePart): string {
     case "budget":
       return `${formatAmount(part.meter.used, part.meter.unit)} of ${formatAmount(part.meter.limit, part.meter.unit)}${part.meter.period ? ` this ${part.meter.period}` : ""}`;
     case "alert":
-      return `${part.alert.service}: ${part.alert.title}`;
+      return [part.alert.service, part.alert.title].filter(Boolean).join(": ");
     case "failure":
       return part.failure.message;
     case "reference":

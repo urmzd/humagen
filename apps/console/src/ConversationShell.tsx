@@ -1,11 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import {
-  ArtifactOpenContext,
-  LayersIcon,
-  ListChecksIcon,
-  ShareIcon,
-  UsersIcon,
-} from "@humagen/renderweb";
+import { ArtifactOpenContext, LayersIcon, ShareIcon, UsersIcon } from "@humagen/renderweb";
 import { Inspector } from "@humagen/web";
 import { type ReactNode, type RefObject, useContext, useEffect, useState } from "react";
 import type { SessionProgress } from "./ActiveRuns.tsx";
@@ -27,7 +21,7 @@ import { ProjectContextPreview } from "./ProjectContextPreview.tsx";
 import { PLACE_ICONS } from "./placeIcons.tsx";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { DetailsNavigation, SessionRelations } from "./SessionDetails.tsx";
-import { BeforeOverflow, DetailsButton, type FoldedControl, HeaderMenu } from "./SessionViews.tsx";
+import { DetailsButton, type HeaderRow, headerIcon } from "./SessionViews.tsx";
 import type { Reference } from "./trace.ts";
 import { AgentMark, Page, Problem, SkeletonRows, Tabs } from "./ui.tsx";
 
@@ -36,8 +30,6 @@ const focus =
   "rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aui-accent";
 /** A row in the settings menu. */
 const control = `inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-2 px-2.5 text-aui-xs ${focus}`;
-/** Header actions are dense, like the console's other headers: icon-sized, one 4px gap, no side padding. */
-const headerIcon = `inline-flex size-9 shrink-0 pointer-coarse:size-11 items-center justify-center ${focus}`;
 
 /**
  * Who took part, at a glance: the first few agents by mark and name, then how
@@ -87,14 +79,18 @@ export function Faces({ people, shown = 3 }: { people: string[]; shown?: number 
   );
 }
 
-/** The conversation's own page header, used by a room and by older run-based chats. */
+/**
+ * The conversation's own page header, used by a room and by older run-based
+ * chats: what it is called, a quiet mark of where it started, and two
+ * controls, Details and the session's menu (DES-188). A bell joins them only
+ * while something waits on a person.
+ */
 export function ConversationPage({
   title,
   project,
   projectName,
   private: personal,
   location,
-  origin,
   progress,
   onProject,
   projectRef,
@@ -103,14 +99,18 @@ export function ConversationPage({
   onClosePanel,
   onArtifact,
   children,
+  details,
   actions,
-  views,
+  menu,
   titleControl,
 }: {
+  /** The session's own Details button, in place of the plain one. */
+  details?: ReactNode;
+  /** What stands between Details and the menu: the open alerts, while one waits. */
   actions?: ReactNode;
-  /** The session's view controls (SessionViews), in place of the Details button alone. */
-  views?: ReactNode;
-  /** The title as a control, such as a menu of what can be done to the session. */
+  /** The session's menu, last. It is given the rows for who is in the session and its project. */
+  menu?: (rows: HeaderRow[]) => ReactNode;
+  /** The title as a control, such as one that renames it in place. */
   titleControl?: ReactNode;
   title: string;
   /**
@@ -128,9 +128,8 @@ export function ConversationPage({
   agents: string[];
   /** The people in it, by name, drawn as overlapping faces on the Share or People control. */
   people?: string[];
+  /** Quiet marks after the title: the channel it is in, where it started. */
   location?: ReactNode;
-  /** A link back to where the session started, first among the header's icons. */
-  origin?: ReactNode;
   /** Calls running or waiting on a person, shown on the Details icon; highlighted while working. */
   progress?: SessionProgress;
   onProject?: () => void;
@@ -147,7 +146,9 @@ export function ConversationPage({
     if (sharing) onProject();
     else onPanel("people");
   };
-  const people: FoldedControl = {
+  // One control for who is in it: Share where it can be shared, else People &
+  // Access. Both open the same panel.
+  const people: HeaderRow = {
     id: "people",
     label: sharing ? defaultCopy.threads.share : words.people,
     icon: sharing ? ShareIcon : UsersIcon,
@@ -178,7 +179,7 @@ export function ConversationPage({
       </span>
     </span>
   );
-  const openProject: FoldedControl | undefined = projectTo
+  const openProject: HeaderRow | undefined = projectTo
     ? {
         id: "project",
         label: words.openProject,
@@ -200,36 +201,32 @@ export function ConversationPage({
         start={projectPath}
         meta={location}
         actions={
-          <HeaderMenu.Provider value={views ? [people, ...(openProject ? [openProject] : [])] : []}>
-            {/* Icons only, in a fixed order: where it started, Details, the open alerts, and
-                ⋮ last. Who is in it is a row of ⋮: Share where it can be shared, else People &
-                Access. A page with no ⋮ keeps it as a control. */}
-            {origin}
-            {views ? (
-              <BeforeOverflow.Provider value={actions}>{views}</BeforeOverflow.Provider>
-            ) : (
-              <>
-                <DetailsButton
-                  progress={progress}
-                  aria-expanded={!!activePanel && activePanel !== "people"}
-                  onClick={() =>
-                    activePanel && activePanel !== "people" ? onClosePanel?.() : onPanel("details")
-                  }
-                />
-                <button
-                  ref={projectRef}
-                  type="button"
-                  className={headerIcon}
-                  aria-label={people.label}
-                  title={people.label}
-                  onClick={(e) => openPeople(e.currentTarget)}
-                >
-                  <people.icon size={18} />
-                </button>
-                {actions}
-              </>
+          <>
+            {details ?? (
+              <DetailsButton
+                progress={progress}
+                aria-expanded={!!activePanel && activePanel !== "people"}
+                onClick={() =>
+                  activePanel && activePanel !== "people" ? onClosePanel?.() : onPanel("details")
+                }
+              />
             )}
-          </HeaderMenu.Provider>
+            {actions}
+            {menu ? (
+              menu([people, ...(openProject ? [openProject] : [])])
+            ) : (
+              <button
+                ref={projectRef}
+                type="button"
+                className={headerIcon}
+                aria-label={people.label}
+                title={people.label}
+                onClick={(e) => openPeople(e.currentTarget)}
+              >
+                <people.icon size={18} />
+              </button>
+            )}
+          </>
         }
       >
         {children}

@@ -16,6 +16,7 @@ import (
 // credential. A secret is written and never read back: no response carries one.
 func (s *Server) clientRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/clients/{id}/delivery", s.authed(auth.ClientsRead, s.clientBridgeDelivery))
+	mux.HandleFunc("DELETE /api/v1/clients/{id}/messages/{ts}", s.authed(auth.RunsWrite, s.retractSurfaceMessage))
 	mux.HandleFunc("GET /api/v1/clients/{id}/capabilities", s.authed(auth.ClientsRead, s.getClientCapabilities))
 	mux.HandleFunc("PUT /api/v1/clients/{id}/capabilities", s.authed(auth.ClientsWrite, s.putClientCapabilities))
 	mux.HandleFunc("GET /api/v1/clients", s.authed(auth.ClientsRead, s.listClients))

@@ -1378,9 +1378,21 @@ function ScheduledSheet({
   );
 }
 
-/** The External references sheet: each linked Slack channel, with Remove, then a way to link one. */
+/** The Slack channel or GitHub repository a project was made for, in words, or none. */
+function madeForOf({ made_for: made }: ProjectView): string | undefined {
+  // The one that holds a workspace's or an app's others was made for no place in particular.
+  const [, place] = made?.id?.split("/") ?? [];
+  if (!made || !place) return undefined;
+  return here.slack.madeFor(made.name || `#${place}`, made.provider);
+}
+
+/**
+ * The External references sheet: the place the project was made for, each
+ * linked Slack channel, with Remove, then a way to link one.
+ */
 function LinksSheet({
   project,
+  made,
   links,
   clients,
   canLink,
@@ -1389,6 +1401,7 @@ function LinksSheet({
   onCancel,
 }: {
   project: string;
+  made?: string;
   links: SlackLink[];
   clients: Client[];
   canLink: boolean;
@@ -1401,8 +1414,14 @@ function LinksSheet({
   const clientName = (id: string) => clients.find((c) => c.id === id)?.name || id;
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      {links.length > 0 && (
+      {(made || links.length > 0) && (
         <ul className={hairlines}>
+          {made && (
+            <li className="min-w-0 py-2.5">
+              <span className="block break-words text-aui-sm text-aui-fg">{made}</span>
+              <span className="block text-aui-xs text-aui-muted">{words.madeHint}</span>
+            </li>
+          )}
           {links.map((c) => (
             <li key={c.name} className="flex min-h-11 min-w-0 items-center justify-between gap-3">
               <span className="inline-flex min-w-0 items-center gap-2 text-aui-sm text-aui-fg">
@@ -1655,6 +1674,7 @@ export function ProjectPage({
   const schedules = timers.schedules;
   const weekly = timers.presets.find((preset) => preset.kind === "weekly_update");
   const links = linked.links;
+  const made = madeForOf(p);
   const notes = p.notes + p.proposed;
   const mayNote = may("notes") || may("propose");
   const canSchedule = canEdit && can("schedules:write") && agents.length > 0;
@@ -1850,16 +1870,17 @@ export function ProjectPage({
       key: "references",
       title: here.slack.title,
       icon: <ExternalLinkIcon size={16} />,
-      state: links && links.length > 0 ? here.slack.count(links.length) : undefined,
-      done: links ? links.length > 0 : undefined,
+      state: made ?? (links && links.length > 0 ? here.slack.count(links.length) : undefined),
+      done: made ? true : links ? links.length > 0 : undefined,
       action: canLink
         ? { text: here.slack.add, label: here.slack.addLabel, heading: here.slack.title }
-        : links && links.length > 0
+        : made || (links && links.length > 0)
           ? { text: here.slack.view, label: here.slack.viewLabel, heading: here.slack.title }
           : undefined,
       sheet: (close) => (
         <LinksSheet
           project={p.name}
+          made={made}
           links={links ?? []}
           clients={linked.clients}
           canLink={canLink}

@@ -75,7 +75,8 @@ const describe = (c: ComputerClass) =>
 const icons = { desktop: MonitorIcon, browser: LayersIcon, terminal: TerminalIcon, ssh: CodeIcon };
 const kinds: Connection[] = ["browser", "terminal", "desktop", "ssh"];
 // Every computer opens with these, and they are always there to go back to.
-const BASE = ["browser1", "terminal1"];
+const TERMINAL = "terminal1";
+const BASE = ["browser1", TERMINAL];
 const pending = (c: Computer) => c.status === "queued" || c.status === "starting";
 
 /**
@@ -377,7 +378,12 @@ function Mine({
           onSelection={(next) => onSelection(AGENT_STEP + (next ?? ""))}
         />
       ) : machineId === MINE ? (
-        <MyMachine thread={thread} tab={tab ?? FILES} closeRef={closeRef} />
+        <MyMachine
+          thread={thread}
+          tab={tab ?? FILES}
+          closeRef={closeRef}
+          onTerminal={() => select(TERMINAL)}
+        />
       ) : machine ? (
         <OtherMachine
           key={machine.id}
@@ -386,6 +392,7 @@ function Mine({
           tab={tab ?? FILES}
           closeRef={closeRef}
           onGone={others.reload}
+          onTerminal={() => select(TERMINAL)}
           onStopped={() => {
             others.setComputers((items) => items?.filter((c) => c.id !== machine.id));
             setExtra(() => []);
@@ -463,7 +470,17 @@ function useTabs(key: string, valid: (tab: string) => boolean = anyTab) {
 type CloseRef = { current: (() => void) | null };
 
 /** The computer the reader has by joining: a tab of it, or how far along it is. */
-function MyMachine({ thread, tab, closeRef }: { thread: string; tab: string; closeRef: CloseRef }) {
+function MyMachine({
+  thread,
+  tab,
+  closeRef,
+  onTerminal,
+}: {
+  thread: string;
+  tab: string;
+  closeRef: CloseRef;
+  onTerminal: () => void;
+}) {
   const { computer: mine } = useMyWork();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -521,6 +538,7 @@ function MyMachine({ thread, tab, closeRef }: { thread: string; tab: string; clo
           tab={tab}
           closeRef={closeRef}
           onGone={mine.gone}
+          onTerminal={onTerminal}
         />
       ) : (
         <div className="aui-scroll flex min-h-0 flex-col gap-6 overflow-y-auto p-4">
@@ -667,6 +685,7 @@ function OtherMachine({
   tab,
   closeRef,
   onGone,
+  onTerminal,
   onStopped,
 }: {
   thread: string;
@@ -674,6 +693,7 @@ function OtherMachine({
   tab: string;
   closeRef: CloseRef;
   onGone: () => void;
+  onTerminal: () => void;
   onStopped: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
@@ -723,6 +743,7 @@ function OtherMachine({
         tab={tab}
         closeRef={closeRef}
         onGone={onGone}
+        onTerminal={onTerminal}
       />
     );
   return (
@@ -761,12 +782,14 @@ function Connected({
   tab,
   closeRef,
   onGone,
+  onTerminal,
 }: {
   thread: string;
   computer: Computer;
   tab: string;
   closeRef: CloseRef;
   onGone: () => void;
+  onTerminal: () => void;
 }) {
   if (tab !== "ssh")
     return (
@@ -774,6 +797,7 @@ function Connected({
         key={`${computer.id}.${tab}`}
         closeRef={closeRef}
         onGone={onGone}
+        onTerminal={onTerminal}
         tab={tab}
         address={connectAddress(thread, computer.id, tab)}
       />

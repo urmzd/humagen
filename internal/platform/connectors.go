@@ -24,6 +24,7 @@ import (
 
 	"github.com/urmzd/humagen/internal/repoguidance"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/egressguard"
@@ -242,8 +243,9 @@ func (s *surface) pump(ctx context.Context, st *seat, publish connector.Publish)
 // not route to goes no further.
 //
 // stamp also files the run: a Slack direct message in its sender's Personal
-// project, and any other in the channel its Slack channel is bound to, or in
-// the client's home, written over whatever the connector said.
+// project, and any other in the project of the Slack channel or the
+// repository it came from (places.go), written over whatever the connector
+// said.
 //
 // A message that named no agent is untagged, and the place it is filed in
 // decides who answers it (untaggedFor). With no default there, or an open
@@ -332,28 +334,33 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 			return nil
 		}
 	}
-	project, channel, bound := s.p.filedFor(c.Tenant, c, from.SlackChannel)
-	if hasResource && !bound {
-		if target, targetChannel, linked := s.p.linkedClientResource(c, resource); linked {
-			project, channel, bound = target, targetChannel, true
+	// Whether they may ask at all comes first: filing a message makes a
+	// project for a person, a channel or a repository that has none.
+	err := s.p.mayRaise(c, person, projects.Root, false)
+	h := c.HomeOf()
+	at := filing{project: h.Project, channel: h.Channel}
+	switch {
+	case err != nil:
+	case c.Surface == clients.Slack && directMessage(from.SlackChannel):
+		at, err = s.p.filedDirect(s.p.byPolicy(c.Tenant, person))
+	case hasResource && c.Surface == clients.Slack:
+		at = s.p.filedOutside(c, resource, s.p.slackChannelPlace(c, SurfaceRef{Channel: from.SlackChannel}, person, projects.OpenAsParent), true)
+	case hasResource:
+		item := ""
+		if onRepo && repoNumber > 0 {
+			item = repoKind + "/" + strconv.Itoa(repoNumber)
 		}
+		at = s.p.repositoryFiled(c, resource, item, person, true)
 	}
-	if c.Surface == clients.Slack && directMessage(from.SlackChannel) {
-		// Whether they may ask at all comes first: filing a direct message
-		// makes a project for someone who has none.
-		var at filing
-		err := s.p.mayRaise(c, person, projects.Root, false)
-		if err == nil {
-			at, err = s.p.filedDirect(s.p.byPolicy(c.Tenant, person))
-		}
-		if err != nil {
-			s.p.log.Warn("platform: a client's message was refused", "surface", s.name, "tenant", c.Tenant, "client", c.ID, "person", person, "event", tag.ID, "why", err.Error())
-			return nil
-		}
-		project, channel, bound = at.project, at.channel, false
+	if err != nil {
+		s.p.log.Warn("platform: a client's message was refused", "surface", s.name, "tenant", c.Tenant, "client", c.ID, "person", person, "event", tag.ID, "why", err.Error())
+		return nil
 	}
-
-	if err := s.p.mayRaise(c, person, project, bound); err != nil {
+	project, channel := at.project, at.channel
+	if admit.repo == "" {
+		admit.repo = repo
+	}
+	if err := s.p.mayRaiseFor(c, person, admit, project, at.bound); err != nil {
 		s.p.log.Warn("platform: a client's message was refused", "surface", s.name, "tenant", c.Tenant, "client", c.ID, "project", project, "person", person, "event", tag.ID, "why", err.Error())
 		return nil
 	}
@@ -437,8 +444,8 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 		}
 		wire.SetMeta(&t, runs.MetaClient, c.ID)
 		// Where the run is filed is the platform's: its sender's Personal
-		// project for a direct message, the channel a Slack channel is bound
-		// to, or else the client's home. What the connector said is
+		// project for a direct message, or else the project of the Slack
+		// channel or the repository it came from. What the connector said is
 		// overwritten, and runs.ProjectOf believes only this.
 		wire.SetMeta(&t, runs.MetaProject, project)
 		wire.SetMeta(&t, runs.MetaChannel, channel)
@@ -484,6 +491,26 @@ func (p *Platform) mayRaise(c clients.Client, person, project string, bound bool
 		return fmt.Errorf("%w: %s may not start runs (asking needs %s)", ErrForbidden, p.NameOf(c.Tenant, person), auth.RunsWrite)
 	}
 	return p.MayFileIn(who, project)
+}
+
+// mayRaiseFor is mayRaise for a run a client took for the reason admit gives.
+// Under primary sign-in a GitHub login acts for nobody, so in a linked
+// project the account its asker linked stands in for them: the run is still
+// the client's work, and starts only where that person could file it. What
+// the repository's own automations and automatic reviews start there is
+// nobody's asking; whoever linked the repository chose where it goes.
+func (p *Platform) mayRaiseFor(c clients.Client, person string, admit githubAdmission, project string, bound bool) error {
+	if person == "" && bound && p.cfg.RequirePrimaryPerson && c.Surface == clients.GitHub {
+		switch admit.kind {
+		case admittedAutomation, admittedAutoReview:
+			return nil
+		case admittedAsker:
+			if a, err := p.Accounts.Get(c.Tenant, accounts.GitHub, "", strconv.FormatInt(admit.authorID, 10)); err == nil && admit.authorID > 0 {
+				return p.mayRaise(c, a.Subject, project, bound)
+			}
+		}
+	}
+	return p.mayRaise(c, person, project, bound)
 }
 
 // slackTeamOf reports whether a tag a Slack client's connector raised is
@@ -533,19 +560,6 @@ func (p *Platform) clientPlace(c clients.Client, project, channel, slackChannel 
 		}
 	}
 	return p.placeIn(c.Tenant, threads.Thread{Project: project, Channel: channel}, clientDefault)
-}
-
-// filedFor is where a client's in-process connector files a run that is not
-// a direct message (filedDirect): the channel its Slack channel is bound to,
-// or the client's home. bound says which.
-func (p *Platform) filedFor(tenant string, c clients.Client, slackChannel string) (project, channel string, bound bool) {
-	if c.Surface == clients.Slack && slackChannel != "" {
-		if ch, ok := p.Projects.BoundTo(tenant, c.ID, slackChannel); ok {
-			return ch.Project, ch.Name, true
-		}
-	}
-	h := c.HomeOf()
-	return h.Project, h.Channel, false
 }
 
 // seat returns a tenant's enabled client by id, or nil.

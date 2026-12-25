@@ -453,7 +453,7 @@ test("Sessions fetches personal and shared roots, one card each, with nothing li
   );
   assert.ok(!net.seen.some((r) => r.path.includes("parent=")));
 });
-test("the main navigation is New and four places, with one count on Inbox", async () => {
+test("the main navigation is New and three places, with one count on the bell", async () => {
   net = stubFetch({
     "GET /api/v1/sessions": () => ({ sessions: [], next: "" }),
     "GET /api/v1/marks": () => ({ archived: [], read: {}, tips: [] }),
@@ -482,15 +482,11 @@ test("the main navigation is New and four places, with one count on Inbox", asyn
   const links = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
   assert.deepEqual(
     links.map((a) => a.getAttribute("href")),
-    ["/", "/alerts", "/projects", "/files", "/agents"],
+    ["/", "/projects", "/files", "/agents"],
   );
-  // The open sidebar names the link by the label and count it shows.
-  assert.equal(
-    within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", {
-      name: "Inbox 2 need you",
-    }),
-    links[1],
-  );
+  const bell = screen.getByRole("link", { name: defaultCopy.sidebar.needYou("Notifications", 2) });
+  assert.equal(bell.getAttribute("href"), "/alerts");
+  assert.ok(bell.compareDocumentPosition(links[0] as Node) & Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 test("session card links preserve native modified clicks and intercept only ordinary navigation", () => {

@@ -383,6 +383,12 @@ type Thread struct {
 	// (Store.HandOff). Once it was, every agent answering it is sent the
 	// conversation, as an agent joining it is.
 	Handoffs int `json:"handoffs,omitempty"`
+	// Retracted are the messages whose authors deleted them on their surface
+	// (Store.Retract). The runs that answered them are left out of what the
+	// thread shows, and once there is one, every agent answering the thread
+	// is sent the conversation as it stands, never a transcript of its own
+	// that still holds what was deleted.
+	Retracted []string `json:"retracted,omitempty"`
 	// Surface is the one thread elsewhere this thread is, such as a Slack
 	// thread: a client, its channel there and the thread's own id. It is
 	// fixed when the thread is started, and one surface is one thread.
@@ -569,8 +575,17 @@ type Message struct {
 	// Unless it tags an agent it asked nothing, so its answer does not move
 	// whom the thread listens to (Store.Listen).
 	Heard bool `json:"heard,omitempty"`
-	// EditedAt is when its author last corrected a spoken message's words.
+	// EditedAt is when its author last changed its words: a spoken message
+	// corrected (Store.Correct), or one edited on its surface (Store.Revise).
 	EditedAt *time.Time `json:"edited_at,omitempty"`
+	// EditID is the surface's own id for its last edit there, such as the ts
+	// of a Slack edit, so an edit sent twice, or late, changes nothing.
+	EditID string `json:"edit_id,omitempty"`
+	// Revision is how many times an edit had it answered again.
+	Revision int `json:"revision,omitempty"`
+	// DeletedAt is when its author deleted it on its surface. Its words, tags
+	// and files are gone (Store.Retract).
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	// SurfaceID is the surface's own id for it, such as a Slack ts. A second
 	// post with the same one is the first.
 	SurfaceID string `json:"surface_id,omitempty"`
@@ -687,6 +702,10 @@ func (m Message) clone() Message {
 		at := *m.EditedAt
 		m.EditedAt = &at
 	}
+	if m.DeletedAt != nil {
+		at := *m.DeletedAt
+		m.DeletedAt = &at
+	}
 	if m.Command != nil {
 		c := *m.Command
 		m.Command = &c
@@ -717,6 +736,7 @@ func (t Thread) clone() Thread {
 	copy(ps, t.Participants)
 	t.Participants = ps
 	t.Agents = slices.Clone(t.Agents)
+	t.Retracted = slices.Clone(t.Retracted)
 	if t.Session != nil {
 		identity := *t.Session
 		identity.Repos = slices.Clone(identity.Repos)
@@ -897,8 +917,12 @@ func (m Message) validate() error {
 		return fmt.Errorf("%w: a message is posted by a person", ErrInvalid)
 	case chars(m.Name) > MaxName || !oneLine(m.Name):
 		return fmt.Errorf("%w: a name is one line of at most %d characters", ErrInvalid, MaxName)
-	case CheckText(m.Text) != nil:
+	case m.DeletedAt != nil && (m.Text != "" || len(m.Mentions) > 0 || len(m.Attachments) > 0 || m.Followup != nil || m.Answers != nil || m.Command != nil):
+		return fmt.Errorf("%w: a deleted message says nothing", ErrInvalid)
+	case m.DeletedAt == nil && CheckText(m.Text) != nil:
 		return CheckText(m.Text)
+	case chars(m.EditID) > MaxSurfaceID || !oneLine(m.EditID) || m.Revision < 0:
+		return fmt.Errorf("%w: an edit is named by one line of at most %d characters", ErrInvalid, MaxSurfaceID)
 	case PerNameTags(m.Mentions) > MaxMentions:
 		return fmt.Errorf("%w: a message tags at most %d people, experts, roles and skills", ErrInvalid, MaxMentions)
 	case len(m.Mentions) > MaxText/2:

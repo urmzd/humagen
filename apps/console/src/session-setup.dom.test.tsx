@@ -9,8 +9,9 @@ import { coworking } from "./api.ts";
 import { Composer } from "./Composer.tsx";
 import { stubFetch } from "./dom.ts";
 import { useHumanActivity } from "./humanActivity.tsx";
+import { PaneStrip, sectionTab } from "./PaneStrip.tsx";
+import type { ConversationView } from "./route.ts";
 import { EnvironmentSection } from "./SessionSections.tsx";
-import { SessionViews } from "./SessionViews.tsx";
 import { SettingsMenu } from "./SettingsMenu.tsx";
 import {
   DEFAULT_SETUP,
@@ -438,20 +439,23 @@ test("the panel's Environment names the session's image, pinned, and where it ru
   net.restore();
 });
 
-test("Computers replaces the legacy session controls and respects access", async () => {
-  const opened: string[] = [];
-  const props = { onOpen: (v: string) => opened.push(v), onClose: () => {} };
-  const { rerender } = render(<SessionViews {...props} />);
-  const row = (name: string | RegExp) => screen.queryByRole("menuitem", { name });
-  fireEvent.click(screen.getByRole("button", { name: panel.more }));
-  await screen.findByRole("menu", { name: panel.more });
-  assert.equal(row(/^(Terminal|Browser)$/), null);
-  fireEvent.click(row(panel.view.computers) as HTMLElement);
-  assert.deepEqual(opened, ["computers"]);
-  rerender(<SessionViews {...props} hidden={["computers"]} />);
-  fireEvent.click(screen.getByRole("button", { name: panel.more }));
-  await screen.findByRole("menu", { name: panel.more });
-  assert.equal(row(panel.view.computers), null);
+test("the computer is one tab of the pane, and no tab where the reader has none", () => {
+  const opened: ConversationView[] = [];
+  const strip = (computer?: string) => (
+    <PaneStrip
+      current={sectionTab("files")}
+      computer={computer}
+      view={{ panel: "workspace" }}
+      onView={(view) => opened.push(view)}
+      panel="pane"
+    />
+  );
+  const { rerender } = render(strip("My Computer"));
+  fireEvent.click(screen.getByRole("tab", { name: "My Computer" }));
+  assert.equal(opened[0]?.bench, "computers");
+  assert.equal(screen.queryByRole("tab", { name: /^(Terminal|Browser)$/ }), null);
+  rerender(strip());
+  assert.equal(screen.queryByRole("tab", { name: "My Computer" }), null);
 });
 
 function Term({ api, thread }: { api: TerminalApi; thread: string }) {

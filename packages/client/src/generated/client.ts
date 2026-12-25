@@ -368,6 +368,7 @@ import type {
   SuggestSkillsBody,
   SuggestSkillsResponse,
   Summary,
+  SurfaceRetraction,
   TestLibrarySkillBody,
   Thread,
   ThreadInput,
@@ -2138,6 +2139,44 @@ agent must be one the client may route to.
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<ClientBridgeDeliveryResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** For the client's own machine, which saw the message deleted on its
+surface (Slack does not say who deleted it); 404 to anyone else. The
+message's words, tags and files are removed, whatever is still
+answering it is stopped, and the runs that answered it are shown to
+nobody. When the conversation began with it and nobody else wrote in
+it, the conversation is archived too, and joins the deletion queue
+like any other. The runs stay in the run journal, as they do when a
+conversation is deleted. Asking again answers the same. 404 when the
+server never had the message.
+ */
+  async retractSurfaceMessage(id: string, ts: string, channel: string, threadTs?: string, options?: RequestOptions): Promise<SurfaceRetraction> {
+    let path = "/api/v1/clients/{id}/messages/{ts}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{ts}", encodeURIComponent(String(ts)));
+    const _q = new URLSearchParams();
+    if (channel !== undefined && channel !== null) _q.set("channel", String(channel));
+    if (threadTs !== undefined && threadTs !== null) _q.set("thread_ts", String(threadTs));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<SurfaceRetraction>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async retractSurfaceMessageRaw(id: string, ts: string, channel: string, threadTs?: string, options?: RequestOptions): Promise<ApiResponse<SurfaceRetraction>> {
+    let path = "/api/v1/clients/{id}/messages/{ts}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{ts}", encodeURIComponent(String(ts)));
+    const _q = new URLSearchParams();
+    if (channel !== undefined && channel !== null) _q.set("channel", String(channel));
+    if (threadTs !== undefined && threadTs !== null) _q.set("thread_ts", String(threadTs));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<SurfaceRetraction>("DELETE", path, {
       ...options,
     });
   }

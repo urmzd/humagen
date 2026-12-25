@@ -100,54 +100,39 @@ function openWords(place: Place): string {
 }
 
 /**
- * The header's first icon: the origin's own mark (Slack, GitHub, a calendar
- * for a schedule) linking to where the session started. A session started
- * on the web has none.
+ * Where the session started, as one quiet mark after its title: the mark of
+ * Slack, GitHub or a schedule, which opens it there. What the place is called,
+ * who sent the first message and who can read it there are its tooltip and its
+ * name. A session started on the web needs no mark.
  */
-export function OriginButton({ place }: { place: Place | undefined }) {
-  if (!place || place.kind === "console" || !place.url) return null;
-  const label = openWords(place);
-  const external = place.kind !== "schedule";
+export function SessionPlace({ place, sender }: { place: Place | undefined; sender?: string }) {
+  if (!place || place.kind === "console") return null;
+  const audience = `${words.audience.label}: ${defaultCopy.trace.audience[place.audience]}`;
+  const from = [place.label, sender && words.place.from(sender)].filter(Boolean).join(" ");
+  const box = "inline-flex size-6 shrink-0 items-center justify-center rounded-aui";
+  if (!place.url)
+    return (
+      <span
+        role="img"
+        data-testid="session-place"
+        aria-label={`${words.place.label} ${from}, ${audience}`}
+        title={`${from}\n${audience}`}
+        className={box}
+      >
+        <OriginMark kind={place.kind} size={14} />
+      </span>
+    );
+  const open = openWords(place);
   return (
     <a
       href={place.url}
-      aria-label={label}
-      title={label}
-      data-testid="origin-button"
-      {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
-      className="inline-flex size-9 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
+      data-testid="session-place"
+      aria-label={`${open}: ${from}, ${audience}`}
+      title={`${open}\n${from}\n${audience}`}
+      {...(place.kind === "schedule" ? {} : { target: "_blank", rel: "noreferrer" })}
+      className={`${box} hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11`}
     >
-      <OriginMark kind={place.kind} size={18} />
+      <OriginMark kind={place.kind} size={14} />
     </a>
-  );
-}
-
-/**
- * The root message in the header's meta line, after the project: where it
- * came from, by its mark and name, and who sent it, each said once. "· Slack
- * DM · from Ana". Who can read it there is in the name's tooltip and read
- * out. A session started on the web needs no line.
- */
-export function SessionPlace({ place, sender }: { place: Place; sender?: string }) {
-  if (place.kind === "console") return null;
-  const audience = defaultCopy.trace.audience[place.audience];
-  return (
-    <span className="inline-flex min-w-0 items-center gap-x-1.5" data-testid="session-place">
-      <span aria-hidden>·</span>
-      <span className="sr-only">{words.place.label}</span>
-      <span className="inline-flex min-w-0 items-center gap-1" title={audience}>
-        <OriginMark kind={place.kind} size={12} />
-        <span className="truncate">{place.label}</span>
-        <span className="sr-only">
-          , {words.audience.label}: {audience}
-        </span>
-      </span>
-      {sender && (
-        <>
-          <span aria-hidden>·</span>
-          <span className="truncate">{words.place.from(sender)}</span>
-        </>
-      )}
-    </span>
   );
 }

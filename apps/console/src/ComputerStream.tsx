@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, call } from "./api.ts";
 import { connection } from "./computer.ts";
-import { button } from "./ui.tsx";
+import { button, Empty } from "./ui.tsx";
 
 const words = defaultCopy.computers;
 type Send = (event: object) => void;
@@ -84,6 +84,8 @@ function display(image: HTMLImageElement, send: Send) {
 // closes with these; after anything else the same tab is still there.
 const closedEnded = 1000;
 const closedElsewhere = 4001;
+// The computer's image has no display, which asking again does not change.
+const closedNoDisplay = 4002;
 // A connection this old worked, so the next failure starts counting again.
 const settled = 10_000;
 // How often the server may let the reader in and the connection still fail
@@ -91,7 +93,14 @@ const settled = 10_000;
 const maxRefused = 5;
 const wait = (tries: number) => Math.min(500 * 2 ** tries, 15_000);
 
-type State = "connecting" | "connected" | "reconnecting" | "ended" | "elsewhere" | "disconnected";
+type State =
+  | "connecting"
+  | "connected"
+  | "reconnecting"
+  | "ended"
+  | "elsewhere"
+  | "noDisplay"
+  | "disconnected";
 
 /**
  * One connection of a computer. A connection that is lost comes back by
@@ -104,12 +113,15 @@ export function ComputerStream({
   tab,
   closeRef,
   onGone,
+  onTerminal,
 }: {
   address: string;
   tab: string;
   closeRef: { current: (() => void) | null };
   /** The computer no longer takes the reader's connections: it stopped, or their access did. */
   onGone?: () => void;
+  /** Opens this computer's terminal, for one that can show nothing else. */
+  onTerminal: () => void;
 }) {
   // `auto` is a connection that comes back by itself, not one the reader asked for.
   const [attempt, setAttempt] = useState({ n: 0, auto: false });
@@ -224,6 +236,7 @@ export function ComputerStream({
       ws.onclose = (event) => {
         if (event.code === closedEnded) stop("ended");
         else if (event.code === closedElsewhere) stop("elsewhere");
+        else if (event.code === closedNoDisplay) stop("noDisplay");
         else lost();
       };
       // An error is always followed by a close, which says how it ended.
@@ -251,6 +264,21 @@ export function ComputerStream({
     [],
   );
 
+  if (state === "noDisplay")
+    return (
+      <div className="p-4" role="status">
+        <Empty
+          title={words.noDisplay}
+          action={
+            <button type="button" className={button} onClick={onTerminal}>
+              {words.openTerminal}
+            </button>
+          }
+        >
+          {words.noDisplayHint}
+        </Empty>
+      </div>
+    );
   return (
     <>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black">

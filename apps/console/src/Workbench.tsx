@@ -5,14 +5,14 @@ import { type ReactNode, useId } from "react";
 import type { Run } from "./adapter.ts";
 import { useHumanActivity } from "./humanActivity.tsx";
 import { LazyFrame } from "./lazy.tsx";
+import { PaneStrip } from "./PaneStrip.tsx";
 import type { PaneTab } from "./pane.ts";
 import type { TraceLoader } from "./responseSource.ts";
 import type { ConversationView } from "./route.ts";
 import { useSessionSummary } from "./SessionPanel.tsx";
-import { StripEdges, stripFrame } from "./StripEdges.tsx";
 import type { SavedFile } from "./sessionSummary.ts";
 import type { Reference as Ref } from "./trace.ts";
-import { moveChoice, SkeletonRows, tabItem, tabRule, tabStrip, useStrip } from "./ui.tsx";
+import { SkeletonRows } from "./ui.tsx";
 import {
   activeBench,
   openBench,
@@ -24,18 +24,11 @@ import {
 
 const words = defaultCopy.workbench;
 
-// The one tab look (ui.tsx), a step larger: a tab's name here is read at a
-// glance beside a terminal or a browser, and nothing in the workbench is set
-// under 14px.
-const benchTab = tabItem
-  .replace("text-aui-sm", "text-aui-base")
-  .replace("aria-selected:border-aui-accent", "aria-selected:border-aui-fg");
-
 /**
  * The session's workbench: the pane Details opens, as tabs. Details is the
  * first tab and the pane's own address; each other tab is `?bench=`, with
- * what it has selected in `?benchRef=`. With only Details to show there is no
- * strip, and the pane is the Details it always was.
+ * what it has selected in `?benchRef=`. The strip is the pane's own
+ * (PaneStrip.tsx), and goes on to the Workspace's sections.
  *
  * Docked, every tab, Details included, has the one width a session's pane
  * has (the Workspace's too), so switching tabs moves neither the pane nor the
@@ -174,79 +167,25 @@ export function SessionWorkbench({
         </button>
       }
       tabs={
-        shown.length > 1 ? (
-          <BenchStrip
-            panel={panel}
-            shown={shown}
-            active={active.id}
-            onOpen={(id) => onView(openBench(view, id))}
-          />
-        ) : undefined
+        <PaneStrip
+          current={active}
+          computer={shown.find((tab) => tab.id === "computers")?.label}
+          view={view}
+          onView={onView}
+          panel={panel}
+        />
       }
     >
-      {shown.length > 1 ? (
-        <div
-          id={panel}
-          role="tabpanel"
-          aria-labelledby={`${panel}-${active.id}`}
-          data-testid="workbench-tab"
-          data-bench={active.id}
-          className={body}
-        >
-          {content}
-        </div>
-      ) : (
-        <div data-testid="workbench-tab" data-bench={active.id} className={body}>
-          {content}
-        </div>
-      )}
-    </Inspector>
-  );
-}
-
-/**
- * The tab strip. It is a component of its own so that `useStrip` starts when
- * the strip is on the page, which is later than the workbench: the pane
- * draws its tabs once it has opened, and a strip that was not there when the
- * hook started would never bring the open tab into view after a reload.
- */
-function BenchStrip({
-  panel,
-  shown,
-  active,
-  onOpen,
-}: {
-  panel: string;
-  shown: readonly WorkbenchTab[];
-  active: WorkbenchTab["id"];
-  onOpen: (id: WorkbenchTab["id"]) => void;
-}) {
-  const strip = useStrip<HTMLDivElement>(active);
-  return (
-    <div className={`${stripFrame} humagen-bench-strip`} data-testid="workbench-tabs">
-      <span aria-hidden className={tabRule} />
-      <div ref={strip} role="tablist" aria-label={words.tabs} className={tabStrip}>
-        {shown.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            id={`${panel}-${tab.id}`}
-            aria-selected={tab.id === active}
-            onKeyDown={moveChoice}
-            aria-controls={panel}
-            data-bench={tab.id}
-            onClick={() => onOpen(tab.id)}
-            className={benchTab}
-          >
-            <span className="inline-flex max-[23rem]:hidden" aria-hidden>
-              <tab.icon size={16} />
-            </span>
-            {tab.label}
-          </button>
-        ))}
+      <div
+        id={panel}
+        role="tabpanel"
+        aria-labelledby={`${panel}-${active.id}`}
+        data-testid="workbench-tab"
+        data-bench={active.id}
+        className={body}
+      >
+        {content}
       </div>
-      <StripEdges strip={strip} />
-    </div>
+    </Inspector>
   );
 }

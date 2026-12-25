@@ -278,7 +278,7 @@ func (s *Seer) AgentsView(v ProjectAgents) ProjectAgents {
 func (s *Seer) Change(c projects.Change) projects.Change {
 	for _, pr := range []**projects.Project{&c.Before, &c.After} {
 		if *pr != nil {
-			shown := s.ProjectForkOrigin(**pr)
+			shown := s.ProjectOrigin(**pr)
 			shown.Agents = s.ProjectAgents(shown.Agents)
 			shown.Knowledge = s.Sources(shown.Knowledge)
 			shown.Skills = projects.BriefSkills(shown.Skills)
@@ -935,8 +935,16 @@ func (p *Platform) ReviseBy(ctx context.Context, who auth.Principal, spec wire.A
 	}
 }
 
-// ProjectForkOrigin omits lineage identities when the source project is hidden.
-func (s *Seer) ProjectForkOrigin(pr projects.Project) projects.Project {
+// ProjectOrigin is a project with what is said of where it came from as the
+// reader is shown it: lineage identities are left out when the source project
+// is hidden, and so is which of its members an outside place gave it, which
+// is the platform's own bookkeeping.
+func (s *Seer) ProjectOrigin(pr projects.Project) projects.Project {
+	if pr.MadeFor != nil {
+		place := *pr.MadeFor
+		place.People = nil
+		pr.MadeFor = &place
+	}
 	if pr.Fork == nil {
 		return pr
 	}

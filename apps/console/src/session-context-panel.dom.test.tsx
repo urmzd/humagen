@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import type { ResponseState, ResponseTool } from "@humagen/core";
-import { UsersIcon } from "@humagen/renderweb";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import type { GitHubPull } from "../../../packages/client/src/generated/types.ts";
@@ -14,7 +13,7 @@ import { ConversationPage } from "./ConversationShell.tsx";
 import { stubEventSource, stubFetch } from "./dom.ts";
 import type { PaneTab } from "./pane.ts";
 import type { ConversationView, WorkbenchTabId } from "./route.ts";
-import { SessionActions } from "./SessionActions.tsx";
+import { SessionActions, SessionTitle } from "./SessionActions.tsx";
 import { SessionPlace } from "./SessionPlace.tsx";
 import {
   ConnectorsSection,
@@ -23,7 +22,6 @@ import {
   PanelChanges,
   PULLS_SHOWN,
 } from "./SessionSections.tsx";
-import { HeaderMenu, type SessionView, SessionViews } from "./SessionViews.tsx";
 import {
   checkoutOf,
   contextUse,
@@ -38,14 +36,6 @@ import { type SessionSummary, summarize } from "./sessionSummary.ts";
 import { SESSION_RAIL_BELOW, SIDEBAR_KEY, SIDEBAR_WIDTH } from "./sidebarState.ts";
 import { SessionWorkbench } from "./Workbench.tsx";
 import type { ConversationSandboxes } from "./workspace-files.ts";
-
-/** The session's menu: its title, a button in the header's heading. */
-function sessionMenu(): HTMLElement {
-  const el = document.querySelector<HTMLElement>('h1 button[aria-haspopup="menu"]');
-  if (!el) throw new Error("no session menu in the header");
-  return el;
-}
-const findSessionMenu = () => waitFor(sessionMenu);
 
 const words = defaultCopy.sessionPanel;
 const thread = "th-panel";
@@ -678,135 +668,7 @@ test("Details reads pinned repository guidance from the run's trace", async () =
   }
 });
 
-function views(
-  active?: SessionView,
-  hidden: SessionView[] = [],
-  { phoneMenu }: { phoneMenu?: ComponentProps<typeof SessionViews>["phoneMenu"] } = {},
-) {
-  const opened: SessionView[] = [];
-  let closed = 0;
-  render(
-    <SessionViews
-      active={active}
-      progress={{ open: 0, working: false }}
-      onOpen={(v) => opened.push(v)}
-      onClose={() => closed++}
-      hidden={hidden}
-      phoneMenu={phoneMenu}
-    />,
-  );
-  return { opened, closed: () => closed };
-}
-
-test("the header is Details and ⋮ at every width, with ⋮ last", () => {
-  for (const width of [390, 1024, 1440]) {
-    setWidth(width);
-    views();
-    const group = screen.getByRole("group", { name: words.views });
-    assert.deepEqual(
-      within(group)
-        .getAllByRole("button")
-        .map((b) => b.getAttribute("aria-label")),
-      [defaultCopy.details.open(0), words.more],
-      String(width),
-    );
-    cleanup();
-  }
-});
-
-test("Details stands for the whole workbench: pressed on any of its tabs, and pressing it closes the pane", () => {
-  for (const width of [390, 1440])
-    for (const tab of ["details", "computers", "changes"] as const) {
-      setWidth(width);
-      const { opened, closed } = views(tab);
-      const details = screen.getByRole("button", { name: defaultCopy.details.open(0) });
-      assert.equal(details.getAttribute("aria-pressed"), "true", tab);
-      fireEvent.click(details);
-      assert.deepEqual(opened, [], tab);
-      assert.equal(closed(), 1, tab);
-      cleanup();
-    }
-  // The Workspace is not a workbench tab: Details opens the workbench beside it.
-  const { opened, closed } = views("files");
-  const details = screen.getByRole("button", { name: defaultCopy.details.open(0) });
-  assert.equal(details.getAttribute("aria-pressed"), "false");
-  fireEvent.click(details);
-  assert.deepEqual(opened, ["details"]);
-  assert.equal(closed(), 0);
-});
-
-test("More Views holds the view open that Details does not stand for: drawn pressed, named for it, its row marked current", async () => {
-  const { opened } = views("files");
-  const group = screen.getByRole("group", { name: words.views });
-  // Details does not stand for the Workspace, so More Views says what the pane shows.
-  const more = within(group).getByRole("button", { name: `${words.more}: ${words.view.files}` });
-  assert.ok(more.className.split(" ").includes("bg-aui-hover"), "drawn as a pressed control");
-  fireEvent.click(more);
-  const menu = await screen.findByRole("menu", { name: words.more });
-  const files = within(menu).getByRole("menuitem", { name: words.view.files });
-  assert.equal(files.getAttribute("aria-current"), "true");
-  assert.ok(files.querySelector("svg[aria-hidden]:last-child"), "a check marks the row");
-  for (const row of within(menu).getAllByRole("menuitem"))
-    if (row !== files) assert.equal(row.getAttribute("aria-current"), null);
-  fireEvent.click(files);
-  assert.deepEqual(opened, ["files"]);
-  cleanup();
-  // A workbench tab is Details': More Views holds nothing then, and marks no row.
-  views("changes");
-  const plain = screen.getByRole("button", { name: words.more });
-  assert.ok(!plain.className.split(" ").includes("bg-aui-hover"));
-  fireEvent.click(plain);
-  const rows = within(await screen.findByRole("menu", { name: words.more })).getAllByRole(
-    "menuitem",
-  );
-  assert.ok(rows.every((row) => !row.hasAttribute("aria-current")));
-});
-
-test("on a phone the session's menu lists the views, and marks the one open as More Views would", async () => {
-  setWidth(390);
-  const fetch = stubFetch({ "GET /api/v1/marks": () => ({ archived: [], read: {}, tips: [] }) });
-  // As the room passes it on a phone: the session's menu, with the views among its rows.
-  const phoneMenu: ComponentProps<typeof SessionViews>["phoneMenu"] = (rows) => (
-    <SessionActions
-      thread={{ id: "th-1", title: "Phone", visibility: "private" } as never}
-      canManage
-      onChanged={() => {}}
-      onUpdated={() => {}}
-      phone={{ canStart: false, manageEnvironments: false, views: rows }}
-    />
-  );
-  try {
-    const { opened } = views("files", [], { phoneMenu });
-    // No More Views on a phone: the session's menu holds the views.
-    assert.equal(screen.queryByRole("button", { name: new RegExp(`^${words.more}`) }), null);
-    fireEvent.click(screen.getByRole("button", { name: words.actions.label }));
-    const menu = await screen.findByRole("menu", { name: words.actions.label });
-    const marked = within(menu)
-      .getAllByRole("menuitem")
-      .filter((row) => row.getAttribute("aria-current") === "true");
-    assert.deepEqual(
-      marked.map((row) => row.getAttribute("data-session-view")),
-      ["files"],
-    );
-    assert.ok(marked[0]?.querySelector("svg[aria-hidden]:last-child"), "a check marks the row");
-    fireEvent.click(marked[0] as HTMLElement);
-    assert.deepEqual(opened, ["files"]);
-    cleanup();
-    // A workbench tab is Details', which the header keeps on a phone: no row is marked.
-    views("computers", [], { phoneMenu });
-    fireEvent.click(screen.getByRole("button", { name: words.actions.label }));
-    const plain = await screen.findByRole("menu", { name: words.actions.label });
-    assert.ok(
-      within(plain)
-        .getAllByRole("menuitem")
-        .every((row) => !row.hasAttribute("aria-current")),
-    );
-  } finally {
-    fetch.restore();
-  }
-});
-
-test("beside a session's pane the conversation keeps its floor, and the pane one width", () => {
+test("beside a session's pane the conversation keeps its floor, and a wider window never narrows the pane", () => {
   const css = readFileSync(new URL("./styles.css", import.meta.url), "utf8");
   const rem = (name: string) => {
     const m = css.match(new RegExp(`${name}:\\s*([\\d.]+)rem;`));
@@ -820,8 +682,6 @@ test("beside a session's pane the conversation keeps its floor, and the pane one
     rem("--conversation-ample") >= floor,
     "the conversation's ample width is over its floor",
   );
-  // The header no longer switches tabs, so nothing hides the pane's own strip.
-  assert.doesNotMatch(css, /session-switcher/);
   // Below the rail's bound the default sidebar leaves less room than the rail leaves at 1024,
   // where the pane is wider than the narrowest: a wider window never narrows the pane.
   const rail = rem("--session-sidebar");
@@ -891,48 +751,10 @@ test("the shell tells the pane's width how the sidebar is drawn: its rail while 
   }
 });
 
-test("More Views holds every view but Details; steps, search and side chats are not views of their own", async () => {
-  const { opened } = views();
-  fireEvent.click(screen.getByRole("button", { name: words.more }));
-  const menu = await screen.findByRole("menu", { name: words.more });
-  const items = within(menu)
-    .getAllByRole("menuitem")
-    .map((i) => i.getAttribute("data-session-view"));
-  assert.deepEqual(items, ["files", "changes", "computers", "artifacts", "background"]);
-  // What a turn did is in the turn itself: there is no Progress, Search or Side Chat to open.
-  for (const gone of [/Progress/, /Search/, /Side Chat/])
-    assert.equal(within(menu).queryByRole("menuitem", { name: gone }), null);
-  // Background is the session's own: the row opens a view of this session, and leads nowhere else.
-  const background = within(menu).getByRole("menuitem", { name: words.view.background });
-  assert.equal(background.getAttribute("href"), null);
-  fireEvent.click(background);
-  assert.deepEqual(opened, ["background"]);
-});
-
-test("More Views lists People after the views, and gives focus back to its button", async () => {
-  const chosen: string[] = [];
-  render(
-    <HeaderMenu.Provider
-      value={[
-        { id: "people", label: "People", icon: UsersIcon, onSelect: () => chosen.push("people") },
-      ]}
-    >
-      <SessionViews progress={{ open: 0, working: false }} onOpen={() => {}} onClose={() => {}} />
-    </HeaderMenu.Provider>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: words.more }));
-  const menu = await screen.findByRole("menu", { name: words.more });
-  const people = within(menu).getByRole("menuitem", { name: "People" });
-  assert.ok(within(menu).getByRole("menuitem", { name: words.view.computers }));
-  fireEvent.click(people);
-  assert.deepEqual(chosen, ["people"]);
-  // The menu closed and gave focus back to its button.
-  assert.equal(document.activeElement, screen.getByRole("button", { name: words.more }));
-});
-
-test("Share is a row of More Views, which takes focus back when a pointer click left it elsewhere", async () => {
+test("People remembers the control that opened it when a pointer click leaves focus elsewhere", async () => {
+  const net = stubFetch({ "GET /api/v1/marks": () => ({ archived: [], read: {}, tips: [] }) });
   const opener = { current: null as HTMLButtonElement | null };
-  render(
+  const chat = (menu?: ComponentProps<typeof ConversationPage>["menu"]) => (
     <ConversationPage
       title="Chat"
       project=""
@@ -941,30 +763,39 @@ test("Share is a row of More Views, which takes focus back when a pointer click 
       projectRef={opener}
       onProject={() => {}}
       onPanel={() => {}}
-      views={<SessionViews onOpen={() => {}} onClose={() => {}} />}
+      menu={menu}
     >
       <button type="button">Another action</button>
-    </ConversationPage>,
+    </ConversationPage>
   );
+  // Without a menu, as an older chat has none, Share is a control of its own.
+  const { rerender } = render(chat());
   screen.getByRole("button", { name: "Another action" }).focus();
+  const direct = screen.getByRole("button", { name: defaultCopy.threads.share });
+  fireEvent.click(direct);
+  assert.ok(opener.current === direct, "focus would return to a different button");
+
+  // In a session it is a row of the menu, which gives focus back to its own button.
+  rerender(
+    chat((rows) => (
+      <SessionActions
+        thread={{ id: "th-1", title: "Chat", visibility: "private" } as never}
+        canManage
+        onChanged={() => {}}
+        onUpdated={() => {}}
+        rows={rows}
+      />
+    )),
+  );
   assert.equal(screen.queryByRole("button", { name: defaultCopy.threads.share }), null);
-  const more = screen.getByRole("button", { name: words.more });
+  const more = screen.getByRole("button", { name: words.actions.label });
   fireEvent.click(more);
   fireEvent.click(await screen.findByRole("menuitem", { name: defaultCopy.threads.share }));
-  assert.ok(opener.current === more, "focus would not return to More Views");
+  assert.ok(opener.current === more, "focus would not return to the session's menu");
+  net.restore();
 });
 
-test("a hidden view is left out of More Views", async () => {
-  views(undefined, ["artifacts"]);
-  fireEvent.click(screen.getByRole("button", { name: words.more }));
-  const menu = await screen.findByRole("menu", { name: words.more });
-  assert.equal(
-    within(menu).queryByRole("menuitem", { name: new RegExp(words.view.artifacts) }),
-    null,
-  );
-});
-
-test("the title is the session's menu, and Rename edits it in place", async () => {
+test("pressing the title renames the session in place, and only for who may", async () => {
   const writes: unknown[] = [];
   const fetch = stubFetch({
     "GET /api/v1/sessions/th-1?view=thread": () => ({
@@ -986,38 +817,36 @@ test("the title is the session's menu, and Rename edits it in place", async () =
     "GET /api/v1/marks": () => ({ archived: [] }),
   });
   let updated = "";
-  render(
-    <h1>
-      <SessionActions
-        shownTitle="Before"
-        thread={{ id: "th-1", title: "Before", visibility: "private" } as never}
-        canManage
-        onChanged={() => {}}
-        onUpdated={(t) => {
-          updated = t.title ?? "";
-        }}
-      />
-    </h1>,
+  const before = { id: "th-1", title: "Before", visibility: "private" } as never;
+  const { rerender } = render(
+    <SessionTitle
+      thread={before}
+      title="Before"
+      canManage
+      onUpdated={(t) => {
+        updated = t.title ?? "";
+      }}
+    />,
   );
-  const trigger = sessionMenu();
-  assert.match(trigger.textContent ?? "", /^Before/);
-  // The title is the menu's button, with no arrow beside it.
-  assert.equal(trigger.querySelector("svg"), null);
-  fireEvent.click(trigger);
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
-  const field = await screen.findByRole("textbox", { name: "Session name" });
+  fireEvent.click(screen.getByRole("button", { name: "Before" }));
+  const field = screen.getByRole("textbox", { name: words.actions.name });
+  assert.equal(document.activeElement, field);
   fireEvent.change(field, { target: { value: "After" } });
   fireEvent.submit(field.closest("form") as HTMLFormElement);
   await waitFor(() => assert.equal(updated, "After"));
   assert.equal((writes[0] as { title: string }).title, "After");
-  // Escape leaves the title as it was.
-  fireEvent.click(sessionMenu());
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
-  fireEvent.keyDown(await screen.findByRole("textbox", { name: "Session name" }), {
-    key: "Escape",
-  });
-  assert.ok(sessionMenu());
+  // Escape leaves the title as it was, and a name left as it was writes nothing.
+  fireEvent.click(await screen.findByRole("button", { name: "Before" }));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "Neither" } });
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Escape" });
+  fireEvent.click(await screen.findByRole("button", { name: "Before" }));
+  fireEvent.submit(screen.getByRole("textbox").closest("form") as HTMLFormElement);
+  assert.ok(await screen.findByRole("button", { name: "Before" }));
   assert.equal(writes.length, 1);
+  // Another reader sees the words, with nothing to press.
+  rerender(<SessionTitle thread={before} title="Before" canManage={false} onUpdated={() => {}} />);
+  assert.equal(screen.queryByRole("button"), null);
+  assert.ok(screen.getByText("Before"));
   fetch.restore();
 });
 
@@ -1034,10 +863,12 @@ test("the header's place says where the session started and who sent it, once, w
       sender="Ana"
     />,
   );
-  const line = screen.getByTestId("session-place");
-  assert.equal((line.textContent ?? "").match(/Slack DM/g)?.length, 1);
-  assert.match(line.textContent ?? "", /from Ana/);
-  assert.equal(within(line).queryByRole("link"), null);
+  const mark = screen.getByRole("link");
+  assert.equal(mark, screen.getByTestId("session-place"));
+  assert.equal(mark.textContent, "", "one quiet mark, with its words in its name");
+  const name = mark.getAttribute("aria-label") ?? "";
+  assert.equal(name.match(/Slack DM/g)?.length, 1);
+  assert.match(name, /from Ana/);
 });
 
 test("Details separates the latest subagent window from rolled-up usage and individual calls", async () => {

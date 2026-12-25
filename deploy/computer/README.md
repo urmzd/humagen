@@ -1,8 +1,13 @@
 # Private computer image
 
-Build this workload from the repository root. Register the resulting image
-through the workspace's approved registry and select it when starting a
-computer. The image must be pinned by digest on the sandbox host. The SDK
+Every release publishes this image as `ghcr.io/urmzd/humagen-computer` under
+its own tag. Set it as `sandbox.docker.computers_image` and every computer
+people have by joining a session runs it
+([Give computers a browser](../../docs/guides/computers.md#give-computers-a-browser)).
+
+To change it, build it from the repository root. A workspace can also add an
+image through an approved registry and select it when starting a computer; that
+one is pinned by digest on the sandbox host. The SDK
 starts the container with a read-only root, writable `/tmp` and `/work`,
 and runs commands as the workload user. There is no host display mount,
 published port or remote desktop service to configure.
@@ -48,6 +53,7 @@ depends on the isolation driver and effective policy.
 browser open https://example.org/
 browser tabs
 browser snapshot
+browser controls
 browser type '#query' 'example'
 browser click 'button[type=submit]'
 browser screenshot /work/result.png
@@ -56,8 +62,15 @@ browser screenshot /work/result.png
 Use `browser --tab ID snapshot` to select a particular page by the ID
 printed by `browser tabs`. The default is Chromium's first page in the list.
 Navigation and page updates can finish after a command returns. Snapshot
-prints up to 16,000 characters of page text. Downloads go to `/work`.
+prints up to 16,000 characters of page text. Controls prints what the page
+offers to press or fill in, up to 200, each as a CSS selector, a tab and its
+label. It never prints what is typed in a field. Downloads go to `/work`.
 A screenshot file alone does not send an image to a model.
+
+`browser record demo.toml DIRECTORY` films the web scenes of an
+[anyshot](https://github.com/urmzd/anyshot) config, a GIF each, in a window of
+its own with the profile's sign-ins. It starts `[server].command` and stops it
+after. See [Ask for a demo](../../docs/guides/demos.md).
 
 ## Isolation
 

@@ -1,6 +1,8 @@
 import type { TaskStatus } from "@humagen/core";
 import type { PrimitiveProps } from "@humagen/primitives";
 import { useEffect, useRef, useState } from "react";
+import { CodeText } from "./CodeText";
+import { languageOf, lineTokens, useHighlight } from "./highlight";
 import {
   BanIcon,
   CheckCircleIcon,
@@ -111,7 +113,7 @@ export function foldedLines(
   return out;
 }
 
-/** Code with a file/language header, copy, and a fold for long excerpts. */
+/** Code with a file/language header, syntax colour, copy, and a fold for long excerpts. */
 export function CodeBlock({
   text,
   language,
@@ -125,9 +127,12 @@ export function CodeBlock({
    */
   wrap?: boolean;
 }) {
-  const lines = text.replace(/\n$/, "").split("\n");
+  const body = text.replace(/\n$/, "");
+  const lines = body.split("\n");
   const [expanded, setExpanded] = useState(false);
   const folded = foldedLines(lines, wrap);
+  // A value to read is words, not code. A fence says its language; a file's name says its own.
+  const colours = useHighlight(body, wrap ? undefined : languageOf(language) ? language : title);
   const shown = folded && !expanded ? folded : lines;
   return (
     <figure
@@ -176,7 +181,9 @@ export function CodeBlock({
                 >
                   {i + 1}
                 </span>
-                <span className="whitespace-pre pr-4">{line || " "}</span>
+                <span className="whitespace-pre pr-4">
+                  <CodeText text={line} tokens={lineTokens(colours, i, line)} />
+                </span>
               </span>
             ),
           )}

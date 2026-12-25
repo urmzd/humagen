@@ -74,9 +74,9 @@ func TestAGitHubPullRequestIsOneSessionForThePeopleWhoAsked(t *testing.T) {
 	r.raise(t, first)
 	run, th := filedRun(t, p, r, first)
 	switch {
-	case th.Session.Parent != pull || th.Session.Agent != "docs" || th.Session.Label != "home:Launch":
+	case th.Session.Parent != pull || th.Session.Agent != "docs" || th.Session.Label != "home:github-acme-handbook":
 		t.Fatalf("the session is %+v, want docs's under %s", th.Session, pull)
-	case th.Visibility != threads.Private || th.CreatedBy != "ana" || th.Project != "Launch" || th.Channel != "general":
+	case th.Visibility != threads.Private || th.CreatedBy != "ana" || th.Project != "github-acme-handbook" || th.Channel != "general":
 		t.Fatalf("the session is %s, by %q, filed at %q #%s", th.Visibility, th.CreatedBy, th.Project, th.Channel)
 	case th.Surface == nil || th.Surface.Client != "gh" || th.Surface.Channel != "acme/handbook" || th.Surface.TS != "pull/12":
 		t.Fatalf("the session's surface is %+v", th.Surface)

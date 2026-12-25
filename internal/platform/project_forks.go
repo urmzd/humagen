@@ -375,6 +375,7 @@ func (p *Platform) copyProjectFork(ctx context.Context, who auth.Principal, reco
 			config.Kind = projects.Team
 		}
 		config.PersonalOwner = ""
+		config.MadeFor = nil // the place keeps the project it has
 		config.Archived = false
 		config.Managed = ""
 		config.FileOwns = nil
@@ -542,7 +543,7 @@ func (p *Platform) planProjectArchive(ctx context.Context, who auth.Principal, i
 	}
 	through := ""
 	for _, turn := range p.turnsOf(who.Tenant, source) {
-		if turn.Message != nil {
+		if turn.Message != nil && turn.Message.DeletedAt == nil {
 			through = turn.Message.ID
 		}
 		if turn.Run != nil && turn.Run.Status.Terminal() && p.Seer(who).Run(*turn.Run) {

@@ -67,7 +67,7 @@ function SheetBar({ className, children, ...props }: React.ComponentProps<"div">
     <div
       data-slot="sheet-bar"
       className={cn(
-        "flex min-h-16 shrink-0 items-center justify-between gap-3 border-aui-border border-b px-5 py-3 lg:h-[var(--humagen-header-h,4.5rem)] lg:min-h-0",
+        "flex min-h-14 shrink-0 items-center justify-between gap-3 border-aui-border border-b px-5 py-2 lg:h-[var(--humagen-header-h,3.5rem)] lg:min-h-0",
         className,
       )}
       {...props}

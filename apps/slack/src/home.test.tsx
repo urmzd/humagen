@@ -358,7 +358,7 @@ test("an agent's draft waits in Needs you, counted as humagen counts it, and is 
   assert.match(rows[1] ?? "", /^\*Ana\* mentioned you in #renewals/);
   // Two need her, and both are shown: nothing more is counted.
   const text = JSON.stringify(blocks);
-  assert.ok(!text.includes("more in the inbox"), text);
+  assert.ok(!text.includes("more in Notifications"), text);
   assert.ok(!text.includes("<!here>"), "its words ping nobody");
   const news = under(blocks, defaultCopy.home.whatsNew);
   assert.deepEqual(
@@ -389,7 +389,7 @@ test("however much news is newer, Needs you shows what needs her and agrees with
   assert.equal(rows.length, 1, JSON.stringify(rows));
   assert.match(rows[0] ?? "", /^\*Ana\* mentioned you in #renewals/);
   const text = JSON.stringify(blocks);
-  assert.ok(!text.includes("more in the inbox"), "one needs her, and it is shown");
+  assert.ok(!text.includes("more in Notifications"), "one needs her, and it is shown");
   assert.ok(
     w.humagen.inboxQueries.some((q) => q.needs === true && !q.kind),
     JSON.stringify(w.humagen.inboxQueries),

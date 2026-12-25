@@ -790,6 +790,42 @@ test("External references: the row counts linked Slack channels; its sheet names
   await waitFor(() => assert.deepEqual(deletes, ["slack-c0123"]));
 });
 
+test("External references names the place a project was made for, with no way to remove it", async () => {
+  const cases = [
+    [{ provider: "slack", id: "T0ACME/C0123", name: "#releases" }, "#releases in Slack"],
+    [{ provider: "slack", id: "T0ACME/C0123", private: true }, "#C0123 in Slack"],
+    [{ provider: "github", id: "acme/app", name: "Acme/App" }, "Acme/App on GitHub"],
+  ] as const;
+  for (const [made_for, said] of cases) {
+    open(
+      { ...globexDetail, project: { ...globexDetail.project, actions: [], made_for } },
+      {
+        routes: {
+          "GET /api/v1/projects/Globex/channels": () => ({ channels: [] }),
+          "GET /api/v1/clients": () => ({ clients: [], caps: { max: 10, max_per_surface: 5 } }),
+        },
+      },
+    );
+    const references = await row("External references");
+    await within(references).findByText(said);
+    fireEvent.click(within(references).getByRole("button", { name: "View External References" }));
+    const sheet = await screen.findByRole("dialog", { name: "External references" });
+    within(sheet).getByText(said);
+    within(sheet).getByText(/^Linked automatically\./);
+    assert.equal(within(sheet).queryByRole("button", { name: /^Remove/ }), null);
+    cleanup();
+  }
+  // The project an app's channels are kept under is no one channel's.
+  open(
+    {
+      ...globexDetail,
+      project: { ...globexDetail.project, made_for: { provider: "slack", id: "T0ACME" } },
+    },
+    { routes: { "GET /api/v1/projects/Globex/channels": () => ({ channels: [] }) } },
+  );
+  assert.equal(within(await row("External references")).queryByText(/in Slack/), null);
+});
+
 test("External references links a channel by an address copied from Slack, through the app in its workspace", async () => {
   const posts: unknown[] = [];
   open(globexDetail, {

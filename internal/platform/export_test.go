@@ -19,6 +19,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
@@ -127,8 +128,8 @@ func (p *Platform) CallToolApproval(req runtime.Request, args map[string]any) (n
 // LandFor is who answers an untagged message a client raised where nothing
 // names an agent to, as stamp asks, in the client's home.
 func (p *Platform) LandFor(ctx context.Context, c clients.Client, text string) ([]Answerer, error) {
-	project, channel, _ := p.filedFor(c.Tenant, c, "")
-	return p.landFor(ctx, c, p.clientPlace(c, project, channel, ""), text)
+	h := c.HomeOf()
+	return p.landFor(ctx, c, p.clientPlace(c, h.Project, h.Channel, ""), text)
 }
 
 // DelayRecord holds every run between being accepted and being recorded, as
@@ -374,4 +375,18 @@ func NativeProvider(provider string) string { return nativeRef([]string{"web_sea
 // tools, the rule a person's memory learns from it by.
 func (p *Platform) UsedOutsideTools(ctx context.Context, run runs.Run) bool {
 	return p.usedOutsideTools(ctx, run)
+}
+
+// PlaceProject makes the project of a client's Slack channel or repository,
+// as its first message does, and returns its name.
+func (p *Platform) PlaceProject(tenant, client, provider, id string) (string, error) {
+	c, err := p.Clients.Get(tenant, client)
+	if err != nil {
+		return "", err
+	}
+	if provider == projects.PlaceSlack {
+		resource, _ := slackResource(id)
+		return p.filedOutside(c, resource, p.slackChannelPlace(c, SurfaceRef{Channel: id}, "", projects.OpenAsParent), true).project, nil
+	}
+	return p.repositoryFiled(c, repositoryResource(id), "", "", true).project, nil
 }

@@ -1100,6 +1100,11 @@ func (p *Platform) PostMessage(ctx context.Context, who auth.Principal, id strin
 		return Posted{}, err
 	}
 	mentions = p.sideTags(th, p.checkTags(who.Tenant, tree, th.Project, mentions))
+	if on != nil && on.ref.Edited != "" {
+		out, err := p.revise(ctx, person, tree, th, threads.Revision{By: by, Text: text, EditID: on.ref.Edited, Mentions: mentions, Again: !in.PostOnly}, surfaceID, clientOf(in.ActAs), keeps, sees)
+		out.Refused = append(out.Refused, unmapped...)
+		return out, err
+	}
 	msg := threads.Message{By: by, Name: name, Text: text, Mentions: mentions, Via: via, Prev: prev, SurfaceID: surfaceID, Spoken: in.Spoken, ForceAsk: in.ForceAsk, Heard: in.heard && on != nil, FromSession: in.from}
 	if on != nil && len(in.Uploads) > 0 {
 		return Posted{}, fmt.Errorf("%w: surface files cannot be mixed with inline uploads", threads.ErrInvalid)
@@ -1299,6 +1304,12 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 		}
 		th = cur
 	}
+	if slices.Contains(th.Retracted, m.ID) {
+		// Its author deleted it between its posting and now.
+		out := p.posted(tenant, th, m)
+		out.Rule, out.Reason = threads.RulePostOnly, "This message was deleted, so nothing was started."
+		return out, nil
+	}
 	if (th.Fork != nil || th.Import != nil || th.Session != nil) && !p.SeesThread(poster, th.ID) {
 		return Posted{}, threads.ErrNotFound
 	}
@@ -1421,7 +1432,7 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 			// agent answers.
 			startCtx = withDeciding(startCtx, th.Answering())
 		}
-		started, err := p.answerMessage(startCtx, tenant, th, m, via, agent, d.Among, routedBy, actor, answerTagID(th.ID, m.ID, agent), keeps, sees)
+		started, err := p.answerMessage(startCtx, tenant, th, m, via, agent, d.Among, routedBy, actor, answerTagID(th.ID, revisionID(m), agent), keeps, sees)
 		for _, run := range started {
 			out.Runs = append(out.Runs, run)
 			answered = append(answered, threads.Participant{Kind: threads.Agent, Name: run.Agent, AddedBy: m.By})
@@ -1596,8 +1607,9 @@ func (p *Platform) posted(tenant string, th threads.Thread, m threads.Message) P
 	return out
 }
 
-// answerTagID names the run of one agent answering one message, so a post
-// that is retried joins the run it started.
+// answerTagID names the run of one agent answering one message, as it was
+// last asked (revisionID), so a post that is retried joins the run it
+// started.
 func answerTagID(thread, message, agent string) string {
 	return "thread-" + thread + "-" + message + "-" + agent
 }
@@ -1654,13 +1666,13 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 	if routed != "" {
 		meta[runs.MetaRouted] = routed
 	}
-	// Whether the session was handed off is read here once: the body below
+	// Whether the session was handed off (sentTheRoom) is read here once: the body below
 	// and admission (Invoke) both follow it, so a run sent its words alone
 	// always carries its agent's transcript.
 	// A session whose agent's transcript holds a person's own layers, read
 	// now by more than that person, is answered as one handed off is, so
 	// no one is sent that transcript (personalTranscriptShared).
-	handedOff := th.Session != nil && (th.Handoffs > 0 || p.personalTranscriptShared(tenant, th, actor.User))
+	handedOff := th.Session != nil && p.sentTheRoom(tenant, th, actor.User)
 	invokeCtx := ctx
 	if th.Session != nil {
 		invokeCtx = withHandedOff(ctx, handedOff)
@@ -1727,9 +1739,9 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 			return room()
 		}
 		// The room's transcript carries the commands run before the
-		// message; an agent sent its words alone is sent those commands
-		// ahead of them.
-		words := p.commandsFor(tenant, th, m)
+		// message, and what each message says now; an agent sent its words
+		// alone is sent those commands and edits ahead of them.
+		words := p.commandsFor(tenant, th, m, agent)
 		if threads.Side(th) && first() {
 			words = sideOpening(p.NameOf(tenant, th.CreatedBy)) + "\n\n" + words
 		}
@@ -1755,6 +1767,10 @@ func (p *Platform) answerDirect(ctx context.Context, tenant string, th threads.T
 		if note := fromSessionNote(m); note != "" {
 			body = note + "\n\n" + body
 		}
+		if m.Revision > 0 {
+			body = revisedNote + "\n\n" + body
+		}
+		body += channelContext(ctx)
 		text := body
 		if hints := p.entryHintsFor(ctx, tenant, th.Project, a.agent, m.Text, sees, th.ID); hints != "" {
 			text = hints + "\n\n" + text
@@ -1900,9 +1916,16 @@ func (p *Platform) messagesBefore(tenant string, th threads.Thread, rm room, m t
 		}
 	}
 	for _, msg := range path[:len(path)-1] {
-		out = append(out, threads.MessageTurn(msg))
+		// One its author deleted is left out, and so is what answered it. A
+		// follow-up to that answer is someone's own words, and stays.
+		gone := msg.DeletedAt != nil
+		if !gone {
+			out = append(out, threads.MessageTurn(msg))
+		}
 		for _, r := range rm.answers[msg.ID] {
-			out = append(out, threads.RunTurn(r))
+			if !gone {
+				out = append(out, threads.RunTurn(r))
+			}
 			out = append(out, rm.after(r.ID, m.At)...)
 		}
 	}
@@ -1913,11 +1936,15 @@ func (p *Platform) runsBefore(tenant string, th threads.Thread, rm room, path []
 	var out []threads.Turn
 	if head := path[0]; depth > 0 && strings.HasPrefix(head.Prev, "m-") {
 		if m, err := p.Threads.Message(tenant, th.ID, head.Prev); err == nil {
-			out = append(p.messagesBefore(tenant, th, rm, m, depth-1), threads.MessageTurn(m))
+			if out = p.messagesBefore(tenant, th, rm, m, depth-1); m.DeletedAt == nil {
+				out = append(out, threads.MessageTurn(m))
+			}
 		}
 	}
 	for _, r := range path {
-		out = append(out, threads.RunTurn(r))
+		if !retractedRun(th, r) {
+			out = append(out, threads.RunTurn(r))
+		}
 	}
 	return out
 }
@@ -2663,11 +2690,15 @@ func turnPage(all []ThreadTurn, before string, limit int) ([]ThreadTurn, string,
 // turnsOf is every turn of a thread, in the order they were made: each
 // message by when it was posted, each run by when it was accepted, a
 // message ahead of the runs that answer it. A thread started from an
-// announcement starts with it, as it stands now.
+// announcement starts with it, as it stands now. A message its author
+// deleted keeps its place and says nothing, and what answered it is left out.
 func (p *Platform) turnsOf(tenant string, th threads.Thread) []ThreadTurn {
 	var out []ThreadTurn
 	if turns, err := p.Runs.Conversation(tenant, th.ID); err == nil {
 		for _, r := range turns {
+			if retractedRun(th, r) {
+				continue
+			}
 			out = append(out, ThreadTurn{Kind: TurnRun, Run: &r})
 		}
 	}
@@ -2916,6 +2947,11 @@ func withRecord(sum *ThreadSummary, rec threads.Summary) {
 	sum.Source = threadSource(rec.Thread)
 	if rec.Title != "" {
 		sum.Title, sum.Named, sum.TitleSource = rec.Title, true, rec.TitleSource
+	}
+	if len(rec.Retracted) > 0 {
+		// The run index's latest words may be a deleted message's, or what
+		// answered it.
+		sum.Last, sum.LastBy, sum.LastAgent = "", "", false
 	}
 	if rec.UpdatedAt.After(sum.UpdatedAt) {
 		sum.UpdatedAt = rec.UpdatedAt

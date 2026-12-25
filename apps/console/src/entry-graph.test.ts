@@ -172,11 +172,14 @@ function chain(seen: Map<string, string>, file: string): string {
  * themselves (StripEdges.tsx) are read with the panes.
  * Raised by 10 kB for the phone shell, which every page draws: the tab bar
  * (PhoneTabs.tsx), a session's Back, the floating header and its styles, and
- * the places as Inbox and Customize with their tabs (workspace-navigation.ts),
+ * the places as Notifications and Customize with their tabs (workspace-navigation.ts),
  * and the company's logo in the sidebar (BrandMark.tsx).
- * Inbox's own tabs (InboxTabs.tsx) and the context ring are read on demand.
+ * Notifications' own tabs (InboxTabs.tsx) and the context ring are read on demand.
+ * Raised by 4 kB for the notifications beside the sidebar (DES-189): the bell
+ * that opens them (2 kB of it), where they stand and their column (App.tsx, Sidebar.tsx,
+ * styles.css). The panel itself (NotificationsPanel.tsx) is read on demand.
  */
-const HOME_SOURCE_BUDGET = 948_000;
+const HOME_SOURCE_BUDGET = 952_000;
 
 // main.tsx reads the console, the update prompt and the API once the branding is in.
 const main = join(src, "main.tsx");

@@ -72,13 +72,17 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	}
 	var personal projects.Project
 	if p.cfg.RequirePrimaryPerson {
-		if ref.PublicContext != "" || !directMessage(ref.Channel) {
-			return p.publicSlackReply(ctx, who, c, in)
+		if directMessage(ref.Channel) {
+			in.ActAs, personal, err = p.primarySlackDM(who, c, ref, in.ActAs)
+		} else {
+			in.ActAs, err = p.primarySlackChannel(who, c, ref, in.ActAs)
 		}
-		in.ActAs, personal, err = p.primarySlackDM(who, c, ref, in.ActAs)
 		if err != nil {
 			return SessionView{}, false, err
 		}
+	}
+	if err := checkChannelContext(ref); err != nil {
+		return SessionView{}, false, err
 	}
 	post := MessageInput{Text: in.Text, ActAs: in.ActAs, Surface: &ref, PostOnly: in.PostOnly, ForceAsk: in.ForceAsk, heard: in.Listen}
 	person, err := p.poster(who, in.ActAs)
@@ -114,6 +118,7 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 				return SessionView{}, false, ErrNotListening
 			}
 		}
+		p.joinPlace(person, c, ref, th)
 		// Who may post is checked before the root's people or audience
 		// change, so a message that is not taken keeps nothing, and before
 		// a listened reply is asked about, so a refused one spends nothing.
@@ -126,7 +131,7 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 			post.PostOnly = post.PostOnly || whoAnswersFor(th, c.ID, true) == threads.AnswersNamed || !p.callsFor(ctx, who.Tenant, th, c.DefaultAgent, in.Text)
 		}
 		if !adopted && vis == threads.Private && ref.Audience != nil && len(ref.Audience.Members) > 0 {
-			if err := p.keepAudience(who.Tenant, th, people); err != nil {
+			if err := p.keepAudience(who.Tenant, th, people, ref.Audience.Partial); err != nil {
 				return SessionView{}, false, err
 			}
 		}
@@ -141,23 +146,25 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	if in.Listen {
 		return SessionView{}, false, ErrNotListening
 	}
+	if ref.Edited != "" {
+		return SessionView{}, false, errEditedNothing
+	}
 	if err := p.observeSlackChannel(c, ref.Channel); err != nil {
 		return SessionView{}, false, err
 	}
-	// Who may post is checked before a direct message is filed, so one that
-	// is not taken makes nobody a project (filedDirect).
-	if directMessage(ref.Channel) {
-		if _, _, _, _, err := p.author(who, in.ActAs); err != nil {
-			return SessionView{}, false, err
-		}
+	// Who may post is checked before the message is filed, so one that is
+	// not taken makes no project (filedDirect, filedOutside).
+	if _, _, _, _, err := p.author(who, in.ActAs); err != nil {
+		return SessionView{}, false, err
 	}
-	at, err := p.filedAt(person, c, ref.Channel)
+	at, err := p.filedAt(person, c, ref, projects.OpenUnknown)
 	if err != nil {
 		return SessionView{}, false, err
 	}
 	// A link selects a destination, but only a member can start a session
-	// there. Check before opening the root or storing its first message.
-	if at.bound {
+	// there, as in the channel's own project or the client's home. Check
+	// before opening the root or storing its first message.
+	if !directMessage(ref.Channel) {
 		if _, _, err := p.placeFor(person, at.project, at.channel); err != nil {
 			return SessionView{}, false, err
 		}
@@ -226,7 +233,9 @@ func (p *Platform) StartSurfaceSession(ctx context.Context, who auth.Principal, 
 	if personal.Name != "" && !privateSlackDMThread(th, personal.Name, person.Subject) {
 		return SessionView{}, false, ErrForbidden
 	}
-	if !started {
+	if started {
+		ctx = withChannelContext(ctx, ref)
+	} else {
 		// Another message started the root first: who may post is checked
 		// before its audience is kept, as above.
 		if err := p.mayKeepFor(who, in.ActAs, th, postNeed(post), !threads.Adopted(th) && vis == threads.Private && p.reportsMember(c, ref.Audience, person)); err != nil {
@@ -279,7 +288,6 @@ func surfaceRoot(th threads.Thread, sf threads.Surface) error {
 // is a message already posted, which starts nothing again.
 type SessionPosted struct {
 	OriginDelivery string               `json:"origin_delivery,omitempty"`
-	PublicReply    string               `json:"public_reply,omitempty"`
 	Message        SessionPostedMessage `json:"message"`
 	Runs           []runs.Run           `json:"runs"`
 	Notified       []string             `json:"notified"`
@@ -481,12 +489,11 @@ func (p *Platform) audienceOf(c clients.Client, ref SurfaceRef, person auth.Prin
 		}
 		people = []threads.Participant{owner}
 		aud.Members = []string{self}
-		machine := ""
-		if c.Slack != nil {
-			machine = c.Slack.Machine
+		if ref.Audience != nil && ref.Audience.Partial {
+			aud.Unmapped++ // whoever is not named is as unknown as a member mapped to nobody
 		}
 		for _, u := range members {
-			s, ok := p.actsFor(c, machine, u)
+			s, ok := p.slackMember(c, u)
 			if !ok || s == "" {
 				aud.Unmapped++ // reads nothing here, and the knowledge gate fails closed on it
 				continue
@@ -505,8 +512,9 @@ func (p *Platform) audienceOf(c clients.Client, ref SurfaceRef, person auth.Prin
 
 // keepAudience makes a private root's people the conversation's members
 // now: members who joined are added, people who left are removed. Its
-// agents, and the person who started it, stay.
-func (p *Platform) keepAudience(tenant string, th threads.Thread, people []threads.Participant) error {
+// agents, and the person who started it, stay. With partial, people are only
+// some of the members, so nobody is removed.
+func (p *Platform) keepAudience(tenant string, th threads.Thread, people []threads.Participant, partial bool) error {
 	want := map[string]bool{}
 	for _, pt := range people {
 		want[pt.Name] = true
@@ -519,7 +527,7 @@ func (p *Platform) keepAudience(tenant string, th threads.Thread, people []threa
 	}
 	var remove []string
 	for _, have := range th.Participants {
-		if have.Kind == threads.Person && !have.Owner && !want[have.Name] {
+		if !partial && have.Kind == threads.Person && !have.Owner && !want[have.Name] {
 			remove = append(remove, have.Name)
 		}
 	}
@@ -539,7 +547,7 @@ func (p *Platform) reportsMember(c clients.Client, a *SurfaceAudience, person au
 	}
 	self := humanSubject(person)
 	return slices.ContainsFunc(a.Members, func(u string) bool {
-		s, ok := p.actsFor(c, c.Slack.Machine, u)
+		s, ok := p.slackMember(c, u)
 		return ok && s != "" && s == self
 	})
 }

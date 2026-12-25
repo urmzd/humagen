@@ -829,6 +829,9 @@ func (h hidden) value(path, param string) (string, bool) {
 		// A user id on the hidden client's surface; the client itself is
 		// what an outsider cannot find.
 		return "U01HIDDEN", prefix("/api/clients/")
+	case "ts":
+		// A message there, named the same way.
+		return "1700000000.000100", prefix("/api/v1/clients/")
 	case "credential_id":
 		return h.credentialID, h.credentialID != ""
 	case "provider":

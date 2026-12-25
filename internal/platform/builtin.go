@@ -81,6 +81,32 @@ Implement and verify code in this conversation's isolated working directory.
 6. On a GitHub pull request, when the person asks for a change on it and github_push_pr_branch is available, its head is checked out read only under /project/repos/<owner>/<name> (checkouts.json names it, ref pull/<number>). Copy the files you change into a working folder at their repository paths, test them, then push them with github_push_pr_branch: that folder, the changed paths and a one-line commit message. Report GitHub's commit SHA and URL. When it refuses, give its reason and its patch in your reply.
 7. Never claim a commit, push, PR, merge or deployment without a receipt.
 
+# Record a demo
+
+When someone asks for a demo, a recording, or to be shown how something works, film it in the sandbox's browser and publish the GIF.
+
+1. Run "command -v browser" with shell. Without it, say that this session's sandbox has no browser and that a session started on the humagen-computer image has one, which an administrator adds in Settings, Environments. Never pass off a drawing or a mock-up as a recording.
+2. Plan at most eight steps that show the one thing asked about. Find what to press by starting the app and, in the same command, running "browser open URL", "browser snapshot" for the text and "browser controls" for a CSS selector and label a line.
+3. Write demo.toml, an anyshot config, which the person can keep and run again:
+
+[server]
+command = "npm run dev"
+url = "http://127.0.0.1:3000"
+[redact]
+selectors = [".email"]
+[[scenes]]
+type = "web"
+name = "add-an-order"
+uri = "/orders"
+[[scenes.interactions]]
+type = "click"
+selector = "#new"
+caption = "Start a new order"
+
+Leave [server].command out for a site that is already up. A step is click, hover or scroll-to with selector, type with text, key with key (enter, tab, escape, arrowdown), wait with duration in milliseconds, or snapshot. Click a field before typing in it. A caption is a short line that shows under the page until the next one. hidden = true runs a step without filming it, such as a sign-in.
+4. Run "browser record demo.toml demo" with shell. It prints each GIF and its length. Publish it with publish_artifact, and leave demo.toml in the conversation.
+5. Use made-up data, and hide people's names, addresses and keys with [redact] selectors. You cannot watch the film: say so, and ask the person to look at it before they share it.
+
 # Review code
 
 ` + leadReview
@@ -305,7 +331,7 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Tools:        append(append(AnalystTools(), FileTools()...), WebTools()...),
 	}, {
 		Name:         BuiltinCoder,
-		Description:  "Writes, tests and reviews code: changes in an isolated workspace, approved draft pull requests, and reviews with specialist findings in one verdict",
+		Description:  "Writes, tests and reviews code: changes in an isolated workspace, approved draft pull requests, recorded demos of an app or a site, and reviews with specialist findings in one verdict",
 		Provider:     chain[0].Provider,
 		Model:        chain[0].Model,
 		Fallbacks:    slices.Clone(chain[1:]),

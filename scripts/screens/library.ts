@@ -574,7 +574,7 @@ export function libraryScreens(call: Call): Screen[] {
     {
       name: "you-notifications",
       path: "/you/notifications",
-      act: (page) => heading(page, "Notifications"),
+      act: (page) => heading(page, "Notification Settings"),
     },
     {
       name: "you-privacy",
@@ -756,7 +756,7 @@ export function libraryScreens(call: Call): Screen[] {
         await heading(page, "Notifications");
         const control = page.getByRole("group", { name: views.label, exact: true });
         const inbox = control.getByRole("button", { name: new RegExp(`^${views.inbox}`) });
-        assert.equal(await inbox.getAttribute("aria-pressed"), "true", "the Inbox is the default");
+        assert.equal(await inbox.getAttribute("aria-pressed"), "true", "Current is the default");
         for (const name of [views.hidden, views.done])
           await control.getByRole("button", { name: new RegExp(`^${name}`) }).waitFor();
         const unread = page.getByRole("button", { name: views.unread, exact: true });

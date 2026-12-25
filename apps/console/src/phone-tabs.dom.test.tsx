@@ -32,15 +32,15 @@ function bar(path: string, can: (permission: string) => boolean = () => true, in
   return went;
 }
 
-test("a phone reaches every place from the bottom edge, and Inbox says how many wait", () => {
+test("a phone reaches every place from the bottom edge, and the bell says how many wait", () => {
   const went = bar("/sessions", () => true, 3);
   const tabs = within(screen.getByRole("navigation", { name: "Places" }));
   assert.deepEqual(
     tabs.getAllByRole("link").map((a) => a.getAttribute("aria-label")),
-    ["Sessions", "Inbox, 3 waiting", "Projects", "Library", "Customize"],
+    ["Sessions", "Notifications, 3 waiting", "Projects", "Library", "Customize"],
   );
   assert.equal(tabs.getByRole("link", { name: "Sessions" }).getAttribute("aria-current"), "page");
-  fireEvent.click(tabs.getByRole("link", { name: "Inbox, 3 waiting" }));
+  fireEvent.click(tabs.getByRole("link", { name: "Notifications, 3 waiting" }));
   assert.deepEqual(went, [{ page: "alerts" }]);
 });
 

@@ -29,11 +29,11 @@ import (
 // run.ceilings.credentials. A DM files in their Personal project, so
 // workspace.run.personal_accounts grants it their accounts too.
 //
-// Nothing else on Slack starts a run that acts for them: a group DM, a
-// private channel and a public channel get the shared reply, which has no
-// tools; a Slack Connect member asking in a shared channel, a DM from a
-// Slack user nobody linked or linked only in another team, and a DM the app
-// reports as anything but a direct message are refused.
+// Nowhere else on Slack does a run have those tools: a group DM, a private
+// channel and a public channel each keep a conversation in the channel's own
+// project, without them; a Slack Connect member asking in a shared channel, a
+// DM from a Slack user nobody linked or linked only in another team, and a DM
+// the app reports as anything but a direct message are refused.
 func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 	ctx := t.Context()
 	st := state.NewMemory()
@@ -65,7 +65,10 @@ func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.Close() })
+	t.Cleanup(func() {
+		p.titling.Wait() // naming sends through the transport the guard's fake puts back
+		_ = p.Close()
+	})
 	host = p
 	machine := SlackAppMachine(team)
 	c, err := p.ApplySlackApp(ctx, tenant, "file", SlackApp{Team: team, Machine: machine})
@@ -172,9 +175,10 @@ func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 		t.Fatalf("with a project grant: %d tools, %v; want her %d", n, err, len(server.Tools))
 	}
 
-	// Nowhere else on Slack does a run act for her. The server cannot tell
-	// a Slack Connect channel from a private one by its id: what it can see
-	// is a sender linked only in another team, who is refused below.
+	// Nowhere else on Slack does a run have her tools, not even while nobody
+	// else is known to be there. The server cannot tell a Slack Connect
+	// channel from a private one by its id: what it can see is a sender
+	// linked only in another team, who is refused below.
 	for _, c := range []struct {
 		name, channel, public string
 	}{
@@ -184,8 +188,14 @@ func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			view, err := ask(user, c.channel, "1700000000.000300", c.public, nil)
-			if err != nil || view.Posted == nil || view.Posted.PublicReply == "" || len(view.Posted.Runs) != 0 || view.Thread.ID != "" {
-				t.Fatalf("got %+v, %v; want the shared reply, with no run", view.Posted, err)
+			if err != nil || view.Posted == nil || len(view.Posted.Runs) != 1 || view.Project == personal {
+				t.Fatalf("got %+v, %v; want a run in the channel's project", view.Posted, err)
+			}
+			run := view.Posted.Runs[0]
+			req := runtime.Request{Tenant: tenant, RunID: run.ID, Origin: runs.OriginAPI, Meta: wire.Meta(run.Tag())}
+			req.Definition.Spec.Tools = []string{personToolsGrant}
+			if group, err := p.personalToolGroup(ctx, req, PersonActor(owner), false); !errors.Is(err, errNotAlone) || len(group.Tools) != 0 {
+				t.Fatalf("her %d tools reached a shared place: %v", len(group.Tools), err)
 			}
 		})
 	}

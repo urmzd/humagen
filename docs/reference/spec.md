@@ -227,9 +227,11 @@ spec:
       insecure_development_runtime: false   # true accepts runc; without it runc is refused
       image: python:3.13-alpine           # the shell and the file tools; needs sh and sleep
       connectors_image: node:22-alpine    # stdio MCP servers; empty is image
+      computers_image: ghcr.io/urmzd/humagen-computer:v0.335.0   # people's own computers, with a browser; empty is image, which has none
       image_registries: [ghcr.io]   # where a workspace may add images of its own; empty allows none
       computer_classes:    # optional sizes for interactive computers
         - {name: development, cpu_millis: 2000, memory_mib: 4096, disk_mib: 1024, pids: 512}
+      default_computer_class: development   # the size of a computer nobody chose a size for; empty is 512 MiB, too small for most sites
       work_root: ""         # empty is humagen/sandbox in the user cache directory
       host: ""              # a sandbox host's daemon: tcp://, ssh:// or unix://. Empty is the local daemon
       tls_dir: ""           # with a tcp:// host: ca.pem, cert.pem and key.pem
@@ -419,8 +421,17 @@ credential, pinned to the digest it resolved to, and started once to prove it
 has `sh` and `sleep`. Sessions run the digest, so every sandbox host runs the
 same bytes, and the server pulls every ready image again when it starts.
 
+**People's own computers** run `computers_image` when the session chose no
+image. Browser and Desktop need the display helper in it, which `image` seldom
+has: without it those two tabs say that the computer has no display, and only
+Terminal and Files work. Every release publishes one,
+`ghcr.io/urmzd/humagen-computer`, under its own tag. Runs keep `image`. The
+Docker daemon pulls it when the first computer starts, so the daemon needs
+access to the registry.
+
 The Docker slot can offer up to 16 `computer_classes` to people who start
-another computer. The one a person has by joining a session uses the default. Choose a unique name of up to 32 lowercase ASCII letters,
+another computer. `default_computer_class` names the one a computer gets when
+nobody chose, as the one a person has by joining a session. Choose a unique name of up to 32 lowercase ASCII letters,
 digits and hyphens, starting with a letter. The name `default` is reserved.
 Each class sets `cpu_millis` (100 to 64000, where 1000 is one CPU),
 `memory_mib` (64 to 131072), `disk_mib` (16 to 65536 for temporary space
@@ -431,8 +442,11 @@ hold at most half of `max`, rounded down, and the rest stay free for runs.
 Past that a new computer waits its turn and starts by itself when one stops.
 A `max` of 1 leaves no room for computers, so they are refused (409). The
 `kubernetes` sandbox shares its `max` the same way. Omit `computer_classes` to offer only the SDK default.
-An omitted class uses the existing limits of one CPU, 512 MiB memory,
-256 MiB temporary space and 256 processes and threads. Ordinary runs
+With no class a computer has one CPU, 512 MiB memory, 256 MiB temporary space
+and 256 processes and threads. That is enough for a terminal and not for a
+browser: Chromium with one small page uses about 330 MiB, and a page that
+holds another 150 MB ends the computer. Give `default_computer_class` at least
+1536 MiB where people use Browser. Ordinary runs
 keep their existing limits. A class does not grant network or file access.
 
 Taking a registry out of `image_registries` stops every image from it, from
@@ -2110,7 +2124,7 @@ Humagen's environment reaches it.
 surface: its name (`app_name`, else the workspace's or deployment's
 `display_name`), `command`, `description`, `background_color`,
 `command_description` and `command_usage_hint`, each Humagen's when left out.
-The default bot uses `channels:read` to read the current public channel’s name, topic and purpose on a mention.
+The default bot uses `channels:read` to read the public channel’s name, topic and purpose when someone asks there.
 `code_channels: true` adds the code channels feature and the
 `code_channels:manage` and `groups:read` scopes to that
 manifest, and starts the app with `SLACK_CODE_CHANNELS=1`. It is off unless

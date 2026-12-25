@@ -2440,6 +2440,8 @@ not selected. Absent when none is selected.
   who_answers?: WhoAnswersMode;
   /** How often a session was handed to another agent (POST /api/v1/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation. */
   handoffs?: number;
+  /** The messages whose authors deleted them on its surface. What answered them is shown to nobody, and every agent answering the conversation is sent it as it stands now. */
+  retracted?: string[];
   surface?: ThreadSurface;
   /** The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message. */
   addressed?: boolean;
@@ -2776,8 +2778,14 @@ export interface ThreadMessage {
   spoken?: boolean;
   /** A message on a surface that addressed nobody, read because the thread listens to its poster, such as a Slack reply with no mention of the app. Unless it tags an agent its answer does not change the thread's `listener`. */
   heard?: boolean;
-  /** When its author last corrected a spoken message's words. */
+  /** When its author last changed its words, by correcting a spoken message or editing it on its surface. */
   edited_at?: string;
+  /** The surface's own id for its last edit there, such as a Slack edit's ts. */
+  edit_id?: string;
+  /** How many times an edit had it answered again. Absent is none. */
+  revision?: number;
+  /** When its author deleted it on its surface. It keeps its place and says nothing, and the runs that answered it are not shown. */
+  deleted_at?: string;
   command?: ThreadCommand;
   handoff?: ThreadHandoff;
   /** The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/v1/sessions/{id}/who-answers). It started no run, and its text says the same. */
@@ -3261,7 +3269,9 @@ channel, the thread's ts and the message's own. Only the credential
 the client names as its `slack.machine` sends one, with `act_as` of
 that client. The thread is found by its surface, or started and filed
 where the platform says: the channel the Slack channel is bound to,
-shared, or else the client's home; and for a direct message or the
+or the project a link names; else the project made for the Slack
+channel by the first message there (`made_for`), and the client's
+home once that one is archived; and for a direct message or the
 assistant pane, the sender's Personal project, private to them. The text is Slack's own: the app's mention is
 dropped, a mapped bot or person is their tag, and anyone else is
 plain and refused. A thread under an announcement the client posted
@@ -3276,13 +3286,40 @@ export interface SurfaceRef {
   ts: string;
   /** The message's own ts, which makes a second post of it change nothing. Absent is `ts`. */
   message?: string;
-  /** Public Slack context verified by the embedded app. Under primary sign-in the server replies without creating a session. */
+  /** The ts of an edit, when its author changed the message after it was
+posted: `text` replaces what the message says. It is answered again,
+and whatever is still answering the old words stops first; with
+`post_only` only its words change. A message still waiting to be
+answered is answered once, with the new words. The same edit, or an
+older one, changes nothing. 404 when the server never had the message.
+ */
+  edited?: string;
+  /** What people last said in the public channel around a message that
+starts a thread there. The runs that message starts read it as
+untrusted background. It is kept as nobody's message, and is
+read only with an `audience` of `public_channel`.
+ */
   public_context?: string;
+  /** What the channel is called on Slack, without its `#`. The project
+made for a channel nobody linked is named after it.
+ */
+  channel_name?: string;
   /** The app's own bot user id, whose mention is not a tag. */
   app_user?: string;
   audience?: SurfaceAudience;
   /** Slack's short-lived token for acting for the person in this turn. Accepted and never kept or passed on. */
   action_token?: string;
+}
+
+/** What deleting a message on a client's surface left here. */
+export interface SurfaceRetraction {
+  session: string;
+  /** The message's id in the conversation, where it keeps its place and says nothing (`deleted_at`). */
+  message: string;
+  /** The conversation is archived. */
+  archived: boolean;
+  /** The runs that answered the message, which nobody is shown any more. */
+  runs: string[];
 }
 
 /** Who is in the Slack conversation a message was asked in. A root
@@ -3297,6 +3334,11 @@ export interface SurfaceAudience {
   type: "public_channel" | "private_channel" | "mpim" | "im";
   /** The conversation's members by Slack user id, for a private channel or a group direct message. */
   members?: string[];
+  /** `members` are only the ones the app knows of, such as the person
+asking, because Slack would not list them or there are too many.
+Those named join, and nobody is taken out for not being named.
+ */
+  partial?: boolean;
 }
 
 /** What one message posted to a session did, as a chat surface's root session or the console posts it. */
@@ -3309,8 +3351,6 @@ export interface SessionPosted {
   rule: string;
   reason?: string;
   origin_delivery?: "pending" | "sent" | "blocked" | "unconfirmed" | "connect";
-  /** A tool-free reply for the public Slack thread. No session or run was created. */
-  public_reply?: string;
   /** The message was already posted; nothing started again. */
   repeated?: boolean;
 }
@@ -3504,6 +3544,25 @@ export interface ProjectKindSpec {
   like: "team" | "account";
 }
 
+/** The Slack channel or GitHub repository a project was made for, by the
+first message someone sent there while nobody had linked it to a
+project. What starts there is filed in this project until someone
+links the place elsewhere, or archives the project.
+ */
+export interface ProjectMadeFor {
+  provider: "slack" | "github";
+  /** The place as its provider names it: a Slack team and channel
+(`T0TEAM/C0TEAM`), or a repository in lower case (`acme/app`). A
+Slack team alone, or none on GitHub, is the project the others
+are kept under.
+ */
+  id?: string;
+  /** What it is called there, such as `#releases` or `acme/app`. */
+  name?: string;
+  /** Not everyone in the workspace can open it there, so the project is read by its members alone. */
+  private?: boolean;
+}
+
 /** What an account project records about its customer. */
 export interface ProjectAccount {
   customer?: string;
@@ -3525,6 +3584,7 @@ export interface Project {
   fork?: ProjectFork;
   /** Immutable human subject for a server-provisioned personal project. */
   personal_owner?: string;
+  made_for?: ProjectMadeFor;
   name: string;
   /** What people see. Shown instead of the name when set. */
   title?: string;

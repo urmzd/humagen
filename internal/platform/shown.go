@@ -135,6 +135,9 @@ func (n Names) mention(m inbox.Message) inbox.Message {
 		if err != nil {
 			continue
 		}
+		if posted.DeletedAt != nil {
+			part.Excerpt = ""
+		}
 		shown := n.s.message(posted)
 		if shown.By != "" {
 			m.From.Name, part.By = shown.By, shown.By

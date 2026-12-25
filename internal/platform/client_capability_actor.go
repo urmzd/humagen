@@ -65,7 +65,7 @@ func (a capabilityActor) Actions() []connector.Action {
 					if !direction.AllowsOutcomes() || !ok || ch.Project != project {
 						return connector.Result{}, operations.ErrDenied
 					}
-				} else if !directMessage(channel) && project != current.HomeOf().Project {
+				} else if !directMessage(channel) && !a.p.filesChannel(current, channel, project) {
 					return connector.Result{}, operations.ErrDenied
 				}
 

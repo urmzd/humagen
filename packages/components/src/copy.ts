@@ -247,8 +247,7 @@ export const defaultCopy = {
     sections: "Review sections",
     changes: "Changes",
     findings: "Findings",
-    files: "Changed files",
-    noPatch: "GitHub did not provide a text patch for this file.",
+    noFiles: "This pull request changes no files.",
     ci: "CI status",
     noCI: "No workflow runs reported for this head.",
     noFindings: "No findings pinned to this pull request.",
@@ -931,7 +930,7 @@ export const defaultCopy = {
   /** The reader's own views of their notifications, and what they do to one or many. */
   inboxViews: {
     label: "Views",
-    inbox: "Inbox",
+    inbox: "Current",
     unread: "Unread",
     hidden: "Hidden",
     done: "Done",
@@ -1415,7 +1414,8 @@ export const defaultCopy = {
     audit: "Audit",
     connections: "Connected Accounts",
     profile: "Profile",
-    notifications: "Notifications",
+    /** Their settings; the place itself is `inbox`, below. */
+    notifications: "Notification Settings",
     privacy: "Privacy",
     personalAgents: "Personal Agents",
     search: "Search",
@@ -1427,7 +1427,7 @@ export const defaultCopy = {
      */
     sessions: "Sessions",
     /** What waits on the reader: alerts, approvals and updates, as its tabs. */
-    inbox: "Inbox",
+    inbox: "Notifications",
     alerts: "Alerts",
     /** The phone's tab bar, and a place in it with something waiting. */
     places: "Places",
@@ -3038,6 +3038,24 @@ export const defaultCopy = {
     dismiss: "Dismiss Notification",
     settings: "Notification Settings",
     alertRules: "Alert Rules",
+    /** The panel beside the sessions, for a look between two things. */
+    panel: {
+      show: "Show",
+      all: "All",
+      unread: (n: number) => `Unread ${n > 99 ? "99+" : n}`,
+      more: "More notification actions",
+      openAll: "See All Notifications",
+      close: "Close Notifications",
+      earlier: "Show Earlier",
+      failedHint: "They are tried again when something changes.",
+      /** What a notification asks for, or came to, in a word. */
+      approve: "Needs approval",
+      answer: "Needs an answer",
+      review: "Needs review",
+      failed: "Failed",
+      answered: "Answered",
+      done: "Done",
+    },
     openSource: {
       thread: "Open Conversation",
       artifact: "Open Artifact",
@@ -3336,7 +3354,7 @@ export const defaultCopy = {
       "Email uses your event preferences, digest schedule and quiet hours. Open Humagen to read the updates.",
     email: "Email",
     deliveryUnavailable:
-      "Email delivery is not configured. Console notifications use the choices below; your inbox history stays available.",
+      "Email delivery is not configured. Console notifications use the choices below; your notification history stays available.",
     lastAgentUse: "Last Agent Access",
     grantedScopes: "Granted Scopes",
     scopesUnknown: "Not Reported by This Connection",
@@ -4328,7 +4346,7 @@ export const defaultCopy = {
   decline: "Decline",
   approveAll: (n: number) => `Approve All (${n})`,
   moreOptions: "More options",
-  inbox: "Inbox",
+  inbox: "Notifications",
   /** A page's menu of its other actions, beside its one primary action. */
   more: "More",
   /** The second step of an action that cannot be undone. */
@@ -4402,8 +4420,8 @@ export const defaultCopy = {
   budgetBody: (used: string, limit: string, period?: string, needs?: string) =>
     `${used} of ${limit} used${period ? ` this ${period}` : ""}.${needs ? ` This run needs ${needs} more.` : ""}`,
   noPermission: "You can read this, but you don't have permission to act on it.",
-  inboxActionUnavailable: "This inbox item is unavailable in Slack. Open your Humagen inbox.",
-  inboxActionFailed: "The inbox item could not be updated. Try again.",
+  inboxActionUnavailable: "This item is unavailable in Slack. Open Notifications in Humagen.",
+  inboxActionFailed: "The item could not be updated. Try again.",
   openConnections: "Open Connections",
   openAlerts: "Open Alerts",
   connectionSettingsHint: "Open Settings → Connections in Humagen.",
@@ -4556,7 +4574,7 @@ export const defaultCopy = {
      * files and mentions (its unread count stays on its tab), and the rules.
      */
     tabs: {
-      label: "Inbox sections",
+      label: "Notification sections",
       open: "Alerts",
       approvals: "Approvals",
       updates: "Updates",
@@ -4861,7 +4879,7 @@ export const defaultCopy = {
     withdrawnBy: (who: string) => `Withdrawn by ${who}`,
     mute: "Mute Project",
     unmute: "Unmute Project",
-    muted: "Muted. Its announcements stay out of your inbox and stay in the project's.",
+    muted: "Muted. Its announcements stay out of your notifications and stay in the project.",
     /** Beside Mute Project, when the change could not be saved, or the preferences it is saved with could not be read. */
     muteFailed: "Could not mute. Try again.",
     unmuteFailed: "Could not unmute. Try again.",
@@ -5182,7 +5200,8 @@ export const defaultCopy = {
       "Sent to every agent answering here and below, after the instructions of the projects above.",
     noInstructions: "No instructions of its own.",
     saveInstructions: "Save Instructions",
-    proposeHint: "Your note is a proposal. The project's owners keep or discard it in their inbox.",
+    proposeHint:
+      "Your note is a proposal. The project's owners keep or discard it in their notifications.",
     members: "Members",
     ownersAbove: "Owners from above",
     /** The project above that an owner entry is on, when it is the workspace. */
@@ -6466,7 +6485,7 @@ export const defaultCopy = {
               : "",
     deliverNone: "Keep in the conversation",
     /** A new schedule is the reader's own; an existing one goes to whoever created it. */
-    deliverInbox: (mine: boolean) => (mine ? "Send to my inbox" : "Send to its creator's inbox"),
+    deliverInbox: (mine: boolean) => (mine ? "Notify me" : "Notify its creator"),
     deliverProject: "Post to the project",
     addWeeklyRecap: "Add Weekly Recap",
     recapText: (title: string) => `What changed in ${title} since the last recap?`,
@@ -6521,7 +6540,7 @@ export const defaultCopy = {
       postsHere: "In this Slack channel, only when something fires",
       postsSlack: (channel: string) => `In Slack channel ${channel}, only when something fires`,
       postsGitHub: (issue: string) => `On ${issue}, only when something fires`,
-      postsInbox: "To your inbox, only when something fires",
+      postsInbox: "To your notifications, only when something fires",
       postsNowhere: "Nowhere: each answer stays in its own session",
     },
   },
@@ -6606,7 +6625,7 @@ export const defaultCopy = {
             ? "Warning alert"
             : "Alert"
         : "Inbox",
-    moreWaiting: (n: number) => `${n} more in the inbox`,
+    moreWaiting: (n: number) => `${n} more in Notifications`,
     /** An inbox item above normal, said in words before when it came. A normal one says nothing. */
     urgency: { critical: "Urgent", warning: "Warning" } as Partial<Record<string, string>>,
     whatsNew: "What's new",
@@ -6618,8 +6637,8 @@ export const defaultCopy = {
     seeAll: "See All",
     /** A box on Home before what it lists has been read. */
     loading: "Loading",
-    needsFailed: "What needs you could not be loaded. It is all in the inbox.",
-    newsFailed: "What's new could not be loaded. It is all in the inbox.",
+    needsFailed: "What needs you could not be loaded. It is all in Notifications.",
+    newsFailed: "What's new could not be loaded. It is all in Notifications.",
     /** Home for a person with nothing waiting and nothing new: what Home is for. */
     banner: {
       failed: "The announcement could not be updated. Try again.",
@@ -7041,6 +7060,12 @@ export const defaultCopy = {
         /** One link on the card: "#C0123 via Acme Slack". */
         via: (channel: string, client: string) => `#${channel} via ${client}`,
         removeLabel: (channel: string) => `Remove #${channel}`,
+        /** The place a project was made for, by the first message there: "#releases in Slack". */
+        madeFor: (name: string, provider: "slack" | "github") =>
+          `${name} ${provider === "github" ? "on GitHub" : "in Slack"}`,
+        /** Under it: how it got here, and how it leaves. */
+        madeHint:
+          "Linked automatically. To keep its new sessions somewhere else, link it to another project.",
         failed: "The Slack channel could not be linked. Try again.",
         removeFailed: "The Slack channel could not be removed. Try again.",
       },
@@ -7260,26 +7285,23 @@ export const defaultCopy = {
     },
   },
   sessionPanel: {
-    /** The header's view controls. */
-    views: "Session views",
-    more: "More Views",
+    /** The session's one menu, in its header (DES-188). */
     actions: {
       label: "Session actions",
+      name: "Session name",
       start: "New Session",
       pin: "Pin",
       unpin: "Unpin",
+      rename: "Rename",
+      move: "Move to Project…",
+      archive: "Archive",
+      unarchive: "Unarchive",
+      remove: "Delete",
+      failed: "The session could not be updated.",
       copyId: "Copy Session ID",
       copiedId: "Session ID copied",
       copyFailed: "Could not copy the session ID",
       manageEnvironments: "Manage Environments",
-    },
-    view: {
-      details: "Details",
-      computers: "My Computer",
-      changes: "Changes",
-      files: "Files",
-      artifacts: "Artifacts",
-      background: "Background Tasks",
     },
     /** Environment: the row that says where the session runs, and whether that is a sandbox. */
     sandboxState: {
@@ -7531,6 +7553,11 @@ export const defaultCopy = {
     reconnecting: "Connection lost. Reconnecting…",
     ended: "This session ended.",
     elsewhere: "Open in another window.",
+    /** Its image has a terminal and no display (computers_image). */
+    noDisplay: "This computer has no browser or desktop",
+    noDisplayHint:
+      "Its terminal and files work. An admin can choose an environment with a browser.",
+    openTerminal: "Open Terminal",
     reconnect: "Reconnect",
     reopen: "Open Again",
     here: "Use Here",
@@ -7548,7 +7575,7 @@ export const defaultCopy = {
    * (docs/architecture/workbench.md).
    */
   workbench: {
-    tabs: "Workbench",
+    tabs: "Session pane",
     coordination: {
       default: "Workspace default",
       hint: "Gathers context for untagged requests and calls the specialists it needs.",
@@ -7569,6 +7596,19 @@ export const defaultCopy = {
       computers: "My Computer",
       terminal: "Session Commands",
       changes: "Changes",
+      new: "New Tab",
+    },
+    /** New Tab: a search over what the session has, over a list of what the pane can show. */
+    newTab: {
+      search: "Search files, artifacts and tools",
+      open: "Open",
+      artifacts: "Artifacts",
+      pulls: "Pull requests",
+      files: "Files",
+      pull: (repo: string, number: number) => `${repo} #${number}`,
+      more: (count: number) => `${count} more. Type to narrow the list.`,
+      none: (query: string) => `Nothing here matches “${query}”.`,
+      filesFailed: "The session's files could not be read. Everything else is listed.",
     },
     expand: "Expand Workbench",
     collapse: "Show Conversation",
@@ -7756,8 +7796,6 @@ export const defaultCopy = {
     list: "Files this session changed",
     state: { added: "Added", changed: "Changed", removed: "Removed" },
     by: (agent: string) => `by ${agent}`,
-    linesAdded: (count: number) => `${count} ${count === 1 ? "line" : "lines"} added`,
-    linesRemoved: (count: number) => `${count} ${count === 1 ? "line" : "lines"} removed`,
     conflict: "A run's change to this file was not copied back.",
     partial: "Older runs are not listed.",
     compare: "Compare",
@@ -7771,14 +7809,6 @@ export const defaultCopy = {
     compareAnyway: "Compare Anyway",
     unreadable: "This file could not be read.",
     diffFor: (path: string) => `Changes to ${path}`,
-    oldLine: "Old line",
-    newLine: "New line",
-    change: "Change",
-    text: "Text",
-    lineAdded: "Added",
-    lineRemoved: "Removed",
-    fold: (count: number) => `${count} unchanged ${count === 1 ? "line" : "lines"}`,
-    more: "Show More Lines",
     truncated: "The comparison is cut here.",
     edit: "Edit File",
     /** A file with no text to compare: its preview in the Workspace pane, and the file itself. */
@@ -8106,7 +8136,7 @@ export const defaultCopy = {
     noThreads: "No threads here yet. Start one below.",
     /** Under a room or a channel, for a viewer of its project. */
     viewerOnly:
-      "You can view this project. Its members post here; you answer what you're asked from your inbox.",
+      "You can view this project. Its members post here; you answer what you're asked from Notifications.",
     moreThreads: "See More",
     /** Where a thread is, in its meta line: "Shared in Globex › #renewals". */
     sharedIn: (project: string, channel: string) => `Shared in ${project} › #${channel}`,
@@ -8159,6 +8189,11 @@ export const defaultCopy = {
     inSlack: "Also in Slack",
     /** A message posted in Slack, beside when it was posted. */
     fromSlack: "From Slack",
+    /** Beside a message its author edited in Slack after posting it. */
+    edited: "Edited",
+    /** In place of a message its author deleted in Slack. What answered it is gone too. */
+    deletedBy: (who: string) => `${who} deleted a message in Slack`,
+    deletedByYou: "You deleted a message in Slack",
     /** A message that came from a GitHub comment, beside when it was posted. */
     fromGitHub: "From GitHub",
     /** Under a message the console could not post to the channel it mirrors: each line ends with a link to that channel. */
@@ -8222,7 +8257,7 @@ export const defaultCopy = {
     placementChanged:
       "The conversation or destination changed. Review the updated audience before publishing.",
     shareLede:
-      "Everyone who can see the project reads it in the channel. Each person you add is told in their inbox; someone who can't see the project isn't added. Selected agents that can't answer there are taken off.",
+      "Everyone who can see the project reads it in the channel. Each person you add is notified; someone who can't see the project isn't added. Selected agents that can't answer there are taken off.",
     shareProject: "Project",
     /** Under the project, once an agent has run in the conversation. */
     shareProjectFixed: "The project can't change once an agent has answered here.",
@@ -8230,14 +8265,14 @@ export const defaultCopy = {
     /** A channel restricted to its members, as the Share dialog names it, and what sharing into one means in place of shareLede. */
     membersOnly: (channel: string) => `${channel} (members only)`,
     shareLedeMembers:
-      "Only the channel's members read it there. Each person you add is told in their inbox; someone who isn't a member of the channel isn't added. Selected agents that can't answer there are taken off.",
+      "Only the channel's members read it there. Each person you add is notified; someone who isn't a member of the channel isn't added. Selected agents that can't answer there are taken off.",
     shareAdd: "People to add",
     shareAddHint: "Type a name or a handle",
     /** Once shared: who was told, and who the share named but did not add, each with the platform's reason. */
     sharedTold: (handles: string[]) =>
       handles.length === 0
         ? "Shared."
-        : `Shared. ${handles.map((h) => `@${h}`).join(", ")} ${handles.length === 1 ? "was" : "were"} told in their inbox.`,
+        : `Shared. ${handles.map((h) => `@${h}`).join(", ")} ${handles.length === 1 ? "was" : "were"} notified.`,
     /** People a share named but did not add, by why: they can't read the project, or for another reason. */
     notAdded: (cannotRead: string[], other: string[]) =>
       [
@@ -8313,18 +8348,27 @@ export const defaultCopy = {
     keyboardHelp: "Tab indents. Escape then Tab moves focus.",
     review: "Change review",
     fileCount: (count: number) => `${count} ${count === 1 ? "file" : "files"}`,
-    additions: (count: number) => `${count} additions`,
-    deletions: (count: number) => `${count} deletions`,
+    additions: (count: number) => `${count} ${count === 1 ? "addition" : "additions"}`,
+    deletions: (count: number) => `${count} ${count === 1 ? "deletion" : "deletions"}`,
     noChanges: "No changes from the saved file.",
     openDiff: "Open a unified diff to review changes.",
     changedFiles: "Changed files",
-    binary: "Binary content changed. Open the original files to inspect it.",
+    binary: "This file has no text changes to show. Open the original to inspect it.",
+    copyPath: (path: string) => `Copy the path ${path}`,
+    renamedFrom: (path: string) => `Renamed from ${path}`,
     diffFor: (path: string) => `Diff for ${path}`,
     oldLine: "Old line",
     newLine: "New line",
+    /** The number column where the two sides share one: the old number of a removed line, else the new. */
+    line: "Line",
     change: "Change",
     code: "Code",
-    reviewColumn: "Review",
+    /** A run of unchanged lines folded to one row, and the ways to open it. */
+    unchanged: (count: number) => `${count} unchanged ${count === 1 ? "line" : "lines"}`,
+    showAll: (count: number) => (count === 1 ? "Show 1 Line" : `Show All ${count} Lines`),
+    showBelow: (count: number) => `Show ${count} more lines after the change above`,
+    showAbove: (count: number) => `Show ${count} more lines before the change below`,
+    moreLines: "Show More Lines",
     added: "Added",
     removed: "Removed",
     comment: (path: string, side: "old" | "new", line: number) =>

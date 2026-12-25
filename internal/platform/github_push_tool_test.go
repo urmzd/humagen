@@ -147,7 +147,7 @@ func (s *pushStage) fix(t *testing.T, req runtime.Request) (string, error) {
 func TestAWritersTestedFixIsPushedToThePullRequestsBranch(t *testing.T) {
 	s := stagePush(t, nil)
 	run, req := s.asked(t, "push-1", "ana")
-	if run.Project != "site" {
+	if run.Project != "github-acme-site" {
 		t.Fatalf("the run is filed in %q", run.Project)
 	}
 	// The connection's actions list the push, so an admin can turn it off.

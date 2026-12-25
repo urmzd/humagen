@@ -1,5 +1,33 @@
 # Upgrading
 
+## Each Slack channel and GitHub repository gets a project
+
+A message in a Slack channel or on a GitHub repository that nobody linked to a
+project now makes a project for it, under the app's `home`, and is filed there.
+Before, all of them were filed in `home` itself, and with primary sign-in the
+Slack app answered in channels without keeping anything. See
+[how it is decided](../architecture/projects.md#channels-and-repositories-with-a-project-of-their-own).
+
+- Channels and repositories already linked to a project stay with it. To move
+  one that is not, link it to a project. The next session there starts in that
+  project.
+- Sessions in `home` stay there, and so does work on an issue or pull request
+  whose session began there.
+- What `home` holds (its instructions, skills, knowledge and limits) reaches
+  the new projects, which are under it.
+- An app homed at the workspace (`~`, or no `home`) gets one project, Slack
+  channels or GitHub repositories, to keep them in.
+- With primary sign-in, a question in a Slack channel is now a session its
+  project's readers can open. A private channel's is read by the people in it.
+- To see private channels' names and members, add the `groups:read` and
+  `mpim:read` bot scopes to the Slack app and reinstall it. Without them the
+  app still works, and whoever asks in a private channel joins its project.
+- A data guard policy needs no new entries: a made project is asked about as
+  the project it is in. With primary sign-in the policy must list
+  `slack-app-<team ID in lowercase>` and the GitHub app's `home`.
+- An app that calls the API itself: `POST /api/v1/sessions` with a `surface` no
+  longer answers with `public_reply`. It answers with the session and its runs.
+
 ## Built-in agents
 
 The agent store is now one list, **Built-in**, and a workspace has the built-in

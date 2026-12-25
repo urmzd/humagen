@@ -316,11 +316,13 @@ type Thread struct {
 	Participants []Participant    `json:"participants"`
 	// Default is the agent that answers an untagged message, after a
 	// handoff the agent it was handed to.
-	Default      string          `json:"default,omitempty"`
-	Agents       []string        `json:"agents,omitempty"`
-	Mode         string          `json:"mode,omitempty"`
-	WhoAnswers   string          `json:"who_answers,omitempty"`
-	Handoffs     int             `json:"handoffs,omitempty"`
+	Default    string   `json:"default,omitempty"`
+	Agents     []string `json:"agents,omitempty"`
+	Mode       string   `json:"mode,omitempty"`
+	WhoAnswers string   `json:"who_answers,omitempty"`
+	Handoffs   int      `json:"handoffs,omitempty"`
+	// Retracted names the messages whose authors deleted them on its surface.
+	Retracted    []string        `json:"retracted,omitempty"`
 	Surface      json.RawMessage `json:"surface,omitempty"`
 	Addressed    bool            `json:"addressed,omitempty"`
 	Listening    bool            `json:"listening,omitempty"`
@@ -408,7 +410,6 @@ type VoiceUsage struct {
 // SessionPosted is what a message posted from a chat surface did.
 type SessionPosted struct {
 	OriginDelivery string        `json:"origin_delivery,omitempty"`
-	PublicReply    string        `json:"public_reply,omitempty"`
 	Message        PostedMessage `json:"message"`
 	Runs           []Run         `json:"runs"`
 	Notified       []string      `json:"notified"`
@@ -438,12 +439,18 @@ type Message struct {
 	Text     string    `json:"text"`
 	Mentions []Mention `json:"mentions"`
 	// Answers is set on a message recorded as a question's answer.
-	Answers   *AnswerRef `json:"answers,omitempty"`
-	Via       string     `json:"via"`
-	Spoken    bool       `json:"spoken,omitempty"`
-	ForceAsk  bool       `json:"force_ask,omitempty"`
-	Heard     bool       `json:"heard,omitempty"`
-	EditedAt  *time.Time `json:"edited_at,omitempty"`
+	Answers  *AnswerRef `json:"answers,omitempty"`
+	Via      string     `json:"via"`
+	Spoken   bool       `json:"spoken,omitempty"`
+	ForceAsk bool       `json:"force_ask,omitempty"`
+	Heard    bool       `json:"heard,omitempty"`
+	EditedAt *time.Time `json:"edited_at,omitempty"`
+	// EditID names the last edit of it on its surface, and Revision counts
+	// the edits that were answered again.
+	EditID   string `json:"edit_id,omitempty"`
+	Revision int    `json:"revision,omitempty"`
+	// DeletedAt is when its author deleted it on its surface. It says nothing.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
 	SurfaceID string     `json:"surface_id,omitempty"`
 	// Command records a command its writer ran in the session's sandbox,
 	// Handoff a handoff, and WhoAnswers a change of who answers. None

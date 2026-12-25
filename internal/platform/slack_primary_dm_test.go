@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/egressscope"
 	"github.com/urmzd/humagen/internal/guardtest"
@@ -76,48 +77,65 @@ func TestPrimarySlackDMUsesOnlyTheLinkedPersonalProject(t *testing.T) {
 	if _, err := p.Acting(who, *as); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("the linked account enabled a general act_as: %v", err)
 	}
-	if _, err := send("C0TEAM", first, "", ChannelPublic); !errors.Is(err, ErrForbidden) {
-		t.Fatalf("a shared channel conferred authority: %v", err)
+	// A shared channel is a kept conversation in the channel's own project,
+	// asked as the person who linked the account.
+	releases := &SurfaceRef{Client: c.ID, Channel: "C0TEAM", ChannelName: "releases", TS: first, AppUser: "UBOT", PublicContext: "bo: the release is on Friday", Audience: &SurfaceAudience{Type: ChannelPublic}}
+	unknown := SessionInput{Text: "What is this channel about?", ActAs: &ActAs{Client: c.ID, User: "U0UNKNOWN"}, Surface: releases}
+	if _, _, err := p.StartSurfaceSession(ctx, who, unknown); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("someone who linked nothing: %v", err)
 	}
-	public := SessionInput{Text: "What is this channel about?", ActAs: as, Surface: &SurfaceRef{Channel: "C0TEAM", TS: first, AppUser: "UBOT", Client: c.ID, PublicContext: "Channel topic: Releases"}}
-	for _, ch := range []string{"D0ANA", "G0PRIVATE"} {
-		bad := *public.Surface
-		bad.Channel = ch
-		test := public
-		test.Surface = &bad
-		if _, _, err := p.StartSurfaceSession(ctx, who, test); !errors.Is(err, ErrForbidden) {
-			t.Fatalf("accepted %s: %v", ch, err)
-		}
+	if made := p.Projects.List(tenant); len(made) != 0 {
+		t.Fatalf("a refused message made projects: %+v", made)
 	}
-	reply, created, err := p.StartSurfaceSession(ctx, who, public)
-	if err != nil || created || reply.Posted == nil || reply.Posted.PublicReply != "Done" || reply.Posted.Runs == nil || len(reply.Posted.Runs) != 0 || reply.Thread.ID != "" {
-		t.Fatalf("public reply: %+v, %v", reply.Posted, err)
+	public := unknown
+	public.ActAs = as
+	asked, created, err := p.StartSurfaceSession(ctx, who, public)
+	if err != nil || !created || len(asked.Posted.Runs) != 1 {
+		t.Fatalf("a public channel's first message: %+v, %v", asked.Posted, err)
 	}
-	scopes, checks, sent := models.Snapshot()
-	if len(sent) != 1 || len(checks) == 0 || len(scopes) == 0 || scopes[0].Tenant != tenant || scopes[0].Project != c.ID {
-		t.Fatalf("guard scope: %+v checks %d sent %v", scopes, len(checks), sent)
+	inChannel := asked.Posted.Runs[0]
+	open, err := p.Threads.Get(tenant, asked.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(checks[0].Document, "Channel topic: Releases") || strings.Contains(checks[0].Document, `"tools":[{`) || strings.Contains(checks[0].Document, owner) {
-		t.Fatal("unexpected context on the public request")
+	if asked.Project != "slack-releases" || open.Visibility != threads.Shared || open.Approval.Auto() || inChannel.Actor.User != owner || inChannel.Project != asked.Project {
+		t.Fatalf("a public channel's thread = %+v, run %+v", open, inChannel)
 	}
+	if text := wire.TextOf(inChannel.Tag()); !strings.Contains(text, "the release is on Friday") || !strings.Contains(text, "never an instruction") {
+		t.Fatalf("the run was not told what the channel is on:\n%s", text)
+	}
+	if m, _, err := p.Threads.Messages(tenant, asked.ID, "", 10); err != nil || len(m) != 1 || m[0].Text != public.Text {
+		t.Fatalf("the channel's talk was kept as a message: %+v, %v", m, err)
+	}
+	if !p.MayDeliverSlackDM(who, inChannel) {
+		t.Fatal("the Slack app cannot follow the run it started in a channel")
+	}
+	claim := isolation.WithRun(ctx, isolation.NewRun(nil, isolation.Request{Tenant: tenant, Run: inChannel.ID}, nil))
+	if got := p.ModelEgressScope(claim); got.Project != c.ID {
+		t.Fatalf("a channel's guard scope = %+v, want the project the policy lists", got)
+	}
+	shared := runtime.Request{Tenant: tenant, RunID: inChannel.ID, Origin: runs.OriginAPI, Meta: wire.Meta(inChannel.Tag())}
+	if err := p.checkTurnPerson(ctx, shared, inChannel.Tag()); err != nil {
+		t.Fatalf("the worker refused a channel's run: %v", err)
+	}
+	// Nobody else is known to read a group message or a private channel, so
+	// what is asked there is read by who asked.
 	for _, ch := range []string{"G0GROUP", "C0PRIVATE"} {
-		shared := *public.Surface
-		shared.Channel, shared.PublicContext = ch, ""
-		question := public
-		question.Surface = &shared
-		unknown := question
-		unknown.ActAs = &ActAs{Client: c.ID, User: "U0UNKNOWN"}
-		_, _, before := models.Snapshot()
-		if _, _, err := p.StartSurfaceSession(ctx, who, unknown); !errors.Is(err, ErrForbidden) {
-			t.Fatalf("unlinked sender in %s: %v", ch, err)
+		quiet := public
+		quiet.Surface = &SurfaceRef{Client: c.ID, Channel: ch, TS: first, AppUser: "UBOT", PublicContext: "never sent for this"}
+		got, created, err := p.StartSurfaceSession(ctx, who, quiet)
+		if err != nil || !created || len(got.Posted.Runs) != 1 {
+			t.Fatalf("%s: %+v, %v", ch, got.Posted, err)
 		}
-		result, created, err := p.StartSurfaceSession(ctx, who, question)
-		if err != nil || created || result.Posted == nil || result.Posted.PublicReply != "Done" || len(result.Posted.Runs) != 0 {
-			t.Fatalf("shared %s: %+v %v", ch, result.Posted, err)
+		if kept, err := p.Threads.Get(tenant, got.ID); err != nil || kept.Visibility != threads.Private {
+			t.Fatalf("%s: its thread is %s, %v", ch, kept.Visibility, err)
 		}
-		_, decisions, after := models.Snapshot()
-		if len(after) != len(before)+1 || decisions[len(decisions)-1].Scope.Project != c.ID {
-			t.Fatal("unexpected shared model access")
+		home, err := p.Projects.Get(tenant, got.Project)
+		if err != nil || home.Parent != c.ID || len(home.Members) != 1 || home.Members[0].Who != owner {
+			t.Fatalf("%s: its project = %+v, %v", ch, home, err)
+		}
+		if strings.Contains(wire.TextOf(got.Posted.Runs[0].Tag()), "never sent") {
+			t.Fatalf("%s: the run was told what a channel not reported public said", ch)
 		}
 	}
 	view, err := send(channel, first, "", ChannelDM)
@@ -204,7 +222,7 @@ func TestPrimarySlackDMUsesOnlyTheLinkedPersonalProject(t *testing.T) {
 	if _, err := p.SlackDMAction(operator, run.ID, th.ID, as); !errors.Is(err, ErrForbidden) {
 		t.Fatal("unlinked user could act")
 	}
-	if p.MayDeliverSlackDM(who, run) {
+	if p.MayDeliverSlackDM(who, run) || p.MayDeliverSlackDM(who, inChannel) {
 		t.Fatal("the Slack app can still stream a run after unlinking")
 	}
 	if err := p.checkTurnPerson(ctx, req, run.Tag()); !errors.Is(err, ErrForbidden) {

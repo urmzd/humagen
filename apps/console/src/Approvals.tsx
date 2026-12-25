@@ -119,7 +119,7 @@ export function Approvals({
   viewer?: string;
   /** Changes when the inbox does, so the list is read again. */
   signal?: unknown;
-  /** Inbox's tabs, for a reader whose Inbox holds more than this page. */
+  /** Notifications' tabs, for a reader with more there than this page. */
   inbox?: { go: (route: Route) => void; waiting: number };
   onFilter: (next: { agent?: string; state: ApprovalsState }) => void;
   onOpenTask?: (thread: string) => void;

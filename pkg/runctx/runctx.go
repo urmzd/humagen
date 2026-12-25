@@ -43,11 +43,14 @@ const maxPinned = personctx.MaxPinnedBytes + 64<<10
 // its digest.
 var ErrInvalid = errors.New("runctx: invalid")
 
-// SlackDM is the verified account that authorized a personal Slack run.
+// SlackDM is the verified account that authorized a run asked for in Slack.
 type SlackDM struct {
-	Client   string    `json:"client"`
-	Team     string    `json:"team"`
-	User     string    `json:"user"`
+	Client string `json:"client"`
+	Team   string `json:"team"`
+	User   string `json:"user"`
+	// Channel is the shared channel it was asked in. Empty is a direct
+	// message, whose run is filed in the person's personal project.
+	Channel  string    `json:"channel,omitempty"`
 	LinkedAt time.Time `json:"linked_at"`
 }
 

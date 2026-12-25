@@ -170,7 +170,7 @@ func (p *Platform) sessionCompaction(who auth.Principal, th threads.Thread, turn
 		return nil, fmt.Errorf("platform: read the summary of session %s: %w", th.ID, err)
 	}
 	rec := item.Value
-	next := th.Handoffs == 0 && !p.personalTranscriptShared(who.Tenant, th, who.Subject) &&
+	next := !p.sentTheRoom(who.Tenant, th, who.Subject) &&
 		rec.left(transcriptRuns(th.ID, turns)) >= minAskedTranscript
 	if rec.Asked != nil {
 		now := SessionCompaction{Status: CompactNext, By: rec.Asked.By, At: rec.Asked.At}

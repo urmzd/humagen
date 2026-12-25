@@ -197,6 +197,12 @@ export const NotificationsPage = lazyPage(
   (m) => m.NotificationsPage,
   { title: () => defaultCopy.notifications.title },
 );
+/** The notifications beside the sessions, read when the bell first opens them. */
+export const NotificationsPanel = lazyPage(
+  () => import("./NotificationsPanel.tsx"),
+  (m) => m.NotificationsPanel,
+  { frame: "none" },
+);
 export const PersonalPreferences = lazyPage(
   () => import("./PersonalPreferences.tsx"),
   (m) => m.PersonalPreferences,

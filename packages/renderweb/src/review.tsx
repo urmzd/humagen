@@ -3,8 +3,9 @@ import type { PrimitiveProps } from "@humagen/primitives";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { ActionContext, Button, DenseContext } from "./buttons";
+import { CodeText } from "./CodeText";
 import { Feedback } from "./feedback";
-import { highlight, type TokenKind } from "./highlight";
+import { lineTokens, useHighlight } from "./highlight";
 import {
   AlertOctagonIcon,
   AlertTriangleIcon,
@@ -140,14 +141,6 @@ export interface SourceExcerpt {
 export type SourceLoader = (ref: CodeRef) => Promise<SourceExcerpt>;
 export const SourceContext = createContext<SourceLoader | null>(null);
 
-const tokenClass: Record<TokenKind, string> = {
-  plain: "",
-  comment: "text-aui-muted italic",
-  string: "text-aui-ok",
-  number: "text-aui-warn",
-  keyword: "text-aui-accent font-medium",
-};
-
 /** The cited lines in place: numbered, the cited ones marked, with a link to GitHub. */
 function CodeExcerpt({
   id,
@@ -175,6 +168,8 @@ function CodeExcerpt({
       live = false;
     };
   }, [load, repo, sha, path, start, end]);
+  const lines = state.kind === "ready" ? state.excerpt.lines : [];
+  const colours = useHighlight(lines.join("\n"), code.path);
   const github = `https://github.com/${code.repo}/blob/${code.sha}/${code.path}#L${code.start}${code.end !== code.start ? `-L${code.end}` : ""}`;
   return (
     <figure
@@ -204,7 +199,7 @@ function CodeExcerpt({
         <div className="max-h-80 overflow-auto">
           <table className="w-full border-collapse font-aui-mono text-aui-2xs leading-5">
             <tbody>
-              {highlight(code.path, state.excerpt.lines).map((tokens, i) => {
+              {lines.map((line, i) => {
                 const n = state.excerpt.first + i;
                 const cited = n >= state.excerpt.start && n <= state.excerpt.end;
                 return (
@@ -219,12 +214,7 @@ function CodeExcerpt({
                       {n}
                     </td>
                     <td className="whitespace-pre px-3 align-top text-aui-fg">
-                      {tokens.map((t, j) => (
-                        // biome-ignore lint/suspicious/noArrayIndexKey: tokens of a fixed line
-                        <span key={j} className={tokenClass[t.kind]}>
-                          {t.text}
-                        </span>
-                      ))}
+                      <CodeText text={line} tokens={lineTokens(colours, i, line)} />
                     </td>
                   </tr>
                 );

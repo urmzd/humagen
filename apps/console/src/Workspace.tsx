@@ -1,17 +1,11 @@
 import { defaultCopy } from "@humagen/components";
 import {
-  BrainIcon,
   ChevronRightIcon,
-  CircleIcon,
   ColumnsIcon,
-  DiffIcon,
   FileIcon,
   FolderIcon,
-  ForkIcon,
-  LayersIcon,
   MaximizeIcon,
   MinimizeIcon,
-  StickyNoteIcon,
 } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Inspector } from "@humagen/web";
@@ -21,11 +15,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useState,
 } from "react";
 import { Deliverables } from "./Deliverables.tsx";
 import { GitHubTab } from "./GitHubTab.tsx";
 import { Memories } from "./Memories.tsx";
+import { PaneStrip, sectionTab } from "./PaneStrip.tsx";
 import {
   activeKey,
   openTab,
@@ -40,18 +36,7 @@ import type { ConversationView } from "./route.ts";
 import { SaveAsArtifact } from "./SaveAsArtifact.tsx";
 import { Scratchpads, usePadDrafts } from "./Scratchpads.tsx";
 import { DetailsNavigation } from "./SessionDetails.tsx";
-import { StripEdges, stripFrame } from "./StripEdges.tsx";
-import {
-  AgentMark,
-  ago,
-  Empty,
-  moveChoice,
-  SkeletonRows,
-  tabItem,
-  tabRule,
-  tabStrip,
-  useStrip,
-} from "./ui.tsx";
+import { AgentMark, ago, Empty, SkeletonRows } from "./ui.tsx";
 import { WorkspaceFiles } from "./WorkspaceFiles.tsx";
 import {
   type ConversationSandboxes,
@@ -306,22 +291,6 @@ function RunDetail({
 
 const pane = defaultCopy.workspace.pane;
 
-const icons: Record<PaneKind, ReactNode> = {
-  sandboxes: <FolderIcon size={14} />,
-  sandbox: <FolderIcon size={14} />,
-  files: <FileIcon size={14} />,
-  file: <FileIcon size={14} />,
-  scratchpads: <StickyNoteIcon size={14} />,
-  scratchpad: <StickyNoteIcon size={14} />,
-  memories: <BrainIcon size={14} />,
-  memory: <BrainIcon size={14} />,
-  artifacts: <LayersIcon size={14} />,
-  artifact: <LayersIcon size={14} />,
-  issue: <CircleIcon size={14} />,
-  pull: <ForkIcon size={14} />,
-  review: <DiffIcon size={14} />,
-};
-
 /** What a tab is called: a list by its section, an item by its name when known. */
 function tabLabel(tab: PaneTab, labels: Record<string, string>): string {
   const known = labels[tabKey(tab)];
@@ -332,7 +301,7 @@ function tabLabel(tab: PaneTab, labels: Record<string, string>): string {
   return pane.kind[tab.kind];
 }
 
-/** The item tabs a "+" opens: each list, from which an item opens its own tab. */
+/** The pane's sections: each a list, from which an item opens in its place. */
 const PICKS: PaneKind[] = ["files", "scratchpads", "artifacts", "sandboxes", "memories"];
 
 /**
@@ -352,27 +321,29 @@ export function Workspace({
   onRequest,
   onRun,
   extraTab,
-  extraPicks,
   onRevise,
   promotion,
+  computer,
 }: {
   thread: string;
   open: boolean;
   view: ConversationView;
+  /** Shows a view of the pane, which may be one of the workbench's: its `panel` says which. */
   onView: (view: ConversationView) => void;
   onClose: () => void;
+  /** What the computer's tab is called; absent where the reader has none here. */
+  computer?: string;
   onRequest?: (text: string) => void;
   /** Opens a run in Activity. */
   onRun?: (run: string) => void;
   /** Renders tabs of kinds this pane does not own, such as a GitHub issue or a review. */
   extraTab?: (tab: PaneTab, show: (view: ConversationView) => void) => ReactNode | undefined;
-  /** More "+" choices, such as opening a GitHub issue. */
-  extraPicks?: (close: () => void) => ReactNode;
   /** An artifact tab's Request Changes and promotion, as Deliverables takes them. */
   onRevise?: ComponentProps<typeof Deliverables>["onRevise"];
   promotion?: ComponentProps<typeof Deliverables>["promotion"];
 }) {
   const navigation = useContext(DetailsNavigation);
+  const panel = useId();
   const [drafts, setDrafts] = usePadDrafts();
   const [labels, setLabels] = useState<Record<string, string>>({});
   const tabs = paneTabs(view);
@@ -605,78 +576,47 @@ export function Workspace({
           expanded={!!view.expanded}
           lead={navigation}
           tabs={
-            <WorkspaceStrip section={section} onPick={(kind) => onView(openTab(view, { kind }))} />
+            <PaneStrip
+              current={sectionTab(section)}
+              computer={computer}
+              view={view}
+              onView={onView}
+              panel={panel}
+            />
           }
           actions={actions}
         >
-          {second ? (
-            <div className="grid min-w-0 gap-4 lg:grid-cols-2" data-slot="workspace-split">
-              <section aria-label={tabLabel(current, labels)} className="min-w-0">
+          <div
+            id={panel}
+            role="tabpanel"
+            aria-labelledby={`${panel}-${section}`}
+            className="min-w-0"
+          >
+            {second ? (
+              <div className="grid min-w-0 gap-4 lg:grid-cols-2" data-slot="workspace-split">
+                <section aria-label={tabLabel(current, labels)} className="min-w-0">
+                  {render(current, files)}
+                </section>
+                <section
+                  aria-label={tabLabel(second, labels)}
+                  className="min-w-0 max-lg:hidden lg:border-aui-border lg:border-l lg:pl-4"
+                >
+                  {fileKind(second) && fileKind(current) ? (
+                    <p className="text-aui-xs text-aui-muted">{pane.splitFiles}</p>
+                  ) : (
+                    render(second, files)
+                  )}
+                </section>
+              </div>
+            ) : (
+              <div className="min-w-0" data-slot={`workspace-tab-${current.kind}`}>
+                {itemPath}
                 {render(current, files)}
-              </section>
-              <section
-                aria-label={tabLabel(second, labels)}
-                className="min-w-0 max-lg:hidden lg:border-aui-border lg:border-l lg:pl-4"
-              >
-                {fileKind(second) && fileKind(current) ? (
-                  <p className="text-aui-xs text-aui-muted">{pane.splitFiles}</p>
-                ) : (
-                  render(second, files)
-                )}
-              </section>
-            </div>
-          ) : (
-            <div className="min-w-0" data-slot={`workspace-tab-${current.kind}`}>
-              {itemPath}
-              {render(current, files)}
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </Inspector>
       )}
     />
-  );
-}
-
-function WorkspaceStrip({
-  section,
-  onPick,
-}: {
-  section: PaneKind;
-  onPick: (kind: PaneKind) => void;
-}) {
-  const stripRef = useStrip<HTMLDivElement>(section);
-  // The pane's container queries (styles.css) drop the marks, then some padding,
-  // so all five fit beside the conversation; a strip still too narrow shows its edges.
-  return (
-    <div className={stripFrame} data-testid="workspace-tabs">
-      <span aria-hidden className={tabRule} />
-      <div
-        role="tablist"
-        aria-label={pane.tabs}
-        ref={stripRef}
-        className={`${tabStrip} humagen-workspace-strip`}
-      >
-        {PICKS.map((kind) => {
-          const on = section === kind;
-          return (
-            <button
-              key={kind}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onKeyDown={moveChoice}
-              onClick={() => onPick(kind)}
-              className={tabItem}
-            >
-              <span className="inline-flex" aria-hidden>
-                {icons[kind]}
-              </span>
-              {pane.kind[kind]}
-            </button>
-          );
-        })}
-      </div>
-      <StripEdges strip={stripRef} />
-    </div>
   );
 }

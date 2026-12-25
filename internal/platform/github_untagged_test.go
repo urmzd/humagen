@@ -151,7 +151,7 @@ func answered(t *testing.T, p *platform.Platform, r *raiser, tag event.Envelope)
 
 // A GitHub comment addressed to the app that names no agent is answered as
 // an untagged Slack message outside a bound channel is: by the client's
-// default, in the client's home, whatever the connector said about where it
+// default, in the repository's own project, whatever the connector said about where it
 // is filed. GitHub logins are mapped to nobody, so it acts for nobody. A
 // comment that names an agent is that agent's.
 func TestAGitHubCommentToTheAppIsTheClientsDefaults(t *testing.T) {
@@ -160,7 +160,7 @@ func TestAGitHubCommentToTheAppIsTheClientsDefaults(t *testing.T) {
 		untagged := fromGitHub("gh-untagged", platform.Untagged, "what changed?")
 		r.raise(t, untagged)
 		run := answered(t, p, r, untagged)
-		if run.Agent != "docs" || run.Project != "Launch" || run.Channel != projects.General || run.Tenant != tenant {
+		if run.Agent != "docs" || run.Project != "github-acme-handbook" || run.Channel != projects.General || run.Tenant != tenant {
 			t.Fatalf("the untagged comment is %s's, filed at %s %q #%s", run.Agent, run.Tenant, run.Project, run.Channel)
 		}
 		if run.Actor.User != "" || run.Actor.ID != "octocat" || wire.Meta(run.Tag())[runs.MetaClient] != "gh" || run.Origin != "github" {
@@ -168,21 +168,22 @@ func TestAGitHubCommentToTheAppIsTheClientsDefaults(t *testing.T) {
 		}
 		tagged := fromGitHub("gh-tagged", "ops", "deploy it")
 		r.raise(t, tagged)
-		if run := answered(t, p, r, tagged); run.Agent != "ops" || run.Project != "Launch" {
+		if run := answered(t, p, r, tagged); run.Agent != "ops" || run.Project != "github-acme-handbook" {
 			t.Fatalf("a comment naming ops is %s's, filed at %q", run.Agent, run.Project)
 		}
 	})
 }
 
 // With no default of its own, the client's untagged comment falls to the
-// workspace default, filed in the client's home. The home channel's own
-// default is not read: agents are independent of projects and channels.
+// workspace default, filed in the repository's project or, once that is
+// archived, in the client's home. The home channel's own default is not read: agents are independent of projects and channels.
 func TestAnUntaggedGitHubCommentFallsToTheWorkspaceDefault(t *testing.T) {
 	p, r, _ := githubRoom(t, platform.Backends{}, func(in *platform.ClientInput) {
 		in.DefaultAgent, in.Agents = "", []string{"ops", "docs"}
 		in.Home = &clients.Home{Project: "Launch", Channel: "triage"}
 	})
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "docs"})
+	filedInHome(t, p, tenant, "gh", projects.PlaceGitHub, "acme/handbook")
 	tag := fromGitHub("gh-home", platform.Untagged, "what changed?")
 	r.raise(t, tag)
 	if run := answered(t, p, r, tag); run.Agent != "docs" || run.Project != "Launch" || run.Channel != "triage" {
@@ -197,7 +198,7 @@ func TestAnUntaggedGitHubCommentWithNoDefaultLands(t *testing.T) {
 	tag := fromGitHub("gh-landed", platform.Untagged, "what changed?")
 	r.raise(t, tag)
 	run := await(t, p, runtime.RunID(tenant, tag.ID+"-ops"), runs.Completed)
-	if run.Agent != "ops" || run.Project != "Launch" {
+	if run.Agent != "ops" || run.Project != "github-acme-handbook" {
 		t.Fatalf("the untagged comment landed on %s, filed at %q", run.Agent, run.Project)
 	}
 }

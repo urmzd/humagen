@@ -283,11 +283,15 @@ func TestAnAnnouncementSeedsOnlyAThreadInItsOwnProject(t *testing.T) {
 		// rebind is the project whose general the Slack channel is bound to
 		// once Field's is unbound, or "" to leave it unbound.
 		rebind string
+		// inHome leaves the Slack channel's own project archived, so what
+		// starts there goes to the client's home.
+		inHome bool
 		// filed is the project a reply is then filed in.
 		filed string
 	}{
 		{name: "bound to another project", home: "Initech", rebind: "Initech", filed: "Initech"},
-		{name: "unbound, with the client's home in its own project", home: "Field", filed: "Field"},
+		{name: "unbound, with the client's home in its own project", home: "Field", inHome: true, filed: "Field"},
+		{name: "unbound, in the Slack channel's own project", home: "Field", filed: "slack-c01news"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, machine := newsRoomHomed(t, tc.home)
@@ -307,6 +311,9 @@ func TestAnAnnouncementSeedsOnlyAThreadInItsOwnProject(t *testing.T) {
 				if _, err := p.UpdateChannel(t.Context(), tenant, tc.rebind, projects.General, ada, platform.ChannelUpdate{Slack: &projects.SlackBinding{Client: "app", Channel: newsChannel}}); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if tc.inHome {
+				filedInHome(t, p, tenant, "app", projects.PlaceSlack, newsChannel)
 			}
 			for _, at := range [][2]string{{newsPost, "1700000000.000200"}, {"1700000000.000900", "1700000000.000901"}} {
 				post, reply := at[0], at[1]

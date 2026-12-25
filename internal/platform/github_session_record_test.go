@@ -13,6 +13,7 @@ import (
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -38,6 +39,7 @@ func TestAGitHubRecordWithoutAConversationIsOpenedOnlyByItsSurface(t *testing.T)
 	if _, err := p.ArchiveChannel(tenant, "Launch", "triage", ada); err != nil {
 		t.Fatal(err)
 	}
+	filedInHome(t, p, tenant, "gh", projects.PlaceGitHub, "acme/handbook")
 	pull := "github://acme/handbook/pull/31"
 	first := mentionAt("gh-own-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat")
 	r.raise(t, first)

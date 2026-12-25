@@ -43,7 +43,12 @@ function slackHook(url: string): boolean {
 }
 
 /** Read methods that take a form, not JSON. */
-const FORM = new Set(["conversations.info", "conversations.replies", "users.info"]);
+const FORM = new Set([
+  "conversations.info",
+  "conversations.members",
+  "conversations.replies",
+  "users.info",
+]);
 
 function formOf(args: Record<string, unknown>): URLSearchParams {
   const form = new URLSearchParams();
