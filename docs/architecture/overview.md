@@ -895,6 +895,18 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   `internal/httpapi` (`readiness_test.go`, and the contract) and
   `internal/app` (`first_run_test.go`). The console says it on Home and
   lists what is left in Get Started (DES-154, DES-174).
+- Roles an admin gives in the console, under primary sign-in (DES-194).
+  `pkg/people` keeps one a person beside the policy's grants (`roles.go`), and
+  sign-in, the surfaces and work done for someone away all add it
+  (`Platform.heldRoles`, `Authn.bindPerson`). `PUT` and
+  `DELETE /api/v1/role-grants/{person}` (`people:write`, and the admin role)
+  change it on the audit, and open streams end when it changes
+  (`Platform.FollowAccess`). The rules are in
+  [authorization](../reference/authorization.md#roles-given-in-the-console).
+  Tested in `pkg/people` (`roles_test.go`, on two stores of one database),
+  `internal/platform` and `internal/httpapi` (`given_roles_test.go`). Invites,
+  roles of a workspace's own and telling admins that someone waits are not
+  built.
 - Reach the person, backend (RFC 0019, slice 3). A new person starts on
   Urgent Immediately, Normal Digest and Low Off, with approvals and
   questions Immediately (`prefs.DefaultPersonal`); preferences saved before
@@ -905,7 +917,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   `GET /api/v1/people?view=waiting` (`people:read`) lists them with the groups
   the policy grants each role. Under primary sign-in no group grants a
   role, so setup does not ask for an admin group: a grant names the person
-  ID the list shows. Tested in `pkg/prefs`, `pkg/people`,
+  ID the list shows, or an admin gives them one there (DES-194). Tested in `pkg/prefs`, `pkg/people`,
   `internal/platform` and `internal/httpapi`. The console reads deliveries
   on every page and shows them as browser notifications when a person turns
   those on and no push reaches the device, saves the browser's zone at first sign-in, and adds Alerts >

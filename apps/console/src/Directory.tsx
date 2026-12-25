@@ -12,10 +12,12 @@ import {
 } from "./api.ts";
 import { Reference, Tag } from "./cards.tsx";
 import { PersonMark } from "./PersonMark.tsx";
+import { mayGive, type RoleChange, RolePicker, useRoleChange } from "./PersonRole.tsx";
 import { href } from "./route.ts";
 import {
   ago,
   button,
+  Confirm,
   Empty,
   field,
   LoadMore,
@@ -34,8 +36,9 @@ const words = defaultCopy.directory;
  * People: everyone in the workspace, by name and handle with their own picture
  * and their role, and in Waiting, who signed in holding no role, with the
  * groups that would grant one (RFC 0019). Agents and projects have pages of
- * their own. The reader changes their own name in place on their row; a role
- * is the server configuration's, so nobody changes one here.
+ * their own. The reader changes their own name in place on their row. An admin
+ * gives, changes and takes away roles on the rows of both, where the server
+ * keeps them; a role from the server's configuration is only shown (DES-194).
  */
 export function DirectoryPage({
   can,
@@ -59,6 +62,9 @@ export function DirectoryPage({
   // Waiting is a tab where the address can hold it.
   const tabbed = onView !== undefined;
   const [waiting, setWaiting] = useState<WaitingList | "failed" | undefined>();
+  // Read again after a role changes under People: whoever lost theirs waits.
+  const [changes, setChanges] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a changed role reads who waits again
   useEffect(() => {
     if (!readable || !tabbed) return;
     let live = true;
@@ -70,13 +76,14 @@ export function DirectoryPage({
           grants: r.grants ?? [],
           next: r.next ?? null,
           total: r.total ?? r.waiting?.length ?? 0,
+          toGive: r.roles_to_give,
         }),
       () => live && setWaiting("failed"),
     );
     return () => {
       live = false;
     };
-  }, [readable, tabbed]);
+  }, [readable, tabbed, changes]);
   const v = words.views;
   return (
     <Page
@@ -104,7 +111,13 @@ export function DirectoryPage({
       ) : view === "waiting" && tabbed ? (
         <Waiting waiting={waiting} onPage={setWaiting} />
       ) : (
-        <People me={me} prefs={prefs} onPrefs={onPrefs} />
+        <People
+          me={me}
+          prefs={prefs}
+          onPrefs={onPrefs}
+          rolesFixed={can("people:write")}
+          onRole={() => setChanges((n) => n + 1)}
+        />
       )}
     </Page>
   );
@@ -116,13 +129,15 @@ type WaitingList = {
   grants: RoleGrant[];
   next: string | null;
   total: number;
+  /** The roles the reader may give; none for anyone but an admin. */
+  toGive?: string[];
 };
 
 /**
  * Who signed in holding no role, whoever came most recently first: their
  * name, the person ID a grant names, and when they last tried, a page at a
- * time. Under them, the groups that grant each role, for an admin to add
- * them to.
+ * time, and for an admin the role to give them. Under them, the groups that
+ * grant each role, for an admin to add them to.
  */
 function Waiting({
   waiting,
@@ -134,9 +149,36 @@ function Waiting({
   const w = words.waiting;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Who was just let in, so Undo puts their row back where it was.
+  const [letIn, setLetIn] = useState<{ person: WaitingPerson; at: number } | null>(null);
+  const roles = useRoleChange((change) => {
+    if (typeof waiting !== "object") return;
+    const at = waiting.people.findIndex((p) => p.subject === change.id);
+    const person = waiting.people[at];
+    if (change.role && person) {
+      setLetIn({ person, at });
+      onPage({
+        ...waiting,
+        people: waiting.people.filter((p) => p !== person),
+        total: Math.max(0, waiting.total - 1),
+      });
+    } else if (!change.role && letIn?.person.subject === change.id) {
+      onPage({
+        ...waiting,
+        people: waiting.people.toSpliced(letIn.at, 0, letIn.person),
+        total: waiting.total + 1,
+      });
+    }
+  });
   if (waiting === undefined) return <SkeletonRows count={3} />;
   if (waiting === "failed") return <Problem message={w.failed} />;
-  if (waiting.people.length === 0) return <Empty inline title={w.empty} />;
+  if (waiting.people.length === 0 && !waiting.next)
+    return (
+      <div className="flex flex-col gap-4">
+        {roles.note}
+        <Empty inline title={w.empty} />
+      </div>
+    );
   const grants = waiting.grants.filter((g) => g.groups.length > 0);
   const more = () => {
     if (!waiting.next || busy) return;
@@ -157,6 +199,7 @@ function Waiting({
   };
   return (
     <section className="flex flex-col gap-4" aria-label={words.views.waiting}>
+      {roles.note}
       <ul className={rows}>
         {waiting.people.map((p) => (
           <li
@@ -171,7 +214,18 @@ function Waiting({
                   .filter(Boolean)
                   .join(" | ")}
               </span>
+              <Problem message={roles.problem?.id === p.subject ? (roles.problem?.message ?? null) : null} />
             </span>
+            {p.subject && waiting.toGive && mayGive(waiting.toGive, p.subject) && (
+              <RolePicker
+                name={p.name || p.subject}
+                toGive={waiting.toGive}
+                busy={roles.busy !== null}
+                onPick={(role) =>
+                  p.subject && roles.change({ id: p.subject, name: p.name || p.subject, role })
+                }
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -197,14 +251,38 @@ function People({
   me,
   prefs,
   onPrefs,
+  rolesFixed,
+  onRole,
 }: {
   me?: Me;
   prefs?: Preferences | null;
   onPrefs?: (next: Preferences) => void;
+  /** Whether to say that the server's configuration sets each role, when it offers none to give. */
+  rolesFixed: boolean;
+  /** A role was given, changed or taken away. */
+  onRole: () => void;
 }) {
   const [q, setQ] = useState("");
   const [people, setPeople] = useState<Person[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
+  const [toGive, setToGive] = useState<string[] | undefined>();
+  const roles = useRoleChange((change) => {
+    setPeople(
+      (was) =>
+        was?.map((p) =>
+          p.subject === change.id
+            ? {
+                ...p,
+                given_role: change.role,
+                roles: [
+                  ...new Set([...(p.policy_roles ?? []), ...(change.role ? [change.role] : [])]),
+                ],
+              }
+            : p,
+        ) ?? null,
+    );
+    onRole();
+  });
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -216,6 +294,7 @@ function People({
           if (!live) return;
           setPeople(page.people);
           setNext(page.next);
+          setToGive(page.roles_to_give);
           setProblem(null);
         })
         .catch((e) => live && setProblem(e instanceof ApiError ? e.message : words.failed));
@@ -265,6 +344,7 @@ function People({
         <Empty inline title={q.trim() ? words.noMatch : words.empty.people} />
       ) : (
         <>
+          {roles.note}
           <ul className={rows}>
             {people.map((p) => (
               <PersonRow
@@ -274,10 +354,14 @@ function People({
                 saved={mine(p) ? prefs?.display_name : undefined}
                 signInName={me?.principal.name}
                 onRename={mine(p) ? rename : undefined}
+                toGive={toGive}
+                roleBusy={roles.busy !== null}
+                roleProblem={roles.problem?.id === p.subject ? roles.problem?.message : undefined}
+                onRole={(change) => roles.change(change, mine(p))}
               />
             ))}
           </ul>
-          <p className="text-aui-xs text-aui-muted">{words.rolesSet}</p>
+          {rolesFixed && !toGive && <p className="text-aui-xs text-aui-muted">{words.rolesSet}</p>}
         </>
       )}
       {next && (
@@ -295,7 +379,7 @@ const SHOWN_PROJECTS = 3;
 /**
  * One person: their picture or initial, their name, You on the reader's own
  * row, their handle and their own projects, and their role at the right.
- * The reader alone changes their own name, here.
+ * The reader alone changes their own name, here, and an admin the role.
  */
 function PersonRow({
   person: p,
@@ -303,6 +387,10 @@ function PersonRow({
   saved,
   signInName,
   onRename,
+  toGive,
+  roleBusy,
+  roleProblem,
+  onRole,
 }: {
   person: Person;
   mine: boolean;
@@ -311,6 +399,12 @@ function PersonRow({
   signInName?: string;
   /** Present on the reader's own row once their preferences are read. */
   onRename?: (name: string) => Promise<void>;
+  /** The roles the reader may give; none for anyone but an admin. */
+  toGive?: string[];
+  roleBusy: boolean;
+  /** Why this person's role could not be changed. */
+  roleProblem?: string;
+  onRole: (change: RoleChange) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -318,6 +412,14 @@ function PersonRow({
   const projects = p.projects ?? [];
   const hidden = Math.max(0, projects.length - SHOWN_PROJECTS) + (p.projects_more ?? 0);
   const shown = p.name || words.handle(p.handle);
+  // The role an admin picked for themselves, until they confirm it.
+  const [own, setOwn] = useState<{ role?: string } | null>(null);
+  const fixed = p.policy_roles ?? [];
+  const given = p.given_role;
+  // An admin by the server's configuration gains nothing from another role.
+  const offered = mayGive(toGive, p.subject, given) && (!!given || !fixed.includes("admin"));
+  const setRole = (role?: string) =>
+    p.subject && onRole({ id: p.subject, name: shown, was: given, role });
   const stop = () => {
     setDraft(null);
     setProblem(null);
@@ -379,7 +481,18 @@ function PersonRow({
             )}
           </span>
         )}
-        <Problem message={problem} />
+        <Problem message={problem ?? roleProblem ?? null} />
+        {own && (
+          <Confirm
+            question={words.give.own}
+            action={words.give.ownAction}
+            onConfirm={() => {
+              setOwn(null);
+              setRole(own.role);
+            }}
+            onKeep={() => setOwn(null)}
+          />
+        )}
         <span className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-aui-xs text-aui-muted">
           <span className="truncate">{words.handle(p.handle)}</span>
           {projects.slice(0, SHOWN_PROJECTS).map((proj) => (
@@ -393,7 +506,31 @@ function PersonRow({
           {hidden > 0 && <span className="tabular-nums">{words.moreProjects(hidden)}</span>}
         </span>
       </div>
-      <span className="shrink-0 text-aui-xs text-aui-muted">{words.role(p.roles)}</span>
+      <div className="flex shrink-0 flex-col items-end gap-1 text-aui-xs text-aui-muted">
+        {offered && toGive ? (
+          <>
+            {fixed.length > 0 && (
+              <span>
+                {words.role(fixed)}
+                <span className="sr-only">, </span>
+                <span className="block">{words.give.fixed}</span>
+              </span>
+            )}
+            <RolePicker
+              name={shown}
+              given={given}
+              toGive={toGive}
+              busy={roleBusy}
+              onPick={(role) => (mine ? setOwn({ role }) : setRole(role))}
+            />
+          </>
+        ) : (
+          <>
+            <span>{words.role(p.roles)}</span>
+            {toGive && fixed.length > 0 && <span>{words.give.fixed}</span>}
+          </>
+        )}
+      </div>
     </li>
   );
 }

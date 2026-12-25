@@ -1800,7 +1800,8 @@ export const api = {
   /**
    * One page of who signed in holding no role, newest first, how many wait in
    * all, and the groups that grant each role (people:read). `next` is the
-   * cursor for the page after, null at the end.
+   * cursor for the page after, null at the end. `roles_to_give` is the roles
+   * the reader may give, sent only to an admin of a server that keeps them.
    */
   peopleWaiting: (before?: string) =>
     call<{
@@ -1808,6 +1809,7 @@ export const api = {
       grants?: RoleGrant[];
       next?: string | null;
       total?: number;
+      roles_to_give?: string[];
     }>(
       "GET",
       `/api/v1/people?view=waiting${before ? `&before=${encodeURIComponent(before)}` : ""}`,
@@ -1821,11 +1823,19 @@ export const api = {
     if (q.before) params.set("before", q.before);
     if (q.limit) params.set("limit", String(q.limit));
     const query = params.toString();
-    return call<{ people: Person[]; next: string | null }>(
+    return call<{ people: Person[]; next: string | null; roles_to_give?: string[] }>(
       "GET",
       `/api/v1/people${query ? `?${query}` : ""}`,
     );
   },
+  /**
+   * Give a person a role in place of the one an admin gave them, or with none
+   * take that one away. It holds from their next request (people:write).
+   */
+  setRole: (person: string, role?: string) =>
+    role
+      ? call<void>("PUT", `/api/v1/role-grants/${encodeURIComponent(person)}`, { role })
+      : call<void>("DELETE", `/api/v1/role-grants/${encodeURIComponent(person)}`),
   deleteProject: (name: string) => call<void>("DELETE", `/api/v1/projects/${projectPath(name)}`),
   /** Who holds a role in a project, and who owns it from above. "" is the workspace. */
   projectMembers: (name: string) =>

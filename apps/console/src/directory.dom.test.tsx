@@ -111,8 +111,8 @@ test("People: each by picture or initial, name and handle, with the role at the 
   assert.ok(!document.body.textContent?.includes(" | "), "no pipe between handle and role");
 });
 
-test("People: a role is the server configuration's, so no row offers a control for it", async () => {
-  openPeople({ me, prefs });
+test("People: where the server's configuration sets every role, no row offers a control for one", async () => {
+  openPeople({ me, prefs, can: ["people:read", "people:write"] });
   await screen.findByText("Dana Scully");
   assert.ok(screen.getByText(words.rolesSet));
   assert.equal(screen.queryByRole("combobox"), null);

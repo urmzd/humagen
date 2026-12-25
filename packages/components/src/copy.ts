@@ -6040,8 +6040,25 @@ export const defaultCopy = {
       roles.length
         ? roles.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join(", ")
         : "No role",
-    /** Under the list: why no role can be changed here. */
+    /** Under the list, for an admin of a server that keeps no roles of its own: why none can be changed here. */
     rolesSet: "The server's configuration sets each role.",
+    /** Giving a role, changing it and taking it away, on a person's row (DES-194). */
+    give: {
+      /** The picker's name, and what it says while the person has no role. */
+      label: (name: string) => `Role for ${name}`,
+      none: "Give Role",
+      /** The choice that takes the role away. */
+      remove: "No role",
+      /** Beside a role the server's configuration gives, which nobody changes here. */
+      fixed: "Set by the server",
+      /** What just happened, with Undo beside it. */
+      done: (name: string, role?: string) =>
+        role ? `${name} now has the ${role} role.` : `${name}'s role was removed.`,
+      failed: "The role could not be changed. Try again.",
+      /** Asked before an admin changes the role they were given themselves. */
+      own: "Change your own role? Only another admin can give it back.",
+      ownAction: "Change",
+    },
     /** The reader's own name, changed in place on their row. */
     editName: "Edit Your Name",
     yourName: "Your name",
