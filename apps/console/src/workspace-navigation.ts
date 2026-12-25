@@ -116,7 +116,6 @@ export function placeOf(route: Route): PhonePlace | undefined {
     case "project":
       return "projects";
     case "files":
-    case "knowledge":
     case "corpus":
     case "context":
     case "knowledge-graph":

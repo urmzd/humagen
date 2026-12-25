@@ -24,6 +24,10 @@ requirement behind it. The parts are listed in full under Console patterns in
   (DES-197).
 - **A place has one name everywhere**: its title, the control that opens it,
   Search, messages and guides.
+- **So has a thing** (DES-201). The Library holds Files, Artifacts and Knowledge
+  bases, and a knowledge base holds Sources. The words of the API and the code
+  (corpus, deliverable) are never on screen, in an error or in what agents are
+  told. The names are in the [vocabulary](../architecture/vocabulary.md).
 
 ## A row
 
@@ -91,8 +95,12 @@ requirement behind it. The parts are listed in full under Console patterns in
 - **Every screen has an address**, so the browser's Back is the same as Back.
 - **A page that needs setting up has one Set Up button**, never a list of Add buttons.
   It opens the guide, which moves by `useSetupFlow` (`setupFlow.ts`): Get Started for
-  the workspace, `ProjectSetup` for a project. What is set up already is listed under
-  the button, each with Edit or View (DES-082).
+  the workspace, `ProjectSetup` for a project, `CorpusSetup` for a knowledge base.
+  What is set up already is listed under the button, each with Edit or View (DES-082).
+- **Making a thing is its guide too.** The first screen asks its name, and Continue
+  makes it, so leaving at any point keeps what was answered.
+- **Say what a choice costs before it is made**, once, as the label over the rows it
+  is true of.
 - **Leave out a step with nothing to answer**: nothing to pick from, or no right to.
 
 ## Showing and hiding

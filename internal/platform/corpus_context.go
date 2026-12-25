@@ -52,11 +52,11 @@ type CorpusItem struct {
 func ParseCorpusAddress(address string) (corpus, member, rest string, err error) {
 	body, ok := strings.CutPrefix(address, CorpusAddressScheme)
 	if !ok {
-		return "", "", "", fmt.Errorf("%w: a corpus item address starts with %s", corpora.ErrInvalid, CorpusAddressScheme)
+		return "", "", "", fmt.Errorf("%w: a knowledge base item's address starts with %s", corpora.ErrInvalid, CorpusAddressScheme)
 	}
 	parts := strings.SplitN(body, "/", 3)
 	if len(parts) != 3 || !corpora.ValidName(parts[0]) || parts[1] == "" || parts[2] == "" || len(address) > 1024 {
-		return "", "", "", fmt.Errorf("%w: a corpus item address is corpus:<corpus>/<member>/<item>", corpora.ErrInvalid)
+		return "", "", "", fmt.Errorf("%w: a knowledge base item's address is corpus:<name>/<source>/<item>", corpora.ErrInvalid)
 	}
 	return parts[0], parts[1], parts[2], nil
 }
@@ -88,7 +88,7 @@ func (p *Platform) ResolveCorpusItemForRun(ctx context.Context, tenant, run, add
 // members decides, as it does in their own private conversation.
 func (p *Platform) ResolveCorpusItemForPerson(ctx context.Context, tenant, subject, address string) (CorpusItem, error) {
 	if subject == "" {
-		return CorpusItem{}, fmt.Errorf("%w: a corpus is read for a person", corpora.ErrInvalid)
+		return CorpusItem{}, fmt.Errorf("%w: a knowledge base is read for a person", corpora.ErrInvalid)
 	}
 	return p.resolveCorpusItem(ctx, runtime.Request{Tenant: tenant}, p.directAudience(tenant, subject), func(corpora.Corpus) bool { return true }, address)
 }
@@ -108,7 +108,7 @@ func (p *Platform) corpusContext(ctx context.Context, req ContextRequest) (Conte
 	}
 	switch {
 	case errors.Is(err, corpora.ErrNotFound), errors.Is(err, corpora.ErrInvalid):
-		return ContextResult{Note: "There is no corpus item here that this conversation may read."}, nil
+		return ContextResult{Note: "There is no knowledge base item here that this conversation may read."}, nil
 	case err != nil:
 		return ContextResult{}, err
 	case item.HeldBack != "":
@@ -122,7 +122,7 @@ func (p *Platform) resolveCorpusItem(ctx context.Context, req runtime.Request, a
 	if err != nil {
 		return CorpusItem{}, err
 	}
-	notFound := fmt.Errorf("%w: no corpus item %q you may read", corpora.ErrNotFound, address)
+	notFound := fmt.Errorf("%w: no knowledge base item %q you may read", corpora.ErrNotFound, address)
 	c, err := p.Corpora.Get(req.Tenant, name)
 	if err != nil || !reached(c) || !p.corpusVisible(a.readers[0], c) {
 		return CorpusItem{}, notFound

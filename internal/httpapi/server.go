@@ -1820,9 +1820,9 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 	case errors.Is(err, corpora.ErrInvalid):
 		failCode(w, http.StatusBadRequest, "corpus_invalid", detail(err, corpora.ErrInvalid))
 	case errors.Is(err, corpora.ErrExists):
-		failCode(w, http.StatusConflict, "already_exists", "a corpus of that name already exists")
+		failCode(w, http.StatusConflict, "already_exists", "a knowledge base of that name already exists")
 	case errors.Is(err, corpora.ErrConflict):
-		failCode(w, http.StatusConflict, codeVersionConflict, "the corpus was changed by someone else; reload and try again")
+		failCode(w, http.StatusConflict, codeVersionConflict, "the knowledge base was changed by someone else; reload and try again")
 	case errors.Is(err, corpora.ErrLimit):
 		failCode(w, http.StatusTooManyRequests, "corpus_limit", detail(err, corpora.ErrLimit))
 	case errors.Is(err, sourcelinks.ErrInvalid):

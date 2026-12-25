@@ -691,7 +691,7 @@ export function Deliverables({
       {selected ? (
         <div className="flex min-w-0 flex-col gap-4">
           <button type="button" className={`${textAction} self-start`} onClick={() => onSelect()}>
-            All Deliverables
+            All Artifacts
           </button>
           {!file ? (
             !problem && <SkeletonRows count={4} />
@@ -848,7 +848,7 @@ export function Deliverables({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2" aria-label="Deliverable types">
+          <div className="flex flex-wrap gap-2" aria-label="Artifact types">
             {(
               [
                 ["", "All"],

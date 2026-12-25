@@ -172,7 +172,7 @@ func normal(c Corpus) (Corpus, error) {
 	c.Description, c.Title = strings.TrimSpace(c.Description), strings.TrimSpace(c.Title)
 	switch {
 	case !ValidName(c.Name):
-		return c, fmt.Errorf("%w: a corpus name is lower case letters, digits and dashes, at most 63", ErrInvalid)
+		return c, fmt.Errorf("%w: a knowledge base's name is lower case letters, digits and dashes, at most 63", ErrInvalid)
 	case len(c.Description) > MaxDescription || !utf8.ValidString(c.Description):
 		return c, fmt.Errorf("%w: a description is at most %d bytes", ErrInvalid, MaxDescription)
 	case len(c.Title) > MaxTitle || !utf8.ValidString(c.Title) || strings.ContainsFunc(c.Title, unicode.IsControl):
@@ -180,7 +180,7 @@ func normal(c Corpus) (Corpus, error) {
 	case len(c.Ontology) > MaxOntology || len(c.Proposed) > MaxOntology || (len(c.Ontology) > 0 && !json.Valid(c.Ontology)) || (len(c.Proposed) > 0 && !json.Valid(c.Proposed)):
 		return c, fmt.Errorf("%w: an ontology is a JSON object of at most %d bytes", ErrInvalid, MaxOntology)
 	case c.Owner == "" || len(c.Owner) > 200:
-		return c, fmt.Errorf("%w: a corpus needs an owner", ErrInvalid)
+		return c, fmt.Errorf("%w: a knowledge base needs an owner", ErrInvalid)
 	}
 	if c.Links == "" {
 		c.Links = Isolated
@@ -427,7 +427,7 @@ func (s *Store) Create(tenant string, c Corpus, at time.Time) (Corpus, error) {
 			return err
 		}
 		if len(have) >= most {
-			return fmt.Errorf("%w: at most %d corpora", ErrLimit, most)
+			return fmt.Errorf("%w: at most %d knowledge bases", ErrLimit, most)
 		}
 		b := s.kept.Batch()
 		b.Create(tenant, key(c.Name), record{Corpus: &c})

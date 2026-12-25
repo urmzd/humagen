@@ -71,6 +71,7 @@ import {
   Connections,
   ContextHealth,
   CorpusPage,
+  CorpusSetup,
   DirectoryPage,
   FilesPage,
   ForkProject,
@@ -78,7 +79,6 @@ import {
   Health,
   ItemPage,
   Knowledge,
-  KnowledgePage,
   MemoryLibrary,
   MessageFocus,
   Monitor,
@@ -1764,6 +1764,17 @@ function Console({
                       onChanged={loadProjects}
                     />
                   )}
+                  {route.page === "corpus-setup" && (
+                    <CorpusSetup
+                      {...route}
+                      sources={sources}
+                      agents={agents}
+                      can={can}
+                      onNavigate={go}
+                      onSourcesChanged={loadSources}
+                      onAgentsChanged={loadAgents}
+                    />
+                  )}
                   {route.page === "project" && (
                     <Presence when={!!route.fork}>
                       {(leaving) => (
@@ -1857,39 +1868,34 @@ function Console({
                         }
                       />
                     )}
-                  {(route.page === "knowledge" || route.page === "corpus") &&
+                  {route.page === "corpus" &&
                     (can("knowledge:read") ? (
-                      route.page === "knowledge" ? (
-                        <KnowledgePage
-                          sources={sources}
-                          canWrite={can("knowledge:write")}
-                          onOpen={(name) => go({ page: "corpus", name, tab: "sources" })}
-                        />
-                      ) : (
-                        <CorpusPage
-                          key={route.name}
-                          name={route.name}
-                          tab={route.tab}
-                          q={route.q}
-                          sources={sources}
-                          agents={agents.map((agent) => agent.spec.name)}
-                          viewer={me.principal.subject}
-                          canWrite={can("knowledge:write")}
-                          onTab={(tab) => go({ page: "corpus", name: route.name, tab })}
-                          onSearch={(q) =>
-                            go(
-                              { page: "corpus", name: route.name, tab: "search", q },
-                              { replace: true },
-                            )
-                          }
-                          onBack={() => go({ page: "knowledge" })}
-                          onOpenSource={(source) =>
-                            go({ page: "context", source, corpus: route.name })
-                          }
-                          onMissing={openOldSource}
-                          onSourcesChanged={loadSources}
-                        />
-                      )
+                      <CorpusPage
+                        key={route.name}
+                        name={route.name}
+                        tab={route.tab}
+                        q={route.q}
+                        sources={sources}
+                        agents={agents}
+                        canEditAgents={can("agents:write")}
+                        viewer={me.principal.subject}
+                        canWrite={can("knowledge:write")}
+                        onSetUp={() => go({ page: "corpus-setup", name: route.name })}
+                        onAgentsChanged={loadAgents}
+                        onTab={(tab) => go({ page: "corpus", name: route.name, tab })}
+                        onSearch={(q) =>
+                          go(
+                            { page: "corpus", name: route.name, tab: "search", q },
+                            { replace: true },
+                          )
+                        }
+                        onBack={() => go({ page: "files", kind: "knowledge" })}
+                        onOpenSource={(source) =>
+                          go({ page: "context", source, corpus: route.name })
+                        }
+                        onMissing={openOldSource}
+                        onSourcesChanged={loadSources}
+                      />
                     ) : (
                       <Page title={defaultCopy.corpora.title}>
                         <Problem message={defaultCopy.noPermission} />
@@ -1899,7 +1905,7 @@ function Console({
                     (can("knowledge:read") ? (
                       <WorkspaceGraph
                         viewer={me.principal.subject}
-                        onBack={() => go({ page: "knowledge" })}
+                        onBack={() => go({ page: "files", kind: "knowledge" })}
                         onOpenCorpus={(name) => go({ page: "corpus", name, tab: "graph" })}
                       />
                     ) : (
@@ -1922,7 +1928,7 @@ function Console({
                             ? { page: "context", source, tab, corpus }
                             : corpus
                               ? { page: "corpus", name: corpus, tab: "sources" }
-                              : { page: "knowledge" },
+                              : { page: "files", kind: "knowledge" },
                         );
                       }}
                       back={
@@ -2114,6 +2120,7 @@ function Console({
                         signal={tick}
                         onNavigate={(next, opts) => go(next, opts)}
                         onOpenCorpus={(name) => go({ page: "corpus", name, tab: "sources" })}
+                        onNewCorpus={() => go({ page: "corpus-setup" })}
                         onOpenRun={openRun}
                         onOpenThread={openThread}
                         onOpenArtifact={(file) =>

@@ -1077,8 +1077,8 @@ never searched.
 ## A project's context
 
 A project is governance plus context for sessions. Besides its instructions,
-its context is the corpora it attaches (`Project.Context.Corpora`, at most
-20): every session filed there and below searches them, the project's own
+its context is the corpora it attaches, called knowledge bases on screen
+(`Project.Context.Corpora`, at most 20): every session filed there and below searches them, the project's own
 first and each ancestor's after, each once, at most 40 (`Tree.Corpora`). A
 corpus is the Knowledge store's; a project only names it. Attaching one needs
 ownership of the project and that the owner may read the corpus, and makes

@@ -128,13 +128,6 @@ export const CorpusPage = lazyPage(
   () => import("./Corpora.tsx"),
   (m) => m.CorpusPage,
 );
-export const KnowledgePage = lazyPage(
-  () => import("./Corpora.tsx"),
-  (m) => m.KnowledgePage,
-  {
-    title: () => defaultCopy.corpora.title,
-  },
-);
 export const DirectoryPage = lazyPage(
   () => import("./Directory.tsx"),
   (m) => m.DirectoryPage,
@@ -278,6 +271,10 @@ export const GetStarted = lazyPage(
   (m) => m.GetStarted,
   { title: () => defaultCopy.getStarted.title },
 );
+export const CorpusSetup = lazyPage(
+  () => import("./CorpusSetup.tsx"),
+  (m) => m.CorpusSetup,
+);
 export const ProjectSetup = lazyPage(
   () => import("./ProjectSetup.tsx"),
   (m) => m.ProjectSetup,
@@ -336,6 +333,8 @@ function viewsOf(route: Route): Preloads {
       return [ProjectPage];
     case "project-setup":
       return [ProjectSetup];
+    case "corpus-setup":
+      return [CorpusSetup];
     case "agents":
       return [Agents];
     case "agent-store":
@@ -364,9 +363,8 @@ function viewsOf(route: Route): Preloads {
     case "app":
     case "repositories":
       return [AppPage, SettingsFrame];
-    case "knowledge":
     case "corpus":
-      return [KnowledgePage];
+      return [CorpusPage];
     case "knowledge-graph":
       return [WorkspaceGraph];
     case "context":

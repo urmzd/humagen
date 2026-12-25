@@ -229,9 +229,11 @@ export function useProjectSetup({
   /** Whether a part is done, or undefined where it is no step for this reader. */
   const step: Record<ProjectStep, boolean | undefined> = {
     instructions: canEdit ? !!p?.instructions?.trim() : undefined,
-    // With no corpus to pick, there is nothing to ask.
+    // With none to pick and no right to make one, there is nothing to ask.
     context:
-      context.attached && (context.corpora?.length || (context.corpora && attached.length))
+      context.attached &&
+      context.corpora &&
+      (context.corpora.length || attached.length || can("knowledge:write"))
         ? attached.length > 0
         : undefined,
     files: files?.canAdd ? files.entries.length > 0 : undefined,
@@ -288,15 +290,23 @@ export function useCorporaPick({
   corpora,
   onSaved,
   onStale,
+  made,
 }: {
   project: string;
   attached: ProjectCorpora;
   corpora: CorpusBrief[];
+  /** One just made for the project, picked to begin with. */
+  made?: string;
   onSaved: (next: ProjectCorpora) => void;
   onStale: () => void;
 }) {
   const words = here.context;
-  const [picked, setPicked] = useState(() => attached.corpora.map((c) => c.name));
+  const [picked, setPicked] = useState(() => {
+    const names = attached.corpora.map((c) => c.name);
+    return made && !names.includes(made) && corpora.some((c) => c.name === made)
+      ? [...names, made]
+      : names;
+  });
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // One the project attaches that the list leaves out stays offered, so it is not dropped unseen.

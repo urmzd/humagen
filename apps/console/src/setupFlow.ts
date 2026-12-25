@@ -22,6 +22,7 @@ export function useSetupFlow<K extends string>({
   whenDone,
   after,
   within,
+  stays = false,
   onOpen,
   onLeave,
   onEnd,
@@ -38,6 +39,8 @@ export function useSetupFlow<K extends string>({
   after?: (next: K | undefined, left: K[]) => K | undefined;
   /** The screen a step's second screen came from, where that is not its first. */
   within?: (part: string) => string | undefined;
+  /** A step done here waits for Continue: it may take more than one answer. */
+  stays?: boolean;
   onOpen: (step: K | undefined, part: string | undefined, replace: boolean) => void;
   /** Leaves the guide with steps left. */
   onLeave: () => void;
@@ -83,7 +86,7 @@ export function useSetupFlow<K extends string>({
     if (reading) return;
     const before = was.current;
     was.current = { key: at, done: now?.done };
-    if (now?.done && before.key === at && before.done === false) advance();
+    if (!stays && now?.done && before.key === at && before.done === false) advance();
   }, [reading, at, now?.done]);
 
   const before = at && steps[steps.findIndex((s) => s.key === at) - 1]?.key;

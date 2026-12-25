@@ -122,7 +122,7 @@ func (s Suite) Validate() error {
 	case !validName.MatchString(s.Name):
 		return fmt.Errorf("%w: a suite name is lowercase letters, digits and dashes", ErrInvalid)
 	case s.Target != Agent && s.Target != Knowledge && s.Target != Corpus:
-		return fmt.Errorf("%w: a suite targets an agent, a knowledge source or a corpus", ErrInvalid)
+		return fmt.Errorf("%w: a suite targets an agent, a source or a knowledge base", ErrInvalid)
 	case s.Subject == "":
 		return fmt.Errorf("%w: a suite needs something to test", ErrInvalid)
 	case len(s.Cases) == 0:

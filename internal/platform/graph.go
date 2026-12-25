@@ -441,7 +441,7 @@ func graphLimit(raw string) (int, error) {
 func (p *Platform) CorpusGraphAs(who auth.Principal, name, rawLimit string) (GraphView, error) {
 	c, err := p.Corpora.Get(who.Tenant, name)
 	if err != nil || !p.corpusVisible(who, c) {
-		return GraphView{}, fmt.Errorf("%w: corpus %q", corpora.ErrNotFound, name)
+		return GraphView{}, fmt.Errorf("%w: knowledge base %q", corpora.ErrNotFound, name)
 	}
 	limit, err := graphLimit(rawLimit)
 	if err != nil {

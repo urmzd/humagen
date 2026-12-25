@@ -48,6 +48,21 @@ The question's ID is `run.question.id` (or an item of `run.questions`), and
 a message about each question. That inbox message has an ID of its own, which
 only the `/api/v1/inbox` routes take. Do not send an inbox ID to the answer route.
 
+## What the Library holds
+
+The **Library** is the one place for what people and agents keep. It holds three
+kinds of thing. On screen, in messages and in what agents are told, each has the
+one name below. The API, the tools' names and older code keep theirs.
+
+| Term | Meaning | In code |
+|------|---------|---------|
+| **File** | Something a person uploaded or saved. Agents use the ones they are given. | `/api/v1/files`, `/api/v1/memory/files` |
+| **Artifact** | Something an agent made in a session, such as a document, slides or a sheet, kept with its versions. | `Artifact`, `/api/v1/artifacts`; `deliverables` in older addresses and copy keys |
+| **Knowledge base** | A named set of sources that agents search for answers, with its own readers, sensitivity and agents ([Corpora](sources.md#corpora)). | `corpora.Corpus`, `/api/v1/corpora`, the `corpus_search` tool, `corpora` in copy keys |
+| **Source** | One thing a knowledge base searches: a set of uploaded files, a Google Drive or Notion connection, a bucket or a warehouse. | `pkg/knowledge`, `/api/v1/knowledge`, `CorpusMember` |
+
+**Memory** is none of these: agents write it for themselves, as notes (below).
+
 ## Background work and tools
 
 | Term | Meaning | In code |

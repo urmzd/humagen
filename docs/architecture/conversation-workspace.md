@@ -47,7 +47,7 @@ original data remains available in Technical details and Copy As.
 
 ## Versioned deliverables
 
-The Deliverables inspector lists the artifacts saved in the current
+The Artifacts inspector lists the artifacts saved in the current
 conversation. Metadata, versions and original downloads use the existing
 authenticated artifact routes. An immutable artifact record identifies the
 selected version. A different conversation's file cannot be presented as
@@ -390,7 +390,7 @@ Humagen keeps its existing theme, agent identity, permissions and call path.
 
 ## Files across sessions
 
-Files includes a Deliverables view for published artifact versions. Older
+The Library includes Artifacts, for published artifact versions. Older
 artifact links open the same version in this view. The version links back to
 its source session and run.
 

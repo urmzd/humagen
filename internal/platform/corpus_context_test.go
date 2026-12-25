@@ -99,7 +99,7 @@ func TestGetContextPullsACorpusItem(t *testing.T) {
 		"a malformed address": {Tenant: "tenant", Subject: "bo", Origin: "corpus:hr"},
 	} {
 		got, err := f.p.corpusContext(t.Context(), req)
-		if err != nil || got.Text != "" || len(got.Sources) != 0 || !strings.Contains(got.Note, "no corpus item") {
+		if err != nil || got.Text != "" || len(got.Sources) != 0 || !strings.Contains(got.Note, "no knowledge base item") {
 			t.Fatalf("for %s = %+v, %v", name, got, err)
 		}
 	}

@@ -186,6 +186,9 @@ export const PROJECT_STEPS = [
   "references",
 ] as const;
 export type ProjectStep = (typeof PROJECT_STEPS)[number];
+/** The steps of the guide that makes a knowledge base. */
+export const CORPUS_STEPS = ["name", "readers", "label", "sources", "agents", "search"] as const;
+export type CorpusStep = (typeof CORPUS_STEPS)[number];
 
 export type ConversationPanel =
   | "overview"
@@ -389,6 +392,8 @@ export type Route =
   | { page: "get-started"; step?: SetupStep; part?: string }
   /** A project's own guide, a question a screen, at `/projects/<name>/setup`. */
   | { page: "project-setup"; name: string; step?: ProjectStep; part?: string }
+  /** The guide that makes a knowledge base, for a project's guide when `project` is set. */
+  | { page: "corpus-setup"; name?: string; step?: CorpusStep; part?: string; project?: string }
   /** A new agent: its goal, then with `template` how it looks. */
   | { page: "agent-create"; template?: string }
   /** A new conversation, optionally with an agent picked and a first message written for it. */
@@ -438,8 +443,6 @@ export type Route =
   | { page: "monitor"; tab: MonitorTab }
   /** The inbox, at a message, at the message an alert raised, or narrowed to one kind. */
   | { page: "inbox"; message?: string; alert?: string; kind?: string; view?: NotificationView }
-  /** Agents › Knowledge: the corpora the reader may read. */
-  | { page: "knowledge" }
   /** One corpus, at a tab. */
   | { page: "corpus"; name: string; tab: CorpusTab; q?: string }
   /** The workspace graph across every corpus the reader may read. */
@@ -533,6 +536,7 @@ const PAGE_TITLES: Record<Page, string> = {
   "agent-setup": "New Agent",
   "get-started": defaultCopy.getStarted.title,
   "project-setup": defaultCopy.getStarted.title,
+  "corpus-setup": defaultCopy.corpora.newCorpus,
   "agent-create": "New Agent",
   notifications: "Notifications",
   new: "New",
@@ -544,7 +548,6 @@ const PAGE_TITLES: Record<Page, string> = {
   automations: "Automations",
   monitor: "Monitor",
   inbox: "Notifications",
-  knowledge: "Knowledge",
   corpus: "Knowledge",
   context: "Knowledge",
   "knowledge-graph": defaultCopy.corpora.graph.workspaceTitle,
@@ -848,16 +851,15 @@ export function href(r: Route): string {
           ? { page: "alerts", alert: r.alert }
           : { page: "alerts", tab: "updates", message: r.message, kind: r.kind, view: r.view },
       );
-    // Knowledge is a kind in the one list of files, deliverables and corpora.
-    case "knowledge":
-      return href({ page: "files", kind: "knowledge" });
     case "corpus":
       if (r.tab === "search")
         return `/knowledge/${enc(r.name)}/search${r.q ? `?q=${enc(r.q)}` : ""}`;
       return r.tab === "sources"
         ? `/knowledge/${enc(r.name)}`
         : `/knowledge/${enc(r.name)}/${r.tab}`;
-    // Its own first segment: under `/knowledge/` it would take a corpus's name.
+    // Its own first segment, as the graph's: under `/knowledge/` it would take a corpus's name.
+    case "corpus-setup":
+      return `${["/knowledge-setup", r.name, r.step, r.part].filter(Boolean).join("/")}${r.project === undefined ? "" : `?project=${enc(r.project || "~")}`}`;
     case "knowledge-graph":
       return "/knowledge-graph";
     case "context": {
@@ -1359,8 +1361,18 @@ function read(pathname: string, search: string): Route {
         : { page: "files", kind: "knowledge" };
     case "knowledge-graph":
       return { page: "knowledge-graph" };
+    case "knowledge-setup": {
+      const step = oneOf(b, CORPUS_STEPS);
+      const project = q.get("project");
+      return {
+        page: "corpus-setup",
+        ...(a && { name: a }),
+        ...(step && { step }),
+        ...(step && c && { part: c }),
+        ...(project && { project: project === "~" ? "" : project }),
+      };
+    }
     case "knowledge": {
-      // The list of corpora is Knowledge among files and deliverables.
       if (!a) return { page: "files", kind: "knowledge" };
       if (b === "sources" && c)
         return {

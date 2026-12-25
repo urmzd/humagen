@@ -25,13 +25,31 @@ import {
   type GraphNodeView,
   type GraphView,
   type OwnerAction,
-  type ProjectView,
+  type Revision,
   type Source,
 } from "./api.ts";
 import { BigQueryConnection } from "./BigQueryConnection.tsx";
+import { agentShown } from "./branding.ts";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
 import { ConnectSource } from "./ConnectSource.tsx";
 import { CorpusEvals } from "./CorpusEvals.tsx";
+import {
+  conflict,
+  draftOf,
+  LoginForm,
+  message,
+  NAME_PATTERN,
+  NEW_SOURCES,
+  type NewSource,
+  ProviderMark,
+  personTokens,
+  providerLabel,
+  ReadersField,
+  refusal,
+  SnowflakeSetup,
+  startBigQueryLogin,
+  useDirectory,
+} from "./CorpusForms.tsx";
 import { ItemCard, itemGrid, Pill, Reference, type ReferenceKind, Tag } from "./cards.tsx";
 import { connectionApi } from "./connectionApi.ts";
 import {
@@ -55,6 +73,7 @@ import {
   titleOf,
   unfiledSources,
 } from "./corpora.ts";
+import { canSearch, grantTo, searchers, updatesEnd } from "./corpusAgents.ts";
 import { Fold } from "./Fold.tsx";
 import {
   corpusFreshness,
@@ -65,6 +84,7 @@ import {
 import { GraphNodeCards, graphHealthParts } from "./GraphNodes.tsx";
 import { reachOf } from "./materials.ts";
 import { type CorpusTab, href } from "./route.ts";
+import { SetupGroup, SetupItem } from "./SetupScreen.tsx";
 import { addTextFiles } from "./sourceUpload.ts";
 import { type Token, TokenField } from "./TokenField.tsx";
 import {
@@ -88,15 +108,6 @@ import {
 } from "./ui.tsx";
 
 const words = defaultCopy.corpora;
-/** A corpus or source name (corpora.ts NAME) as an input's pattern, which is read with the `v` flag: a literal dash is escaped. */
-const NAME_PATTERN = "[a-z0-9][a-z0-9\\-]{0,62}";
-
-const conflict = (e: unknown) => e instanceof ApiError && e.status === 409;
-const message = (e: unknown) => (e instanceof ApiError ? e.message : words.failed);
-
-export function providerLabel(provider: string): string {
-  return words.providers[provider] ?? provider;
-}
 
 /** A source's chip mark: uploads read as files; any other provider shows its own logo. */
 function sourceMark(provider: string): { kind: ReferenceKind; provider?: string } {
@@ -109,138 +120,6 @@ const holdsKind: Record<NonNullable<CorpusMember["holds"]>, ReferenceKind> = {
   references: "url",
   records: "corpus",
 };
-
-/** A provider's mark: its logo, or a neutral one where a brand has none. */
-export function ProviderMark({ provider, small }: { provider?: string; small?: boolean }) {
-  const size = small ? 14 : 20;
-  if (!provider) return <EyeOffIcon size={size} className="text-aui-muted" />;
-  if (provider === "manual") return <FileIcon size={size} className="text-aui-muted" />;
-  if (provider === "s3" || provider === "gcs")
-    return <DatabaseIcon size={size} className="text-aui-muted" />;
-  return (
-    <span
-      aria-hidden="true"
-      className={`inline-flex shrink-0 ${small ? "[&>*]:size-3.5 [&>span]:text-aui-2xs [&>span]:leading-none" : "[&>*]:size-5"}`}
-    >
-      <ConnectionLogo id={provider} name={providerLabel(provider)} />
-    </span>
-  );
-}
-
-/**
- * The projects a corpus can be shared with, and their titles. People are not
- * listed here: each person field searches the directory as the person types
- * (TokenField), so anyone in a workspace of any size can be picked, and the
- * corpus names its own people (`owner_name`, a reader's `display`).
- */
-function useDirectory() {
-  const [projects, setProjects] = useState<ProjectView[]>([]);
-  useEffect(() => {
-    let live = true;
-    api.projects().then(
-      (all) => live && setProjects(all),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
-  const projectName = (name: string) => {
-    const p = projects.find((x) => x.name === name);
-    return p?.title || name;
-  };
-  const projectOptions: Pickable[] = projects
-    .filter((p) => p.name !== "")
-    .map((p) => ({ value: p.name, label: p.title || p.name }));
-  return { projectOptions, projectName };
-}
-
-interface ReadersDraft {
-  mode: ReaderMode;
-  /** Each person by @handle, or by subject where the directory has no handle for them. */
-  people: string[];
-  projects: string[];
-}
-
-/** A corpus's person readers as the people field holds them: by @handle where known, named as the corpus names them. */
-const personTokens = (corpus?: Corpus): Token[] =>
-  (corpus?.readers ?? [])
-    .filter((r) => r.kind === "person" && r.name)
-    .map((r) => ({
-      value: r.handle ? `@${r.handle}` : (r.name as string),
-      label: r.display || (r.handle ? `@${r.handle}` : (r.name as string)),
-      hint: r.handle ? `@${r.handle}` : undefined,
-    }));
-
-const draftOf = (corpus?: Corpus): ReadersDraft => ({
-  mode: readerMode(corpus?.readers ?? []),
-  people: personTokens(corpus).map((t) => t.value),
-  projects: namedReaders(corpus?.readers ?? [], "project"),
-});
-
-/** Who can read a corpus: its owner alone, the workspace, or people and projects. */
-function ReadersField({
-  value,
-  onChange,
-  directory,
-  named = [],
-}: {
-  value: ReadersDraft;
-  onChange: (next: ReadersDraft) => void;
-  directory: ReturnType<typeof useDirectory>;
-  /** The people who read it now, named as the corpus names them. */
-  named?: Token[];
-}) {
-  const group = useId();
-  const choices: [ReaderMode, string][] = [
-    ["me", words.form.onlyMe],
-    ["workspace", words.form.workspace],
-    ["chosen", words.form.chosen],
-  ];
-  return (
-    <fieldset className="flex min-w-0 flex-col gap-1">
-      <legend className="pb-1 text-aui-xs font-medium text-aui-muted">{words.form.readers}</legend>
-      {choices.map(([mode, label]) => (
-        <label key={mode} className="flex min-h-8 items-center gap-2 text-aui-sm text-aui-fg">
-          <input
-            type="radio"
-            className="accent-aui-fg"
-            name={group}
-            checked={value.mode === mode}
-            onChange={() => onChange({ ...value, mode })}
-          />
-          {label}
-        </label>
-      ))}
-      {value.mode === "chosen" && (
-        <div className="flex flex-col gap-3 pt-2 pl-6">
-          <div className="flex flex-col gap-1">
-            <span className="text-aui-xs font-medium text-aui-muted">{words.form.people}</span>
-            <TokenField
-              label={words.form.people}
-              people
-              empty={words.form.none}
-              options={named}
-              value={value.people}
-              onChange={(people) => onChange({ ...value, people })}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-aui-xs font-medium text-aui-muted">{words.form.projects}</span>
-            <PickMany
-              label={words.form.projects}
-              add={words.form.add}
-              empty={words.form.none}
-              options={directory.projectOptions}
-              value={value.projects}
-              onChange={(projects) => onChange({ ...value, projects })}
-            />
-          </div>
-        </div>
-      )}
-    </fieldset>
-  );
-}
 
 /**
  * One person, found by searching the directory as the name or handle is
@@ -268,73 +147,31 @@ function OnePerson({
   );
 }
 
-/** A new corpus, or a change to one: its description and who can read it. */
+/** A change to a corpus: its title, description, readers and sensitivity. */
 function CorpusForm({
   corpus,
-  sources = [],
   onSaved,
   onCancel,
   onConflict,
 }: {
-  /** The corpus being changed; absent for a new one. */
-  corpus?: Corpus;
-  /** The workspace's sources, offered to a new corpus to start with. */
-  sources?: Source[];
+  corpus: Corpus;
   onSaved: (corpus: Corpus) => void;
   onCancel: () => void;
   onConflict: () => void;
 }) {
   const directory = useDirectory();
-  const [title, setTitle] = useState(corpus ? titleOf(corpus) : "");
-  // A title with no letter or digit a name can hold still makes a corpus.
-  const [spare] = useState(() => `corpus-${Math.random().toString(36).slice(2, 8)}`);
-  const name = corpus?.name ?? (nameFromTitle(title) || spare);
-  const [description, setDescription] = useState(corpus?.description ?? "");
+  const [title, setTitle] = useState(titleOf(corpus));
+  const [description, setDescription] = useState(corpus.description ?? "");
   const [readers, setReaders] = useState(draftOf(corpus));
-  const [label, setLabel] = useState<CorpusLabel>(corpus?.label || "internal");
-  const [purpose, setPurpose] = useState(corpus?.purpose ?? "");
-  const [graphSearch, setGraphSearch] = useState(corpus?.graph_search ?? false);
-  // A new corpus is made with what it searches, chosen here: sources already in the
-  // workspace and systems already connected. A new system is connected from it after.
-  const [connectors, setConnectors] = useState<CatalogConnectorView[]>([]);
-  const [chosen, setChosen] = useState<string[]>([]);
-  useEffect(() => {
-    if (corpus) return;
-    api.catalog().then(
-      (page) => setConnectors(page.connectors ?? []),
-      () => {},
-    );
-  }, [corpus]);
-  const offered: (CorpusMemberRef & { provider?: string })[] = corpus
-    ? []
-    : [
-        ...sources.map((s) => ({
-          kind: "source" as const,
-          name: s.name,
-          provider: providerOfSource(s),
-        })),
-        ...connectors.map((c) => ({ kind: "catalog" as const, name: c.name, provider: c.system })),
-      ];
-  const keyOf = (m: CorpusMemberRef) => `${m.kind}:${m.name}`;
+  const [label, setLabel] = useState<CorpusLabel>(corpus.label || "internal");
+  const [purpose, setPurpose] = useState(corpus.purpose ?? "");
+  const [graphSearch, setGraphSearch] = useState(corpus.graph_search ?? false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
     const chosenReaders = readersOf(readers.mode, readers.people, readers.projects);
-    // A new corpus takes the sources chosen for it, one after another; it is made even
-    // if one is refused, and says which.
-    const createWith = async (made: Corpus) => {
-      let last = made;
-      for (const m of offered.filter((o) => chosen.includes(keyOf(o)))) {
-        try {
-          last = await api.addCorpusMember(made.name, { kind: m.kind, name: m.name });
-        } catch (e) {
-          toast.error(`${m.name}: ${message(e)}`);
-        }
-      }
-      return last;
-    };
     const sensitivity = {
       label,
       ...(label === "restricted" ? { purpose: purpose.trim() } : {}),
@@ -343,27 +180,17 @@ function CorpusForm({
     setProblem(null);
     try {
       onSaved(
-        corpus
-          ? await api.updateCorpus(corpus.name, {
-              title: title.trim(),
-              description,
-              readers: chosenReaders,
-              ...sensitivity,
-              graph_search: graphSearch,
-              version: corpus.version,
-            })
-          : await createWith(
-              await api.createCorpus({
-                name,
-                title: title.trim(),
-                description,
-                readers: chosenReaders,
-                ...sensitivity,
-              }),
-            ),
+        await api.updateCorpus(corpus.name, {
+          title: title.trim(),
+          description,
+          readers: chosenReaders,
+          ...sensitivity,
+          graph_search: graphSearch,
+          version: corpus.version,
+        }),
       );
     } catch (err) {
-      if (corpus && conflict(err)) onConflict();
+      if (conflict(err)) onConflict();
       else setProblem(refusal(err, label));
     } finally {
       setBusy(false);
@@ -371,16 +198,12 @@ function CorpusForm({
   };
   return (
     <form
-      aria-label={corpus ? words.form.editTitle(titleOf(corpus)) : words.form.newTitle}
+      aria-label={words.form.editTitle(titleOf(corpus))}
       className="flex min-w-0 flex-col gap-4"
       onSubmit={submit}
     >
       <Problem message={problem} />
-      {/* Names never change: a new corpus takes its name from its title. */}
-      <Label
-        text={words.form.title}
-        hint={corpus || !title.trim() ? undefined : words.form.nameIs(name)}
-      >
+      <Label text={words.form.title}>
         <input
           className={field}
           required
@@ -399,38 +222,6 @@ function CorpusForm({
           onChange={(e) => setDescription(e.target.value)}
         />
       </Label>
-      {!corpus && (
-        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-          <legend className="pb-1 font-medium text-aui-fg text-aui-sm">{words.form.sources}</legend>
-          <p className="text-aui-muted text-aui-xs">{words.form.sourcesHint}</p>
-          {offered.length > 0 ? (
-            <ul className="flex flex-col rounded-aui border border-aui-border">
-              {offered.map((m) => {
-                const key = keyOf(m);
-                const on = chosen.includes(key);
-                return (
-                  <li key={key} className="border-aui-border border-t first:border-t-0">
-                    <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-aui-sm hover:bg-aui-hover">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() =>
-                          setChosen((all) => (on ? all.filter((k) => k !== key) : [...all, key]))
-                        }
-                        className="size-4 accent-[var(--aui-accent)]"
-                      />
-                      <ProviderMark provider={m.provider} small />
-                      <span className="min-w-0 flex-1 truncate text-aui-fg">{m.name}</span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-aui-muted text-aui-xs">{words.form.noSources}</p>
-          )}
-        </fieldset>
-      )}
       <ReadersField
         value={readers}
         onChange={setReaders}
@@ -438,31 +229,22 @@ function CorpusForm({
         named={personTokens(corpus)}
       />
       <LabelField label={label} purpose={purpose} onLabel={setLabel} onPurpose={setPurpose} />
-      {corpus && (
-        <Switch
-          label={words.labels.graphSearch}
-          hint={words.labels.graphSearchHint}
-          checked={graphSearch}
-          onChange={setGraphSearch}
-        />
-      )}
+      <Switch
+        label={words.labels.graphSearch}
+        hint={words.labels.graphSearchHint}
+        checked={graphSearch}
+        onChange={setGraphSearch}
+      />
       <DrawerFooter>
         <button type="button" className={button} onClick={onCancel}>
           {words.form.cancel}
         </button>
         <button type="submit" className={primary} disabled={busy}>
-          {corpus ? words.form.save : words.form.create}
+          {words.form.save}
         </button>
       </DrawerFooter>
     </form>
   );
-}
-
-/** A refusal in words: restricting needs a workspace admin, which the server says as a bare 403. */
-function refusal(e: unknown, label?: string): string {
-  if (e instanceof ApiError && e.status === 403 && label === "restricted")
-    return words.labels.adminNeeded;
-  return message(e);
 }
 
 /** How sensitive a corpus is, with one line on what that means, and why when it is restricted. */
@@ -517,7 +299,7 @@ export interface KnowledgeParts {
   cards: ReactNode;
   /** The row that files sources no corpus holds, when there are any. */
   unfiled: ReactNode;
-  /** The New Corpus, Edit and file sheets. */
+  /** The Edit and file sheets. */
   sheets: ReactNode;
 }
 
@@ -530,24 +312,25 @@ export function KnowledgePage({
   sources,
   canWrite,
   onOpen,
+  onNew,
   keep,
   frame,
 }: {
   sources: Source[];
   canWrite: boolean;
   onOpen: (corpus: string) => void;
+  /** Opens the guide that makes one (CorpusSetup.tsx). */
+  onNew: () => void;
   /** The corpora to show, for a search or a filter; every one when absent. */
   keep?: (corpus: Corpus) => boolean;
   frame?: (parts: KnowledgeParts) => ReactNode;
 }) {
   const [corpora, setCorpora] = useState<Corpus[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<
-    { kind: "new" } | { kind: "edit"; name: string } | { kind: "file" } | null
-  >(null);
+  const [sheet, setSheet] = useState<{ kind: "edit"; name: string } | { kind: "file" } | null>(
+    null,
+  );
   const [deleting, setDeleting] = useState<string | null>(null);
-  const newCorpusButton = useRef<HTMLButtonElement>(null);
-  const newCorpusFromFiling = useRef(false);
   const fileSourcesButton = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(() => {
@@ -585,15 +368,7 @@ export function KnowledgePage({
   const unfiled = corpora ? unfiledSources(sources, list) : [];
   const editing = sheet?.kind === "edit" ? list.find((c) => c.name === sheet.name) : undefined;
   const newCorpus = canWrite ? (
-    <button
-      ref={newCorpusButton}
-      type="button"
-      className={primary}
-      onClick={() => {
-        newCorpusFromFiling.current = false;
-        setSheet({ kind: "new" });
-      }}
-    >
+    <button type="button" className={primary} onClick={onNew}>
       {words.newCorpus}
     </button>
   ) : null;
@@ -656,10 +431,7 @@ export function KnowledgePage({
                   ? [
                       {
                         label: words.edit,
-                        onSelect: () => {
-                          newCorpusFromFiling.current = false;
-                          setSheet({ kind: "edit", name: c.name });
-                        },
+                        onSelect: () => setSheet({ kind: "edit", name: c.name }),
                       },
                       {
                         label: words.delete,
@@ -687,42 +459,41 @@ export function KnowledgePage({
   );
   const unfiledRow =
     canWrite && unfiled.length > 0 ? (
-      <button
-        type="button"
-        ref={fileSourcesButton}
-        onClick={() => setSheet({ kind: "file" })}
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-aui px-3 text-left text-aui-sm text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+      <div
+        className={`${card} flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2`}
       >
-        {words.unfiled(unfiled.length)}
-        <ChevronRightIcon size={16} />
-      </button>
+        <p className="text-aui-muted text-aui-sm">{words.unfiled(unfiled.length)}</p>
+        <button
+          type="button"
+          ref={fileSourcesButton}
+          className={button}
+          onClick={() => setSheet({ kind: "file" })}
+        >
+          {words.file.action}
+        </button>
+      </div>
     ) : null;
   const sheets = (
     <>
       <Drawer
-        open={sheet?.kind === "new" || !!editing}
-        returnFocus={() => (newCorpusFromFiling.current ? newCorpusButton.current : undefined)}
-        title={editing ? words.form.editTitle(titleOf(editing)) : words.form.newTitle}
+        open={!!editing}
+        title={words.form.editTitle(editing ? titleOf(editing) : "")}
         description={words.title}
         onClose={() => setSheet(null)}
       >
-        <CorpusForm
-          key={editing ? `${editing.name}:${editing.version}` : "new"}
-          corpus={editing}
-          sources={sources}
-          onCancel={() => setSheet(null)}
-          onConflict={reloadAfterConflict}
-          onSaved={(c) => {
-            setSheet(null);
-            if (editing) {
+        {editing && (
+          <CorpusForm
+            key={`${editing.name}:${editing.version}`}
+            corpus={editing}
+            onCancel={() => setSheet(null)}
+            onConflict={reloadAfterConflict}
+            onSaved={() => {
+              setSheet(null);
               toast.success(words.form.saved);
               load();
-            } else {
-              toast.success(words.form.created(titleOf(c)));
-              onOpen(c.name);
-            }
-          }}
-        />
+            }}
+          />
+        )}
       </Drawer>
       <Drawer
         open={sheet?.kind === "file"}
@@ -735,10 +506,7 @@ export function KnowledgePage({
           onCancel={() => setSheet(null)}
           unfiled={unfiled}
           corpora={mine}
-          onNew={() => {
-            newCorpusFromFiling.current = true;
-            setSheet({ kind: "new" });
-          }}
+          onNew={onNew}
           onDone={() => {
             setSheet(null);
             load();
@@ -881,17 +649,6 @@ function FileSources({
   );
 }
 
-/** Starts the person's own BigQuery connection: Google sign-in, then back to the console. */
-function startBigQueryLogin(onError: (message: string) => void) {
-  connectionApi
-    .authorize("bigquery", { scope: "person" })
-    .then((auth) => {
-      sessionStorage.setItem("humagen.connection.provider", auth.provider ?? "bigquery");
-      window.location.assign(auth.url);
-    })
-    .catch((e) => onError(message(e)));
-}
-
 /** Each warehouse the reader's own login reaches, by connector name, from GET /api/v1/catalog. */
 function useConnectors(names: string[]) {
   const [connectors, setConnectors] = useState<Record<string, CatalogConnectorView>>({});
@@ -919,8 +676,11 @@ export function CorpusPage({
   q,
   sources,
   agents = [],
+  canEditAgents = false,
   viewer = "",
   canWrite,
+  onSetUp,
+  onAgentsChanged,
   onTab,
   onSearch,
   onBack,
@@ -934,10 +694,15 @@ export function CorpusPage({
   q?: string;
   sources: Source[];
   /** The agents the reader can see, to grant it to. */
-  agents?: string[];
+  agents?: Revision[];
+  /** The reader may change an agent: one granted it is given the tool to search it. */
+  canEditAgents?: boolean;
   /** The reader's subject, to tell the documents they own. */
   viewer?: string;
   canWrite: boolean;
+  /** Opens its guide, while it holds nothing. */
+  onSetUp?: () => void;
+  onAgentsChanged?: () => void;
   onTab: (tab: CorpusTab) => void;
   onSearch?: (q: string) => void;
   onBack: () => void;
@@ -1055,10 +820,19 @@ export function CorpusPage({
       <Problem message={problem} />
       {tab === "sources" &&
         (corpus.members.length === 0 ? (
-          <div className="flex flex-col items-start gap-3">
-            <Empty title={words.noSources} />
-            {addSource}
-          </div>
+          <Empty
+            title={words.noSources}
+            // The guide asks for its sources, then its agents: one way to go on.
+            action={
+              owner && onSetUp ? (
+                <button type="button" className={primary} onClick={onSetUp}>
+                  {words.setup.action}
+                </button>
+              ) : (
+                addSource
+              )
+            }
+          />
         ) : (
           <ul aria-label={words.tabs.sources} className={itemGrid}>
             {corpus.members.map((m, i) => (
@@ -1104,7 +878,9 @@ export function CorpusPage({
           key={corpus.version}
           corpus={corpus}
           owner={owner}
-          agents={agents}
+          agents={searchers(agents)}
+          canEditAgents={canEditAgents}
+          onAgentsChanged={onAgentsChanged}
           directory={directory}
           onChanged={setCorpus}
           onConflict={reloadAfterConflict}
@@ -1388,17 +1164,6 @@ function SearchHit({
   );
 }
 
-type NewSource = "manual" | "drive" | "notion" | "s3" | "gcs" | "bigquery" | "snowflake";
-const NEW_SOURCES: NewSource[] = [
-  "manual",
-  "drive",
-  "notion",
-  "s3",
-  "gcs",
-  "bigquery",
-  "snowflake",
-];
-
 /**
  * Add Source: a source or warehouse the owner can already see, or a new one
  * made here and added once it exists. A new Snowflake warehouse then asks for
@@ -1506,18 +1271,13 @@ function AddSource({
         {step === null && (
           <>
             {existing.length > 0 && (
-              <section aria-label={words.add.existing} className="flex flex-col gap-1">
-                <h3 className="text-aui-xs font-medium text-aui-muted">{words.add.existing}</h3>
-                <ul className="flex flex-col">
-                  {existing.map((m) => (
-                    <li
-                      key={`${m.kind}:${m.name}`}
-                      className="flex min-w-0 items-center gap-3 border-aui-border border-t py-2 first:border-t-0"
-                    >
-                      <ProviderMark provider={m.provider} />
-                      <span className="min-w-0 flex-1 truncate text-aui-sm text-aui-fg">
-                        {m.name}
-                      </span>
+              <SetupGroup label={words.setup.sources.here}>
+                {existing.map((m) => (
+                  <SetupItem
+                    key={`${m.kind}:${m.name}`}
+                    name={m.name}
+                    mark={<ProviderMark provider={m.provider} />}
+                    control={
                       <button
                         type="button"
                         className={button}
@@ -1527,31 +1287,33 @@ function AddSource({
                       >
                         {words.add.addOne}
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <section aria-label={words.add.new} className="flex flex-col gap-1">
-              <h3 className="text-aui-xs font-medium text-aui-muted">{words.add.new}</h3>
-              <ul className="flex flex-col gap-2">
-                {NEW_SOURCES.map((p) => (
-                  <li key={p}>
-                    <button
-                      type="button"
-                      onClick={() => setStep(p)}
-                      className="flex min-h-11 w-full items-center gap-3 rounded-aui border border-aui-border px-3 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
-                    >
-                      <ProviderMark provider={p} />
-                      <span className="min-w-0 flex-1 truncate">
-                        {p === "manual" ? words.add.upload : providerLabel(p)}
-                      </span>
-                      <ChevronRightIcon size={16} className="text-aui-muted" />
-                    </button>
-                  </li>
+                    }
+                  />
                 ))}
-              </ul>
-            </section>
+              </SetupGroup>
+            )}
+            <SetupGroup label={words.setup.sources.more}>
+              {NEW_SOURCES.map((p) => {
+                const label = p === "manual" ? words.setup.sources.yours : providerLabel(p);
+                return (
+                  <SetupItem
+                    key={p}
+                    name={label}
+                    mark={<ProviderMark provider={p} />}
+                    control={
+                      <button
+                        type="button"
+                        className={button}
+                        aria-label={words.add.addTo(label)}
+                        onClick={() => setStep(p)}
+                      >
+                        {words.add.addOne}
+                      </button>
+                    }
+                  />
+                );
+              })}
+            </SetupGroup>
           </>
         )}
         {step === "manual" && (
@@ -1614,210 +1376,6 @@ function AddSource({
           ))}
       </div>
     </Drawer>
-  );
-}
-
-/** A Snowflake warehouse that holds no credential, made inside the corpus. */
-function SnowflakeSetup({
-  corpus,
-  onCreated,
-  onCancel,
-}: {
-  onCancel: () => void;
-  corpus: string;
-  onCreated: (connector: string) => Promise<void>;
-}) {
-  const sf = words.snowflake;
-  const [draft, setDraft] = useState({
-    name: nameOf(words.add.snowflakeName(corpus)),
-    account: "",
-    database: "",
-    warehouse: "",
-    role: "",
-    token: "OAUTH" as "OAUTH" | "PROGRAMMATIC_ACCESS_TOKEN",
-  });
-  const group = useId();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const set = (key: keyof typeof draft) => (e: { target: { value: string } }) =>
-    setDraft((d) => ({ ...d, [key]: key === "name" ? nameOf(e.target.value) : e.target.value }));
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      const connector = await api.createSnowflakeConnector({
-        name: draft.name,
-        account: draft.account.trim(),
-        database: draft.database.trim(),
-        warehouse: draft.warehouse.trim(),
-        ...(draft.role.trim() ? { role: draft.role.trim() } : {}),
-        token_type: draft.token,
-      });
-      await onCreated(connector.name);
-    } catch (err) {
-      setProblem(message(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form
-      aria-label={providerLabel("snowflake")}
-      className="flex min-w-0 flex-col gap-4"
-      onSubmit={submit}
-    >
-      <Problem message={problem} />
-      <Label text={words.form.name} hint={words.form.nameHint}>
-        <input
-          className={field}
-          required
-          pattern={NAME_PATTERN}
-          value={draft.name}
-          onChange={set("name")}
-        />
-      </Label>
-      <Label text={sf.account} hint={sf.accountHint}>
-        <input className={field} required value={draft.account} onChange={set("account")} />
-      </Label>
-      <Label text={sf.database}>
-        <input className={field} required value={draft.database} onChange={set("database")} />
-      </Label>
-      <Label text={sf.warehouse}>
-        <input className={field} required value={draft.warehouse} onChange={set("warehouse")} />
-      </Label>
-      <Label text={sf.role}>
-        <input className={field} value={draft.role} onChange={set("role")} />
-      </Label>
-      <fieldset className="flex min-w-0 flex-col gap-1">
-        <legend className="pb-1 text-aui-xs font-medium text-aui-muted">{sf.tokenType}</legend>
-        {(
-          [
-            ["OAUTH", sf.oauth],
-            ["PROGRAMMATIC_ACCESS_TOKEN", sf.pat],
-          ] as const
-        ).map(([value, label]) => (
-          <label key={value} className="flex min-h-8 items-center gap-2 text-aui-sm text-aui-fg">
-            <input
-              type="radio"
-              className="accent-aui-fg"
-              name={group}
-              checked={draft.token === value}
-              onChange={() => setDraft((d) => ({ ...d, token: value }))}
-            />
-            {label}
-          </label>
-        ))}
-      </fieldset>
-      <DrawerFooter>
-        <button type="button" className={button} onClick={onCancel}>
-          {words.form.cancel}
-        </button>
-        <button type="submit" className={primary} disabled={busy}>
-          {sf.create}
-        </button>
-      </DrawerFooter>
-    </form>
-  );
-}
-
-/**
- * The reader's own login to a warehouse: a reference to their token, or the
- * token itself where the workspace keeps values. A refusal says why, in the
- * server's words, since the workspace decides which it takes.
- */
-function LoginForm({
-  connector,
-  onSaved,
-  onCancel,
-}: {
-  connector: string;
-  onSaved: () => void;
-  onCancel: () => void;
-}) {
-  const lw = words.login;
-  const group = useId();
-  const [kind, setKind] = useState<"ref" | "value">("ref");
-  const [ref, setRef] = useState("");
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(true);
-    setProblem(null);
-    try {
-      await api.putCatalogLogin(connector, kind === "ref" ? { ref: ref.trim() } : { value });
-      toast.success(lw.saved);
-      onSaved();
-    } catch (err) {
-      setProblem(message(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form
-      aria-label={lw.title(connector)}
-      className="flex min-w-0 flex-col gap-4"
-      onSubmit={submit}
-    >
-      <Problem message={problem} />
-      <fieldset className="flex min-w-0 flex-col gap-1">
-        <legend className="pb-1 text-aui-xs font-medium text-aui-muted">{lw.kind}</legend>
-        {(
-          [
-            ["ref", lw.ref],
-            ["value", lw.value],
-          ] as const
-        ).map(([id, label]) => (
-          <label key={id} className="flex min-h-8 items-center gap-2 text-aui-sm text-aui-fg">
-            <input
-              type="radio"
-              className="accent-aui-fg"
-              name={group}
-              checked={kind === id}
-              onChange={() => setKind(id)}
-            />
-            {label}
-          </label>
-        ))}
-      </fieldset>
-      {kind === "ref" ? (
-        <Label text={lw.refLabel} hint={lw.refHint}>
-          <input
-            className={field}
-            required
-            maxLength={512}
-            spellCheck={false}
-            value={ref}
-            onChange={(e) => setRef(e.target.value)}
-          />
-        </Label>
-      ) : (
-        <Label text={lw.valueLabel}>
-          <input
-            className={field}
-            type="password"
-            autoComplete="off"
-            required
-            maxLength={8192}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-          />
-        </Label>
-      )}
-      <DrawerFooter>
-        <button type="button" className={button} onClick={onCancel}>
-          {words.form.cancel}
-        </button>
-        <button type="submit" className={primary} disabled={busy}>
-          {lw.save}
-        </button>
-      </DrawerFooter>
-    </form>
   );
 }
 
@@ -1898,13 +1456,17 @@ function Access({
   corpus,
   owner,
   agents,
+  canEditAgents,
+  onAgentsChanged,
   directory,
   onChanged,
   onConflict,
 }: {
   corpus: Corpus;
   owner: boolean;
-  agents: string[];
+  agents: Revision[];
+  canEditAgents: boolean;
+  onAgentsChanged?: () => void;
   directory: ReturnType<typeof useDirectory>;
   onChanged: (corpus: Corpus) => void;
   onConflict: () => void;
@@ -1917,14 +1479,13 @@ function Access({
   const initial = JSON.stringify(draftOf(corpus));
   const dirty = JSON.stringify(readers) !== initial;
 
-  const change = async (
-    body: Parameters<typeof api.updateCorpus>[1],
-    done: (next: Corpus) => void,
-  ) => {
+  const change = (body: Parameters<typeof api.updateCorpus>[1], done: (next: Corpus) => void) =>
+    keep(() => api.updateCorpus(corpus.name, { ...body, version: corpus.version }), done);
+  const keep = async (save: () => Promise<Corpus>, done: (next: Corpus) => void) => {
     setBusy(true);
     setProblem(null);
     try {
-      const next = await api.updateCorpus(corpus.name, { ...body, version: corpus.version });
+      const next = await save();
       onChanged(next);
       done(next);
     } catch (e) {
@@ -1946,11 +1507,25 @@ function Access({
           : r.display || r.name || "",
   }));
   const granted = corpus.agents ?? [];
-  const agentOptions: Pickable[] = [...new Set([...agents, ...granted])].map((a) => ({
-    value: a,
-    label: a,
-    mark: <AgentMark name={a} size={16} />,
-  }));
+  const agentOptions: Pickable[] = [
+    ...new Set([...agents.map((a) => a.spec.name), ...granted]),
+  ].map((name) => {
+    const agent = agents.find((a) => a.spec.name === name);
+    return {
+      value: name,
+      label: agentShown(name),
+      mark: <AgentMark name={name} size={16} />,
+      // What picking it changes, or what it still lacks, said before it is picked.
+      hint:
+        !agent || canSearch(agent)
+          ? undefined
+          : !canEditAgents
+            ? words.setup.agents.cannotSearch
+            : updatesEnd(agent)
+              ? words.setup.agents.updatesEnd
+              : undefined,
+    };
+  });
   const heading = "text-aui-xs font-medium text-aui-muted";
 
   return (
@@ -2039,10 +1614,19 @@ function Access({
               options={agentOptions}
               value={granted}
               onChange={(next) =>
-                void change({ agents: next }, () => toast.success(words.form.saved))
+                void keep(
+                  () =>
+                    grantTo(corpus, next, {
+                      agents,
+                      give: next.filter((name) => !granted.includes(name)),
+                      canEdit: canEditAgents,
+                      changed: onAgentsChanged,
+                    }),
+                  () => toast.success(words.form.saved),
+                )
               }
             />
-            <p className="text-aui-xs text-aui-muted">{words.agents.hint}</p>
+            {canEditAgents && <p className="text-aui-xs text-aui-muted">{words.agents.hint}</p>}
           </>
         ) : granted.length === 0 ? (
           <p className="text-aui-sm text-aui-muted">{words.agents.none}</p>
@@ -2051,7 +1635,7 @@ function Access({
             {granted.map((a) => (
               <li key={a} className="flex items-center gap-2 text-aui-sm text-aui-fg">
                 <AgentMark name={a} size={16} />
-                {a}
+                {agentShown(a)}
               </li>
             ))}
           </ul>

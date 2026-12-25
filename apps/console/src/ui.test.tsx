@@ -1761,7 +1761,7 @@ test("StorageUsed: a meter for capped storage and an amount for uncapped storage
   assert.match(under, /role="meter"/);
   assert.match(under, /data-usage="under"/);
   assert.match(under, /1\.7 MB of 5\.0 MB, 33%\. Under limit\./);
-  assert.match(under, /Stored, 4 deliverables/);
+  assert.match(under, /Stored, 4 artifacts/);
   assert.match(under, /Launch/);
   assert.match(under, /Workspace/);
   const over = html(<StorageUsed use={sampleUse({ used_bytes: 6 * 1024 ** 2 })} />);
@@ -1801,10 +1801,10 @@ test("StoredList: empty, no match, loading and failed each say what is going on"
         onSelect={() => {}}
       />,
     );
-  assert.match(list("ready"), /No deliverables yet/);
-  assert.match(list("ready", true), /No deliverables match/);
+  assert.match(list("ready"), /No artifacts yet/);
+  assert.match(list("ready", true), /No artifacts match/);
   assert.match(list("loading"), />Loading</);
-  assert.match(list("failed"), /Deliverables could not be loaded/);
+  assert.match(list("failed"), /Artifacts could not be loaded/);
 });
 
 test("StoredDetail: a text file shows its preview, its versions, and where it came from", () => {

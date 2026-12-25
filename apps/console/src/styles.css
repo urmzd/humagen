@@ -191,8 +191,8 @@ body {
 }
 
 /* A guide has the window to itself: one question a screen, with nothing beside it (DES-200). */
-.humagen-shell:has(> :is([data-page="get-started"], [data-page="project-setup"])) > :is(.humagen-sidebar, .humagen-sidebar-scrim, .humagen-notifications),
-.humagen-content:is([data-page="get-started"], [data-page="project-setup"]) > :is(.humagen-phone-bar, .humagen-phone-tabs) { display: none; }
+.humagen-shell:has(> :is([data-page="get-started"], [data-page="project-setup"], [data-page="corpus-setup"])) > :is(.humagen-sidebar, .humagen-sidebar-scrim, .humagen-notifications),
+.humagen-content:is([data-page="get-started"], [data-page="project-setup"], [data-page="corpus-setup"]) > :is(.humagen-phone-bar, .humagen-phone-tabs) { display: none; }
 
 /* Home's first screen: on a phone the greeting sits in the middle and the composer at the lower edge. */
 .humagen-home-layout { height: 100%; }
@@ -215,7 +215,7 @@ body {
   .humagen-home-greeting { margin-block: 0; padding-top: 0; }
   .humagen-home-prompt { padding-bottom: clamp(0.75rem, 3dvh, 2rem); }
   .humagen-home [data-composer-context] { border-color: transparent; }
-  .humagen-content:is(:has(> .humagen-home), [data-page="get-started"], [data-page="project-setup"]) {
+  .humagen-content:is(:has(> .humagen-home), [data-page="get-started"], [data-page="project-setup"], [data-page="corpus-setup"]) {
     margin: 0;
     border: 0;
     border-radius: 0;
@@ -282,12 +282,6 @@ body {
   box-shadow: 0 18px 50px oklch(0 0 0 / 0.22), var(--humagen-bevel);
 }
 
-/* The project picker is taller than other panels, and scrolls. */
-.humagen-project-picker .humagen-glass-pop {
-  width: min(20rem, calc(100vw - 8rem));
-  max-height: min(32rem, calc(100dvh - 6rem));
-  overflow-y: auto;
-}
 
 /*
  * A row that scrolls sideways inside itself: tabs, chips, a segmented choice.
@@ -1475,33 +1469,6 @@ body {
   .humagen-composer { border-radius: 1rem; }
   .humagen-composer-bar { gap: .125rem; }
   .humagen-composer-chips { flex: 1 1 8rem; }
-  .humagen-composer-bar .humagen-project-picker { max-width: 11rem; }
-}
-
-/*
- * A conversation row's running mark (DES-054): a small neutral ring whose one
- * arc turns, still with reduced motion. Waiting on a person and a failed
- * reply are icons in the warning and failure colors; unread is the title's
- * weight. The accent marks none of them.
- */
-.humagen-row-spinner {
-  display: block;
-  width: 10px;
-  height: 10px;
-  border-radius: 9999px;
-  border: 1.5px solid var(--humagen-ink-faint);
-  border-top-color: var(--aui-fg);
-  animation: humagen-row-spin 0.9s linear infinite;
-}
-@keyframes humagen-row-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .humagen-row-spinner {
-    animation: none;
-  }
 }
 
 /* The selection moves inside the strip. Text and focus targets stay still. */

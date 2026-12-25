@@ -787,8 +787,7 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     { page: "context", source: "handbook", tab: "evals" },
   ];
   for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
-  // Knowledge is a kind in Library: its list opens there, filtered to it, never Connections.
-  assert.equal(href({ page: "knowledge" }), "/files?kind=knowledge");
+  // Knowledge bases are a kind in Library: their list opens there, filtered to them, never Connections.
   assert.equal(href({ page: "context" }), "/files?kind=knowledge");
   assert.equal(
     href({ page: "corpus", name: "hr-policies", tab: "sources" }),
@@ -841,7 +840,7 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     ],
   ];
   for (const [url, route] of links) assert.deepEqual(at(url), route, url);
-  assert.equal(documentTitle({ page: "knowledge" }), "Knowledge - Humagen");
+  assert.equal(documentTitle({ page: "corpus-setup" }), "New Knowledge Base - Humagen");
   assert.equal(
     documentTitle({ page: "corpus", name: "hr-policies", tab: "access" }),
     "hr-policies - Humagen",

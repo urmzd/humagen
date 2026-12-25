@@ -989,14 +989,14 @@ function fillLink(action: { text: string; to: string }) {
 
 /**
  * The corpora a project attaches, chosen from those the reader may read,
- * saved as a whole. With none to choose, it offers Add Source, which opens
- * Knowledge, to whoever may add knowledge.
+ * saved as a whole. With none to choose, it offers the guide that makes one to
+ * whoever may.
  */
 function ContextForm({
   project,
   attached,
   corpora,
-  canAddSource,
+  canMake,
   onSaved,
   onStale,
   onCancel,
@@ -1004,7 +1004,8 @@ function ContextForm({
   project: string;
   attached: ProjectCorpora;
   corpora: CorpusBrief[];
-  canAddSource: boolean;
+  /** The reader may make one: the guide that does is offered. */
+  canMake: boolean;
   onSaved: (next: ProjectCorpora) => void;
   onStale: () => void;
   onCancel: () => void;
@@ -1022,8 +1023,8 @@ function ContextForm({
         inline
         title={here.context.noCorpora}
         action={
-          canAddSource
-            ? fillLink({ text: here.context.addSource, to: href({ page: "knowledge" }) })
+          canMake
+            ? fillLink({ text: here.context.make, to: href({ page: "corpus-setup", project }) })
             : undefined
         }
       />
@@ -1592,7 +1593,7 @@ export function ProjectPage({
                 project={p.name}
                 attached={context.attached as ProjectCorpora}
                 corpora={context.corpora as CorpusBrief[]}
-                canAddSource={can("knowledge:write")}
+                canMake={can("knowledge:write")}
                 onCancel={close}
                 onStale={context.reread}
                 onSaved={(next) => {

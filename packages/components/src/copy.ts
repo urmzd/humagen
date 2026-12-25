@@ -782,7 +782,7 @@ export const defaultCopy = {
       file_list: "List Files",
       file_read: "Read Files",
       file_write: "Write Files",
-      publish_artifact: "Publish Deliverables",
+      publish_artifact: "Publish Artifacts",
       record_outcome: "Record Outcomes",
       source_search: "Search Connected Accounts",
       shell: "Run Commands",
@@ -799,6 +799,9 @@ export const defaultCopy = {
       add_builtin_agent: "Add From the Agent Store",
       connect_connection: "Set Up a Connection",
       upsert_record: "Save Record",
+      corpus_search: "Search Knowledge Bases",
+      corpus_query: "Query Warehouse Tables",
+      corpus_graph: "Look Up Owners",
     },
     /** What tools can do, the headings a list of them is grouped under, safest first. */
     toolEffects: {
@@ -827,7 +830,7 @@ export const defaultCopy = {
     categories: {
       read_context: "Read Context",
       write_files: "Write Files",
-      publish_artifacts: "Publish Deliverables",
+      publish_artifacts: "Publish Artifacts",
       external_messages: "Send External Messages",
       call_agents: "Call Other Agents",
       other: "Other Actions",
@@ -1077,49 +1080,50 @@ export const defaultCopy = {
       failed: "The catalog action could not be completed.",
     },
   },
-  /** Agents › Knowledge: corpora, named bodies of knowledge that hold sources. */
+  /**
+   * Knowledge bases, in the Library: named sets of sources agents search. The API,
+   * its tools and the code call one a corpus; the screen never does (DES-201).
+   */
   corpora: {
-    title: "Knowledge",
-    newCorpus: "New Corpus",
-    empty: "No corpora yet",
-    emptyHint:
-      "A corpus is a named body of knowledge. Add sources to it, then give it to an agent.",
-    loadFailed: "Knowledge could not be loaded.",
+    title: "Knowledge bases",
+    newCorpus: "New Knowledge Base",
+    empty: "No knowledge bases yet",
+    emptyHint: "A knowledge base is a set of sources agents search for answers.",
+    loadFailed: "The knowledge bases could not be loaded.",
     edit: "Edit",
     delete: "Delete",
     deleteAsk: (name: string) => `Delete ${name}? Its sources stay.`,
-    deleteAction: "Delete Corpus",
+    deleteAction: "Delete Knowledge Base",
     deleted: (name: string) => `${name} deleted`,
     isolated: "Isolated",
     shared: "Shared",
-    openCorpus: "Open Corpus",
+    openCorpus: "Open Knowledge Base",
     openGraph: "Open Graph",
     openTypes: "Open Types",
     labels: {
-      title: "Label",
+      title: "Sensitivity",
       public: "Public",
       internal: "Internal",
       confidential: "Confidential",
       restricted: "Restricted",
-      meaning: "Confidential and restricted content stays in each reader's private conversation.",
+      meaning: "Answers from confidential and restricted ones stay out of public channels.",
       purpose: "Purpose",
       purposeHint: "Why agents may read it, such as payroll questions.",
-      adminNeeded: "A workspace admin must grant a restricted corpus to agents.",
+      adminNeeded: "A workspace admin must give a restricted knowledge base to agents.",
       graphSearch: "Search the graph too",
       graphSearchHint: "Adds documents whose names, owners or systems match.",
     },
     links: {
       title: "Graph",
-      shared: "Link with other shared corpora",
+      shared: "Link with other shared knowledge bases",
       sharedHint: "Its documents and systems merge with theirs in the workspace graph.",
     },
-    changed: "Someone else changed this corpus. It has been reloaded, try again.",
+    changed: "Someone else changed this knowledge base. It has been reloaded, try again.",
     failed: "That did not work. Try again.",
-    notFound: (name: string) => `No corpus named ${name}`,
-    back: "Knowledge",
-    unfiled: (n: number) => `${n} ${n === 1 ? "source is" : "sources are"} not in a corpus`,
+    notFound: (name: string) => `No knowledge base named ${name}`,
+    back: "Knowledge bases",
+    unfiled: (n: number) => `${n} ${n === 1 ? "source is" : "sources are"} not in a knowledge base`,
     form: {
-      newTitle: "New corpus",
       editTitle: (name: string) => `Edit ${name}`,
       title: "Title",
       nameIs: (name: string) => `Name: ${name}`,
@@ -1134,17 +1138,84 @@ export const defaultCopy = {
       projects: "Projects",
       add: "Add",
       none: "None yet.",
-      create: "Create Corpus",
-      /** The sources a new corpus starts with, chosen as it is made. */
-      sources: "Sources",
-      sourcesHint:
-        "What it searches. Pick sources already in the workspace and systems already connected; you can connect a new system or upload files once it is made.",
-      noSources:
-        "Nothing is in the workspace yet. Connect a system or upload files once it is made.",
       save: "Save",
       cancel: "Cancel",
-      created: (name: string) => `${name} created`,
       saved: "Saved",
+    },
+    /** The guide that makes one, a question a screen (CorpusSetup.tsx, DES-200). */
+    setup: {
+      /** The action on one that has no sources yet. */
+      action: "Set Up",
+      /** Names the cross once every step is done. */
+      close: "Close",
+      saving: "Saving",
+      name: {
+        title: "Name",
+        ask: "What should agents know about?",
+        hint: "A knowledge base is a set of sources agents search for answers. Name it for its subject.",
+        label: "Name",
+        example: "HR policies",
+        about: "Description (optional)",
+        failed: "The knowledge base could not be saved. Try again.",
+      },
+      readers: {
+        title: "Readers",
+        ask: "Who can read it?",
+        hint: "An agent answers from it only where everyone who sees the answer can read it.",
+        me: "Agents use it only when you ask in private.",
+        workspace: "Agents can use it in shared sessions and channels.",
+        chosen: "Agents use it where everyone present is on the list.",
+      },
+      label: {
+        title: "Sensitivity",
+        ask: "How sensitive is it?",
+        public: "Answers can appear anywhere, GitHub included.",
+        internal: "Answers stay inside the workspace.",
+        confidential: "Answers stay out of public channels too.",
+        restricted: "For pay, health or investigations. An admin gives it to agents.",
+      },
+      sources: {
+        title: "Sources",
+        ask: "What should agents search?",
+        hint: "Pick what is already here, or add more.",
+        here: "In the workspace",
+        more: "Add more",
+        connect: "Add",
+        connectOne: (name: string) => `Add ${name}`,
+        /** What a person has to hand, among the places sources come from. */
+        yours: "Files from your computer",
+        files: "Which files?",
+        filesHint: "Text files, up to 900 KB each.",
+        /** Files some of which could not be read, after the rest were added. */
+        skipped: (why: string) => `Some files were left out. ${why}.`,
+        /** A connection's screen, by what it connects. */
+        from: (provider: string) => `Connect ${provider}`,
+      },
+      agents: {
+        title: "Agents",
+        ask: "Which agents can use it?",
+        /** Over the agents that hold the tool to search. */
+        ready: "Can search already",
+        /** Over the ones given it when they are picked. */
+        given: "Given the search tool when picked",
+        /** Over the ones the platform keeps up to date. */
+        builtIn: "Built in: giving one the search tool ends its automatic updates",
+        /** Over the ones that cannot search, for someone who may not change agents. */
+        needsAdmin: "Cannot search until an admin gives them the tool",
+        /** Under one agent, in a list with no groups. */
+        updatesEnd: "Ends its automatic updates",
+        cannotSearch: "Cannot search yet",
+        failed: "The agents could not be saved. Try again.",
+      },
+      search: {
+        title: "Search",
+        ask: "Try a search",
+        hint: "This is what an agent finds when it looks here.",
+        label: "Question",
+        action: "Search",
+        finish: "Finish",
+        none: "Nothing matches. New sources can take a few minutes to read.",
+      },
     },
     tabs: {
       sources: "Sources",
@@ -1191,8 +1262,8 @@ export const defaultCopy = {
       openWorkspace: "Graph",
       nodes: (n: number) => `${n} ${n === 1 ? "node" : "nodes"}`,
       relations: (n: number) => `${n} ${n === 1 ? "relation" : "relations"}`,
-      howBuilt: "A corpus's owner builds its part with Rebuild on the corpus's Graph tab.",
-      openKnowledge: "Open Knowledge",
+      howBuilt: "A knowledge base's owner builds its part with Rebuild on its Graph tab.",
+      openKnowledge: "Open Knowledge Bases",
       retry: "Retry",
     },
     types: {
@@ -1226,7 +1297,7 @@ export const defaultCopy = {
       addCase: "Add Case",
       newCase: "New case",
       query: "Question",
-      queryHint: "What someone would search this corpus for.",
+      queryHint: "What someone would search this knowledge base for.",
       expect: "Documents it should return",
       expectHint: "Titles, separated by commas. One in the top results passes.",
       save: "Save Case",
@@ -1309,8 +1380,8 @@ export const defaultCopy = {
       back: "Back",
       files: "Files",
       uploadAction: "Upload and Add",
-      uploadName: (corpus: string) => `${corpus}-files`,
-      snowflakeName: (corpus: string) => `${corpus}-snowflake`,
+      uploadName: (name: string) => `${name}-files`,
+      snowflakeName: (name: string) => `${name}-snowflake`,
       skipped: (why: string) => `Some files were skipped: ${why}`,
     },
     providers: {
@@ -1332,7 +1403,7 @@ export const defaultCopy = {
       handedOff: (name: string) => `Handed to ${name}`,
     },
     search: {
-      label: "Search this corpus",
+      label: "Search this knowledge base",
       action: "Search",
       searching: "Searching…",
       none: "Nothing matches.",
@@ -1343,7 +1414,7 @@ export const defaultCopy = {
     agents: {
       title: "Agents",
       none: "No agents yet.",
-      hint: "An agent uses it once its tools include corpus_search and corpus_query.",
+      hint: "Each one you add is given the tool to search it, if it has none yet.",
       add: "Add",
     },
     login: {
@@ -1375,11 +1446,11 @@ export const defaultCopy = {
       create: "Save and Add",
     },
     file: {
-      title: "Add to a corpus",
-      corpus: "Corpus",
+      title: "Add to a knowledge base",
+      corpus: "Knowledge base",
       sources: "Sources",
-      action: "Add to Corpus",
-      noCorpus: "You own no corpus yet.",
+      action: "Add to Knowledge Base",
+      noCorpus: "You own no knowledge base yet.",
       filed: (n: number, corpus: string) =>
         `${n} ${n === 1 ? "source" : "sources"} added to ${corpus}`,
     },
@@ -1419,7 +1490,7 @@ export const defaultCopy = {
     operations: "Operations",
     you: "You",
     sources: "Sources",
-    deliverables: "Deliverables",
+    deliverables: "Artifacts",
     /** The sidebar's destination for files agents made, and that page's title. */
     artifacts: "Artifacts",
     skills: "Skills",
@@ -1707,7 +1778,7 @@ export const defaultCopy = {
     noDependents: "No visible declarations or recorded uses in this window",
     conversations: "Conversations",
     untitledConversation: "Untitled Conversation",
-    deliverables: "Deliverables",
+    deliverables: "Artifacts",
     skills: "Skills",
     memory: "Memory",
     relations: {
@@ -1850,7 +1921,7 @@ export const defaultCopy = {
     categoryHints: {
       read_context: "Read available files, sources and remembered context.",
       write_files: "Create or revise files in a conversation.",
-      publish_artifacts: "Make a prepared deliverable available to its audience.",
+      publish_artifacts: "Make a prepared artifact available to its audience.",
       external_messages: "Send messages through connected services.",
       call_agents: "Ask another permitted agent to do work.",
       other: "Apply the fallback rule to other permitted actions.",
@@ -2374,7 +2445,7 @@ export const defaultCopy = {
     activity: "Activity",
     context: "Context",
     people: "People & Access",
-    deliverables: "Deliverables",
+    deliverables: "Artifacts",
     skills: "Skills",
     memory: "Memory",
     project: "Project",
@@ -2398,23 +2469,22 @@ export const defaultCopy = {
     artifactUse: "Use This Result",
     artifactAccept:
       "I reviewed the whole file, including notes and sources, for this project's audience",
-    artifactAddKnowledge: "Add to Knowledge",
+    artifactAddKnowledge: "Add to a Source",
     artifactSuggestMemory: "Suggest Memory",
-    artifactSource: "Knowledge Source",
+    artifactSource: "Source",
     artifactChooseSource: "Choose a Source",
-    artifactNoSource:
-      "Add a manual indexed knowledge source in this project to retain accepted results.",
+    artifactNoSource: "Add a source of uploaded files to this project to keep accepted results.",
     artifactOpenContext: "Open Project Context",
     artifactPromotionFailed:
       "The accepted result could not be retained. Your selection is kept so you can try again.",
-    artifactPromoted: "This exact version was added to the selected knowledge source.",
+    artifactPromoted: "This exact version was added to the source you chose.",
     artifactMemoryPending: "Memory proposed. A project owner must review it before it is used.",
     artifactSharedRequired:
-      "Publish a reviewed shared result before adding it to project knowledge or memory.",
+      "Publish a reviewed shared result before adding it to a source or memory.",
     artifactPromotionSaving: "Saving…",
-    artifactSourcesLoading: "Loading knowledge sources…",
+    artifactSourcesLoading: "Loading sources…",
     artifactSourceRetry: "Try Again",
-    artifactSourceFailed: "Knowledge sources could not be loaded.",
+    artifactSourceFailed: "The sources could not be loaded.",
     artifactPresentation: (name: string) => `Presentation: ${name}`,
     artifactPDF: "Download PDF",
     artifactPDFBusy: "Preparing PDF…",
@@ -2422,7 +2492,7 @@ export const defaultCopy = {
       "The PDF could not be prepared. Download the original to retain the full content.",
     artifactReadSource: (id: string, version: number) =>
       ` Read the immutable source with file_read path artifact:${id}@${version}.`,
-    artifactNoMatch: "No deliverables match this type.",
+    artifactNoMatch: "No artifacts match this type.",
     sourceDocs: (count: number) => `${count} ${count === 1 ? "document" : "documents"}`,
     peopleEmpty: "No participants are recorded yet.",
     contextHint:
@@ -2607,7 +2677,7 @@ export const defaultCopy = {
       details: "View proposed action",
     },
     artifactFailed: "The artifact could not be loaded.",
-    artifactEmpty: "No deliverables have been saved in this conversation yet.",
+    artifactEmpty: "No artifacts have been saved in this conversation yet.",
     artifactFeedback: "Request Changes",
     artifactPreview: "Preview",
     artifactVersions: "Versions",
@@ -2748,7 +2818,7 @@ export const defaultCopy = {
       memory: "Memory",
       review: "GitHub",
       skills: "Skills",
-      context: "Knowledge",
+      context: "Sources",
       access: "Sharing",
       calls: "Calls",
       queue: "Approvals",
@@ -3483,16 +3553,17 @@ export const defaultCopy = {
     noPeople: "No matching people",
     failed: "Files could not be loaded.",
     find: "Find a file",
-    searchDeliverables: "Search deliverables",
+    searchDeliverables: "Search artifacts",
     connectGitHub: "GitHub repositories",
-    connectKnowledge: "Knowledge sources",
+    connectKnowledge: "Sources",
     connectApps: "Connected apps",
     /** An empty My Files or Project Files tree. */
     empty: "No files yet",
   },
   /**
-   * The page that holds files, deliverables and knowledge in one list
+   * The Library, which holds knowledge bases, files and artifacts in one list
    * (FilesPage.tsx). Its name is `navigation.files`; nothing here repeats it.
+   * Each group says in a line what agents do with it (DES-201).
    */
   materials: {
     search: "Search",
@@ -3510,9 +3581,12 @@ export const defaultCopy = {
     agent: (name: string) => `@${name}`,
     kind: "Kind",
     anyKind: "Any kind",
-    knowledge: "Knowledge",
+    knowledge: "Knowledge bases",
+    knowledgeHint: "What agents search for answers.",
     files: "Files",
-    deliverables: "Deliverables",
+    filesHint: "Yours and your projects'. Attach one to a message for an agent to read.",
+    deliverables: "Artifacts",
+    deliverablesHint: "Results saved from sessions, with every version.",
     /** Nothing at all yet, before any search or filter. */
     empty: "Nothing here yet",
     /** A search or a filter hides everything there is. */
@@ -3527,7 +3601,7 @@ export const defaultCopy = {
     uploaded: (name: string) => `${name} uploaded.`,
     exists: "A file with that name already exists.",
     filesFailed: "Some files could not be loaded.",
-    deliverablesFailed: "Deliverables could not be loaded.",
+    deliverablesFailed: "The artifacts could not be loaded.",
     revoke: "Revoke Access",
     revokeAsk: (file: string, who: string) => `Stop sharing ${file} with @${who}?`,
   },
@@ -5280,8 +5354,8 @@ export const defaultCopy = {
       agents: "Agents changed",
       home: "An agent's home changed",
       experts: "Experts changed",
-      knowledge: "Knowledge sources changed",
-      context: "Corpora changed",
+      knowledge: "Sources changed",
+      context: "Knowledge bases changed",
       skills: "Skills changed",
       channel: "A channel changed",
     } as Record<string, string>,
@@ -7033,30 +7107,31 @@ export const defaultCopy = {
         editLabel: "Edit Instructions",
         viewLabel: "View Instructions",
       },
+      /** The knowledge bases a project attaches. */
       context: {
-        title: "Context",
+        title: "Knowledge bases",
         /** The guide's screen. */
         ask: "What should agents know?",
-        /** Attaching a corpus gives no agent the tool to search it, so this says which can. */
-        hint: "Agents here with the corpus search tool can search what you pick.",
-        /** How many corpora it attaches: "3 corpora". */
-        count: (n: number) => `${n} ${n === 1 ? "corpus" : "corpora"}`,
-        /** A corpus in the list a reader sees: "HR policies, 3 sources". */
+        /** Attaching one gives no agent the tool to search it, so this says which can. */
+        hint: "Agents here that can search knowledge bases use the ones you pick.",
+        /** How many it attaches: "3 attached". */
+        count: (n: number) => `${n} attached`,
+        /** One in the list a reader sees: "HR policies, 3 sources". */
         corpus: (title: string, sources: number) =>
           `${title}, ${sources} ${sources === 1 ? "source" : "sources"}`,
+        /** Opens the guide that makes one. */
+        make: "New Knowledge Base",
         add: "Add",
         edit: "Edit",
         view: "View",
-        addLabel: "Add Context",
-        editLabel: "Edit Context",
-        viewLabel: "View Context",
-        /** The sheet, when the reader may read no corpus. */
-        noCorpora: "No corpora to attach",
-        /** Under No corpora to attach, for someone who may add knowledge: it opens Knowledge. */
-        addSource: "Add Source",
-        failed: "The context could not be saved. Try again.",
+        addLabel: "Add Knowledge Bases",
+        editLabel: "Edit Knowledge Bases",
+        viewLabel: "View Knowledge Bases",
+        /** The sheet, when the reader may read none. */
+        noCorpora: "No knowledge bases to attach",
+        failed: "The knowledge bases could not be saved. Try again.",
         stale:
-          "Someone changed this project's context since you opened it. Its latest is shown now.",
+          "Someone changed this project's knowledge bases since you opened it. The latest are shown now.",
       },
       memory: {
         title: "Memory",
@@ -7187,8 +7262,8 @@ export const defaultCopy = {
           project_notes: "Project notes",
           ancestor_notes: "Notes from above",
           agent_notes: "Agent notes",
-          knowledge: "Project knowledge source names",
-          agent_knowledge: "Agent knowledge source names",
+          knowledge: "Project source names",
+          agent_knowledge: "Agent source names",
           agent_skills: "Default skill names",
           skills: "Skill names",
         },
@@ -8058,7 +8133,7 @@ export const defaultCopy = {
       budget: "Spending limit",
       session: "Session",
       mention: "Mention",
-      source: "Knowledge source",
+      source: "Source",
       approval: "Approval",
       clarification: "Question",
       failure: "Failure",

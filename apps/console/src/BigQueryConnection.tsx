@@ -23,7 +23,8 @@ export function BigQueryConnection({
   onSaved,
 }: {
   canWrite: boolean;
-  onCancel: () => void;
+  /** Left out on a guide's screen, whose own arrow leaves it. */
+  onCancel?: () => void;
   onVerified?: () => void;
   onAuthorize?: () => void;
   /** A new connection was saved, by its connector's name: a corpus adds it as a member. */
@@ -194,9 +195,11 @@ export function BigQueryConnection({
       embedded
       title={copy.title}
       actions={
-        <button type="button" className={button} disabled={busy !== null} onClick={onCancel}>
-          {copy.close}
-        </button>
+        onCancel && (
+          <button type="button" className={button} disabled={busy !== null} onClick={onCancel}>
+            {copy.close}
+          </button>
+        )
       }
     >
       <p className="max-w-2xl text-aui-sm text-aui-muted">{copy.intro}</p>

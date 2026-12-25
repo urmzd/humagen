@@ -134,7 +134,7 @@ test("Knowledge is a kind in Library, and a corpus and its sources sit under no 
     { page: "context", source: "handbook" },
   ] as Route[])
     assert.equal(workspaceHub(route), null);
-  const knowledge = new URL(href({ page: "knowledge" }), "http://localhost");
+  const knowledge = new URL(href({ page: "context" }), "http://localhost");
   assert.deepEqual(parse(knowledge.pathname, knowledge.search), {
     page: "files",
     kind: "knowledge",

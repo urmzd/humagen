@@ -149,7 +149,7 @@ test("a project's guide asks one question a screen, saves each on Continue, and 
   assert.equal(screen.getAllByRole("heading").length, 1, "one question");
   assert.deepEqual(dots(), [
     "Instructions, Not done",
-    "Context, Not done",
+    "Knowledge bases, Not done",
     "Files, Not done",
     "Scheduled, Not done",
     "External references, Not done",

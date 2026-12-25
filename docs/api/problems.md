@@ -40,8 +40,8 @@ with the same status, and it does not change.
 | <a id="connection_auth_unavailable"></a>`connection_auth_unavailable` | `503` | Signing in to connections is not set up, or not available now. |
 | <a id="contract_unmet"></a>`contract_unmet` | `400` | The agent does not meet the event's contract. `detail` says which part. |
 | <a id="conversation_stays"></a>`conversation_stays` | `409` | A conversation that has runs stays in its project and its channel. |
-| <a id="corpus_invalid"></a>`corpus_invalid` | `400` | The corpus is not valid. `detail` says why. |
-| <a id="corpus_limit"></a>`corpus_limit` | `429` | The corpus is at a limit. `detail` names it. |
+| <a id="corpus_invalid"></a>`corpus_invalid` | `400` | The knowledge base is not valid. `detail` says why. |
+| <a id="corpus_limit"></a>`corpus_limit` | `429` | The knowledge base is at a limit. `detail` names it. |
 | <a id="credential_consent_expired"></a>`credential_consent_expired` | `403` | The consent to add the credential expired. Start again. |
 | <a id="credential_invalid"></a>`credential_invalid` | `400` | The credential is not valid. `detail` says why. |
 | <a id="credential_limit"></a>`credential_limit` | `429` | As many credentials are kept as may be. |

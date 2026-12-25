@@ -239,7 +239,6 @@ test("Go To is built from the navigation a person has, once each, by the names t
     assert.ok(labels.includes(label), label);
   // Each label is the browser tab's name for that page.
   for (const place of places) {
-    if (place.route.page === "knowledge") continue;
     assert.equal(documentTitle(place.route), `${place.label} - Humagen`, place.id);
   }
   // A member who cannot change the workspace sees only the groups holding a page they may read.

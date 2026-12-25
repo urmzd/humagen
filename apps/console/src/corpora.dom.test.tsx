@@ -3,7 +3,7 @@ import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { Toaster } from "@humagen/renderweb/ui/sonner";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { Corpus, Source } from "./api.ts";
+import type { Corpus, Revision, Source } from "./api.ts";
 import { CorpusPage, KnowledgePage } from "./Corpora.tsx";
 import { stubFetch } from "./dom.ts";
 
@@ -126,7 +126,7 @@ test("Knowledge lists corpora as cards by title: providers, items, one pill, Ope
       ],
     }),
   });
-  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} />);
+  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} onNew={() => {}} />);
   const hr = await screen.findByRole("listitem", { name: "HR policies" });
   // The title is the card's one link.
   assert.ok(within(hr).getByRole("link", { name: "HR policies" }));
@@ -148,87 +148,24 @@ test("Knowledge lists corpora as cards by title: providers, items, one pill, Ope
   assert.ok(within(finance).getByText(words.labels.public));
   // Only the owner changes a corpus.
   assert.equal(within(finance).queryByRole("button", { name: more }), null);
-  // With corpora shown, New Corpus is the page's one action.
+  // With some shown, New Knowledge Base is the page's one action.
   assert.equal(screen.getAllByRole("button", { name: words.newCorpus }).length, 1);
 });
 
-test("an empty Knowledge is a title and New Corpus", async () => {
+test("an empty list is a title and New Knowledge Base", async () => {
   net = stubFetch({ "GET /api/v1/corpora": () => ({ corpora: [] }) });
-  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} />);
+  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} onNew={() => {}} />);
   await screen.findByText(words.empty);
   assert.equal(screen.getAllByRole("button", { name: words.newCorpus }).length, 1);
 });
 
-test("New Corpus asks for a title, names it from the title, sets who reads it, and opens it", async () => {
-  let opened = "";
-  net = stubFetch({
-    "GET /api/v1/corpora": () => ({ corpora: [] }),
-    "POST /api/v1/corpora": (body) => corpus({ ...(body as Partial<Corpus>), members: [] }),
-    ...directory,
-  });
-  render(<KnowledgePage sources={[]} canWrite onOpen={(name) => (opened = name)} />);
+test("New Knowledge Base opens the guide that makes one", async () => {
+  let asked = 0;
+  net = stubFetch({ "GET /api/v1/corpora": () => ({ corpora: [] }) });
+  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} onNew={() => asked++} />);
   fireEvent.click(await screen.findByRole("button", { name: words.newCorpus }));
-  const form = await screen.findByRole("form", { name: words.form.newTitle });
-  const title = within(form).getByRole("textbox", {
-    name: new RegExp(`^${words.form.title}`),
-  }) as HTMLInputElement;
-  fireEvent.change(title, { target: { value: "HR policies!" } });
-  assert.equal(title.value, "HR policies!");
-  assert.ok(within(form).getByText(words.form.nameIs("hr-policies")));
-  fireEvent.change(within(form).getByRole("textbox", { name: words.form.description }), {
-    target: { value: "Leave and benefits" },
-  });
-  fireEvent.click(within(form).getByRole("radio", { name: words.form.workspace }));
-  fireEvent.click(within(form).getByRole("button", { name: words.form.create }));
-  await waitFor(() => assert.equal(opened, "hr-policies"));
-  assert.deepEqual(net.seen.find((r) => r.method === "POST")?.body, {
-    name: "hr-policies",
-    title: "HR policies!",
-    description: "Leave and benefits",
-    readers: [{ kind: "workspace" }],
-    label: "internal",
-  });
-});
-
-test("a new corpus is made with the sources chosen for it, in the same form", async () => {
-  let opened = "";
-  net = stubFetch({
-    "GET /api/v1/corpora": () => ({ corpora: [] }),
-    "GET /api/v1/catalog": () => ({ connectors: [{ name: "warehouse", system: "snowflake" }] }),
-    "POST /api/v1/corpora": (body) => corpus({ ...(body as Partial<Corpus>), members: [] }),
-    "POST /api/v1/corpora/hr-policies/members": (body) =>
-      corpus({ name: "hr-policies", members: [body] as never }),
-    ...directory,
-  });
-  render(
-    <KnowledgePage
-      sources={[source("handbook"), source("wiki")]}
-      canWrite
-      onOpen={(name) => (opened = name)}
-    />,
-  );
-  fireEvent.click(await screen.findByRole("button", { name: words.newCorpus }));
-  const form = await screen.findByRole("form", { name: words.form.newTitle });
-  fireEvent.change(
-    within(form).getByRole("textbox", { name: new RegExp(`^${words.form.title}`) }),
-    {
-      target: { value: "HR policies" },
-    },
-  );
-  // What it searches is chosen here: the workspace's sources and its connected systems.
-  const sources = within(form).getByRole("group", { name: words.form.sources });
-  assert.ok(within(sources).getByRole("checkbox", { name: "handbook" }));
-  fireEvent.click(within(sources).getByRole("checkbox", { name: "handbook" }));
-  fireEvent.click(await within(sources).findByRole("checkbox", { name: "warehouse" }));
-  fireEvent.click(within(form).getByRole("button", { name: words.form.create }));
-  await waitFor(() => assert.equal(opened, "hr-policies"));
-  assert.deepEqual(
-    net.seen.filter((r) => r.path === "/api/v1/corpora/hr-policies/members").map((r) => r.body),
-    [
-      { kind: "source", name: "handbook" },
-      { kind: "catalog", name: "warehouse" },
-    ],
-  );
+  assert.equal(asked, 1);
+  assert.equal(screen.queryByRole("dialog"), null, "a guide of its own, not a sheet");
 });
 
 test("Delete asks first, then deletes at the version read", async () => {
@@ -236,7 +173,7 @@ test("Delete asks first, then deletes at the version read", async () => {
     "GET /api/v1/corpora": () => ({ corpora: [corpus()] }),
     "DELETE /api/v1/corpora/hr-policies": () => undefined,
   });
-  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} />);
+  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} onNew={() => {}} />);
   await openMenu("HR policies");
   await choose(words.delete);
   const ask = await screen.findByRole("group", { name: words.deleteAsk("HR policies") });
@@ -261,10 +198,12 @@ test("sources in no corpus are one quiet row that files them into a corpus", asy
       sources={[source("handbook"), source("wiki"), source("notes", "notion")]}
       canWrite
       onOpen={() => {}}
+      onNew={() => {}}
     />,
   );
   // handbook is in hr-policies already.
-  fireEvent.click(await screen.findByRole("button", { name: words.unfiled(2) }));
+  await screen.findByText(words.unfiled(2));
+  fireEvent.click(screen.getByRole("button", { name: words.file.action }));
   const form = await screen.findByRole("form", { name: words.file.title });
   fireEvent.click(within(form).getByRole("checkbox", { name: "notes" }));
   fireEvent.click(within(form).getByRole("button", { name: words.file.action }));
@@ -362,7 +301,7 @@ test("a source says how fresh it is and when it last synced, and its corpus says
   assert.ok(within(warehouse).getByText(words.status.ready));
   page.unmount();
 
-  render(<KnowledgePage sources={sources} canWrite onOpen={() => {}} />);
+  render(<KnowledgePage sources={sources} canWrite onOpen={() => {}} onNew={() => {}} />);
   const card = await screen.findByRole("listitem", { name: "HR policies" });
   assert.ok(within(card).getByText(words.freshness.rollup.stale));
   assert.ok(within(card).getByText(words.labels.internal));
@@ -408,7 +347,9 @@ test("the owner adds an existing source and removes a member", async () => {
   assert.equal(within(sheet).queryByRole("button", { name: words.add.addTo("handbook") }), null);
   // Every new kind is set up here, Snowflake included.
   assert.equal(
-    within(sheet).getByRole("button", { name: "Snowflake" }).hasAttribute("disabled"),
+    within(sheet)
+      .getByRole("button", { name: words.add.addTo("Snowflake") })
+      .hasAttribute("disabled"),
     false,
   );
   fireEvent.click(within(sheet).getByRole("button", { name: words.add.addTo("wiki") }));
@@ -463,7 +404,9 @@ test("Upload Files makes a source inside the corpus, adds its text files and hol
   );
   await screen.findByText(words.noSources);
   fireEvent.click(screen.getByRole("button", { name: words.addSource }));
-  fireEvent.click(await screen.findByRole("button", { name: words.add.upload }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: words.add.addTo(words.setup.sources.yours) }),
+  );
   const form = await screen.findByRole("form", { name: words.add.upload });
   const name = within(form).getByRole("textbox", {
     name: new RegExp(`^${words.form.name}`),
@@ -908,7 +851,7 @@ test("Snowflake is set up inside Add Source, held by the corpus, then asks for t
   render(page());
   await screen.findByText(words.noSources);
   fireEvent.click(screen.getByRole("button", { name: words.addSource }));
-  fireEvent.click(await screen.findByRole("button", { name: "Snowflake" }));
+  fireEvent.click(await screen.findByRole("button", { name: words.add.addTo("Snowflake") }));
   const form = await screen.findByRole("form", { name: "Snowflake" });
   const field = (label: string) =>
     within(form).getByRole("textbox", { name: new RegExp(`^${label.replace(/[()]/g, "\\$&")}`) });
@@ -1033,38 +976,68 @@ test("a BigQuery member without the reader's login starts their BigQuery connect
   assert.equal(screen.queryByRole("dialog"), null);
 });
 
-test("the owner grants the corpus to an agent; a reader sees the agents read-only", async () => {
+const agent = (name: string, over: Partial<Revision> = {}, tools: string[] = []): Revision => ({
+  rev: 7,
+  spec: { name, provider: "offline", model: "offline", system_prompt: ".", tools },
+  created_at: at,
+  created_by: "ada",
+  hash: name,
+  ...over,
+});
+
+test("the owner grants it to an agent, which is given the tool to search it; a reader sees the agents read-only", async () => {
+  const agents = [
+    agent("lead", { package: { name: "built-in", version: "1", latest: "1" } }, ["web_search"]),
+    agent("payroll", {}, ["web_search"]),
+    agent("finder", {}, ["corpus_search"]),
+  ];
+  let granted: string[] = [];
+  let changed = 0;
   net = stubFetch({
     "GET /api/v1/corpora/hr-policies": () => corpus(),
-    "PATCH /api/v1/corpora/hr-policies": (body) =>
-      corpus({ agents: (body as { agents: string[] }).agents, version: 4 }),
+    "PATCH /api/v1/corpora/hr-policies": (body) => {
+      granted = (body as { agents: string[] }).agents;
+      return corpus({ agents: granted, version: 4 });
+    },
+    "PUT /api/v1/agents/payroll": (body) => body,
     ...directory,
   });
-  const view = render(page({ tab: "access", agents: ["lead", "hr-helper"] }));
-  const agents = await screen.findByRole("region", { name: words.agents.title });
-  assert.ok(within(agents).getByText(words.agents.none));
-  assert.ok(within(agents).getByText(words.agents.hint));
-  fireEvent.click(
-    within(agents).getByRole("button", { name: `${words.agents.add}: ${words.agents.title}` }),
+  const view = render(
+    page({ tab: "access", agents, canEditAgents: true, onAgentsChanged: () => changed++ }),
   );
-  fireEvent.click(await screen.findByRole("button", { name: "hr-helper" }));
+  const list = await screen.findByRole("region", { name: words.agents.title });
+  assert.ok(within(list).getByText(words.agents.none));
+  assert.ok(within(list).getByText(words.agents.hint));
+  const add = { name: `${words.agents.add}: ${words.agents.title}` };
+  fireEvent.click(within(list).getByRole("button", add));
+  // What giving a built-in agent the tool costs is said before it is picked.
+  assert.ok(await screen.findByText(words.setup.agents.updatesEnd));
+  fireEvent.click(await screen.findByRole("button", { name: "Payroll" }));
   await screen.findByText(words.form.saved);
-  assert.deepEqual(net.seen.find((r) => r.method === "PATCH")?.body, {
-    agents: ["hr-helper"],
-    version: 3,
-  });
+  const wrote = net.seen.filter((r) => r.method !== "GET");
+  assert.deepEqual(
+    wrote.map((r) => r.method),
+    ["PUT", "PATCH"],
+    "the tool first, so no agent holds what it cannot search",
+  );
+  const put = wrote[0]?.body as { spec: { tools: string[] }; expected_rev: number };
+  // It holds a warehouse, so its rows can be read too.
+  assert.deepEqual(put.spec.tools, ["web_search", "corpus_search", "corpus_query"]);
+  assert.equal(put.expected_rev, 7);
+  assert.deepEqual(wrote[1]?.body, { agents: ["payroll"], version: 3 });
+  assert.equal(changed, 1);
   await within(screen.getByRole("region", { name: words.agents.title })).findByRole("button", {
-    name: "Remove hr-helper",
+    name: "Remove Payroll",
   });
   view.unmount();
   net.restore();
   net = stubFetch({
-    "GET /api/v1/corpora/hr-policies": () => corpus({ mine: false, agents: ["hr-helper"] }),
+    "GET /api/v1/corpora/hr-policies": () => corpus({ mine: false, agents: ["payroll"] }),
     ...directory,
   });
-  render(page({ tab: "access", agents: ["lead", "hr-helper"] }));
+  render(page({ tab: "access", agents }));
   const readOnly = await screen.findByRole("region", { name: words.agents.title });
-  await within(readOnly).findByText("hr-helper");
+  await within(readOnly).findByText("Payroll");
   assert.equal(within(readOnly).queryByRole("button"), null);
 });
 
@@ -1293,60 +1266,16 @@ test("the owner proposes types from warehouses, discards a proposal, and edits t
   });
 });
 
-test("New Corpus asks for its label, and for a purpose when it is restricted", async () => {
-  net = stubFetch({
-    "GET /api/v1/corpora": () => ({ corpora: [] }),
-    "POST /api/v1/corpora": (body) => corpus({ ...(body as Partial<Corpus>), members: [] }),
-    ...directory,
-  });
-  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: words.newCorpus }));
-  const form = await screen.findByRole("form", { name: words.form.newTitle });
-  const label = within(form).getByRole("combobox", {
-    name: new RegExp(`^${words.labels.title}`),
-  }) as HTMLSelectElement;
-  assert.equal(label.value, "internal");
-  assert.ok(within(form).getByText(words.labels.meaning));
-  assert.equal(
-    within(form).queryByRole("textbox", { name: new RegExp(`^${words.labels.purpose}`) }),
-    null,
-  );
-  fireEvent.change(
-    within(form).getByRole("textbox", { name: new RegExp(`^${words.form.title}`) }),
-    {
-      target: { value: "Pay" },
-    },
-  );
-  fireEvent.change(label, { target: { value: "restricted" } });
-  fireEvent.change(
-    within(form).getByRole("textbox", { name: new RegExp(`^${words.labels.purpose}`) }),
-    {
-      target: { value: "Payroll questions" },
-    },
-  );
-  fireEvent.click(within(form).getByRole("button", { name: words.form.create }));
-  await waitFor(() =>
-    assert.deepEqual(net?.seen.find((r) => r.method === "POST")?.body, {
-      name: "pay",
-      title: "Pay",
-      description: "",
-      readers: [],
-      label: "restricted",
-      purpose: "Payroll questions",
-    }),
-  );
-});
-
 test("a card's pill is its label; Edit searches the graph too, and restricting it may need an admin", async () => {
   net = stubFetch({
     "GET /api/v1/corpora": () => ({
-      corpora: [corpus({ label: "confidential", agents: ["hr-helper"] })],
+      corpora: [corpus({ label: "confidential", agents: ["payroll"] })],
     }),
     "PATCH /api/v1/corpora/hr-policies": () =>
       new Response(JSON.stringify({ error: "forbidden" }), { status: 403 }),
     ...directory,
   });
-  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} />);
+  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} onNew={() => {}} />);
   const card = await screen.findByRole("listitem", { name: "HR policies" });
   assert.ok(within(card).getByText(words.labels.confidential));
   assert.equal(within(card).queryByText(words.isolated), null);
@@ -1455,7 +1384,9 @@ test("a knowledge alert reads as one and opens where its decision is made, with 
 test("the whole card opens its corpus, with no Open button, and its menu stays apart", async () => {
   const opened: string[] = [];
   net = stubFetch({ "GET /api/v1/corpora": () => ({ corpora: [corpus()] }) });
-  render(<KnowledgePage sources={[]} canWrite onOpen={(name) => opened.push(name)} />);
+  render(
+    <KnowledgePage sources={[]} canWrite onOpen={(name) => opened.push(name)} onNew={() => {}} />,
+  );
   const card = await screen.findByRole("listitem", { name: "HR policies" });
   assert.equal(within(card).queryByRole("button", { name: /^Open/ }), null);
   assert.equal(within(card).getAllByRole("link").length, 1);
@@ -1478,7 +1409,7 @@ test("a corpus made before labels reads as internal, never an empty pill", async
     "GET /api/v1/corpora": () => ({ corpora: [corpus({ label: "" as Corpus["label"] })] }),
     ...directory,
   });
-  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} />);
+  render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} onNew={() => {}} />);
   const card = await screen.findByRole("listitem", { name: "HR policies" });
   assert.ok(within(card).getByText(words.labels.internal));
   await openMenu("HR policies");
@@ -1519,7 +1450,7 @@ test("corpus cards, source cards and search hits are the console's shared cards 
     assert.ok(card, "an ItemCard");
     return card as HTMLElement;
   };
-  const list = render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} />);
+  const list = render(<KnowledgePage sources={[]} canWrite onOpen={() => {}} onNew={() => {}} />);
   const corpusCard = shared(await screen.findByRole("listitem", { name: "HR policies" }));
   assert.deepEqual(
     [...corpusCard.querySelectorAll("[data-reference]")].map((r) => [

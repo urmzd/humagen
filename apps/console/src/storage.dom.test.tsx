@@ -42,9 +42,7 @@ test("delete asks first: Keep It changes nothing, Delete Version removes the fil
   const detail = await screen.findByTestId("stored-detail");
 
   fireEvent.click(inside(detail).getByRole("button", { name: "Delete" }));
-  assert.ok(
-    inside(detail).getByText("Delete version 3 of this deliverable? This cannot be undone."),
-  );
+  assert.ok(inside(detail).getByText("Delete version 3 of this artifact? This cannot be undone."));
   fireEvent.click(inside(detail).getByRole("button", { name: "Keep It" }));
   assert.ok(!inside(detail).queryByText(/cannot be undone/));
   assert.deepEqual(removed, []);
@@ -56,7 +54,7 @@ test("delete asks first: Keep It changes nothing, Delete Version removes the fil
   await waitFor(() => assert.ok(!titles().includes("launch-plan.md")));
   assert.equal(titles().length, sampleFiles().length - 1);
   await waitFor(() =>
-    assert.match(screen.getByTestId("storage-use").textContent ?? "", /3 deliverables/),
+    assert.match(screen.getByTestId("storage-use").textContent ?? "", /3 artifacts/),
   );
 });
 

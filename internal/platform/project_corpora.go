@@ -65,7 +65,7 @@ func (p *Platform) SetProjectCorpora(who auth.Principal, project string, w proje
 			continue
 		}
 		if !p.CorpusReadable(who, n) {
-			return ProjectCorpora{}, fmt.Errorf("%w: there is no corpus called %q", projects.ErrInvalid, n)
+			return ProjectCorpora{}, fmt.Errorf("%w: there is no knowledge base called %q", projects.ErrInvalid, n)
 		}
 	}
 	names := slices.Clone(in.Corpora)

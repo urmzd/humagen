@@ -143,7 +143,8 @@ test("people, roles and agents are picked with TokenField", () => {
       if (/people|person|role|agent|project|directory/i.test(m[0]))
         found.set(file, (found.get(file) ?? 0) + 1);
   onlyAllowed("PickMany pickers of people, roles or agents", found, {
-    "Corpora.tsx": { n: 2, why: `projects and agents of a corpus, ${followUp}` },
+    "Corpora.tsx": { n: 1, why: `the agents of a knowledge base, ${followUp}` },
+    "CorpusForms.tsx": { n: 1, why: `the projects that read one, ${followUp}` },
   });
 });
 
@@ -241,7 +242,7 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "buttons with a shape of their own",
     /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
-    141,
+    139,
     "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
   );
 });
@@ -350,5 +351,5 @@ const EMPTY_ALLOWED: Record<string, { n: number; why: string }> = {
   "OutcomeActions.tsx": { n: 2, why: "notes on what saving needs, not a list" },
   "RunUsage.tsx": { n: 1, why: "a run whose usage is not reported yet, a status" },
   "Assignments.tsx": { n: 1, why: followUp },
-  "Corpora.tsx": { n: 5, why: followUp },
+  "Corpora.tsx": { n: 4, why: followUp },
 };

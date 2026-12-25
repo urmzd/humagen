@@ -1478,6 +1478,18 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
+      // DES-200: so is a knowledge base, starting with its name.
+      name: "corpus-setup",
+      path: "/knowledge-setup",
+      act: async (page) => {
+        await page.locator("[data-setup]").getByRole("heading", { level: 1 }).waitFor();
+        await page
+          .getByRole("textbox", { name: defaultCopy.corpora.setup.name.label, exact: true })
+          .waitFor();
+        assert.equal(await page.getByRole("complementary", { name: "Navigation" }).count(), 0);
+      },
+    },
+    {
       name: "get-started",
       path: "/get-started",
       act: async (page) => {

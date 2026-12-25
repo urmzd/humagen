@@ -1,13 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import {
-  CalendarIcon,
-  DatabaseIcon,
-  FileIcon,
-  SlackIcon,
-  UploadIcon,
-  XIcon,
-} from "@humagen/renderweb";
-import { buttonVariants } from "@humagen/renderweb/ui/button";
+import { CalendarIcon, DatabaseIcon, PlusIcon, SlackIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import {
@@ -32,6 +24,7 @@ import {
 import { INSTRUCTIONS_LIMIT, titleOf, updateOf } from "./projects.ts";
 import type { ProjectStep, Route } from "./route.ts";
 import { ScheduleForm } from "./Schedules.tsx";
+import { SetupFiles } from "./SetupFiles.tsx";
 import {
   SetupActions,
   SetupFrame,
@@ -81,7 +74,7 @@ export function ProjectSetup({
   name: string;
   /** The step to open, from the address. Without it, the first not done. */
   step?: ProjectStep;
-  /** The step's second screen: a schedule of the person's own. */
+  /** The step's second screen: a schedule of the person's own, or the knowledge base just made. */
   part?: string;
   workspaceName: string;
   agents: Revision[];
@@ -149,6 +142,12 @@ export function ProjectSetup({
             attached={context.attached as ProjectCorpora}
             corpora={context.corpora ?? []}
             onStale={context.reread}
+            made={flow.part}
+            onMake={
+              can("knowledge:write")
+                ? () => onNavigate({ page: "corpus-setup", project: name })
+                : undefined
+            }
             {...moves}
           />
         );
@@ -259,12 +258,17 @@ function Context({
   onNext,
   onSkip,
   onSaved,
+  onMake,
   ...pick
 }: Moves & {
   project: string;
   attached: ProjectCorpora;
   corpora: CorpusBrief[];
   onStale: () => void;
+  /** One just made from here, which its guide came back with. */
+  made?: string;
+  /** Opens the guide that makes one, for someone who may. */
+  onMake?: () => void;
 }) {
   const words = here.context;
   const {
@@ -289,26 +293,34 @@ function Context({
           else save();
         }}
       >
-        <SetupGroup>
-          {offered.map((c) => (
-            <SetupItem
-              key={c.name}
-              choice
-              name={c.title || c.name}
-              hint={c.description}
-              mark={<DatabaseIcon size={20} className="text-aui-muted" />}
-              control={
-                <input
-                  type="checkbox"
-                  className="size-4 shrink-0 accent-aui-accent"
-                  checked={picked.includes(c.name)}
-                  disabled={saving}
-                  onChange={(e) => set(c.name, e.target.checked)}
-                />
-              }
-            />
-          ))}
-        </SetupGroup>
+        {offered.length > 0 && (
+          <SetupGroup>
+            {offered.map((c) => (
+              <SetupItem
+                key={c.name}
+                choice
+                name={c.title || c.name}
+                hint={c.description}
+                mark={<DatabaseIcon size={20} className="text-aui-muted" />}
+                control={
+                  <input
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-aui-accent"
+                    checked={picked.includes(c.name)}
+                    disabled={saving}
+                    onChange={(e) => set(c.name, e.target.checked)}
+                  />
+                }
+              />
+            ))}
+          </SetupGroup>
+        )}
+        {onMake && (
+          <button type="button" className={`${button} w-full`} disabled={saving} onClick={onMake}>
+            <PlusIcon />
+            {words.make}
+          </button>
+        )}
         <Problem message={problem} />
         <SetupActions
           label={saving ? here.saving : undefined}
@@ -364,52 +376,16 @@ function Files({
       setSaving(false);
     }
   };
-  const mark = <FileIcon size={20} className="text-aui-muted" />;
   return (
     <SetupScreen title={words.ask} hint={words.hint}>
       <form className={form} onSubmit={add}>
-        {kept.length + chosen.length > 0 && (
-          <SetupGroup>
-            {kept.map((path) => (
-              <SetupItem key={path} name={path.replace(/^\//, "")} mark={mark} />
-            ))}
-            {chosen.map((f) => (
-              <SetupItem
-                key={f.name}
-                name={f.name}
-                mark={mark}
-                control={
-                  <button
-                    type="button"
-                    aria-label={words.leaveOut(f.name)}
-                    title={words.leaveOut(f.name)}
-                    disabled={saving}
-                    className={`${buttonVariants({ variant: "ghost", size: "icon-sm" })} -my-1 -mr-2 text-aui-muted pointer-coarse:-mr-3.5`}
-                    onClick={() => setChosen((now) => now.filter((c) => c !== f))}
-                  >
-                    <XIcon />
-                  </button>
-                }
-              />
-            ))}
-          </SetupGroup>
-        )}
-        <label
-          className={`${button} w-full cursor-pointer focus-within:outline-2 focus-within:outline-aui-accent`}
-        >
-          <UploadIcon />
-          {words.choose}
-          <input
-            type="file"
-            multiple
-            className="sr-only"
-            disabled={saving}
-            onChange={(event) => {
-              choose([...(event.currentTarget.files ?? [])]);
-              event.currentTarget.value = "";
-            }}
-          />
-        </label>
+        <SetupFiles
+          kept={kept.map((path) => path.replace(/^\//, ""))}
+          chosen={chosen}
+          saving={saving}
+          onChoose={choose}
+          onLeaveOut={(file) => setChosen((now) => now.filter((c) => c !== file))}
+        />
         <Problem message={problem} />
         <SetupActions
           label={saving ? here.saving : undefined}

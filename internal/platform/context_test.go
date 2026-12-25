@@ -127,7 +127,7 @@ func TestContextHasACorpusResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := p.GetContext(t.Context(), ana, th.ID, "what does it say?")
-	if err != nil || res.Origin != "corpus:hr/handbook/missing" || res.Text != "" || !strings.Contains(res.Note, "no corpus item") {
+	if err != nil || res.Origin != "corpus:hr/handbook/missing" || res.Text != "" || !strings.Contains(res.Note, "no knowledge base item") {
 		t.Fatalf("a corpus conversation's context = %+v, %v", res, err)
 	}
 }

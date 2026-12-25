@@ -1,5 +1,24 @@
 # Upgrading
 
+## Knowledge bases, and one name for each thing
+
+The console calls the three kinds of thing in the Library **Files**, **Artifacts**
+and **Knowledge bases**. A knowledge base was called a corpus, Knowledge or Context,
+and an artifact was also called a deliverable. The server's messages, the tools'
+descriptions and `humagenctl import` say the same. API paths, fields, error codes,
+tool names, the `--corpus` flag, console addresses and copy keys are unchanged. If a
+script reads a message's words, read its `code` instead.
+
+New Knowledge Base opens a guide at `/knowledge-setup` that asks one thing a screen.
+Giving a knowledge base to an agent, there or in its Access tab, also gives the agent
+the `corpus_search` tool when the person may change agents. For a built-in agent that
+ends its automatic updates, and the console says so first.
+
+- `corpora.form.create`, `corpora.form.newTitle`, `corpora.form.noSources`,
+  `corpora.form.sources`, `corpora.form.sourcesHint` and
+  `projects.page.context.addSource` are gone from the console. The server still starts
+  with them in `branding.copy`, and their words are not shown.
+
 ## A new project is set up one thing a screen
 
 A project with no sessions yet has one Set Up button in place of a list of Add

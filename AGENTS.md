@@ -145,6 +145,7 @@ New console pages use these and never hand-roll them:
 - `internal/presentation/github`: pure GitHub Markdown rendering, without API calls.
 - `apps/slacksandbox`: the real Slack fixture bench.
 - Copy lives in `packages/components/src/copy.ts`. Buttons use Title Case; other copy uses sentence case.
+- A thing has one name everywhere it is read (DES-201): Files, Artifacts and Knowledge bases in the Library, Sources in a knowledge base. Corpus and deliverable are words of the API and the code only, never on screen, in an error or in a tool's description. The names are in `docs/architecture/vocabulary.md`.
 - Anything waiting on a person must not animate. Two exceptions, made by the owner: the default agent's own mark at rest, on Home and on its own pages, makes one small hop about every 7 seconds (DES-094), and the no-role and signed-out title cards play the friendly intro once, then stand still (DES-095). Nothing else that waits on a person moves, and reduced motion stops both.
 - Every Slack-facing change must pass `pnpm validate:slack`.
 - Install once at the root with `pnpm install`; all internal dependencies use `workspace:*`.
