@@ -24,6 +24,10 @@
 // the identity provider is never kept, so showing the directory sends nobody
 // else a request.
 //
+// An open invite alone keeps an address, the one an admin sent it to, until
+// it ends (invites.go). Nothing joins it to a person: whoever used it is known
+// by their ID like everyone else.
+//
 // # Handles
 //
 // A handle is how a person is tagged: @dana-scully. It is unique in a
