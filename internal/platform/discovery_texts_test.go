@@ -3,6 +3,7 @@ package platform_test
 import (
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -172,11 +173,17 @@ func TestDiscoveryReadsStayFlatAsConversationsGrow(t *testing.T) {
 				}
 			}
 		}
-		c.statements.Store(0)
-		if got := discovered(t, p, operator, ids, "zephyr"); len(got) == 0 {
-			t.Fatal("nothing found")
+		// What the writes above left running in the background reads too, and
+		// can only add to a count: the least of several is discovery's own.
+		least := int64(math.MaxInt64)
+		for range 10 {
+			c.statements.Store(0)
+			if got := discovered(t, p, operator, ids, "zephyr"); len(got) == 0 {
+				t.Fatal("nothing found")
+			}
+			least = min(least, c.statements.Load())
 		}
-		return c.statements.Load()
+		return least
 	}
 	small, large := measure(10), measure(100)
 	if small != large {
