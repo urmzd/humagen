@@ -10,7 +10,7 @@ import (
 
 // Event handlers can take ordinary work through the same routes as other agents.
 func TestAnEventHandlerCanTakeOtherWork(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	admin := f.machine(t, "acme", everything...)
 	want(t, f, admin, "POST", "/api/agents", helperSpec, http.StatusCreated)
 	jobs := obj(want(t, f, admin, "GET", "/api/agents", "", http.StatusOK)["jobs"])

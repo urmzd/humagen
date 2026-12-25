@@ -667,6 +667,10 @@ func (p *Platform) SetCallPolicyBy(ctx context.Context, who auth.Principal, agen
 		return callpolicy.Policy{}, err
 	}
 	seer := p.Seer(who)
+	agent, err := p.currentAgent(who.Tenant, agent)
+	if err != nil {
+		return callpolicy.Policy{}, err
+	}
 	pol.Agent = agent
 	written := pol.Normalize()
 	if err := written.ValidateShape(func(name string) bool {

@@ -46,6 +46,7 @@ func TestPrimarySlackDMUsesOnlyTheLinkedPersonalProject(t *testing.T) {
 	p, _ := linkFixture(t, func(c *Config) {
 		c.RequirePrimaryPerson, c.Backends.Shared, c.Policy = true, st, pol
 		c.ProtectedChat = registry
+		c.PreinstallBuiltins = true
 		c.TestBuiltinProvider, c.TestBuiltinModel = KindAnthropic, "claude-sonnet-5-5"
 	})
 	host = p

@@ -7,7 +7,7 @@ import type { Route } from "./route.ts";
  * it (RFC 0019). It is read with the session, again when Home opens while
  * they cannot, and every 30 seconds after that until they can. `fix` is the
  * page that fixes why not, for someone who may fix it there: Get Started
- * for a model provider, Health for the sandbox.
+ * for a model provider or a first agent, Health for the sandbox.
  */
 export interface Readiness extends AgentReadiness {
   fix?: Route;
@@ -24,11 +24,11 @@ export function knowReadiness(me: Pick<Me, "ready" | "permissions">): void {
   known = r && {
     ...r,
     fix:
-      r.ok || !me.permissions?.includes("clients:write")
+      r.ok || !me.permissions?.includes(r.cause === "no_agents" ? "agents:write" : "clients:write")
         ? undefined
         : r.cause === "sandbox_down"
           ? { page: "monitor", tab: "health" }
-          : { page: "get-started", step: "provider" },
+          : { page: "get-started", step: r.cause === "no_agents" ? "agents" : "provider" },
   };
   for (const tell of watchers) tell();
 }

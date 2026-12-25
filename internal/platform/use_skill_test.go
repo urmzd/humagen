@@ -50,12 +50,13 @@ func loading(t *testing.T, c *cast, loads map[string][]string, cfg platform.Conf
 		c.tools[agent] = append(c.tools[agent], platform.ToolUseSkill)
 		c.shape[agent] = func(s *wire.AgentSpec) { s.Skills = &wire.Skills{Loadable: names} }
 	}
+	cfg.PreinstallBuiltins = true
 	cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"
 	p := stage(t, c, cfg)
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	t.Cleanup(func() {
 		if t.Failed() {
 			for _, r := range p.Runs.List(tenant, 20) {

@@ -87,7 +87,7 @@ func TestAgentsDecideWithAndWithoutTheRouter(t *testing.T) {
 	stub := &platform.RouterStub{Joins: func(agent, _ string) bool { return agent == "ops" }}
 	p := routed(t, stub)
 	specialists(t, p)
-	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "writer", Text: "Draft the memo."})
+	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "drafter", Text: "Draft the memo."})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestAgentsDecideWithAndWithoutTheRouter(t *testing.T) {
 	}
 
 	got = postedIn(t, p, root.ID, "zzz qqq", false)
-	if got.Rule != threads.RuleOpen || len(got.Runs) != 1 || got.Runs[0].Agent != "writer" || !strings.Contains(got.Reason, "No agent took it") {
+	if got.Rule != threads.RuleOpen || len(got.Runs) != 1 || got.Runs[0].Agent != "drafter" || !strings.Contains(got.Reason, "No agent took it") {
 		t.Fatalf("no match: %+v", got)
 	}
 }

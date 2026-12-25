@@ -30,9 +30,9 @@ func TestCreateAPI(t *testing.T) {
 		store               string
 		force, bearer, json bool
 	}{
-		{name: "github", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"humagen-coder","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"humagen-coder"}`, output: "Created github client github (id gh-1), answered by @humagen-coder\nNext: install the Core pack from the Store, then mention @humagen-coder on a pull request\n", store: reviewStore(false)},
-		{name: "github with review", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"humagen-coder","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"humagen-coder"}`, output: "Created github client github (id gh-1), answered by @humagen-coder\nNext: mention @humagen-coder on a pull request\n", store: reviewStore(true)},
-		{name: "github without a store", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"humagen-coder","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"humagen-coder"}`, output: "Created github client github (id gh-1), answered by @humagen-coder\nNext: mention @humagen-coder on a pull request\n"},
+		{name: "github", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"coder","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"coder"}`, output: "Created github client github (id gh-1), answered by @coder\nNext: run humagenctl builtin install coder, then mention @coder on a pull request\n", store: reviewStore(false)},
+		{name: "github with review", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"coder","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"coder"}`, output: "Created github client github (id gh-1), answered by @coder\nNext: mention @coder on a pull request\n", store: reviewStore(true)},
+		{name: "github without a store", args: createGitHubArgs(), body: `{"name":"github","surface":"github","identity":{"app_id":"123","installation":"456","owners":["acme","other"]},"default_agent":"coder","github":{"read_repositories":["acme/one","acme/two","other/three"]},"credentials":{"token":{"ref":"op://vault/gh/key"},"signing_secret":{"ref":"env:HUMAGEN_GH_SECRET"}}}`, response: `{"id":"gh-1","name":"github","surface":"github","default_agent":"coder"}`, output: "Created github client github (id gh-1), answered by @coder\nNext: mention @coder on a pull request\n"},
 		{name: "slack default", args: createSlackArgs(), body: `{"name":"slack","surface":"slack","identity":{"app_id":"A123","team":"T123"},"default_agent":"","slack":{},"credentials":{"token":{"ref":"env:HUMAGEN_SLACK_TOKEN"},"signing_secret":{"ref":"env:HUMAGEN_SLACK_SECRET"}}}`, response: `{"id":"sl-1","name":"slack","surface":"slack"}`, output: "Created slack client slack (id sl-1), answered by the workspace default\nNext: mention the app in Slack\n"},
 		{name: "slack explicit", args: append(createSlackArgs(), "--signing-secret", "keychain:humagen/slack", "--agent", "helper", "--name", "acme"), body: `{"name":"acme","surface":"slack","identity":{"app_id":"A123","team":"T123"},"default_agent":"helper","slack":{},"credentials":{"token":{"ref":"env:HUMAGEN_SLACK_TOKEN"},"signing_secret":{"ref":"keychain:humagen/slack"}}}`, response: `{"id":"sl-2","name":"acme","surface":"slack","default_agent":"helper"}`, output: "Created slack client acme (id sl-2), answered by @helper\nNext: mention @helper in Slack\n", bearer: true},
 		{name: "duplicate", args: createSlackArgs(), list: `{"clients":[{"id":"sl-1","name":"slack","surface":"slack"}]}`, output: "client slack exists; pass --force to update it"},
@@ -299,6 +299,11 @@ func TestCreateSecretReferenceHint(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			calls := 0
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/store/packages" {
+					// Only a GitHub client asks what its built-in agent is called.
+					http.NotFound(w, r)
+					return
+				}
 				calls++
 				switch {
 				case r.Method == http.MethodGet && r.URL.Path == "/api/v1/clients":
@@ -361,7 +366,7 @@ func TestCreateOtherBadRequestIsPreserved(t *testing.T) {
 	}
 }
 
-// reviewStore is the store with the Core pack, installed or not.
+// reviewStore is the built-in agents with the code agent, installed or not.
 func reviewStore(installed bool) string {
-	return fmt.Sprintf(`{"packages":[{"name":"humagen/core","title":"Core","installed":%v,"agents":[{"name":"humagen-coder","installed":%v,"taken":false}]}]}`, installed, installed)
+	return fmt.Sprintf(`{"packages":[{"name":"built-in","title":"Built-in","installed":%v,"agents":[{"name":"coder","installed":%v,"taken":false}]}]}`, installed, installed)
 }

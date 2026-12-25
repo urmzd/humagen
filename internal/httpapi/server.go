@@ -737,7 +737,7 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Pri
 	// which Agent > Evals offers no Draft a Fix.
 	protected := []string{}
 	for _, n := range names {
-		if s.P.BuilderProtected(n) {
+		if s.P.BuilderProtected(who.Tenant, n) {
 			protected = append(protected, n)
 		}
 	}
@@ -752,7 +752,7 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Pri
 			actsOn[name] = events
 		}
 	}
-	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": platform.Builtins(), "homes": homes, "scopes": scopes, "scope_sessions": scopeSessions, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs, "acts_on": actsOn})
+	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": s.P.PlatformAgents(r.Context(), who.Tenant, all), "homes": homes, "scopes": scopes, "scope_sessions": scopeSessions, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs, "acts_on": actsOn})
 }
 
 // revisionView is an agent's revision and what the person who saved it is
@@ -905,7 +905,7 @@ func (s *Server) agentOwner(w http.ResponseWriter, r *http.Request, who auth.Pri
 		s.problem(w, fmt.Errorf("%w: %q", projects.ErrNotFound, project))
 		return "", false
 	}
-	return memory.AgentOwnerIn(project, name), true
+	return memory.AgentOwnerIn(project, s.P.NotesAgent(who.Tenant, name)), true
 }
 
 // agentToChange is agentOwner for a change to what the agent remembers. An

@@ -21,8 +21,8 @@ func specialists(t *testing.T, p *platform.Platform) {
 	t.Helper()
 	for _, spec := range []wire.AgentSpec{
 		{Name: "ops", Model: "offline", Provider: "offline", SystemPrompt: "You run deployments. Explain why a deploy failed and roll back."},
-		{Name: "analyst", Model: "offline", Provider: "offline", SystemPrompt: "You answer questions about cost and spend."},
-		{Name: "writer", Model: "offline", Provider: "offline", SystemPrompt: "You draft documents."},
+		{Name: "costs", Model: "offline", Provider: "offline", SystemPrompt: "You answer questions about cost and spend."},
+		{Name: "drafter", Model: "offline", Provider: "offline", SystemPrompt: "You draft documents."},
 	} {
 		if _, err := p.Agents.Create(t.Context(), tenant, spec, "test"); err != nil {
 			t.Fatal(err)
@@ -68,8 +68,8 @@ func TestWithNobodyTakingItTheBestSearchMatchStillAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a console message nobody took did not land: %v", err)
 	}
-	if v.Agent != "analyst" {
-		t.Fatalf("answered by %q, want analyst, the best match", v.Agent)
+	if v.Agent != "costs" {
+		t.Fatalf("answered by %q, want costs, the best match", v.Agent)
 	}
 	if r := sessionRun(t, v); r.Picked != "Picked by search: matched cost." {
 		t.Fatalf("picked = %q", r.Picked)
@@ -83,19 +83,19 @@ func TestAConsoleMessageSearchMatchesNobodyForStillLands(t *testing.T) {
 	if err != nil {
 		t.Fatalf("an unmatched console message did not land: %v", err)
 	}
-	if r := sessionRun(t, v); r.Picked != "No agent matched it, so the first agent available here answered." || v.Agent != "analyst" {
+	if r := sessionRun(t, v); r.Picked != "No agent matched it, so the first agent available here answered." || v.Agent != "costs" {
 		t.Fatalf("answered by %q, picked %q; want the first agent available, saying so", v.Agent, r.Picked)
 	}
 	field(t, p)
 	// A workspace that names its default answers with it in every project:
 	// a project chooses no default of its own, so Field's "*" is not read.
-	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "writer"})
+	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "drafter"})
 	setAgents(t, p, "Field", platform.AgentsInput{Enable: []string{}, Default: "*"})
 	v, err = p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Text: "zzz qqq"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Agent != "writer" {
+	if v.Agent != "drafter" {
 		t.Fatalf("answered by %q; want the workspace default", v.Agent)
 	}
 }
@@ -144,12 +144,12 @@ func TestAnAnswerRatedUpTeachesRoutingAndTakingItBackUnteaches(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r := sessionRun(t, v); v.Agent == "writer" || !strings.HasPrefix(r.Picked, "No agent matched it") {
+		if r := sessionRun(t, v); v.Agent == "drafter" || !strings.HasPrefix(r.Picked, "No agent matched it") {
 			t.Fatalf("%s, answered by %q (picked %q); want no match", when, v.Agent, r.Picked)
 		}
 	}
 	unmatched("before any rating")
-	r, err := p.Invoke(t.Context(), wire.NewEvent(wire.Raise{ID: "praised", Tenant: tenant, Agent: "writer", Origin: "api", Text: ask}))
+	r, err := p.Invoke(t.Context(), wire.NewEvent(wire.Raise{ID: "praised", Tenant: tenant, Agent: "drafter", Origin: "api", Text: ask}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestAnAnswerRatedUpTeachesRoutingAndTakingItBackUnteaches(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: ask})
-	if err != nil || v.Agent != "writer" {
+	if err != nil || v.Agent != "drafter" {
 		t.Fatalf("after a rating up, answered by %q (%v), want writer", v.Agent, err)
 	}
 	if err := p.Feedback.Remove(tenant, r.ID, admin.Subject); err != nil {
@@ -195,7 +195,7 @@ func TestAPreviewOfRoutingSaysWhoSearchPassedOver(t *testing.T) {
 	if !by["ops"].Join {
 		t.Fatalf("ops did not join: %+v", by["ops"])
 	}
-	if d := by["writer"]; d.Join || !strings.Contains(d.Reason, "Search did not find it") {
-		t.Fatalf("writer = %+v, want passed over by search", d)
+	if d := by["drafter"]; d.Join || !strings.Contains(d.Reason, "Search did not find it") {
+		t.Fatalf("drafter = %+v, want passed over by search", d)
 	}
 }

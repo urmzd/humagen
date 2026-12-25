@@ -28,7 +28,7 @@ you hold in the console.
 ```sh
 export HUMAGEN_URL=https://humagen.example.com
 humagenctl login
-humagenctl store list
+humagenctl builtin list
 humagenctl api /api/v1/me
 humagenctl logout
 ```
@@ -136,7 +136,7 @@ client. If the principal lookup fails, the hint uses `<tenant>` as a placeholder
 | `--server URL` | API base URL; defaults to `$HUMAGEN_URL`, then `http://localhost:8080` |
 | `--token REF` | API bearer token reference. Unset, it is `HUMAGEN_TOKEN`, then [the sign-in kept](#which-token-a-command-sends) for the server, then none. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. |
 | `--name NAME` | Client name; defaults to `github` or `slack` |
-| `--agent NAME` | GitHub defaults to `humagen-coder`, from the Core pack in the agent store; Slack leaves the default agent empty for the workspace default |
+| `--agent NAME` | GitHub defaults to the built-in agent `coder`; Slack leaves the default agent empty for the workspace default |
 | `--force` | Update an existing client with the same name and surface through `PUT /api/v1/clients/{id}` |
 | `--json` | Print the API's create or update response as JSON, without human output |
 
@@ -161,67 +161,71 @@ configuration with the supplied fields; omitted credentials keep their previous
 values under the API contract. Use the console or API to manage additional client
 options. HTTP errors are returned with their status and server response.
 
-After creating a GitHub client, mention `@humagen-coder` on a pull request.
-`humagen-coder` comes with the Core pack: when the workspace has not
-installed it, the command says so first (`Next: install the Core pack
-from the Store, then mention @humagen-coder on a pull request`). Install it
-under Agents, Store in the console, or with
-`POST /api/v1/store/packages/core/install`.
+After creating a GitHub client, mention `@coder` on a pull request.
+`coder` is a built-in agent: when the workspace has not added it, the command
+says so first. Add it under Agents, Built-in in the console, or with
+`humagenctl builtin install coder`.
 For Slack, configure Slack's Events API endpoint and mention the app in Slack.
 See the [GitHub](github.md), [Slack](slack.md) and [client](clients.md) references
 for app setup, webhook verification and routing.
 
-## Use the agent store
+## Add built-in agents
 
-`humagenctl store` lists, installs and removes the agent store's packages in a
-running platform, through the same API as the console's Store page. Run
-`humagenctl start` first. The command only sends the request and prints the
-server's answer: the server decides what is installed, what an install adds and
-what a removal retires.
+`humagenctl builtin` lists, adds and removes the platform's own agents in a
+running workspace, through the same API as the console's Built-in page. Run
+`humagenctl start` first. A workspace needs one agent, the coordinator; the
+others help it.
 
 ```sh
-humagenctl store list
-humagenctl store install core
-humagenctl store remove core
+humagenctl builtin list
+humagenctl builtin install humagen approver housekeeper
+humagenctl builtin install coder
+humagenctl builtin remove writer
 ```
 
 | Verb | Request | Behavior |
 | --- | --- | --- |
-| `list` | `GET /api/v1/store/packages` | One row per package: its name, its current version, whether the workspace has it installed, the agents for which the server offers an update, the agents installing would add, and its title |
-| `install NAME` | `POST /api/v1/store/packages/{name}/install` | Adds the package's missing agents and prints the ones added. Installing an installed package adds nothing |
-| `remove NAME` | `DELETE /api/v1/store/packages/{name}` | Retires the package's agents and prints the ones retired. An agent changed in the workspace is retired only with `--force` |
+| `list` | `GET /api/v1/store/packages` | One row per agent: its name, its part (coordinator, recommended or optional), whether the workspace has it, and what it does |
+| `install [AGENT...]` | `POST /api/v1/store/packages/built-in/install` | Adds the agents named, with those they call, and prints the ones added. With no name it adds every one the workspace lacks |
+| `remove AGENT...` | `DELETE /api/v1/store/packages/built-in` | Retires the agents named and prints them. `--all` in place of names retires every one. An agent changed in the workspace is retired only with `--force` |
 
-`NAME` is a package's name (`humagen/core`) or its last part (`core`). Flags may
-come before or after it.
+Flags may come before or after the names.
 
 | Flag | Behavior |
 | --- | --- |
 | `--server URL` | API base URL; defaults to `$HUMAGEN_URL`, then `http://localhost:8080` |
 | `--token REF` | API bearer token reference. Unset, it is `HUMAGEN_TOKEN`, then [the sign-in kept](#which-token-a-command-sends) for the server, then none. `--token ''` explicitly disables authentication. An explicit non-empty reference must resolve locally. The token is never printed |
 | `--json` | Print the API's response as JSON, unchanged, without human output |
+| `--all` | `remove` only: every built-in agent |
 | `--force` | `remove` only: sends `force=true`, which also retires agents changed in the workspace |
-
-```sh
-humagenctl store list --json
-humagenctl store remove core --force --server https://humagen.example.com --token op://vault/humagen/token
-```
-
-There is no `humagenctl store update`: the API has no call that takes a package
-update. `list` shows where the server offers one (`update_available`, per
-agent), and the API does not report an installed version separate from the
-package's current `version`.
 
 Errors go to stderr with exit code 1, with the HTTP status, the server's
 response and what to do: 401 and 403 name `humagenctl login`, `--token` and
-`HUMAGEN_TOKEN` (`list`
-needs `agents:read`, `install` and `remove` need `agents:write`), 404 names the
-unknown package, 409 on `remove` names `--force`, and a server that cannot be
+`HUMAGEN_TOKEN` (`list` needs `agents:read`, `install` and `remove` need
+`agents:write`), 409 on `remove` names `--force`, and a server that cannot be
 reached names `--server` and `HUMAGEN_URL`.
+
+`humagenctl store` is the former name of this command and still works.
+
+### Move the built-in agents to their new names
+
+`humagen-writer`, `humagen-analyst` and `humagen-coder` are now `writer`,
+`analyst` and `coder`. A workspace that has them keeps the former names until
+you move them:
+
+```sh
+humagenctl migrate builtin-names -state postgres
+humagenctl migrate builtin-names -state postgres -apply
+```
+
+The first prints what would change and writes nothing.
+[Upgrading](../guides/upgrading.md#built-in-agents) says what moves and what
+stays.
 
 ### Resume coding work in a cloud session
 
-Install the Core pack with `humagenctl store install core`. Start an isolated
-session with `humagen-coder`. Select the repository and pin its branch, tag
+Add the code agent with `humagenctl builtin install coder`. Start an isolated
+session with it. Select the repository and pin its branch, tag
 or commit. Select an environment with the required test tools and dependencies.
 
 The repository checkout stays read-only. The agent edits and tests a working
@@ -235,7 +239,7 @@ test result for handoff.
 
 ### Validate an app on a temporary HTTP endpoint
 
-Ask `humagen-coder` to build the app, run it in preview mode and verify a
+Ask `coder` to build the app, run it in preview mode and verify a
 specific response. Choose a Linux sandbox image with Python 3 and the app's
 runtime and test tools. For example, after writing `public/index.html` with
 the text `Hello`, the agent can call `shell` with these arguments.

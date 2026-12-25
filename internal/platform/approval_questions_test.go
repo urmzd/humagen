@@ -29,7 +29,7 @@ func startPicker(t *testing.T, question []sdktypes.Delta, answers ...string) (*p
 		},
 		tools: map[string][]string{"picker": {"ask_person"}},
 	}
-	p := stage(t, c, platform.Config{OfflineHooks: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := stage(t, c, platform.Config{OfflineHooks: true, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	// The picker must own the run that parks for a person. Only the picker
 	// and the agent that judges its questions are available here.
 	setAgents(t, p, "~", platform.AgentsInput{Allow: []string{"picker", platform.BuiltinApprover}, Default: "picker"})

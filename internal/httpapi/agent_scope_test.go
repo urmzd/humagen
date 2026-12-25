@@ -28,7 +28,7 @@ func TestAgentScopeAPI(t *testing.T) {
 }
 
 func TestAgentScopeAPIOnlyShowsReadableSessions(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	admin := f.person(t, "acme", "00u-ana", "Ana", "humagen-admins")
 	want(t, f, admin, "POST", "/api/projects", `{"name":"Field"}`, 201)
 	want(t, f, admin, "POST", "/api/agents", helperSpec, 201)

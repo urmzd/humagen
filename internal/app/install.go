@@ -254,7 +254,7 @@ func (i installer) github(args []string) error {
 	fs := flag.NewFlagSet("install github", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	name := fs.String("name", "github", "client name in Humagen")
-	agent := fs.String("agent", "humagen-coder", "agent to answer; empty uses the workspace default")
+	agent := fs.String("agent", githubAgent, "agent to answer; empty uses the workspace default")
 	server := fs.String("server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
 	token := fs.String("token", defaultToken, tokenUsage)
 	appName := fs.String("app-name", "", "the app's name on GitHub, which must be unused there. Empty means Humagen and a few random letters; GitHub lets you change it before you confirm")
@@ -273,7 +273,11 @@ func (i installer) github(args []string) error {
 		return err
 	}
 	explicit := false
-	fs.Visit(func(f *flag.Flag) { explicit = explicit || f.Name == "token" })
+	explicitAgent := false
+	fs.Visit(func(f *flag.Flag) {
+		explicit = explicit || f.Name == "token"
+		explicitAgent = explicitAgent || f.Name == "agent"
+	})
 	h, err := url.Parse(*hook)
 	if err != nil || h.Scheme != "https" || h.Host == "" || h.User != nil {
 		return errors.New("--webhook-url is required: the public https URL that reaches this server's /connectors/github, which GitHub sends events to (docs/guides/github.md#a-public-address)")
@@ -415,6 +419,9 @@ func (i installer) github(args []string) error {
 		return r.err
 	}
 
+	if !explicitAgent {
+		*agent, _ = builtinAgent(request, githubAgent)
+	}
 	body := createClientBody{Name: *name, Surface: clients.GitHub, DefaultAgent: *agent}
 	body.Identity = clients.Identity{AppID: fmt.Sprint(r.app.ID), Installation: r.installation, Owners: []string{r.owner}}
 	body.GitHub = &clients.GitHubOptions{ReadRepositories: repos, Login: r.app.Slug + "[bot]"}
@@ -433,8 +440,8 @@ func (i installer) github(args []string) error {
 		answer = "@" + created.DefaultAgent
 	}
 	next := "mention @" + r.app.Slug + " on a pull request in " + r.owner
-	if title := storePackageFor(request, created.DefaultAgent); title != "" {
-		next = "install the " + title + " pack from the Store, then " + next
+	if _, missing := builtinAgent(request, created.DefaultAgent); missing {
+		next = "run humagenctl builtin install " + created.DefaultAgent + ", then " + next
 	}
 	fmt.Fprintf(i.out, "Connected GitHub App %s for %s as client %s (id %s), answered by %s\nNext: %s\n", r.app.HTMLURL, r.owner, created.Name, created.ID, answer, next)
 	return nil

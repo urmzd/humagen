@@ -13,8 +13,9 @@ import type {
   GitHubRepositories as Repositories,
   RepositorySkillImport,
 } from "../../../packages/client/src/generated/types.ts";
-import { api, type Client, call, type StorePackage } from "./api.ts";
+import { api, type Client, call } from "./api.ts";
 import { reachable } from "./appFacts.ts";
+import { builtinIn, readBuiltins, type StorePackage } from "./builtin.ts";
 import { follow, Pill, Tag } from "./cards.tsx";
 import { DataTable } from "./DataTable.tsx";
 import { type ImportProject, RepositoryGuidancePreview } from "./RepositoryGuidancePreview.tsx";
@@ -219,12 +220,11 @@ function RepositoryList({
 }
 
 /**
- * The store package an agent comes from, when the workspace has not
- * installed it: automatic review with such an agent reviews nothing.
+ * Whether an agent is a built-in one the workspace has not added: automatic
+ * review with such an agent reviews nothing.
  */
-function missingPackage(packages: StorePackage[] | null, agent: string) {
-  return packages?.find((p) => p.agents.some((a) => a.name === agent && !a.installed && !a.taken));
-}
+const notAdded = (packages: StorePackage[] | null, agent: string) =>
+  !!builtinIn(packages)?.agents.some((a) => a.name === agent && !a.installed && !a.taken);
 
 function RepositorySettings({
   client,
@@ -294,12 +294,11 @@ function RepositorySettings({
       live = false;
     };
   }, [canWrite]);
-  // Which store packages the workspace has, to say when the agent that reviews is missing.
+  // Which built-in agents the workspace has, to say when the one that reviews is missing.
   const [packages, setPackages] = useState<StorePackage[] | null>(null);
   useEffect(() => {
     let live = true;
-    api
-      .storePackages()
+    readBuiltins()
       .then((all) => live && setPackages(all))
       .catch(() => live && setPackages(null));
     return () => {
@@ -348,15 +347,15 @@ function RepositorySettings({
   };
   const choices = workers(reachable(app, agents));
   // Automatic review is on here, as the form stands, while the agent that
-  // reviews is a store agent the workspace has not installed (RFC 0019).
+  // reviews is a built-in one the workspace has not added (RFC 0019).
   const reviewing = review
     ? review !== "off"
     : !!view && reviewOf(defaults?.auto_review ?? view.auto_review) !== "off";
   const reviewer = agent || defaults?.agent || view?.agent || "";
-  const missing = reviewing && reviewer ? missingPackage(packages, reviewer) : undefined;
-  // One no package adds any more, or one that was retired: nothing to install.
+  const missing = reviewing && !!reviewer && notAdded(packages, reviewer);
+  // One that is no built-in agent any more, or was retired: nothing to add.
   const gone = reviewing && !!reviewer && agents.length > 0 && !agents.includes(reviewer);
-  const store: Route = { page: "agent-store", package: missing?.name };
+  const store: Route = { page: "agent-store" };
   // Other apps that keep this repository to its own runs: then it is kept in
   // the whole workspace, whatever this app's switch says.
   const others = (view?.kept_by ?? []).filter((name) => name !== app?.name);
@@ -442,7 +441,7 @@ function RepositorySettings({
                     onClick={(event) => follow(event, () => onNavigate(store))}
                     className={button}
                   >
-                    {words.install(missing.title)}
+                    {words.install}
                   </a>
                 )}
               </div>

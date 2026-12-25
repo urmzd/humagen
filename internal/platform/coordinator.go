@@ -13,7 +13,8 @@ import (
 // the workspace's. With none set, the entry agent answers.
 
 // FromEntry is where a coordinator is set when no default names one: the
-// entry agent answers a message that tags nobody.
+// entry agent answers a message that tags nobody, or for a chat app in a
+// workspace without one, the first of its agents.
 const FromEntry = "entry"
 
 // Coordinator is who answers a session's messages that tag no agent.

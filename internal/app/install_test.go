@@ -73,7 +73,7 @@ func TestInstallGitHubRegistersInstallsAndConnects(t *testing.T) {
 			_, _ = io.WriteString(w, `{"clients":[]}`)
 		case "POST /api/v1/clients":
 			_ = json.NewDecoder(r.Body).Decode(&posted)
-			_, _ = io.WriteString(w, `{"id":"gh-1","name":"github","surface":"github","default_agent":"humagen-coder"}`)
+			_, _ = io.WriteString(w, `{"id":"gh-1","name":"github","surface":"github","default_agent":"coder"}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -148,7 +148,7 @@ func TestInstallGitHubRegistersInstallsAndConnects(t *testing.T) {
 		}
 	}
 	want := map[string]any{
-		"name": "github", "surface": "github", "default_agent": "humagen-coder",
+		"name": "github", "surface": "github", "default_agent": "coder",
 		"identity":    map[string]any{"app_id": "4242", "installation": "77", "owners": []any{"acme"}},
 		"github":      map[string]any{"read_repositories": []any{"acme/one"}, "login": "humagen-acme[bot]"},
 		"credentials": map[string]any{"token": map[string]any{"value": key}, "signing_secret": map[string]any{"value": "hook-value"}},

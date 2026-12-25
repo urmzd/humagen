@@ -232,15 +232,15 @@ func TestAMentionCallTheActionPolicyAsksAboutWaitsForApproval(t *testing.T) {
 			name = "approved"
 		}
 		t.Run(name, func(t *testing.T) {
-			c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
-				"ops":     {say("A migration was missing.")},
-				"analyst": {say("It cost three dollars.")},
+			c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @costs\n\nIt cost three dollars.")}, map[string][][]sdktypes.Delta{
+				"ops":   {say("A migration was missing.")},
+				"costs": {say("It cost three dollars.")},
 			})
 			p := stageEntry(t, c)
 			if _, err := p.SetActionPolicy(admin, operations.Scope{Kind: "workspace"}, map[operations.Category]operations.Level{operations.CallAgents: operations.Ask}, 0); err != nil {
 				t.Fatal(err)
 			}
-			v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @analyst why did the deploy fail and what did it cost?"})
+			v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@ops @costs why did the deploy fail and what did it cost?"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -269,7 +269,7 @@ func TestAMentionCallTheActionPolicyAsksAboutWaitsForApproval(t *testing.T) {
 			if tree, _ := p.Runs.Tree(tenant, run.ID); len(tree) != 1 {
 				t.Fatalf("a mentioned agent started before anyone approved: %+v", tree)
 			}
-			if len(c.requests(platform.BuiltinEntry))+len(c.requests("ops"))+len(c.requests("analyst")) != 0 {
+			if len(c.requests(platform.BuiltinEntry))+len(c.requests("ops"))+len(c.requests("costs")) != 0 {
 				t.Fatal("a model was called before the approval")
 			}
 			answer := platform.QuestionAnswer{Action: platform.ActDeny, Note: "not this week"}
@@ -280,12 +280,12 @@ func TestAMentionCallTheActionPolicyAsksAboutWaitsForApproval(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Each call is asked about, one at a time.
-			run = parked("analyst")
+			run = parked("costs")
 			if _, err := p.AnswerQuestion(t.Context(), admin, run.ID, run.Question.ID, platform.QuestionAnswer{Action: platform.ActApprove}); err != nil {
 				t.Fatal(err)
 			}
 			done := await(t, p, run.ID, runs.Completed)
-			called(t, p, done.ID, "analyst", runs.Completed)
+			called(t, p, done.ID, "costs", runs.Completed)
 			sent := c.requests(platform.BuiltinEntry)
 			if len(sent) != 1 {
 				t.Fatalf("the entry agent's model was called %d times", len(sent))

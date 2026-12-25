@@ -234,6 +234,42 @@ func (a *Agents) write(ctx context.Context, tenant string, spec AgentSpec, held 
 	return RevisionOf(stored, rev)
 }
 
+// Tenants are the tenants that have an agent, in order. It reads every agent
+// there is, so it is for a migration, not a request.
+func (a *Agents) Tenants(ctx context.Context) ([]string, error) { return a.src.Tenants(ctx) }
+
+// CopyAs gives the agent called from a second name: every revision of it, as
+// it was written and by whom, in one write. A name that has other revisions is
+// refused (ErrExists), and one that has these already is left.
+func (a *Agents) CopyAs(ctx context.Context, tenant, from, to string) error {
+	defer a.written(tenant)
+	held, err := a.src.Versions(ctx, tenant, from)
+	if err != nil {
+		return catalogErr(err)
+	}
+	out := make([]definition.Record, len(held))
+	for i, have := range held {
+		r, err := RevisionOf(have, i+1)
+		if err != nil {
+			return err
+		}
+		r.Spec.Name = to
+		rec, err := RecordOf(r.Spec, i+1)
+		if err != nil {
+			return err
+		}
+		rec.Tenant, rec.CreatedBy, rec.CreatedAt = tenant, have.CreatedBy, have.CreatedAt
+		out[i] = rec
+	}
+	if _, err := a.src.Import(ctx, out); err != nil {
+		if errors.Is(err, definition.ErrExists) {
+			return fmt.Errorf("%w: %q", ErrExists, to)
+		}
+		return err
+	}
+	return nil
+}
+
 // Delete implements AgentStore.
 func (a *Agents) Delete(ctx context.Context, tenant, name string, expectedRev int) error {
 	defer a.written(tenant)

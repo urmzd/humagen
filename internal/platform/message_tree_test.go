@@ -48,12 +48,12 @@ func latestIn(t *testing.T, p *platform.Platform, session string, beneath []plat
 // by option stands beneath the message it was started for. Counts and latest
 // changes add up at every level.
 func TestAMessageTreeShowsTheOneAnswerBeneathTheMessage(t *testing.T) {
-	c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @analyst\n\nIt cost three dollars.\n\nBoth point at the migration."), say("You are welcome."), say("The rollback is clean.")}, map[string][][]sdktypes.Delta{
-		"ops":     {say("A migration was missing."), say("The rollback is clean.")},
-		"analyst": {say("It cost three dollars.")},
+	c := entryCast([][]sdktypes.Delta{say("## @ops\n\nA migration was missing.\n\n## @costs\n\nIt cost three dollars.\n\nBoth point at the migration."), say("You are welcome."), say("The rollback is clean.")}, map[string][][]sdktypes.Delta{
+		"ops":   {say("A migration was missing."), say("The rollback is clean.")},
+		"costs": {say("It cost three dollars.")},
 	})
 	p := stageEntry(t, c)
-	ask := "@ops @analyst why did the deploy fail and what did it cost?"
+	ask := "@ops @costs why did the deploy fail and what did it cost?"
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: ask})
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestAMessageTreeShowsTheOneAnswerBeneathTheMessage(t *testing.T) {
 // A child session its reader may not read is left out of the tree and not
 // counted: the reader learns of the sessions they may read alone.
 func TestAMessageTreeWithholdsAChildSessionItsReaderMayNotRead(t *testing.T) {
-	c := entryCast([][]sdktypes.Delta{say("Hello.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}, "analyst": {say("It cost three dollars.")}})
+	c := entryCast([][]sdktypes.Delta{say("Hello.")}, map[string][][]sdktypes.Delta{"ops": {say("A migration was missing.")}, "costs": {say("It cost three dollars.")}})
 	p := stageEntry(t, c)
 	ana := operator
 	seePeople(t, p, ana)
@@ -144,7 +144,7 @@ func TestAMessageTreeWithholdsAChildSessionItsReaderMayNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	await(t, p, sessionRun(t, v).ID, runs.Completed)
-	for _, agent := range []string{"ops", "analyst"} {
+	for _, agent := range []string{"ops", "costs"} {
 		if _, err := p.PostSession(t.Context(), ana, v.ID, platform.MessageInput{Text: "@" + agent + " look into the deploy"}, platform.SessionMessageOptions{Agent: agent, Fresh: true}); err != nil {
 			t.Fatal(err)
 		}
@@ -172,11 +172,11 @@ func TestAMessageTreeWithholdsAChildSessionItsReaderMayNotRead(t *testing.T) {
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "olu"}, platform.ProjectInput{Name: "Vault", Kind: projects.Account}); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.SetAgentHome(t.Context(), tenant, "analyst", "Vault", govern); err != nil {
+	if err := p.SetAgentHome(t.Context(), tenant, "costs", "Vault", govern); err != nil {
 		t.Fatal(err)
 	}
-	if p.Seer(ana).Agent("analyst") {
-		t.Fatal("the test needs a reader who may not read analyst")
+	if p.Seer(ana).Agent("costs") {
+		t.Fatal("the test needs a reader who may not read costs")
 	}
 	sessions, n := count(ana)
 	if sessions != 1 {
@@ -184,12 +184,12 @@ func TestAMessageTreeWithholdsAChildSessionItsReaderMayNotRead(t *testing.T) {
 	}
 	for _, child := range n.Children {
 		if child.ID == v.ID+":m-3" && child.ChildrenCount != 0 {
-			t.Errorf("analyst's session is counted beneath its message: %+v", child)
+			t.Errorf("costs's session is counted beneath its message: %+v", child)
 		}
 		for _, grand := range child.Children {
 			for _, great := range grand.Children {
-				if great.Author.Name == "analyst" {
-					t.Errorf("the reader is shown analyst's answer: %+v", great)
+				if great.Author.Name == "costs" {
+					t.Errorf("the reader is shown costs's answer: %+v", great)
 				}
 			}
 		}

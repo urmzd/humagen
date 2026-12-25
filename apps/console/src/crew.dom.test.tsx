@@ -6,12 +6,12 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import type {
   AgentEvaluationHealth,
   GitHubRepository,
-  StorePackage,
 } from "../../../packages/client/src/generated/types.ts";
 import { Agents } from "./Agents.tsx";
 import { AppGeneral } from "./AppGeneral.tsx";
 import { type AgentJob, keepCrew } from "./agentJobs.ts";
 import type { Client, Group, Revision, Settings } from "./api.ts";
+import type { StorePackage } from "./builtin.ts";
 import { stubFetch } from "./dom.ts";
 import { GitHubRepositories } from "./GitHubRepositories.tsx";
 import { GitHubRules } from "./GitHubRules.tsx";
@@ -57,8 +57,8 @@ const crew: [Revision, AgentJob][] = [
   [agent("humagen", "humagen/entry"), "coordinator"],
   [agent("approver", "humagen/system"), "approval"],
   [agent("housekeeper", "humagen/system"), "housekeeper"],
-  [agent("skill-runner", "humagen/core"), "skill_runner"],
-  [agent("humagen-writer", "humagen/core"), "specialist"],
+  [agent("skill-runner", "built-in"), "skill_runner"],
+  [agent("writer", "built-in"), "specialist"],
   [agent("field-notes"), "custom"],
 ];
 const agents = crew.map(([r]) => r);
@@ -72,7 +72,7 @@ const currentJobs: Record<string, AgentJob> = {
   ...jobs,
   ...Object.fromEntries(roles.map((role) => [role, "specialist" as const])),
 };
-const builtin = [...roles, "humagen-writer", "humagen"];
+const builtin = [...roles, "writer", "humagen"];
 
 const untested = (name: string): AgentEvaluationHealth => ({
   agent: name,
@@ -116,15 +116,15 @@ test("Agents tags each agent's job, and the workspace's own carries none", async
   assert.deepEqual(tags("approver"), [table.jobs.approval]);
   assert.deepEqual(tags("housekeeper"), [table.jobs.housekeeper]);
   assert.deepEqual(tags("skill-runner"), [table.jobs.skill_runner]);
-  assert.deepEqual(tags("humagen-writer"), [table.jobs.specialist]);
+  assert.deepEqual(tags("writer"), [table.jobs.specialist]);
   assert.deepEqual(tags("field-notes"), []);
   // Names are shown names, never handles.
-  assert.ok(screen.getByRole("link", { name: /^Humagen Writer/ }));
+  assert.ok(screen.getByRole("link", { name: /^Writer/ }));
 });
 
 test("Agents shows a Health Pill on every card, the flagged count and the last day as figures", async () => {
   keepCrew({ jobs });
-  const writer = "humagen-writer";
+  const writer = "writer";
   const day: Group = {
     name: writer,
     runs: 3,
@@ -226,7 +226,7 @@ test("the schedule form offers no platform role and starts on the workspace defa
   const offered = within(await screen.findByRole("listbox", { name: "Agent" }))
     .getAllByRole("option")
     .map((o) => o.textContent);
-  assert.deepEqual(offered, ["humagen", "humagen-writer", "field-notes"]);
+  assert.deepEqual(offered, ["humagen", "writer", "field-notes"]);
   form.unmount();
   // No workspace default: the entry agent, never the approval agent first by name.
   keepCrew({ fallback: "" });
@@ -302,7 +302,7 @@ test("on an older server, a GitHub rule and a client's default never offer a pla
     "GET /api/v1/agents": () => ({ agents, jobs }),
     "GET /api/v1/projects": () => ({ projects: [] }),
   });
-  assert.deepEqual(await ruleAgents(), ["humagen", "humagen-writer", "field-notes"]);
+  assert.deepEqual(await ruleAgents(), ["humagen", "writer", "field-notes"]);
   const named = await clientDefaults();
   for (const role of roles) assert.ok(!named.includes(role), `${role} is not offered`);
   assert.ok(named.includes("field-notes"));
@@ -321,7 +321,7 @@ test("on a current server, a GitHub rule and a client's default offer the platfo
     "approver",
     "housekeeper",
     "skill-runner",
-    "humagen-writer",
+    "writer",
     "field-notes",
   ]);
   const named = await clientDefaults();
@@ -401,7 +401,7 @@ test("Agents names the one that answers the session first, and where that is set
   assert.equal(screen.queryByRole("region", agents), null);
 });
 
-test("a repository with automatic review on warns when Review is not installed, and Install Review opens it in the Store", async () => {
+test("a repository with automatic review on warns when the reviewer is not added, and Open Built-in leads to it", async () => {
   const words = defaultCopy.githubRepos;
   const on = { opened: true, pushes: false };
   const repo: GitHubRepository = {
@@ -414,9 +414,9 @@ test("a repository with automatic review on warns when Review is not installed, 
     cross_surface_reads: true,
   };
   const review: StorePackage = {
-    name: "humagen/core",
-    title: "Core",
-    description: "Reviews pull requests.",
+    name: "built-in",
+    title: "Built-in",
+    description: "The platform's own agents.",
     version: "v1",
     installed: false,
     missing: ["code-reviewer"],
@@ -471,12 +471,12 @@ test("a repository with automatic review on warns when Review is not installed, 
     </WebSurface>,
   );
   assert.ok(await screen.findByText(words.notInstalled("code-reviewer")));
-  const install = screen.getByRole("link", { name: words.install("Core") });
-  assert.equal(install.getAttribute("href"), "/agent-store/humagen/core");
+  const install = screen.getByRole("link", { name: words.install });
+  assert.equal(install.getAttribute("href"), "/agent-store");
   fireEvent.click(install);
-  assert.deepEqual(opened, [{ page: "agent-store", package: "humagen/core" }]);
+  assert.deepEqual(opened, [{ page: "agent-store" }]);
   // Automatic review off: nothing reviews, so nothing is missing.
   fireEvent.change(screen.getByLabelText(words.form.review), { target: { value: "off" } });
   await waitFor(() => assert.equal(screen.queryByText(words.notInstalled("code-reviewer")), null));
-  assert.equal(screen.queryByRole("link", { name: words.install("Core") }), null);
+  assert.equal(screen.queryByRole("link", { name: words.install }), null);
 });

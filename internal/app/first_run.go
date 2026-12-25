@@ -95,8 +95,11 @@ func (w welcome) say(ctx context.Context, l listening) {
 		return
 	}
 	page, on := l.base+"/?ask="+url.QueryEscape(firstQuestion), "a new session. Press Enter there to ask your first question"
-	if noModel {
-		page, on = l.base+"/get-started/provider", "the last step, a model provider"
+	switch {
+	case noModel:
+		page, on = l.base+"/get-started/provider", "the next step, a model provider"
+	case ready.Cause == platform.ReadyNoAgents:
+		page, on = l.base+"/get-started/agents", "the last step: install the built-in agents, or set up your own"
 	}
 	if err := w.browse(page); err != nil {
 		fmt.Fprintf(&b, "Open %s to go on.\n", page)

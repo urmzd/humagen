@@ -314,12 +314,12 @@ func TestSettingsWritesKeepTheWorkspacesProviders(t *testing.T) {
 // A run is cut to the providers the workspace enabled, and with none it says
 // which it needs; an agent may name a kind before it is enabled, never offline.
 func TestBuiltinsShipWithAChainAndRunOnWhatIsEnabled(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	ctx := context.Background()
 	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	installForTest(t, p, "acme", "humagen/core")
+	installForTest(t, p, "acme", BuiltinPackage)
 	writer, err := p.Catalog().Get(ctx, "acme", BuiltinWriter, 0)
 	if err != nil || writer.Spec.Provider != KindAnthropic || len(writer.Spec.Fallbacks) != 2 || writer.CreatedBy != "platform" {
 		t.Fatalf("writer = %+v, %v", writer.Spec, err)
@@ -375,7 +375,7 @@ func TestBuiltinsShipWithAChainAndRunOnWhatIsEnabled(t *testing.T) {
 // turned off: they answer on the next provider, and say what they need when
 // none is left. A person's own agent on it still holds it.
 func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	ctx := t.Context()
 	for kind, key := range map[string]string{KindOpenAI: "sk-o", KindAnthropic: "sk-a"} {
 		if _, err := p.SetModelProvider(ctx, admin("acme"), kind, ModelProviderInput{Kind: kind, Key: key}); err != nil {
@@ -385,7 +385,7 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	installForTest(t, p, "acme", "humagen/core")
+	installForTest(t, p, "acme", BuiltinPackage)
 	writer, err := p.Catalog().Get(ctx, "acme", BuiltinWriter, 0)
 	if err != nil || writer.CreatedBy != "platform" {
 		t.Fatalf("writer = %+v, %v", writer.Spec, err)
@@ -440,7 +440,7 @@ func TestRemovingAPresetTheShippedAgentsRunOn(t *testing.T) {
 // A deployment may rename the entry agent. It still ships on the platform's
 // chain, so it never holds a preset on; a person's own revision of it does.
 func TestARenamedEntryAgentDoesNotHoldAPresetOn(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true, EntryAgent: "acme-bot"})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true, EntryAgent: "acme-bot"})
 	ctx := t.Context()
 	for kind, key := range map[string]string{KindOpenAI: "sk-o", KindAnthropic: "sk-a"} {
 		if _, err := p.SetModelProvider(ctx, admin("acme"), kind, ModelProviderInput{Kind: kind, Key: key}); err != nil {
@@ -535,8 +535,8 @@ func TestOnlyAFireworksProviderReadsTheFireworksKey(t *testing.T) {
 
 func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
 	ctx, who := t.Context(), admin("acme")
-	p, _ := configured(t, Config{ShipBuiltins: true})
-	if _, err := p.InstallPackage(ctx, who, "core"); err != nil {
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
+	if _, err := p.InstallPackage(ctx, who, BuiltinPackage); err != nil {
 		t.Fatal(err)
 	}
 	get := func(name string) wire.Revision {
@@ -548,6 +548,10 @@ func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
 		return r
 	}
 	initial := get(BuiltinWriter)
+	before, err := p.StorePackages(ctx, who.Tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.SetModelProvider(ctx, who, "team", ModelProviderInput{Kind: KindGoogle, Key: "test"}); err != nil {
 		t.Fatal(err)
 	}
@@ -558,11 +562,18 @@ func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if packages[0].Version != initial.Spec.Package.Version {
+	if packages[0].Version != before[0].Version {
 		t.Fatal("provider changed package version")
 	}
+	if now := get(BuiltinWriter); now.Spec.Package.Version != initial.Spec.Package.Version {
+		t.Fatal("provider changed the writer's version")
+	}
 	for _, a := range packages[0].Agents {
-		if a.Provider != "team" || a.Model != BuiltinChain[2].Model || len(a.Fallbacks) != 0 {
+		want := BuiltinChain[2].Model
+		if a.Name == BuiltinHousekeeper {
+			want = smallModels[KindGoogle]
+		}
+		if a.Provider != "team" || a.Model != want || len(a.Fallbacks) != 0 {
 			t.Fatalf("store %s: %s/%s %v", a.Name, a.Provider, a.Model, a.Fallbacks)
 		}
 	}
@@ -605,11 +616,11 @@ func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
 
 func TestDeploymentModelsInStore(t *testing.T) {
 	build := func(native.Spec) (sdktypes.Provider, error) { return nil, nil }
-	p, _ := configured(t, Config{ShipBuiltins: true, Ext: Extensions{Providers: map[string]native.ProviderFunc{"gemini": build, "local": build}}, DeclaredKinds: map[string]string{"gemini": KindGoogle, "local": KindOpenAI}, DeclaredBuiltinModels: map[string]string{"local": "qwen3"}, DeclaredModelCapabilities: map[string]spec.ModelCapabilities{"local": {"qwen3": {"streaming", "tools", "structured_output"}}}})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true, Ext: Extensions{Providers: map[string]native.ProviderFunc{"gemini": build, "local": build}}, DeclaredKinds: map[string]string{"gemini": KindGoogle, "local": KindOpenAI}, DeclaredBuiltinModels: map[string]string{"local": "qwen3"}, DeclaredModelCapabilities: map[string]spec.ModelCapabilities{"local": {"qwen3": {"streaming", "tools", "structured_output"}}}})
 	if _, kind := p.titleProvider("acme", "local"); kind != "" {
 		t.Fatalf("custom server would receive the %s title model", kind)
 	}
-	result, err := p.InstallPackage(t.Context(), admin("acme"), "core")
+	result, err := p.InstallPackage(t.Context(), admin("acme"), BuiltinPackage)
 	if err != nil {
 		t.Fatal(err)
 	}

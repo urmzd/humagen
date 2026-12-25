@@ -76,7 +76,7 @@ func guardedEnvPlatform(t *testing.T, vars map[string]string, before func(*platf
 	p, err = platform.New(platform.Config{Policy: policy,
 		Workspace: t.TempDir(), ClientInterval: -1, StopGrace: 2 * time.Second,
 		RequirePrimaryPerson: true, ProtectedChat: registry, DeclaredKinds: map[string]string{"anthropic": "anthropic"},
-		TestBuiltinProvider: "anthropic", TestBuiltinModel: "claude-sonnet-5-5",
+		PreinstallBuiltins: true, TestBuiltinProvider: "anthropic", TestBuiltinModel: "claude-sonnet-5-5",
 		Env:        func(name string) (string, bool) { v, ok := vars[name]; return v, ok },
 		SecretRefs: refs,
 		GitHubAPI:  func(string) github.API { return fake },

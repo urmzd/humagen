@@ -10,12 +10,12 @@ import (
 )
 
 func TestPackageAgentsCanBeCustomizedAndReset(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	admin := f.machine(t, "acme", everything...)
 	if err := f.p.EnsureBuiltins(t.Context(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	want(t, f, admin, "POST", "/api/store/packages/core/install", "", http.StatusOK)
+	want(t, f, admin, "POST", "/api/store/packages/built-in/install", "", http.StatusOK)
 	original, err := f.p.Agents.Get(t.Context(), "acme", platform.BuiltinWriter, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -23,12 +23,12 @@ func TestPackageAgentsCanBeCustomizedAndReset(t *testing.T) {
 	spec := original.Spec.Clone()
 	spec.SystemPrompt = "Workspace guidance."
 	raw, _ := json.Marshal(spec)
-	res, custom := f.do(t, nil, "PUT", "/api/agents/humagen-writer", admin, fmt.Sprintf(`{"spec":%s,"expected_rev":%d}`, raw, original.Rev))
+	res, custom := f.do(t, nil, "PUT", "/api/agents/writer", admin, fmt.Sprintf(`{"spec":%s,"expected_rev":%d}`, raw, original.Rev))
 	if res.StatusCode != http.StatusOK || custom["customized"] != true || custom["update_available"] != false {
 		t.Fatalf("customize: %d %v", res.StatusCode, custom)
 	}
 	pkg, ok := custom["package"].(map[string]any)
-	if !ok || pkg["name"] != "humagen/core" || pkg["version"] != pkg["latest"] {
+	if !ok || pkg["name"] != platform.BuiltinPackage || pkg["version"] != pkg["latest"] {
 		t.Fatalf("package: %v", custom)
 	}
 	if err := f.p.EnsureBuiltins(t.Context(), "acme"); err != nil {
@@ -38,7 +38,7 @@ func TestPackageAgentsCanBeCustomizedAndReset(t *testing.T) {
 	if saved.Spec.SystemPrompt != spec.SystemPrompt {
 		t.Fatal("customization overwritten")
 	}
-	res, reset := f.do(t, nil, "POST", "/api/agents/humagen-writer/reset", admin, fmt.Sprintf(`{"expected_rev":%d}`, saved.Rev))
+	res, reset := f.do(t, nil, "POST", "/api/agents/writer/reset", admin, fmt.Sprintf(`{"expected_rev":%d}`, saved.Rev))
 	if res.StatusCode != http.StatusOK || reset["created_by"] != "platform" || reset["customized"] != false || reset["update_available"] != false {
 		t.Fatalf("reset: %d %v", res.StatusCode, reset)
 	}
@@ -53,19 +53,19 @@ func TestPackageAgentsCanBeCustomizedAndReset(t *testing.T) {
 	for _, item := range directory["agents"].([]any) {
 		row := item.(map[string]any)
 		if row["spec"].(map[string]any)["name"] == platform.BuiltinWriter {
-			found = row["package"].(map[string]any)["name"] == "humagen/core" && row["customized"] == false && row["update_available"] == false
+			found = row["package"].(map[string]any)["name"] == platform.BuiltinPackage && row["customized"] == false && row["update_available"] == false
 		}
 	}
 	if !found {
 		t.Fatalf("directory omitted package state: %v", directory)
 	}
 	reader := f.machine(t, "acme", "humagen:agents:read")
-	res, _ = f.do(t, nil, "POST", "/api/agents/humagen-writer/reset", reader, `{"expected_rev":0}`)
+	res, _ = f.do(t, nil, "POST", "/api/agents/writer/reset", reader, `{"expected_rev":0}`)
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("reader reset: %d", res.StatusCode)
 	}
 	other := f.machine(t, "globex", everything...)
-	res, _ = f.do(t, nil, "POST", "/api/agents/humagen-writer/reset", other, `{"expected_rev":0}`)
+	res, _ = f.do(t, nil, "POST", "/api/agents/writer/reset", other, `{"expected_rev":0}`)
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("other tenant reset: %d", res.StatusCode)
 	}
@@ -73,7 +73,7 @@ func TestPackageAgentsCanBeCustomizedAndReset(t *testing.T) {
 
 func TestPackageUpdateAvailableInAPI(t *testing.T) {
 	store := wire.NewMemoryAgents()
-	spec := wire.AgentSpec{Name: platform.BuiltinWriter, Provider: "offline", Model: "offline", SystemPrompt: "Earlier package prompt.", Package: &wire.PackageBase{Name: "humagen/core", Version: "previous-version"}}
+	spec := wire.AgentSpec{Name: platform.BuiltinWriter, Provider: "offline", Model: "offline", SystemPrompt: "Earlier package prompt.", Package: &wire.PackageBase{Name: platform.BuiltinPackage, Version: "previous-version"}}
 	base, err := store.Create(t.Context(), "acme", spec, "platform")
 	if err != nil {
 		t.Fatal(err)
@@ -82,9 +82,9 @@ func TestPackageUpdateAvailableInAPI(t *testing.T) {
 	if _, err := store.Revise(t.Context(), "acme", spec, base.Rev, "ana"); err != nil {
 		t.Fatal(err)
 	}
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Backends: platform.Backends{Agents: store}})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Backends: platform.Backends{Agents: store}})
 	admin := f.machine(t, "acme", everything...)
-	res, history := f.do(t, nil, "GET", "/api/agents/humagen-writer/history", admin, "")
+	res, history := f.do(t, nil, "GET", "/api/agents/writer/history", admin, "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("history: %d %v", res.StatusCode, history)
 	}
