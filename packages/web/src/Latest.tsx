@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components/copy";
 import { ArrowDownIcon } from "@humagen/renderweb";
 import { type RefObject, useCallback, useEffect, useReducer, useRef } from "react";
 import { type LatestLook, latestLook, latestReduce, latestStart } from "./latestState.ts";
+import { glideTo } from "./scrollGlide.ts";
 
 const NEAR_END_PX = 48;
 
@@ -30,27 +31,49 @@ export function useLatest({
   release: () => void;
   /** Whether the end is kept on view as the list grows. */
   stuck: RefObject<boolean>;
+  /** Moves the list to a place in it that may itself move, until it is there or the reader takes over. */
+  glide: (to: () => number, onEnd?: (arrived: boolean) => void) => void;
 } {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stuck = useRef(follow && startAtEnd);
+  /** Where the list stood when it was last measured, to tell a reader going up from words coming in. */
+  const stood = useRef(0);
+  /** Where it stood when it was last at its end. */
+  const rested = useRef<number | undefined>(undefined);
   const [state, dispatch] = useReducer(latestReduce, latestStart);
   const live = useRef(working);
   live.current = working;
 
-  const toEnd = useCallback((smooth: boolean) => {
+  // On its way somewhere the list is not at the end and not away from it:
+  // where the reader is, is measured once it arrives.
+  const gliding = useRef<(() => void) | undefined>(undefined);
+
+  const toEnd = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth && !reduce ? "smooth" : "auto" });
+    el.scrollTo({ top: el.scrollHeight, behavior: "auto" });
+    rested.current = el.scrollTop;
   }, []);
 
   const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return true;
-    const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX;
-    if (follow) stuck.current = atEnd;
-    dispatch({ type: "moved", atEnd });
+    const left = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const atEnd = left < NEAR_END_PX;
+    const moved = el.scrollTop - stood.current;
+    stood.current = el.scrollTop;
+    if (gliding.current) return atEnd;
+    if (left <= 2) rested.current = el.scrollTop;
+    // It is at its end, or still where its end was: words that come in between two
+    // frames put the end far off before the list has followed them. A reader who
+    // goes up even a little is let go at once: held until they had gone 48px, the
+    // next words would pull them back. Coming down near the end takes hold again.
+    if (follow) {
+      const waits = stuck.current && el.scrollTop >= (rested.current ?? Infinity) - 2;
+      stuck.current = left <= 2 || waits || (atEnd && moved > 1);
+    }
+    dispatch({ type: "moved", atEnd: atEnd || (follow && stuck.current) });
     return atEnd;
   }, [follow]);
 
@@ -64,8 +87,10 @@ export function useLatest({
       const more = el.childElementCount > count;
       height = el.scrollHeight;
       count = el.childElementCount;
+      // It asks for its place every frame, so what arrives now is allowed for.
+      if (gliding.current) return;
       if (follow && stuck.current) {
-        toEnd(false);
+        toEnd();
         return;
       }
       // A reader opening something above also makes the list taller: only
@@ -78,10 +103,24 @@ export function useLatest({
     return () => observer.disconnect();
   }, [toEnd, measure, follow]);
 
-  const jump = useCallback(() => {
-    if (follow) stuck.current = true;
-    toEnd(true);
-  }, [follow, toEnd]);
+  const glide = useCallback(
+    (to: () => number, onEnd?: (arrived: boolean) => void) => {
+      const el = scroller.current;
+      if (!el) return;
+      gliding.current?.();
+      let ended = false;
+      const stop = glideTo(el, to, (arrived) => {
+        ended = true;
+        gliding.current = undefined;
+        measure();
+        onEnd?.(arrived);
+      });
+      if (!ended) gliding.current = stop;
+    },
+    [measure],
+  );
+  useEffect(() => () => gliding.current?.(), []);
+  const jump = useCallback(() => glide(() => scroller.current?.scrollHeight ?? 0), [glide]);
   const release = useCallback(() => {
     stuck.current = false;
     dispatch({ type: "moved", atEnd: false });
@@ -95,6 +134,7 @@ export function useLatest({
     jump,
     release,
     stuck,
+    glide,
   };
 }
 

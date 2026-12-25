@@ -36,7 +36,13 @@ export interface ComposerProps {
    * runs the bar shows Stop, which stops all of
    * it; without this, only the reply to this person's last message counts.
    */
-  stopAll?: { busy: boolean; pending: boolean; onStop: () => void };
+  stopAll?: {
+    busy: boolean;
+    pending: boolean;
+    onStop: () => void;
+    /** What it stops, in words: everything, then who. */
+    label?: string;
+  };
   /** A quiet row under the box: who answers, the approval mode, usage. */
   footer?: ReactNode;
   /** A queued message stays read-only until sent. Escape restores editing. */

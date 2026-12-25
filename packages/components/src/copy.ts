@@ -6342,6 +6342,8 @@ export const defaultCopy = {
       failed: "Failed",
     } as Record<string, string>,
     working: "Working",
+    /** Its run waits on the person it works for. */
+    needsYou: "Needs you",
     every: (every: string) => `Every ${every}`,
     checks: (runs: number) => (runs === 1 ? "1 check" : `${runs} checks`),
     turns: (runs: number, limit: number) => `Turn ${runs} of ${limit}`,
@@ -7741,6 +7743,19 @@ export const defaultCopy = {
     stopAll: "Stop",
     stopAllLabel: "Stop everything running in this session",
     stopAllHint: "Stop everything running in this session",
+    /** The same Stop where it is known what runs: who, then how much background work. */
+    stopAllOf: (agents: readonly string[], tasks: number) => {
+      const named = agents.length > 3 ? agents.slice(0, 2) : agents;
+      const parts = [
+        ...named,
+        ...(agents.length > named.length ? [`${agents.length - named.length} more agents`] : []),
+        ...(tasks > 0 ? [tasks === 1 ? "1 background task" : `${tasks} background tasks`] : []),
+      ];
+      const what =
+        parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+      const all = "Stop everything running in this session";
+      return what ? `${all}: ${what}` : all;
+    },
     stoppingAll: "Stopping everything in this session",
     stopAllFailed: "Some of the work could not be stopped. Try Stop again.",
     /** One running item's own Stop: an agent, a call to another agent, a step or background work. */
@@ -7809,6 +7824,15 @@ export const defaultCopy = {
     working: "Jump to latest, answer in progress",
     /** Something arrived out of view and has not been seen. */
     unseen: "Jump to latest, new content",
+    /** What several agents and people said out of view: who, what, and which way. */
+    from: (who: string) => `New from ${who}`,
+    failed: (who: string) => `${who} failed`,
+    needs: (who: string, more: number) =>
+      more > 0 ? `${who} needs you, ${more} more new` : `${who} needs you`,
+    many: (n: number, failed: number) =>
+      failed > 0 ? `${n} new messages, ${failed} failed` : `${n} new messages`,
+    above: "Go up to it",
+    below: "Go down to it",
   },
   /**
    * Supervising work from where it is listed: Stop on a session's row and on
