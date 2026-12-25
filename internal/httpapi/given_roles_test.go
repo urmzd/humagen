@@ -18,7 +18,6 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/state"
-	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // rolesAway fails reads of the given roles while away is set.
@@ -251,11 +250,8 @@ func TestOpenStreamsEndWhenARoleIsTakenAway(t *testing.T) {
 	bo, id := g.as(t, "acme", "bo")
 	g.want(t, ada, "PUT", grantOf(id), `{"role":"operator"}`, http.StatusNoContent, "")
 	g.want(t, ada, "POST", "/api/v1/agents", `{"name":"helper","model":"gpt-5-mini","provider":"openai","system_prompt":"Help."}`, http.StatusCreated, "")
-	session := "s_" + strings.Repeat("a", 32)
-	if _, err := g.p.Threads.Create("acme", threads.Thread{ID: session, Channel: "general", Title: "Launch", CreatedBy: id, Visibility: threads.Private,
-		Default: "helper", Agents: []string{"helper"}, Session: &threads.SessionIdentity{Agent: "helper", Parent: "console://private"}}, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	made := g.want(t, bo, "POST", "/api/v1/sessions", `{"agent":"helper","text":"Plan the launch"}`, http.StatusCreated, "")
+	session := made["id"].(string)
 	open := func(path string) (ended chan struct{}) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
