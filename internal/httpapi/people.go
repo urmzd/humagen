@@ -26,6 +26,8 @@ import (
 func (s *Server) peopleRoutes(mux *routes) {
 	mux.HandleFunc("GET /api/v1/people", s.authed(auth.PeopleRead, s.listPeople))
 	mux.HandleFunc("GET /api/v1/people/{handle}/photo", s.authed(auth.PeopleRead, s.personPhoto))
+	mux.HandleFunc("PUT /api/v1/role-grants/{person}", s.authed(auth.PeopleWrite, s.giveRole))
+	mux.HandleFunc("DELETE /api/v1/role-grants/{person}", s.authed(auth.PeopleWrite, s.takeRole))
 }
 
 // personView is one person as the directory shows them.
@@ -37,6 +39,11 @@ type personView struct {
 	Name   string   `json:"name,omitempty"`
 	Handle string   `json:"handle"`
 	Roles  []string `json:"roles"`
+	// GivenRole is the one of Roles an admin gave them in the console, and
+	// PolicyRoles those the server's policy grants them, which nobody
+	// changes here. Only a reader who may change roles is sent them.
+	GivenRole   string   `json:"given_role,omitempty"`
+	PolicyRoles []string `json:"policy_roles,omitempty"`
 	// Picture is where their own photo is served, or null without one.
 	Picture *string   `json:"picture"`
 	SeenAt  time.Time `json:"seen_at,omitzero"`
@@ -189,17 +196,68 @@ func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, who auth.Pri
 		s.problem(w, err)
 		return
 	}
+	given, err := s.P.HeldRoles(r.Context(), who, page)
+	if err != nil {
+		s.problem(w, err)
+		return
+	}
+	changes := s.P.MayChangeRoles(who)
 	seer, tree := s.P.Seer(who), s.P.ProjectTree(who.Tenant)
 	out := make([]personView, len(page))
 	for i, p := range page {
 		out[i] = s.personOf(who.Tenant, p)
+		if changes && people.ValidPersonID(p.Subject) {
+			out[i].GivenRole = string(given[p.Subject].Role)
+			for _, role := range people.PolicyRoles(who.Policy(), who.Tenant, p.Subject) {
+				out[i].PolicyRoles = append(out[i].PolicyRoles, string(role))
+			}
+		}
 		out[i].Projects, out[i].ProjectsMore = projectsOf(who, seer, tree, p)
 	}
 	var cursor *string
 	if next != "" {
 		cursor = &next
 	}
-	ok(w, http.StatusOK, map[string]any{"people": out, "next": cursor})
+	ok(w, http.StatusOK, s.withRolesToGive(who, map[string]any{"people": out, "next": cursor}))
+}
+
+// withRolesToGive adds the roles the reader may give, when they are an admin
+// on a server that keeps given roles. Left out, every role is the policy's.
+func (s *Server) withRolesToGive(who auth.Principal, out map[string]any) map[string]any {
+	if s.P.MayChangeRoles(who) {
+		out["roles_to_give"] = s.P.RolesToGive(who)
+	}
+	return out
+}
+
+// giveRole gives a person a role in place of the one an admin gave them
+// before. It holds from their next request.
+func (s *Server) giveRole(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	var in struct {
+		Role auth.Role `json:"role"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Role == "" {
+		fail(w, http.StatusBadRequest, "role names one role")
+		return
+	}
+	s.changeRole(w, r, who, in.Role, "PUT /api/v1/role-grants/{person}")
+}
+
+// takeRole takes away the role an admin gave a person. Those the policy
+// grants them stay.
+func (s *Server) takeRole(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+	s.changeRole(w, r, who, "", "DELETE /api/v1/role-grants/{person}")
+}
+
+func (s *Server) changeRole(w http.ResponseWriter, r *http.Request, who auth.Principal, role auth.Role, route string) {
+	if err := s.P.ChangeRole(r.Context(), who, r.PathValue("person"), role, route); err != nil {
+		s.problem(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // personPhoto serves the photo a person uploaded for themselves.
@@ -291,5 +349,5 @@ func (s *Server) listWaiting(w http.ResponseWriter, who auth.Principal, limit in
 	if next != "" {
 		cursor = &next
 	}
-	ok(w, http.StatusOK, map[string]any{"people": []personView{}, "next": cursor, "waiting": out, "total": total, "grants": roleGrants(who.Policy())})
+	ok(w, http.StatusOK, s.withRolesToGive(who, map[string]any{"people": []personView{}, "next": cursor, "waiting": out, "total": total, "grants": roleGrants(who.Policy())}))
 }

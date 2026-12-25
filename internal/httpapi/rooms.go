@@ -53,6 +53,9 @@ func (s *Server) roomEvents(w http.ResponseWriter, r *http.Request, who auth.Pri
 	tick := time.NewTicker(heartbeat)
 	defer tick.Stop()
 	for {
+		if r.Context().Err() != nil {
+			return
+		}
 		select {
 		case <-r.Context().Done():
 			return

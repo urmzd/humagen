@@ -190,6 +190,10 @@ func (g *runGate) seen(run string) bool {
 }
 
 func (g *runGate) canRead(run string) bool {
+	// The subscription ends when its reader's roles change (followed).
+	if g.ctx.Err() != nil {
+		return false
+	}
 	if g.p.Seer(g.who).RunID(run) {
 		return true
 	}

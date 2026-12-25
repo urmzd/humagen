@@ -6114,6 +6114,69 @@ paths:
         "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
 
+  /api/v1/role-grants/{person}:
+    put:
+      operationId: giveRole
+      tags: [people]
+      summary: Give a person a role
+      description: |
+        Gives the person `role` in place of the one an admin gave them
+        before. It holds from their next request, and their open streams end
+        so they connect again with it. The roles the server's policy grants
+        them stay. The caller is a person holding the admin role, and `role`
+        allows nothing the caller may not do. A change that would leave the
+        workspace no admin is `last_admin`. Every change is in the audit.
+        Under Tailscale, development and mock sign-in the policy sets every
+        role, and this is 403.
+      x-permission: people:write
+      parameters:
+        - name: person
+          in: path
+          required: true
+          description: The person ID sign-in gave them, which is the `subject` of the directory and of the people waiting.
+          schema: {type: string, maxLength: 200}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  description: One of `roles_to_give` from `GET /api/v1/people`.
+                  type: string
+      responses:
+        "204": {description: Given.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    delete:
+      operationId: takeRole
+      tags: [people]
+      summary: Take away the role an admin gave a person
+      description: |
+        The roles the server's policy grants the person stay. It holds from
+        their next request, and their open streams end. The rules are those of
+        giving a role. Someone who was given none answers 204.
+      x-permission: people:write
+      parameters:
+        - name: person
+          in: path
+          required: true
+          description: The person ID sign-in gave them, which is the `subject` of the directory and of the people waiting.
+          schema: {type: string, maxLength: 200}
+      responses:
+        "204": {description: Taken away.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/runs:
     get:
       operationId: listRuns
@@ -12973,6 +13036,14 @@ paths:
                     type: array
                     maxItems: 32
                     items: {$ref: "#/components/schemas/RoleGrant"}
+                  roles_to_give:
+                    description: |
+                      The roles the reader may give, in the policy's order:
+                      each allows nothing theirs does not. Only an admin is
+                      sent it, on a server that keeps given roles. Absent,
+                      the policy sets every role.
+                    type: array
+                    items: {type: string}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -16469,6 +16540,7 @@ components:
         - projects:write
         - projects:govern
         - people:read
+        - people:write
         - speech:write
     Principal:
       description: An authenticated caller. The tenant is the workspace everything they touch is confined to.
@@ -21628,7 +21700,21 @@ components:
           type: string
           pattern: "^[a-z0-9][a-z0-9._-]{0,31}$"
         roles:
-          description: The workspace roles they held when last seen.
+          description: |
+            The workspace roles they hold. For someone known by no person ID,
+            as under Tailscale sign-in, those they held when last seen.
+          type: array
+          items: {type: string}
+        given_role:
+          description: |
+            The one of `roles` an admin gave them, which an admin may change.
+            Only an admin is sent it. Absent when they were given none.
+          type: string
+        policy_roles:
+          description: |
+            Those of `roles` the server's policy grants them, which are not
+            changed here. Only an admin is sent them. Absent when there are
+            none.
           type: array
           items: {type: string}
         picture:

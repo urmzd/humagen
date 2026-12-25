@@ -712,6 +712,10 @@ func (h hidden) unplaced(path, param string) bool {
 func (h hidden) value(path, param string) (string, bool) {
 	prefix := func(p string) bool { return strings.HasPrefix(path, p) }
 	switch param {
+	case "person":
+		// A person ID of the hidden workspace's. This server keeps no given
+		// roles, and one that does is TestWhoMayNotChangeRoles.
+		return "person:" + strings.Repeat("A", 26), true
 	case "name":
 		switch {
 		case path == repositorySkillImportPath:

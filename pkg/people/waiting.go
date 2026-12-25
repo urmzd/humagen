@@ -114,8 +114,7 @@ func (s *Store) Wait(tenantName, subject, name string, when time.Time) error {
 
 // Waiting lists a workspace's people waiting at now, whoever signed in most
 // recently first: at most the tenant's waiting limit, each seen within
-// WaitingFor, leaving out anyone the directory has seen holding a role
-// since. It reads everyone kept, as the order is by when each last signed
+// WaitingFor, leaving out anyone given a role or seen holding one since. It reads everyone kept, as the order is by when each last signed
 // in.
 func (s *Store) Waiting(tenantName string, now time.Time) ([]Waiting, error) {
 	c, cancel := ctx()
@@ -148,9 +147,15 @@ func (s *Store) Waiting(tenantName string, now time.Time) ([]Waiting, error) {
 			admitted[p.Subject] = p.SeenAt
 		}
 	}
+	// Someone an admin gave a role since has not used it yet.
+	given, err := s.GivenRoles(c, tenantName, subjects)
+	if err != nil {
+		return nil, err
+	}
 	out = slices.DeleteFunc(out, func(w Waiting) bool {
 		at, ok := admitted[w.Subject]
-		return ok && !at.Before(w.SeenAt)
+		g, has := given[w.Subject]
+		return ok && !at.Before(w.SeenAt) || has && !g.At.Before(w.SeenAt)
 	})
 	slices.SortFunc(out, func(a, b Waiting) int {
 		return cmp.Or(b.SeenAt.Compare(a.SeenAt), cmp.Compare(a.Subject, b.Subject))

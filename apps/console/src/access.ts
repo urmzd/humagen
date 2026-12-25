@@ -29,6 +29,7 @@ export const PERMISSIONS = [
   "projects:write",
   "projects:govern",
   "people:read",
+  "people:write",
   "speech:write",
 ] as const;
 
@@ -55,6 +56,7 @@ export const doing: Record<string, string> = {
   "clients:read": "see connections",
   "clients:write": "manage connections",
   "people:read": "see who is in the workspace",
+  "people:write": "give people roles",
   "speech:write": "record voice notes",
   "projects:read": "see projects",
   "projects:write": "make and change projects",

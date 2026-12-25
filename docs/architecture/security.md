@@ -26,7 +26,18 @@ The built-in one declares these four, and the group flags grant them:
 | `viewer` | `agents:read`, `runs:read`, `schedules:read`, `alerts:read`, `knowledge:read`, `evals:read`, `billing:read`, `artifacts:read`, `clients:read`, `projects:read`, `people:read` |
 | `operator` | viewer, plus `runs:write`, `schedules:write`, `alerts:write`, `evals:write`, `artifacts:write`, `projects:write`, `speech:write` |
 | `manager` | operator, plus `agents:write`, `knowledge:write`, `knowledge:import`. Writing agents covers their call policies, so a manager is the natural approver of calls between agents. `knowledge:import` is writing an imported session's document with its structure (`humagenctl import sessions`); it went with `knowledge:write` before it had a permission of its own, and an import needs both: the import routes check `knowledge:import`, and the platform also requires `knowledge:write` |
-| `admin` | manager, plus `billing:write`, `clients:write`, `projects:govern` |
+| `admin` | manager, plus `billing:write`, `clients:write`, `projects:govern`, `people:write` |
+
+Under primary sign-in (OIDC, Okta and IAP) an admin also gives roles in the
+console. `pkg/people` keeps them by tenant and person ID, and every place that
+works out what a person may do adds them to the policy's: a request, a message
+from Slack or GitHub, a schedule, a notification. `people:write` alone changes
+none. The caller must also be a person who holds `admin`, so a policy file whose
+other roles `allow write on *` does not hand them roles to give. The rules are
+checked in the write itself, on one record a workspace's changes share, so two
+admins on two servers cannot remove each other. Open streams read roles again
+when one changes and every 15 seconds, and end when they differ or cannot be
+read. See [Roles given in the console](../reference/authorization.md#roles-given-in-the-console).
 
 Recording a voice note in the console (`speech:write`) is an operator's,
 as running an agent is: each recording spends the deployment's speech
@@ -523,8 +534,9 @@ else. It logs a warning at start and its page says what it is. See
 3. Assign the people who may sign in to the application. A sign-in alone
    grants no role.
 4. Have each person sign in and open `/api/v1/me`, or run `humagenctl login`,
-   which prints it. Grant roles to the `person:` ID it shows, in the
-   [authorization policy](../reference/authorization.md#configure). Groups,
+   which prints it. Grant the first admin's `person:` ID `admin` in the
+   [authorization policy](../reference/authorization.md#configure). They give
+   everyone else a role in People > Waiting. Groups,
    emails and raw subjects grant nothing under OIDC sign-in, and the server
    does not start with a policy or a group flag that names one.
 5. For each machine, create an **API services application** and grant it only
@@ -855,12 +867,13 @@ IAP and Google OIDC share one binding for the verified Google account.
 Other OIDC issuers have separate bindings. The binding stores the person ID under a digest of the issuer and subject.
 Email changes do not affect the binding. A sign-in alone grants no role.
 
-IAP and OIDC policies grant roles to person IDs. The server and worker reject grants to raw subjects, groups, claims, domains or everyone.
+IAP and OIDC policies grant roles to person IDs, and admins give roles to them in the console. The server and worker reject grants to raw subjects, groups, claims, domains or everyone.
 Explicit group mappings also prevent startup. For a new deployment:
 
 1. Admit the person through the identity provider.
 2. Have the person open `/api/v1/me` and copy their `person:` subject.
-3. Verify the recipient before granting a role to that ID in the policy.
+3. Verify the recipient before granting a role to that ID in the policy, or in
+   People > Waiting once there is an admin.
 
 To offboard a person immediately, disable their Cloud Identity account and disable their Humagen binding:
 
