@@ -190,6 +190,8 @@ test("personal memory settings save each switch and Manage opens the memory with
     "GET /api/v1/me/memory": () => ({
       notes: [note({ id: "m_p", text: "Prefers short answers.", kind: "preference" })],
     }),
+    // Written from a session after this page was read, so it is not what the page holds.
+    "GET /api/v1/preferences": () => prefs({ briefing: "Bullets only." }),
     "PATCH /api/v1/preferences": (body) => {
       saved.push(body);
       return { ...prefs(), ...(body as object) };
@@ -219,9 +221,10 @@ test("personal memory settings save each switch and Manage opens the memory with
     );
     fireEvent.click(screen.getByRole("switch", { name: words.personal.tools }));
     await waitFor(() => assert.equal(saved.length, 1));
-    const sent = saved[0] as { personal: { remember_from_tools: boolean; remember: boolean } };
+    const sent = saved[0] as { personal: NonNullable<Preferences["personal"]> };
     assert.equal(sent.personal.remember_from_tools, true);
     assert.equal(sent.personal.remember, true, "the other choices are sent as they were");
+    assert.equal(sent.personal.briefing, "Bullets only.", "a newer briefing is not written over");
 
     fireEvent.click(screen.getByRole("button", { name: words.personal.manage }));
     const dialog = await screen.findByRole("dialog", { hidden: true });

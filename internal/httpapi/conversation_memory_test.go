@@ -43,6 +43,15 @@ func TestASessionsMemoryIsItsReadersAlone(t *testing.T) {
 		t.Fatalf("the session's notes: %+v", listed)
 	}
 	nid := note["id"].(string)
+	// Corrected by whoever may post there, on the same route as any note: what
+	// it is and who wrote it stay.
+	want(t, f, bob, "PUT", "/api/v1/sessions/"+id+"/memory/"+nid, `{"text":"Leaked."}`, http.StatusNotFound)
+	want(t, f, stranger, "PUT", "/api/v1/sessions/"+id+"/memory/"+nid, `{"text":"Leaked."}`, http.StatusNotFound)
+	want(t, f, ana, "PUT", "/api/v1/sessions/"+id+"/memory/"+nid, `{"text":" "}`, http.StatusBadRequest)
+	edited := want(t, f, ana, "PUT", "/api/v1/sessions/"+id+"/memory/"+nid, `{"text":"We chose the green design."}`, http.StatusOK)
+	if edited["text"] != "We chose the green design." || edited["kind"] != "decision" || edited["status"] != "approved" || edited["id"] != nid || edited["edited_by"] != "ana" {
+		t.Fatalf("a corrected note: %+v", edited)
+	}
 	want(t, f, bob, "DELETE", path+"/"+nid, "", http.StatusNotFound)
 	want(t, f, ana, "POST", path+"/approve", `{"ids":["`+nid+`"]}`, http.StatusOK)
 	want(t, f, ana, "DELETE", path+"/"+nid, "", http.StatusNoContent)

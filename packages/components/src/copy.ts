@@ -3603,6 +3603,111 @@ export const defaultCopy = {
     close: "Close",
     deleted: "Memory deleted.",
   },
+  /** A window that lists what is kept beside the chosen one, whole (DES-187). */
+  listWindow: {
+    close: "Close",
+    /** A phone's way back to the list, by the window's title. */
+    back: (title: string) => `Back to ${title}`,
+    edit: "Edit",
+    remove: "Delete",
+    save: "Save",
+    saving: "Saving",
+    cancel: "Cancel",
+    count: (n: number, limit: number) => `${n.toLocaleString()} / ${limit.toLocaleString()}`,
+    saveFailed: "That could not be saved. Try again.",
+    removeFailed: "That could not be deleted. Try again.",
+  },
+  /** Memory in that window, from a session's Details and a project's page. */
+  memoryWindow: {
+    title: "Memory",
+    sessionHint: "What is kept for this session, its project, its agents and you.",
+    projectHint: "What is kept for the sessions in this project.",
+    workspaceHint: "What is kept for every session in the workspace.",
+    /** The groups of the list, a place each. */
+    session: "This session",
+    /** What an agent keeps for one project alone: "Writer in Launch". */
+    inProject: (agent: string, project: string) => `${agent} in ${project}`,
+    personal: "You",
+    personalOnly: "Only you see this",
+    used: "Used in this session",
+    empty: "Nothing kept yet.",
+    failed: (places: string) => `Memory could not be read for ${places}.`,
+    retry: "Try Again",
+    add: "Add Memory",
+    /** The one being written. */
+    fresh: "New memory",
+    waits: (where: string) => `${where} reviews it before it is used`,
+    field: "Memory",
+    /** What a memory is, over its words. */
+    kind: {
+      decision: "Decision",
+      fact: "Fact",
+      preference: "Preference",
+      person: "Person",
+      risk: "Risk",
+    },
+    /** Over a proposal to change or to forget a kept one. */
+    change: "Change a memory",
+    wouldForget: "Forget a memory",
+    /** Read out before the two sides of a change; red and green say it to the eye. */
+    was: "Was",
+    now: "Now",
+    review: "Review",
+    proposed: "Proposed",
+    proposedAt: (ago: string) => `Proposed ${ago}`,
+    savedAt: (ago: string, by?: string) => (by ? `Saved ${ago} by ${by}` : `Saved ${ago}`),
+    from: "From",
+    expires: (when: string) => `Expires ${when}`,
+    /** Which agents are sent a memory, by the place that keeps it. */
+    reach: {
+      session: "Every agent in this session",
+      project: (title: string) => `Every session in ${title}`,
+      workspace: "Every session in the workspace",
+      agent: (agent: string) => `${agent}, in every session`,
+      agentIn: (agent: string, project: string) => `${agent}, in ${project}`,
+      agentOff: (agent: string) => `Not sent while ${agent}’s memory is off`,
+      you: "Agents answering you, where nobody else reads the answer",
+      youNotHere: "Agents answering you outside projects",
+    },
+    history: "History",
+    event: { added: "Added", proposed: "Proposed", approved: "Approved", changed: "Changed" },
+    by: (name: string) => `by ${name}`,
+    deleteAsk: "Delete this memory?",
+    changeFailed: "That change was not kept. Try again.",
+    read: "Read in this session",
+    wrote: "Written in this session",
+    usedOnly: "Only its name is recorded here.",
+    settings: "Memory Settings",
+  },
+  /** Instructions in the same window. */
+  instructionsWindow: {
+    title: "Instructions",
+    sessionHint: "What agents in this session are told before they start.",
+    projectHint: "What agents in this project are told before they start.",
+    workspaceHint: "What every agent in the workspace is told before it starts.",
+    /** The groups of the list. */
+    projects: "Workspace and project",
+    agents: "Agents",
+    /** How the reader asked agents to brief them (Settings, Profile). */
+    personal: "Personal",
+    you: "You",
+    toYou: "Agents answering you, where nobody else reads the answer",
+    repository: "From the repository",
+    none: "None",
+    noneYet: "No instructions yet.",
+    add: "Add Instructions",
+    field: "Instructions",
+    everywhere: "Every session in the workspace",
+    inProject: (project: string) => `Every session in ${project}`,
+    byAgent: (agent: string) => `Wherever ${agent} answers`,
+    revision: (n: number) => `Revision ${n}`,
+    builtin: "Built in",
+    /** For an agent whose page asks something more before a change is used. */
+    editOnPage: "Edit on Its Page",
+    fromFile: "Set in a file",
+    readBy: (agent: string) => `Read by ${agent}`,
+    empty: "No instructions yet.",
+  },
   memoryLibrary: {
     chains: "Memory Chains",
     searchChains: "Find a Chain",
@@ -6779,9 +6884,6 @@ export const defaultCopy = {
         addLabel: "Add Instructions",
         editLabel: "Edit Instructions",
         viewLabel: "View Instructions",
-        /** Under the editor: "120 / 4,000". */
-        count: (n: number) => `${n.toLocaleString()} / 4,000`,
-        failed: "The instructions could not be saved. Try again.",
       },
       context: {
         title: "Context",
@@ -6806,25 +6908,14 @@ export const defaultCopy = {
       },
       memory: {
         title: "Memory",
-        /** The card: "3 notes, 1 waiting". */
-        summary: (notes: number, waiting: number) =>
-          [
-            `${notes} ${notes === 1 ? "note" : "notes"}`,
-            ...(waiting > 0 ? [`${waiting} waiting`] : []),
-          ].join(", "),
+        /** The row: "3 kept, 1 waiting". */
+        summary: (kept: number, waiting: number) =>
+          [`${kept} kept`, ...(waiting > 0 ? [`${waiting} waiting`] : [])].join(", "),
         view: "View",
         viewLabel: "View Memory",
-        /** The row's action while there are no notes yet. */
+        /** The row's action while nothing is kept yet. */
         addRow: "Add",
         addLabel: "Add Memory",
-        none: "No notes",
-        waiting: "Waiting for approval",
-        kept: "Notes",
-        forget: "Forget",
-        forgetLabel: (text: string) => `Forget note: ${text}`,
-        note: "New note",
-        add: "Add Note",
-        failed: "The notes could not be changed. Try again.",
       },
       scheduled: {
         title: "Scheduled",
@@ -7140,7 +7231,6 @@ export const defaultCopy = {
     contextPercent: (percent: number) => `${percent}% used`,
     contextOf: (used: string, window: string) => `${used} / ${window}`,
     repositoryGuidance: {
-      title: "Repository guidance",
       ref: (repository: string, ref: string) => `${repository} @ ${ref}`,
       source: "Repository file",
       cut: "Cut",
@@ -7187,15 +7277,8 @@ export const defaultCopy = {
     },
     /** Memory: what this session keeps for every agent answering in it. */
     memory: "Memory",
-    memoryEmpty: "Nothing kept",
     memoryToReview: (n: number) => `${n} to review`,
-    /** The same count, for someone who may not decide them. */
-    memoryProposals: (n: number) => `${n} proposed`,
-    memoryProposed: "Proposed",
     memoryRemove: "Remove",
-    memoryFailed: "Memory could not be read.",
-    memorySaveFailed: "That change was not kept. Try again.",
-    memoryCount: (n: number) => `${n} kept`,
     /** Over the usage each agent reported for itself. */
     contextByAgent: "Each agent’s own calls",
     /** Connectors. */

@@ -423,7 +423,7 @@ test("the panel's Environment names the session's image, pinned, and where it ru
   const runtime = /ghcr\.io\/acme\/agent@0f0f0f0f0f0f · docker\/runsc/;
   const image = screen.getByTestId("panel-environment");
   // One line: the image and that it is a sandbox. It opens to what it is pinned to.
-  await waitFor(() => assert.equal(image.textContent, "Agent toolsSandbox"));
+  await waitFor(() => assert.equal(image.textContent, "SandboxAgent tools"));
   assert.equal(screen.queryByText(runtime), null);
   fireEvent.click(image);
   assert.ok(screen.getByText(runtime));
