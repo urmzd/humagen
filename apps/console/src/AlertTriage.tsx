@@ -2,7 +2,6 @@ import { defaultCopy } from "@humagen/components";
 import {
   AlertOctagonIcon,
   BellIcon,
-  ChevronDownIcon,
   CopyButton,
   LayersIcon,
   LightbulbIcon,
@@ -18,6 +17,7 @@ import { type ReactNode, useState } from "react";
 import type { AlertTriage } from "../../../packages/client/src/generated/types.ts";
 import { aboutFailure, type FailedRun, type FailedRunRead } from "./alertDetails.ts";
 import { follow, Pill, SessionState, type Tone } from "./cards.tsx";
+import { Fold } from "./Fold.tsx";
 import { age, ago } from "./format.ts";
 import type { Glyph } from "./placeIcons.tsx";
 import { readableProject } from "./projects.ts";
@@ -213,19 +213,19 @@ function Related({
   go: (to: Route) => void;
 }) {
   return (
-    <details className={`group/related ${box}`}>
-      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-aui px-3 hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent group-open/related:rounded-b-none pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-        <LayersIcon size={16} className="shrink-0 text-aui-muted" />
-        <span className="shrink-0 text-aui-fg">{words.related}</span>
-        <span className="shrink-0 text-aui-muted tabular-nums">{alerts.length}</span>
-        <span className="min-w-0 flex-1 truncate text-right text-aui-xs text-aui-muted">
-          {words.relatedWhy}
+    <Fold
+      spread
+      className={box}
+      summaryClassName="min-h-10 px-3 hover:bg-aui-hover"
+      label={
+        <span className="flex items-center gap-2">
+          <LayersIcon size={16} className="shrink-0 text-aui-muted" />
+          {words.related}
+          <span className="text-aui-muted tabular-nums">{alerts.length}</span>
         </span>
-        <ChevronDownIcon
-          size={16}
-          className="shrink-0 text-aui-muted transition-transform duration-(--aui-dur-row) group-open/related:rotate-180 motion-reduce:transition-none"
-        />
-      </summary>
+      }
+      meta={words.relatedWhy}
+    >
       <ul className="flex min-w-0 flex-col divide-y divide-aui-border border-aui-border border-t">
         {alerts.map(({ id, title, alert, where, to }) => {
           const name = where && title === than ? where : [title, where].filter(Boolean).join(", ");
@@ -265,7 +265,7 @@ function Related({
           );
         })}
       </ul>
-    </details>
+    </Fold>
   );
 }
 

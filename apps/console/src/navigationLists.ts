@@ -32,7 +32,6 @@ const TAB_IDS: Partial<Record<Route["page"], string>> = {
   agents: "agents",
   library: "skills",
   automations: "automations",
-  "agent-store": "store",
 };
 
 export interface SettingsGroup {
@@ -153,6 +152,16 @@ export function goToPlaces(
       label: tab.label,
       route: tab.route,
     })),
+    // The Agent Store is opened from Agents rather than a tab, so it is named here to be found.
+    ...(can("agents:read")
+      ? [
+          {
+            id: "store",
+            label: defaultCopy.navigation.store,
+            route: { page: "agent-store" } as Route,
+          },
+        ]
+      : []),
     { id: "setup", label: defaultCopy.getStarted.title, route: { page: "get-started" } as Route },
     ...settingsGroups(can, roles).flatMap((group) => group.items),
   ].filter((place) => {

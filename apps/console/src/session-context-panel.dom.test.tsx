@@ -934,7 +934,7 @@ test("Details separates the latest subagent window from rolled-up usage and indi
     const tools = screen.getByTestId("panel-context-tools");
     assert.equal(tools.textContent, `${words.contextTools}1`);
     fireEvent.click(tools);
-    assert.ok(screen.getByText("mcp__notes__read"));
+    assert.ok(screen.getByText("Notes Read"));
     assert.doesNotMatch(document.body.textContent ?? "", /compaction|gpt-4o|private/i);
   } finally {
     fetch.restore();

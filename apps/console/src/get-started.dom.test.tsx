@@ -29,6 +29,11 @@ const home = defaultCopy.home;
 const tell = defaultCopy.supervision.fix;
 const words = defaultCopy.getStarted;
 const at = "2026-12-09T10:00:00Z";
+/** The button of a step or a choice: what it sets up, then its verb, "Anthropic, Set Up". */
+const choice = (name: string) =>
+  new RegExp(
+    `^${name}, (${[...Object.values(defaultCopy.fold), words.change, words.session.action].join("|")})$`,
+  );
 
 const who = (roles: string[], permissions: string[]): Me => ({
   principal: { subject: "ada", tenant: "acme", kind: "user", name: "Ada", roles },
@@ -218,7 +223,7 @@ test("Get Started: a new workspace's steps on one page, in two parts, the first 
   // Opened, it changed nothing.
   assert.ok(net.seen.every((r) => r.method === "GET"));
   // One step is open at a time, and pressing it again closes it.
-  const spend = screen.getByRole("button", { name: new RegExp(`^${words.spend.title}`) });
+  const spend = screen.getByRole("button", { name: choice(words.spend.title) });
   fireEvent.click(spend);
   assert.equal(shown().dataset.setup, "spend");
   assert.equal(document.querySelectorAll("[data-setup]").length, 1);
@@ -459,7 +464,7 @@ test("Get Started: a provider is chosen from a list, and only then its form open
     },
   });
   render(<GetStarted me={admin} step="provider" />);
-  const anthropic = await screen.findByRole("button", { name: "Anthropic" });
+  const anthropic = await screen.findByRole("button", { name: choice("Anthropic") });
   assert.equal(
     screen.queryByRole("button", { name: "Fireworks" }),
     null,
@@ -479,7 +484,7 @@ test("Get Started: a provider is chosen from a list, and only then its form open
   fireEvent.click(save);
   // Saved, the first question is next; the provider, opened again, says who answers.
   await waitFor(() => assert.equal(shown().dataset.setup, "session"));
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${words.provider.title}`) }));
+  fireEvent.click(screen.getByRole("button", { name: choice(words.provider.title) }));
   assert.ok(screen.getByText(words.provider.answers("Anthropic")));
   assert.deepEqual(net.seen.find((r) => r.method === "PUT")?.body, {
     kind: "anthropic",
@@ -494,7 +499,7 @@ test("Get Started: an open-model server is picked by name, in the format it spea
     "PUT /api/v1/model-providers/ollama": (body) => ({ name: "ollama", ...(body as object) }),
   });
   render(<GetStarted me={admin} step="provider" />);
-  fireEvent.click(await screen.findByRole("button", { name: words.provider.compatible }));
+  fireEvent.click(await screen.findByRole("button", { name: choice(words.provider.compatible) }));
   const form = screen.getByRole("form", { name: "Model provider" });
   fireEvent.change(within(form).getByLabelText("Server"), { target: { value: "ollama" } });
   const base = within(form).getByLabelText(/^Base URL/) as HTMLInputElement;
@@ -535,7 +540,7 @@ test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload
     }),
   });
   render(<GetStarted me={admin} step="provider" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Amazon Bedrock" }));
+  fireEvent.click(await screen.findByRole("button", { name: choice("Amazon Bedrock") }));
   let form = screen.getByRole("form", { name: "Model provider" });
   fireEvent.change(within(form).getByLabelText("How the key is given"), {
     target: { value: "identity" },
@@ -555,7 +560,7 @@ test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload
       },
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Google Vertex AI" }));
+  fireEvent.click(screen.getByRole("button", { name: choice("Google Vertex AI") }));
   form = screen.getByRole("form", { name: "Model provider" });
   // Vertex AI takes no key: the server's own account, or workload identity.
   const ways = within(form).getByLabelText("How the key is given") as HTMLSelectElement;
@@ -577,7 +582,7 @@ test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload
 test("Get Started: a workspace that may not sign in as the server is offered no Vertex AI", async () => {
   net = newWorkspace();
   render(<GetStarted me={admin} step="provider" />);
-  assert.ok(await screen.findByRole("button", { name: "Amazon Bedrock" }));
+  assert.ok(await screen.findByRole("button", { name: choice("Amazon Bedrock") }));
   assert.equal(screen.queryByRole("button", { name: "Google Vertex AI" }), null);
 });
 
@@ -783,7 +788,7 @@ test("Get Started: integrations are listed by category, and Slack's numbered for
   assert.ok(screen.getByRole("heading", { level: 4, name: words.integrations.categories.chat }));
   assert.ok(screen.getByRole("heading", { level: 4, name: words.integrations.categories.code }));
   assert.equal(screen.queryByRole("form"), null, "no form before a choice");
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }));
+  fireEvent.click(screen.getByRole("button", { name: choice(words.integrations.slack) }));
   const form = screen.getByRole("form", { name: words.integrations.slack });
   assert.deepEqual(
     within(form)
@@ -830,9 +835,7 @@ test("Get Started: where the workspace may install Slack itself, its form is the
     ],
   });
   render(<GetStarted me={admin} step="integrations" />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: choice(words.integrations.slack) }));
   assert.ok(screen.getByRole("button", { name: words.integrations.install("Slack") }));
   assert.equal(screen.queryByLabelText(words.integrations.token), null);
 });

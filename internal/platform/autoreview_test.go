@@ -223,7 +223,7 @@ func TestAutomaticReviewWaitsForItsReviewer(t *testing.T) {
 	if _, err := p.Runs.Get(tenant, id(first)); err == nil {
 		t.Fatal("a pull request was reviewed with no reviewer installed")
 	}
-	if log := said.String(); !strings.Contains(log, "automatic review skipped") || !strings.Contains(log, "add it from Built-in to write, test and review code") {
+	if log := said.String(); !strings.Contains(log, "automatic review skipped") || !strings.Contains(log, "add it from the Agent Store to write, test and review code") {
 		t.Fatalf("the skip was not logged with what to install:\n%s", log)
 	}
 	install(t, p, tenant, platform.BuiltinPackage)

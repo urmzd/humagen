@@ -1,7 +1,8 @@
-import { ChevronDownIcon, ChevronRightIcon } from "@humagen/renderweb";
+import { ChevronRightIcon } from "@humagen/renderweb";
 import { Drawer } from "@humagen/web";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { follow } from "./cards.tsx";
+import { Fold } from "./Fold.tsx";
 import { settingHint, settingName } from "./SettingsFormRow.tsx";
 import { boxedRow, boxedRows, dropPointerFocus, Section } from "./ui.tsx";
 
@@ -119,7 +120,6 @@ export function SectionNav({
       >
         <span className="text-aui-muted">{picker}</span>
         <span className="ml-auto truncate font-medium">{selected?.label}</span>
-        <ChevronDownIcon size={16} />
       </button>
       {!open && links}
       <Drawer
@@ -309,15 +309,20 @@ export function HistoryRow({
     <div className="flex flex-col px-4 py-3">
       <div className="flex min-w-0 items-center gap-3">
         {children ? (
-          <details className="group min-w-0 flex-1">
-            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-aui focus-visible:outline-2 focus-visible:outline-aui-accent [&::-webkit-details-marker]:hidden">
-              {head}
-              {meta && (
-                <span className="shrink-0 text-aui-xs text-aui-muted tabular-nums">{meta}</span>
-              )}
-            </summary>
+          <Fold
+            spread
+            className="flex-1"
+            label={
+              <span className="flex min-w-0 items-center gap-3">
+                {head}
+                {meta && (
+                  <span className="shrink-0 text-aui-muted text-aui-xs tabular-nums">{meta}</span>
+                )}
+              </span>
+            }
+          >
             <div className="pt-3 pl-5">{children}</div>
-          </details>
+          </Fold>
         ) : (
           <>
             {head}

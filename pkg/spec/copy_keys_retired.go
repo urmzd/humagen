@@ -4,6 +4,9 @@ package spec
 // its own words keeps loading: the words are not shown, since what said them
 // is gone. When a key leaves packages/components/src/copy.ts, add it here.
 var retiredCopyKeys = map[string]bool{
+	"agentStore.details":                    true,
+	"agentStore.lede":                       true,
+	"agentStore.tools":                      true,
 	"attention.cancelSelection":             true,
 	"attention.select":                      true,
 	"computers.empty":                       true,
@@ -35,6 +38,7 @@ var retiredCopyKeys = map[string]bool{
 	"forking.sources":                       true,
 	"forking.through":                       true,
 	"forking.title":                         true,
+	"getStarted.lede":                       true,
 	"githubTabs.files":                      true,
 	"githubTabs.noPatch":                    true,
 	"inboxViews.clear":                      true,

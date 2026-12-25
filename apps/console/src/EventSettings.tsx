@@ -13,7 +13,16 @@ import { href, type Route } from "./route.ts";
 import { settingHint } from "./SettingsFormRow.tsx";
 import { SettingRow } from "./SettingsParts.tsx";
 import { eventsApi } from "./systemEventsApi.ts";
-import { AgentMark, boxedRows, button, Problem, pageLede, pageTitle, SkeletonRows } from "./ui.tsx";
+import {
+  AgentMark,
+  boxedRows,
+  button,
+  Problem,
+  pageLede,
+  pageTitle,
+  SkeletonRows,
+  textAction,
+} from "./ui.tsx";
 
 const words = defaultCopy.systemEvents;
 
@@ -215,7 +224,7 @@ function EventDetail({
     <>
       <nav aria-label={words.back} className="text-aui-sm">
         <a
-          className="text-aui-muted hover:text-aui-fg"
+          className={textAction}
           href={href(back)}
           onClick={(event) => follow(event, onNavigate ? () => onNavigate(back) : undefined)}
         >

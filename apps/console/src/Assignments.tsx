@@ -1,6 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Assignment, type AssignmentInput, api } from "./api.ts";
+import { Fold } from "./Fold.tsx";
 import { AgentMark, field, Label, Page, Problem, primary } from "./ui.tsx";
 
 const words = defaultCopy.operations;
@@ -424,8 +425,7 @@ function AssignmentDeadline({
     setProblem(undefined);
   };
   return (
-    <details className="max-w-xl">
-      <summary className="cursor-pointer text-aui-sm">{words.reviewDeadline}</summary>
+    <Fold label={words.reviewDeadline} className="max-w-xl">
       <form
         className="mt-3 flex flex-col gap-3"
         onSubmit={async (event) => {
@@ -489,6 +489,6 @@ function AssignmentDeadline({
           </button>
         </div>
       </form>
-    </details>
+    </Fold>
   );
 }

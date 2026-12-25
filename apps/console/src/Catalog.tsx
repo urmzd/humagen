@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { type FormEvent, useEffect, useState } from "react";
 import type { CatalogPage } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
+import { Fold } from "./Fold.tsx";
 import { href } from "./route.ts";
 import { button, Empty, field, Label, Page, Problem } from "./ui.tsx";
 
@@ -151,10 +152,7 @@ export function Catalog({
                   </p>
                 )}
                 {!!entry.schema?.length && (
-                  <details className="mt-3">
-                    <summary className="min-h-8 cursor-pointer py-2 text-sm pointer-coarse:min-h-11">
-                      {copy.schema} ({entry.schema.length})
-                    </summary>
+                  <Fold label={`${copy.schema} (${entry.schema.length})`} className="mt-3">
                     <dl className="mt-2 space-y-2">
                       {entry.schema.map((column) => (
                         <div key={column.name} className="break-words text-sm">
@@ -170,7 +168,7 @@ export function Catalog({
                         </div>
                       ))}
                     </dl>
-                  </details>
+                  </Fold>
                 )}
               </article>
             ))}

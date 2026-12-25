@@ -1,12 +1,13 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronDownIcon, GitHubIcon, SlackIcon } from "@humagen/renderweb";
+import { GitHubIcon, SlackIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Step } from "./AgentIntegrations.tsx";
 import { ApiError, api, type Client, type ClientCreateInput } from "./api.ts";
 import { Pill } from "./cards.tsx";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
-import { button, field, Label, Problem, primary } from "./ui.tsx";
+import { SetupChoice, SetupLine, setupSteps } from "./SetupChoice.tsx";
+import { boxedRow, boxedRows, button, field, Label, Problem, primary } from "./ui.tsx";
 import { preferredWorker, readWorkers } from "./workers.ts";
 
 const words = defaultCopy.getStarted.integrations;
@@ -62,53 +63,35 @@ export function SetupIntegrations({
           >
             {category.title}
           </h4>
-          <ul className="flex flex-col divide-y divide-aui-border rounded-aui-lg border border-aui-border">
+          <ul className={boxedRows}>
             {category.items.map((item) => {
               const connected = clients.some((c) => c.surface === item.id);
               const expanded = open === item.id && !connected;
-              const head = (
-                <>
-                  <span aria-hidden className="flex size-8 shrink-0 items-center justify-center">
-                    {item.icon}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-aui-sm text-aui-fg">{item.name}</span>
-                    <span className="text-aui-xs text-aui-muted">{item.hint}</span>
-                  </span>
-                </>
-              );
               return (
                 <li key={item.id} data-integration={item.id} className="flex flex-col">
                   {connected ? (
-                    <div className="flex min-h-14 items-center gap-3 px-4 py-3">
-                      {head}
+                    <div className={`${boxedRow} min-h-14 flex-nowrap`}>
+                      <SetupLine name={item.name} hint={item.hint} mark={item.icon} />
                       <Pill tone="ok">{words.connected}</Pill>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      className="flex min-h-14 w-full items-center gap-3 rounded-aui-lg px-4 py-3 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
-                      onClick={() => setOpen(expanded ? null : item.id)}
-                    >
-                      {head}
-                      <ChevronDownIcon
-                        size={16}
-                        aria-hidden
-                        className={`shrink-0 text-aui-muted ${expanded ? "rotate-180" : ""}`}
-                      />
-                    </button>
-                  )}
-                  {expanded && (
-                    <IntegrationForm
-                      surface={item.id}
+                    <SetupChoice
                       name={item.name}
-                      preset={presets?.find((p) => p.id === item.id && p.available) ?? null}
-                      onConnected={() => {
-                        setOpen(null);
-                        onConnected();
-                      }}
-                    />
+                      hint={item.hint}
+                      mark={item.icon}
+                      open={expanded}
+                      onToggle={() => setOpen(expanded ? null : item.id)}
+                    >
+                      <IntegrationForm
+                        surface={item.id}
+                        name={item.name}
+                        preset={presets?.find((p) => p.id === item.id && p.available) ?? null}
+                        onConnected={() => {
+                          setOpen(null);
+                          onConnected();
+                        }}
+                      />
+                    </SetupChoice>
                   )}
                 </li>
               );
@@ -156,7 +139,7 @@ function IntegrationForm({
     };
     return (
       <div className="flex flex-col gap-3 pb-3">
-        <ol className={stepList}>
+        <ol className={setupSteps}>
           <Step n={1} title={words.install(name)} hint={words.installHint(name)}>
             <button type="button" className={primary} disabled={busy} onClick={install}>
               {words.install(name)}
@@ -232,7 +215,6 @@ function useConnect(onConnected: () => void) {
 }
 
 const grid = "grid w-full min-w-0 gap-3 sm:grid-cols-2";
-const stepList = "flex flex-col divide-y divide-aui-border border-aui-border border-t";
 
 /** A Slack app made from the manifest and installed by hand, then its details pasted. */
 function SlackByHand({ onConnected }: { onConnected: () => void }) {
@@ -268,7 +250,7 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
         });
       }}
     >
-      <ol className={stepList}>
+      <ol className={setupSteps}>
         <Step n={1} title={words.slackCreate} hint={words.slackCreateHint}>
           <a
             className={button}
@@ -372,7 +354,7 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
         });
       }}
     >
-      <ol className={stepList}>
+      <ol className={setupSteps}>
         <Step n={1} title={words.githubCreate} hint={words.githubCreateHint}>
           <a
             className={button}

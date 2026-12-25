@@ -71,7 +71,7 @@ ask that agent: `@humagen ask coder to look at the retry path`. Add the
 type ([who a comment asks](../reference/github.md#who-a-comment-asks)).
 
 `coder` is a built-in agent. If the command says to add it, open **Agents**,
-**Built-in** in the console, or run `humagenctl builtin install coder`; its
+**Agent Store** in the console, or run `humagenctl builtin install coder`; its
 three reviewers come with it. A review only reads:
 it is offered no shell, and nothing that writes to your repository.
 

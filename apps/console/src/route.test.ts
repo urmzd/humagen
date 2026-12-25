@@ -682,11 +682,11 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");
 });
 
-test("Built-in has one address, and a link to a package's former page opens it", () => {
+test("The Agent Store has one address, and a link to a package's former page opens it", () => {
   assert.equal(href({ page: "agent-store" }), "/agent-store");
   assert.deepEqual(at("/agent-store"), { page: "agent-store" });
   assert.deepEqual(at("/agent-store/humagen/review"), { page: "agent-store" });
-  assert.equal(documentTitle({ page: "agent-store" }), "Built-in - Humagen");
+  assert.equal(documentTitle({ page: "agent-store" }), "Agent Store - Humagen");
 });
 
 test("models are chosen per agent: old shared-chain addresses land on the agents", () => {

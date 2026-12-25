@@ -1,6 +1,7 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronDownIcon, XIcon } from "@humagen/renderweb";
+import { XIcon } from "@humagen/renderweb";
 import { useId } from "react";
+import { Fold } from "./Fold.tsx";
 import type { HomeSuggestion } from "./HomePage.tsx";
 import { button, MoreMenu, Problem } from "./ui.tsx";
 
@@ -28,20 +29,19 @@ export function HomeSteps({
   const copy = defaultCopy.home;
   return (
     <>
-      <details className="group w-full max-w-lg rounded-aui-lg border border-aui-border bg-aui-surface text-left">
-        <summary className="list-none cursor-pointer rounded-aui-lg px-4 py-3 text-aui-sm focus-visible:outline-2 focus-visible:outline-aui-accent [&::-webkit-details-marker]:hidden">
-          <span className="flex items-center justify-between gap-2">
+      <Fold
+        spread
+        className="w-full max-w-lg rounded-aui-lg border border-aui-border bg-aui-surface text-left"
+        summaryClassName="px-4 py-3"
+        label={
+          <>
             {copy.suggestedActions}
-            <ChevronDownIcon
-              size={16}
-              aria-hidden
-              className="shrink-0 text-aui-muted group-open:rotate-180"
-            />
-          </span>
-          <span className="block truncate pt-1 text-aui-muted group-open:hidden">
-            {first.action}
-          </span>
-        </summary>
+            <span className="block truncate pt-1 text-aui-muted [details[open]>summary_&]:hidden">
+              {first.action}
+            </span>
+          </>
+        }
+      >
         <ul className="divide-y divide-aui-border border-aui-border border-t">
           {suggestions.map((suggestion, at) => (
             <li key={suggestion.thread} className="flex min-w-0 flex-col items-start gap-2 p-4">
@@ -75,7 +75,7 @@ export function HomeSteps({
             </li>
           ))}
         </ul>
-      </details>
+      </Fold>
       {refused && <Problem message={copy.dismissStepFailed} />}
     </>
   );

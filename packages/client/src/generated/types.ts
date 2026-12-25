@@ -1003,6 +1003,8 @@ An installed agent someone customized may differ.
   fallbacks: ModelRef[];
   /** The tools it is granted, as `AgentSpec.tools`. A tool group is one name, `mcp:<server>` or `mcp:<server>:write`. The agents it may call are in `access.spawn`, each an agent of the platform. */
   tools: string[];
+  /** What each of `tools` does, by its name, as the platform declares it. `read` changes nothing, `write` creates or changes something, and `destructive` can change what a later call cannot put back, such as a command or a push. A tool the platform does not declare is `write`. */
+  tool_effects: Record<string, "read" | "write" | "destructive">;
   access: AgentAccess;
   /** The surfaces whose connection its tools act through (`github`, `slack`), sorted and worked out from `tools`. Such a tool works only once the workspace has connected one. */
   connectors: string[];

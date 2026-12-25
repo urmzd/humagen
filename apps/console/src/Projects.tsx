@@ -16,6 +16,7 @@ import {
   UserIcon,
   UsersIcon,
 } from "@humagen/renderweb";
+import { buttonVariants } from "@humagen/renderweb/ui/button";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import {
   ComposerDock,
@@ -521,9 +522,8 @@ function EditProject({
   );
 }
 
-/** A row's one action: quiet text, no underline, a full hit area on touch. */
-const quietAction =
-  "inline-flex min-h-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11 items-center justify-center rounded-aui px-2 -mr-2 max-sm:mr-0 text-aui-sm text-aui-muted transition-colors group-hover:text-aui-fg hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent motion-reduce:transition-none";
+/** A row's one action: a small button, never words alone (DES-196). */
+const rowAction = buttonVariants({ variant: "outline", size: "sm" });
 /** Rows on hairlines, with no box round them. */
 const hairlines = "divide-y divide-[var(--humagen-rule)]";
 
@@ -606,7 +606,7 @@ function SetupRow({ item, step }: { item: SetupItem; step: boolean }) {
             aria-label={action.label}
             aria-haspopup="dialog"
             // The row is the target: a press anywhere on it opens the sheet.
-            className={`${quietAction} shrink-0 after:absolute after:inset-0 after:content-['']`}
+            className={`${rowAction} shrink-0 after:absolute after:inset-0 after:content-['']`}
             onClick={(press) => (over ? show(press) : setOpen(true))}
           >
             {action.text}
@@ -692,7 +692,7 @@ function AccessLine({
             ref={opener}
             type="button"
             aria-label={action.label}
-            className={`${quietAction} shrink-0 text-aui-xs`}
+            className={`${rowAction} shrink-0`}
             onClick={() => setOpen(true)}
           >
             {action.text}
@@ -764,7 +764,7 @@ function Setup({
               type="button"
               aria-expanded={unfolded}
               aria-controls={list}
-              className={`${quietAction} @3xl:hidden`}
+              className={`${rowAction} @3xl:hidden`}
               onClick={() => setUnfolded((v) => !v)}
             >
               {unfolded ? here.setup.hide : here.setup.show}

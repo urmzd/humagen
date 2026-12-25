@@ -12,7 +12,7 @@ import { DataTable } from "./DataTable.tsx";
 import { ago, dollars } from "./format.ts";
 import { href, type Route } from "./route.ts";
 import { eventsApi } from "./systemEventsApi.ts";
-import { AgentMark, button, Empty, LoadMore, Problem, SkeletonRows } from "./ui.tsx";
+import { AgentMark, button, Empty, LoadMore, Problem, SkeletonRows, textAction } from "./ui.tsx";
 
 const words = defaultCopy.housekeeping;
 
@@ -211,7 +211,7 @@ function HandlerRuns({
     <>
       <nav aria-label={words.back} className="flex items-center justify-between gap-2 text-aui-sm">
         <a
-          className="text-aui-muted hover:text-aui-fg"
+          className={textAction}
           href={href(back)}
           onClick={(event) => follow(event, onNavigate ? () => onNavigate(back) : undefined)}
         >

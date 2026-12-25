@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, ChevronDownIcon } from "@humagen/renderweb";
+import { CheckIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Step } from "./AgentIntegrations.tsx";
@@ -21,15 +21,19 @@ import {
   type StorePackage,
 } from "./builtin.ts";
 import { follow } from "./cards.tsx";
+import { Fold } from "./Fold.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import { type Editing, HOSTED, ProviderForm } from "./ProviderForm.tsx";
 import type { DataGuard, IdentitySource } from "./providerApi.ts";
 import { href, type Route, type SetupStep } from "./route.ts";
+import { SetupChoice, SetupRow, setupSteps } from "./SetupChoice.tsx";
 import { SetupIntegrations } from "./SetupIntegrations.tsx";
 import { SetupProgress } from "./SetupTip.tsx";
 import { noteSetupLeft } from "./settingsLinks.tsx";
 import { FIRST_ANSWER, useSetup } from "./setupSteps.ts";
 import {
+  boxedRow,
+  boxedRows,
   button,
   dollars,
   Empty,
@@ -38,6 +42,7 @@ import {
   Page,
   Problem,
   primary,
+  Section,
   SkeletonRows,
 } from "./ui.tsx";
 import { SPEND_DRAFT } from "./usage.ts";
@@ -45,17 +50,7 @@ import { SPEND_DRAFT } from "./usage.ts";
 const words = defaultCopy.getStarted;
 const store = defaultCopy.agentStore;
 
-/** Quiet text, no underline, a full hit area on touch: a step's way elsewhere. */
-const quietAction =
-  "inline-flex min-h-9 pointer-coarse:min-h-11 items-center rounded-aui px-2 text-aui-sm text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent motion-reduce:transition-none";
-
-/** Rows on hairlines in one box, as a step's choices are listed. */
-const choiceList =
-  "flex flex-col divide-y divide-aui-border rounded-aui-lg border border-aui-border";
-/** A step's one line and its action. The step is already in a box, so this draws none. */
 const box = "flex flex-col gap-3";
-/** The numbered parts of a choice's form, under the choice. */
-const stepList = "flex flex-col divide-y divide-aui-border border-aui-border border-t";
 
 /** A link to another page, followed in place on a plain click. */
 function PageLink({
@@ -165,7 +160,7 @@ export function GetStarted({
             <PageLink
               to={{ page: "settings", section: "providers" }}
               onNavigate={onNavigate}
-              className={quietAction}
+              className={button}
             >
               {words.change}
             </PageLink>
@@ -183,7 +178,7 @@ export function GetStarted({
       }
       case "session":
         return (
-          <ul aria-label={words.session.title} className={choiceList}>
+          <ul aria-label={words.session.title} className={boxedRows}>
             {words.session.asks.map((ask) => {
               const to: Route = { page: "new", ask };
               return (
@@ -191,7 +186,7 @@ export function GetStarted({
                   <PageLink
                     to={to}
                     onNavigate={onNavigate}
-                    className="flex min-h-11 items-center rounded-aui-lg px-4 py-2.5 text-aui-fg text-aui-sm transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
+                    className={`${boxedRow} min-h-11 rounded-aui text-aui-fg text-aui-sm transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none`}
                   >
                     {ask}
                   </PageLink>
@@ -268,7 +263,7 @@ export function GetStarted({
   ].filter((part) => part.steps.length > 0);
 
   return (
-    <Page title={words.title} lede={words.lede}>
+    <Page title={words.title} narrow>
       {reading ? (
         <SkeletonRows count={4} />
       ) : steps.length === 0 ? (
@@ -282,7 +277,7 @@ export function GetStarted({
           }
         />
       ) : (
-        <div className="flex max-w-3xl flex-col gap-6">
+        <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-2">
             <p data-progress className="text-aui-muted text-aui-sm tabular-nums">
               {next || unsure ? words.progressDone(done, steps.length) : words.allDone}
@@ -290,46 +285,35 @@ export function GetStarted({
             <SetupProgress done={done} total={steps.length} />
           </div>
           {parts.map((part) => (
-            <Part key={part.id} title={part.title}>
-              {part.steps.map((s) => (
-                <StepRow
-                  key={s.key}
-                  step={s.key}
-                  done={s.done}
-                  hint={
-                    s.key === "spend" && facts.tenant?.action === "block"
-                      ? words.spend.blockHint
-                      : words[s.key].hint
-                  }
-                  open={s.key === open}
-                  onToggle={() => setChosen(s.key === open ? null : s.key)}
-                >
-                  {body(s.key)}
-                </StepRow>
-              ))}
-            </Part>
+            <Section key={part.id} title={part.title}>
+              <ol className={boxedRows}>
+                {part.steps.map((s) => (
+                  <StepRow
+                    key={s.key}
+                    step={s.key}
+                    done={s.done}
+                    hint={
+                      s.key === "spend" && facts.tenant?.action === "block"
+                        ? words.spend.blockHint
+                        : words[s.key].hint
+                    }
+                    open={s.key === open}
+                    onToggle={() => setChosen(s.key === open ? null : s.key)}
+                  >
+                    {body(s.key)}
+                  </StepRow>
+                ))}
+              </ol>
+            </Section>
           ))}
           <div className="flex justify-end">
-            <button type="button" className={next ? quietAction : primary} onClick={leave}>
+            <button type="button" className={next ? button : primary} onClick={leave}>
               {next ? words.later : words.finish}
             </button>
           </div>
         </div>
       )}
     </Page>
-  );
-}
-
-/** One of the guide's two parts: its heading and its steps in one box. */
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
-      <h2 id={id} className="font-medium text-aui-base text-aui-fg">
-        {title}
-      </h2>
-      <ol className={choiceList}>{children}</ol>
-    </section>
   );
 }
 
@@ -353,38 +337,35 @@ function StepRow({
   const id = useId();
   return (
     <li data-step={step} data-done={String(done)} className="flex min-w-0 flex-col">
-      <h3>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={onToggle}
-          className="flex min-h-14 w-full items-center gap-3 rounded-aui-lg px-4 py-3 text-left transition-colors hover:bg-aui-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
+      <SetupRow
+        name={words[step].title}
+        action={step === "session" ? words.session.action : done ? words.change : undefined}
+        open={open}
+        controls={id}
+        onToggle={onToggle}
+      >
+        <span
+          aria-hidden
+          className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${
+            done
+              ? "border-aui-fg bg-aui-fg text-aui-bg"
+              : open
+                ? "border-2 border-aui-fg"
+                : "border-aui-border"
+          }`}
         >
-          <span
-            aria-hidden
-            className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${
-              done ? "border-aui-fg bg-aui-fg text-aui-bg" : "border-aui-border"
-            }`}
-          >
-            {done && <CheckIcon size={14} />}
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className={`text-aui-sm ${done ? "text-aui-muted" : "font-medium text-aui-fg"}`}>
-              {words[step].title}
-            </span>
-            {(open || !done) && <span className="text-aui-muted text-aui-sm">{hint}</span>}
-            <span className="sr-only">{done ? words.done : words.notDone}</span>
-          </span>
-          <ChevronDownIcon
-            size={16}
-            aria-hidden
-            className={`shrink-0 text-aui-muted ${open ? "rotate-180" : ""}`}
-          />
-        </button>
-      </h3>
+          {done && <CheckIcon size={14} />}
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <h3 className={`text-aui-sm ${done ? "text-aui-muted" : "font-medium text-aui-fg"}`}>
+            {words[step].title}
+          </h3>
+          {(open || !done) && <p className="text-aui-muted text-aui-sm">{hint}</p>}
+          <span className="sr-only">{done ? words.done : words.notDone}</span>
+        </div>
+      </SetupRow>
       {open && (
-        <div id={id} data-setup={step} className="min-w-0 px-4 pb-4 sm:pl-13">
+        <div id={id} data-setup={step} className="min-w-0 px-4 pb-4 sm:pl-14">
           {children}
         </div>
       )}
@@ -458,7 +439,7 @@ function ProviderPick({
   return (
     <div className="flex flex-col gap-3">
       <Problem message={told} />
-      <ul aria-label={words.provider.choose} className={choiceList}>
+      <ul aria-label={words.provider.choose} className={boxedRows}>
         {PROVIDERS.map((p) => (
           <PickRow
             key={p.kind}
@@ -523,33 +504,17 @@ function PickRow({
   onToggle: (id: string) => void;
   children: ReactNode;
 }) {
-  const hintId = useId();
   return (
     <li data-provider={id} className="flex flex-col">
-      <button
-        type="button"
-        aria-label={name}
-        aria-describedby={hint ? hintId : undefined}
-        aria-expanded={open}
-        className="flex min-h-12 w-full items-center gap-3 rounded-aui-lg px-4 py-2.5 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
-        onClick={() => onToggle(id)}
+      <SetupChoice
+        name={name}
+        hint={hint}
+        mark={<ProviderMark provider={mark} size={20} />}
+        open={open}
+        onToggle={() => onToggle(id)}
       >
-        <ProviderMark provider={mark} size={20} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-aui-fg text-aui-sm">{name}</span>
-          {hint && (
-            <span id={hintId} className="text-aui-muted text-aui-xs">
-              {hint}
-            </span>
-          )}
-        </span>
-        <ChevronDownIcon
-          size={16}
-          aria-hidden
-          className={`shrink-0 text-aui-muted ${open ? "rotate-180" : ""}`}
-        />
-      </button>
-      {open && children}
+        {children}
+      </SetupChoice>
     </li>
   );
 }
@@ -649,7 +614,7 @@ function KeyForm({
     );
   return (
     <form aria-label={provider.name} className="flex flex-col gap-3 pb-3" onSubmit={submit}>
-      <ol className={stepList}>
+      <ol className={setupSteps}>
         {paste && (
           <Step n={1} title={words.provider.getKey} hint={words.provider.getKeyHint(provider.name)}>
             <a className={button} href={provider.keys} target="_blank" rel="noreferrer">
@@ -686,7 +651,7 @@ function KeyForm({
           <button type="submit" className={primary} disabled={busy || (paste && !key.trim())}>
             {busy ? words.provider.saving : words.provider.save(provider.name)}
           </button>
-          <button type="button" className={quietAction} onClick={() => setFull(true)}>
+          <button type="button" className={button} onClick={() => setFull(true)}>
             {words.provider.otherWays}
           </button>
         </Step>
@@ -701,7 +666,7 @@ function KeyForm({
 /**
  * The workspace's first agent: the built-in coordinator with the helpers
  * chosen beside it, the recommended ones picked to begin with, or an agent of
- * the person's own. The rest can be added from Built-in, or by the
+ * the person's own. The rest can be added from the Agent Store, or by the
  * coordinator, whenever there is work for them.
  */
 function Coordinator({
@@ -730,7 +695,7 @@ function Coordinator({
         }
       >
         {pkg && (
-          <PageLink to={{ page: "agent-store" }} onNavigate={onNavigate} className={quietAction}>
+          <PageLink to={{ page: "agent-store" }} onNavigate={onNavigate} className={button}>
             {words.agents.more}
           </PageLink>
         )}
@@ -740,7 +705,7 @@ function Coordinator({
     <PageLink
       to={{ page: "agent-create" }}
       onNavigate={onNavigate}
-      className={lead && canAdd(lead) ? quietAction : primary}
+      className={lead && canAdd(lead) ? button : primary}
     >
       {words.agents.own}
     </PageLink>
@@ -753,7 +718,7 @@ function Coordinator({
     pkg.agents.filter(picked).flatMap((a) => bringsWith(pkg, a).map((called) => called.name)),
   );
   const picks = (part: StoreAgent["part"]) => (
-    <ul className={choiceList}>
+    <ul className={boxedRows}>
       {partOf(pkg, part).map((agent) => (
         <li key={agent.name}>
           <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 px-4 py-2.5">
@@ -810,11 +775,7 @@ function Coordinator({
         {picks("recommended")}
       </fieldset>
       {/* Folded: one agent is enough to start with. */}
-      <details>
-        <summary className="cursor-pointer text-aui-fg text-aui-sm">
-          {words.agents.optional}{" "}
-          <span className="text-aui-muted text-aui-xs">{words.agents.optionalHint}</span>
-        </summary>
+      <Fold label={words.agents.optional} meta={words.agents.optionalHint} spread>
         <fieldset
           disabled={busy}
           aria-label={words.agents.optional}
@@ -822,7 +783,7 @@ function Coordinator({
         >
           {picks("optional")}
         </fieldset>
-      </details>
+      </Fold>
       <Problem message={problem} />
       <div className="flex flex-wrap items-center gap-2">
         {canAdd(lead) && (

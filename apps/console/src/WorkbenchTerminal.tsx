@@ -19,6 +19,7 @@ import type {
 } from "../../../packages/client/src/generated/types.ts";
 import { apiError } from "./api.ts";
 import { agentShown } from "./branding.ts";
+import { Fold } from "./Fold.tsx";
 import { took } from "./format.ts";
 import { useHumanActivity } from "./humanActivity.tsx";
 import { SkeletonRows } from "./ui.tsx";
@@ -621,12 +622,12 @@ export function WorkbenchTerminal({
           <p className="text-aui-muted">{words.staged}</p>
           {staged.map((r) => (
             <div key={r.id} className="flex min-w-0 items-center gap-2">
-              <details className="min-w-0 flex-1">
-                <summary className="cursor-pointer break-all py-2 font-aui-mono">
-                  {r.summary}
-                </summary>
+              <Fold
+                label={<span className="break-all font-aui-mono text-aui-xs">{r.summary}</span>}
+                className="flex-1"
+              >
                 <pre className="whitespace-pre-wrap break-all">{r.detail}</pre>
-              </details>
+              </Fold>
               <button
                 type="button"
                 aria-label={words.removeStaged + ": " + r.summary}

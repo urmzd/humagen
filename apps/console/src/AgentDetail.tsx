@@ -36,6 +36,7 @@ import { ApproversField } from "./approvers.tsx";
 import { agentShown } from "./branding.ts";
 import { follow, Tag } from "./cards.tsx";
 import { Evals } from "./Evals.tsx";
+import { Fold } from "./Fold.tsx";
 import { CallPolicyEditor, useReach } from "./Governance.tsx";
 import { chainProblem, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
 import { ASK_PERSON, approvable, withAsking } from "./people.ts";
@@ -839,14 +840,16 @@ export function AgentDetail({
                   />
                 </div>
                 {revision && dirty && spec.system_prompt !== saved.system_prompt && (
-                  <details className={card} open>
-                    <summary className="cursor-pointer text-aui-sm text-aui-fg">
-                      Changes since revision {revision.rev}
-                    </summary>
+                  <Fold
+                    label={`Changes since revision ${revision.rev}`}
+                    spread
+                    open
+                    className={card}
+                  >
                     <div className="pt-2">
                       <Diff before={saved.system_prompt} after={spec.system_prompt} />
                     </div>
-                  </details>
+                  </Fold>
                 )}
                 {revision && (
                   <p className="text-aui-xs text-aui-muted">

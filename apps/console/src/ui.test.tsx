@@ -1175,7 +1175,7 @@ test("MailboxView: an alert with recovery keeps diagnostic text behind a closed 
   const details = out.match(/<details\b([^>]*)>([\s\S]*?)<\/details>/);
   assert.ok(details, "long diagnostic text should not crowd out the available recovery");
   assert.doesNotMatch(details[1] ?? "", /\bopen(?:=|\s|$)/);
-  assert.match(details[2] ?? "", /<summary[^>]*>Technical Details<\/summary>/);
+  assert.match(details[2] ?? "", /<summary[^>]*><span[^>]*>Technical Details<\/span>/);
   assert.match(details[2] ?? "", /The provider returned 529 for each failed run\./);
   assert.match(out, />Retry</, "the explicit recovery remains available without opening details");
   assert.doesNotMatch(mailbox(alert.id), /<details/, "standalone alert bodies remain readable");

@@ -402,7 +402,7 @@ test("Agents names the one that answers the session first, and where that is set
   assert.equal(screen.queryByRole("region", agents), null);
 });
 
-test("a repository with automatic review on warns when the reviewer is not added, and Open Built-in leads to it", async () => {
+test("a repository with automatic review on warns when the reviewer is not added, and Open Agent Store leads to it", async () => {
   const words = defaultCopy.githubRepos;
   const on = { opened: true, pushes: false };
   const repo: GitHubRepository = {

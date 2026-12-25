@@ -142,8 +142,8 @@ export const defaultCopy = {
     noAgent: "No agent",
     /** Automatic review is on, and the agent that reviews is not in the workspace. */
     notInstalled: (agent: string) => `@${agent} not added`,
-    /** Opens Built-in, where Add adds it. */
-    install: "Open Built-in",
+    /** Opens the Agent Store, where Add adds it. */
+    install: "Open Agent Store",
     readable: "Readable",
     ownRuns: "Own runs only",
     preview: {
@@ -281,7 +281,7 @@ export const defaultCopy = {
     thisWeek: "This week",
     untitled: "Untitled conversation",
     empty: "Nothing matches these filters.",
-    emptyHint: "Start a conversation, or add agents from Built-in, under Agents.",
+    emptyHint: "Start a conversation, or add agents from the Agent Store.",
     loading: "Loading…",
     more: "Show More",
   },
@@ -696,10 +696,14 @@ export const defaultCopy = {
       failed: "Needs Attention",
     },
   },
-  /** The Built-in page: the platform's own agents, each added and removed by itself. */
+  /**
+   * What opens in place has a button with one of these words, never an arrow
+   * (DES-196). Set Up opens a form that sets something up.
+   */
+  fold: { show: "Show", hide: "Hide", setUp: "Set Up" },
+  /** The Agent Store: agents ready to add, each added and removed by itself. */
   agentStore: {
-    title: "Built-in",
-    lede: "Agents that come with the platform. The workspace has only the ones you add.",
+    title: "Agent Store",
     /** The list's groups, in their order: what each agent is for in a workspace. */
     parts: {
       coordinator: {
@@ -721,11 +725,12 @@ export const defaultCopy = {
     removing: "Removing…",
     /** What the buttons do, for one who hears them: "Add Writer". */
     addNamed: (agent: string) => `Add ${agent}`,
-    removeNamed: (agent: string) => `Remove ${agent}`,
-    failed: "The built-in agents could not be read. Reload to try again.",
-    empty: "This server has no built-in agents",
+    /** Opens the page of an agent the workspace has. */
+    openAgent: "Open Agent",
+    failed: "The Agent Store could not be read. Reload to try again.",
+    empty: "The Agent Store is empty",
     taken: "One of your agents or people has this name. Rename it to add this one.",
-    changed: "Changed Here",
+    changed: "Changed in this workspace",
     nameTaken: "Name Taken",
     noModel: "Needs a Model",
     removeQuestion: (agent: string, customized: boolean) =>
@@ -734,9 +739,10 @@ export const defaultCopy = {
     removedNote: (names: string[]) => `Removed ${names.join(", ")}. Their history stays.`,
     /** The agents one agent calls, which are added with it. */
     brings: (names: string[]) => `Comes with ${names.join(", ")}`,
-    details: "Model and tools",
+    comesWith: "Comes with",
+    /** An agent's details: what it is mentioned by, its models, what it needs and its tools. */
+    handle: "Handle",
     runsOn: "Runs on",
-    tools: "May use",
     noTools: "No tools",
     needs: "Needs",
     modelName: (provider: string, model: string) => `${provider} / ${model}`,
@@ -779,6 +785,26 @@ export const defaultCopy = {
       publish_artifact: "Publish Deliverables",
       record_outcome: "Record Outcomes",
       source_search: "Search Connected Accounts",
+      shell: "Run Commands",
+      web_search: "Search the Web",
+      web_fetch: "Read Web Pages",
+      runs_summary: "Summarize Runs",
+      project_changes: "See Project Changes",
+      person_tools: "The Person's Own Tools",
+      github_draft_base: "See the Base Branch",
+      github_recent_merges: "See Recent Merges",
+      github_workflow_status: "See Workflow Status",
+      github_push_pr_branch: "Push to a Pull Request",
+      saved_file_context: "Read Saved Files",
+      add_builtin_agent: "Add From the Agent Store",
+      connect_connection: "Set Up a Connection",
+      upsert_record: "Save Record",
+    },
+    /** What tools can do, the headings a list of them is grouped under, safest first. */
+    toolEffects: {
+      read: { title: "Can read", hint: "Changes nothing." },
+      write: { title: "Can write", hint: "Creates or changes things." },
+      destructive: { title: "Destructive", hint: "Can do what cannot be undone." },
     },
     reviewerSaved: "A reviewer is saved",
     manager: "Reviewer or Manager",
@@ -1398,7 +1424,8 @@ export const defaultCopy = {
     artifacts: "Artifacts",
     skills: "Skills",
     knowledge: "Knowledge",
-    store: "Built-in",
+    /** Opened from Agents, and no tab of its own (DES-197). */
+    store: "Agent Store",
     memory: "Memory",
     needsYou: "Needs You",
     agents: "Agents",
@@ -5616,7 +5643,6 @@ export const defaultCopy = {
    */
   getStarted: {
     title: "Get Started",
-    lede: "Get a first answer, then make the workspace yours.",
     /** The guide's two parts. */
     first: "Get a first answer",
     yours: "Make it yours",
@@ -5636,6 +5662,8 @@ export const defaultCopy = {
     change: "Change",
     session: {
       title: "Ask your first question",
+      /** The step's button, where the others say Set Up. */
+      action: "Ask",
       hint: "Pick one to start with, or write your own on Home.",
       /** Each opens a new session with the message written, not sent. */
       asks: [
@@ -5682,7 +5710,7 @@ export const defaultCopy = {
       /** What answers once the step is done. */
       coordinates: (name: string) => `${name} coordinates`,
       ownAnswers: "Your own agents answer",
-      more: "Open Built-in",
+      more: "Open Agent Store",
       failed: "The agents could not be added. Try again.",
     },
     spend: {

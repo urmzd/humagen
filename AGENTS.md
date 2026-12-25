@@ -102,6 +102,14 @@ and evidence when implementing a requirement.
 
 ## Console patterns
 
+Read [the UI standards](docs/reference/ui-standards.md) before adding or changing a page. When the owner corrects a pattern, fix every place that has it, write the rule there and here, and add a guard test: it should never need saying twice.
+
+- **No arrows on controls.** No chevron, browser triangle or ▸ beside a name, on any page. An agent's **model and tools are always written out**, on its page or in its drawer, never under a fold. Something long that few people need is a `Fold` (`apps/console/src/Fold.tsx`), which ends in Show or Hide as a small button; a row that opens a form in place is `SetupRow` or `SetupChoice` and ends in a Set Up button; a menu's button is its words alone. A right arrow is only for a link that goes to another page (DES-096, DES-196).
+- **A control looks like one before anyone touches it.** A row's verb is a `button` with an edge; a way back or See All is `textAction`, which is underlined. Never muted words that only change under a pointer: they read as a caption (DES-196).
+- **A list of tools is `ToolPills`** (`apps/console/src/ToolPills.tsx`): pills in words under Can read, Can write and Destructive, as the server's `tool_effects` says, never raw names in a run and never a group guessed from a name. A tool whose handle reads badly gets its words in `agentSetup.toolNames` (DES-198).
+- **A store is a list of `StoreRow`s** (`apps/console/src/StoreRow.tsx`): mark, name, a line or two, where it stands, one verb (Add, Connect), then ⋮ with Remove last. The row opens a drawer with everything else. The Agent Store and Plugins are the stores, and they look the same. A store opens from the page it fills and is never a tab beside it: the Agent Store opens from Agents (DES-197).
+- **What a page holds ends at its header's edges**: never cap a list narrower than the actions above it. A form or a guide takes `narrow` on `Page`.
+
 New console pages use these and never hand-roll them:
 
 - **Things a person compares and opens are a `DataTable`** (`apps/console/src/DataTable.tsx`), built from shadcn's Table: a quiet header, soft rounded rows with space between them, the first column holding the row's link and the whole row opening it, a trailing ⋮ above that link. Sessions and Projects use it, and Alerts uses its row style.
@@ -112,7 +120,7 @@ New console pages use these and never hand-roll them:
 - **Choosing several rows is `useSelection` with `SelectionBar`** (`packages/web/src/SelectionBar.tsx`), and `SelectionRow` for the line over a list. It takes the heading's place on a desktop and the tab bar's on a phone, so no row moves. What was done is said in an `UndoNote`.
 - **Yes or no to something proposed is `DecisionPair`** (`packages/web/src/DecisionPair.tsx`): Decline, then Approve, in words, at the end of the line (DES-177).
 - **A state of work is `StateMark`** (`packages/web/src/StateMark.tsx`): one shape and one word. A failure is one line that ends in `SplitButton`, Retry with the rest under its chevron, never a card with a stripe, a title and Show Details (DES-176).
-- **A list whose rows come and go takes `useGlide`** (`packages/web/src/useGlide.ts`), so rows move to their places. What opens in place is `Expand` or `<details>`. Code reads a theme duration with `cssTime`, never `parseFloat`. Nothing that waits on a person moves (DES-181).
+- **A list whose rows come and go takes `useGlide`** (`packages/web/src/useGlide.ts`), so rows move to their places. What opens in place is `Fold`, or `Expand` in a transcript. Code reads a theme duration with `cssTime`, never `parseFloat`. Nothing that waits on a person moves (DES-181).
 - **The composer is `Composer`** (`apps/console/src/Composer.tsx`).
 - **A form or picker opened from a page is a `Drawer`** (`packages/web/src/Drawer.tsx`): it slides in from the right, holds its title and Close in its header, scrolls its body, and ends a form with `DrawerFooter` (Cancel, then the primary action). `Inspector` is only for a panel that docks beside a conversation (DES-164).
 - **One part per job**: an empty state is `Empty` (`inline` inside a section), a settings row is `SettingRow` in a `SettingsGroup`, a form's choice from a list is `NativeSelect`, one of a few choices is `Segmented`, and people, roles and agents are picked in a `TokenField` (DES-165 to DES-168). `apps/console/src/consolidation-guard.test.ts` fails when a retired way comes back.

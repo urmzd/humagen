@@ -163,7 +163,7 @@ options. HTTP errors are returned with their status and server response.
 
 After creating a GitHub client, mention `@coder` on a pull request.
 `coder` is a built-in agent: when the workspace has not added it, the command
-says so first. Add it under Agents, Built-in in the console, or with
+says so first. Add it from the Agent Store in the console, or with
 `humagenctl builtin install coder`.
 For Slack, configure Slack's Events API endpoint and mention the app in Slack.
 See the [GitHub](github.md), [Slack](slack.md) and [client](clients.md) references
@@ -172,7 +172,7 @@ for app setup, webhook verification and routing.
 ## Add built-in agents
 
 `humagenctl builtin` lists, adds and removes the platform's own agents in a
-running workspace, through the same API as the console's Built-in page. Run
+running workspace, through the same API as the console's Agent Store. Run
 `humagenctl start` first. A workspace needs one agent, the coordinator; the
 others help it.
 

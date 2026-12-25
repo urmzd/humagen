@@ -11,6 +11,12 @@ const chain = {
 };
 
 function agent(name: string, description: string, over: Partial<StoreAgent> = {}): StoreAgent {
+  const effect = (tool: string) =>
+    ["shell", "github_open_draft_pull_request", "github_push_pr_branch"].includes(tool)
+      ? "destructive"
+      : /read|list|search|fetch|status|summary|changes/.test(tool)
+        ? "read"
+        : "write";
   return {
     name,
     description,
@@ -24,6 +30,7 @@ function agent(name: string, description: string, over: Partial<StoreAgent> = {}
     access: {},
     connectors: [],
     tool_servers: [],
+    tool_effects: Object.fromEntries((over.tools ?? []).map((tool) => [tool, effect(tool)])),
     ...over,
   };
 }

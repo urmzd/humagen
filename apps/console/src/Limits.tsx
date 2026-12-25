@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Fold } from "./Fold.tsx";
 import {
   amount,
   binding,
@@ -184,10 +185,10 @@ export function LimitsPanel({
             </p>
           )}
 
-          <details className="group">
-            <summary className="cursor-pointer list-none rounded-aui-sm text-aui-xs text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
-              By run ({runs.length})
-            </summary>
+          <Fold
+            label={`By run (${runs.length})`}
+            summaryClassName="text-aui-muted text-aui-xs hover:text-aui-fg"
+          >
             <ul className="flex flex-col pt-1">
               {runs.slice(0, SHOWN * 2).map((r) => (
                 <li
@@ -211,7 +212,7 @@ export function LimitsPanel({
                 </li>
               ))}
             </ul>
-          </details>
+          </Fold>
         </section>
       )}
 

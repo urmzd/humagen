@@ -58,6 +58,7 @@ import {
   AgentDetail,
   AgentNetwork,
   AgentOperations,
+  AgentStore,
   Agents,
   AlertsPage,
   AppPage,
@@ -66,7 +67,6 @@ import {
   Assignments,
   Audit,
   Automations,
-  BuiltinAgents,
   Catalog,
   Connections,
   ContextHealth,
@@ -1406,7 +1406,7 @@ function Console({
                       </Page>
                     ))}
                   {route.page === "agent-store" && (
-                    <BuiltinAgents canWrite={can("agents:write")} onChanged={loadAgents} />
+                    <AgentStore canWrite={can("agents:write")} onChanged={loadAgents} />
                   )}
                   {route.page === "agent-network" &&
                     (can("runs:read") ? (

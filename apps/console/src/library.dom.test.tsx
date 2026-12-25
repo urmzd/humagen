@@ -238,7 +238,9 @@ test("memory promotion selects an existing note and never copies private provena
   });
   render(<MemoryLibrary />);
   fireEvent.click(await screen.findByText(note.text));
-  fireEvent.click(screen.getByText(defaultCopy.memoryLibrary.promote, { selector: "summary" }));
+  fireEvent.click(
+    screen.getByText(defaultCopy.memoryLibrary.promote, { selector: "summary span" }),
+  );
   fireEvent.click(screen.getByRole("button", { name: defaultCopy.memoryLibrary.promote }));
   await screen.findByText(defaultCopy.memoryLibrary.promotionSaved);
   assert.equal(net.seen.filter((r) => r.method === "POST").length, 1);

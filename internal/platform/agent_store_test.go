@@ -513,7 +513,7 @@ func TestTheStoreKeepsToPermissionsAndNamesTheWorkspaceOwns(t *testing.T) {
 func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 	p := shipping(t, platform.Config{})
 	_, err := p.Invoke(t.Context(), wire.NewEvent(wire.Raise{ID: "ask-writer", Tenant: tenant, Agent: platform.BuiltinWriter, Origin: "api", Text: "Write a report"}))
-	if !errors.Is(err, platform.ErrNotAvailable) || !strings.Contains(err.Error(), "@writer is not installed: add it from Built-in") {
+	if !errors.Is(err, platform.ErrNotAvailable) || !strings.Contains(err.Error(), "@writer is not installed: add it from the Agent Store") {
 		t.Fatalf("a run for an uninstalled writer = %v", err)
 	}
 	_, err = p.Invoke(t.Context(), wire.NewEvent(wire.Raise{ID: "scheduled", Tenant: tenant, Agent: platform.BuiltinAnalyst, Origin: "cron", At: time.Now(), Text: "Recap", Context: map[string]string{wire.MetaCronSchedule: "weekly-recap"}}))
@@ -525,11 +525,11 @@ func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.ContainsFunc(all, func(a alerts.Alert) bool {
-		return strings.Contains(a.Title, "weekly-recap could not start: @analyst is not installed: add it from Built-in")
+		return strings.Contains(a.Title, "weekly-recap could not start: @analyst is not installed: add it from the Agent Store")
 	}) {
 		t.Fatalf("no alert says what to install: %+v", all)
 	}
-	if why := p.NotInstalled(t.Context(), tenant, "humagen-analyst"); !strings.Contains(why, "add it from Built-in") {
+	if why := p.NotInstalled(t.Context(), tenant, "humagen-analyst"); !strings.Contains(why, "add it from the Agent Store") {
 		t.Fatalf("an old handle = %q", why)
 	}
 	if why := p.NotInstalled(t.Context(), tenant, "someone-else"); why != "" {
@@ -540,7 +540,7 @@ func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 	if err := p.Evals.Put(tenant, suite, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.StartEval(t.Context(), tenant, suite.Name, "ada"); !errors.Is(err, wire.ErrNotFound) || !strings.Contains(err.Error(), "add it from Built-in") {
+	if _, err := p.StartEval(t.Context(), tenant, suite.Name, "ada"); !errors.Is(err, wire.ErrNotFound) || !strings.Contains(err.Error(), "add it from the Agent Store") {
 		t.Fatalf("an eval of an uninstalled writer = %v", err)
 	}
 	install(t, p, tenant, platform.BuiltinPackage)
@@ -555,7 +555,7 @@ func TestAStoreAgentNotInstalledIsRefusedSayingWhatToInstall(t *testing.T) {
 // both work once the package is installed.
 func TestAMentionOrACallOfAnUninstalledStoreAgentSaysWhatToInstall(t *testing.T) {
 	p := shipping(t, platform.Config{})
-	const hint = "@writer is not installed: add it from Built-in"
+	const hint = "@writer is not installed: add it from the Agent Store"
 	first := startThread(t, p, operator, platform.ThreadInput{Text: "@writer draft the launch plan, with @nobody-here"})
 	var told, noOne bool
 	for _, mn := range first.Refused {
@@ -632,6 +632,13 @@ func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 		want := []string{}
 		if a.Name == platform.BuiltinCoder {
 			want = []string{platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer}
+		}
+		if len(a.ToolEffects) != len(a.Tools) || a.ToolEffects[platform.ToolFileRead] != platform.ToolReads || a.ToolEffects["github_read_file"] != platform.ToolReads {
+			t.Errorf("%s says its tools do %v", a.Name, a.ToolEffects)
+		}
+		if e := a.ToolEffects; a.Name == platform.BuiltinCoder &&
+			(e[platform.ToolShell] != platform.ToolDestructive || e[platform.ToolGitHubPushPR] != platform.ToolDestructive || e[platform.ToolFileWrite] != platform.ToolWrites || e[platform.ToolUseSkill] != platform.ToolWrites) {
+			t.Errorf("coder says its tools do %v", e)
 		}
 		if a.Access.Spawn == nil || !slices.Equal(a.Access.Spawn, want) {
 			t.Errorf("%s may call %v, want %v", a.Name, a.Access.Spawn, want)
@@ -733,7 +740,7 @@ func TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents(t *testing.T) {
 		t.Fatalf("remove = %+v, %v", removed, err)
 	}
 	why := p.NotInstalled(t.Context(), tenant, platform.BuiltinCodeReviewer)
-	if !strings.Contains(why, "@coder reviews code now; @coder is not installed: add it from Built-in") {
+	if !strings.Contains(why, "@coder reviews code now; @coder is not installed: add it from the Agent Store") {
 		t.Fatalf("code-reviewer is not installed: %q", why)
 	}
 	back, err := p.InstallPackage(t.Context(), installer, "core")
@@ -769,7 +776,7 @@ func TestAnOldPackNameInstallsBuiltinAndRemovesNothing(t *testing.T) {
 func TestEachMissingAgentSaysWhatInstallingGives(t *testing.T) {
 	p := shipping(t, platform.Config{})
 	for _, name := range allAgents {
-		if why := p.NotInstalled(t.Context(), tenant, name); !strings.Contains(why, "add it from Built-in to ") {
+		if why := p.NotInstalled(t.Context(), tenant, name); !strings.Contains(why, "add it from the Agent Store to ") {
 			t.Errorf("%s: %q", name, why)
 		}
 	}

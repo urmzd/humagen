@@ -17,6 +17,7 @@ import type {
 import { api, call, projectPath } from "./api.ts";
 import { availableOf } from "./availability.ts";
 import { agentShown } from "./branding.ts";
+import { Fold } from "./Fold.tsx";
 import { ago } from "./format.ts";
 import { href } from "./route.ts";
 import { AgentMark, Empty, Problem, SkeletonRows } from "./ui.tsx";
@@ -359,12 +360,13 @@ export function ProjectActionItems({
       {page && page.items.length === 0 && <Empty inline title={words.empty} />}
       {open.length > 0 && renderItems(open)}
       {completed.length > 0 && (
-        <details className="text-aui-sm text-aui-muted">
-          <summary className="cursor-pointer py-2">
-            {words.completed} ({completed.length})
-          </summary>
+        <Fold
+          label={`${words.completed} (${completed.length})`}
+          className="text-aui-sm text-aui-muted"
+          summaryClassName="text-aui-muted"
+        >
           {renderItems(completed)}
-        </details>
+        </Fold>
       )}
       {page?.next && (
         <Button variant="ghost" size="sm" onClick={addPage} disabled={loadingMore}>

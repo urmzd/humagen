@@ -64,6 +64,14 @@ const fix: Record<string, string> = {
   "raw selects":
     "Use `NativeSelect` from @humagen/renderweb/ui/native-select for a form field, `Menu` for a toolbar choice (DES-167).",
   "hand-built choice groups": "One of a few choices is `Segmented` from ui.tsx (DES-168).",
+  "folds drawn by hand":
+    "What opens in place is `Fold` from Fold.tsx, which ends in Show or Hide and has no arrow. Write a short fact out instead (DES-196).",
+  "controls drawn as captions":
+    "A control looks like something to press at rest, not only under a pointer: `button` or `primary` for a row's verb, `textAction` for a way back or See All (DES-196).",
+  "tool names in a run":
+    "A list of tools is `ToolPills`: pills in words, grouped by what each can do (DES-198).",
+  "down arrows":
+    "A control has no arrow beside its words: a fold is `Fold`, a row that opens in place ends in `SetupRow`'s button, a menu's button is its words alone (DES-096, DES-196).",
 };
 
 // Files another change owns while this one lands; each moves in a follow-up.
@@ -231,10 +239,72 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "buttons with a shape of their own",
     /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
-    147,
+    141,
     "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
   );
 });
+
+test("what opens in place says Show or Hide, and has no arrow", () => {
+  const transcript = "a step of the transcript, whose activity folds are a design of their own";
+  onlyAllowed("folds drawn by hand", count(/<details\b/), {
+    "Fold.tsx": { n: 1, why: "the one fold" },
+    "ResponseActivity.tsx": { n: 4, why: transcript },
+    "humanActivity.tsx": { n: 2, why: transcript },
+    "SessionSections.tsx": { n: 1, why: "an agent's part of a session, in the Details pane" },
+  });
+  onlyAllowed("down arrows", count(/<ChevronDownIcon\b|[▸▾▼]/), DOWN_ARROWS);
+});
+
+test("a control never looks like a caption, and a list of tools is never a run of names", () => {
+  // Muted words that only light up under a pointer: no line, no box, no fill.
+  onlyAllowed(
+    "controls drawn as captions",
+    count(
+      /["`](?=[^"`\n]*\btext-aui-muted\b)(?=[^"`\n]*\bhover:text-aui-fg\b)(?![^"`\n]*(?:underline|hover:bg-|\bbg-|\bborder\b|border-b|\bsize-\d|composerIconControl))[^"`\n]+["`]/,
+    ),
+    CAPTIONS,
+  );
+  onlyAllowed("tool names in a run", count(/\btools\b[^\n;]*\.join\(", "\)/), {});
+});
+
+test("a store's things are StoreRow, and neither store has a fold or a tab", () => {
+  const text = (file: string) => sources.find((s) => s.file === file)?.text ?? "";
+  for (const file of ["AgentStore.tsx", "Connections.tsx"])
+    assert.match(text(file), /<StoreRow\b/, `${file} draws its own rows. Use StoreRow (DES-197).`);
+  for (const file of ["AgentStore.tsx", "Connections.tsx", "StoreRow.tsx"])
+    assert.doesNotMatch(
+      text(file),
+      /<Fold\b|<details\b|<SplitButton\b/,
+      `${file} hides something behind an arrow or a fold. A row's details are its drawer (DES-197).`,
+    );
+  assert.doesNotMatch(
+    text("workspace-navigation.ts").match(/if \(hub === "customize"\) \{[\s\S]*?\n {2}\}/)?.[0] ??
+      "",
+    /agent-store/,
+    "the Agent Store is opened from Agents and has no tab (DES-197)",
+  );
+});
+
+/** Muted words that are pressed and may stay so: a path, a tab, and what the transcript draws. */
+const CAPTIONS: Record<string, { n: number; why: string }> = {
+  "HomeDecisions.tsx": { n: 1, why: "a heading that is a link, with a right arrow to its page" },
+  "Limits.tsx": { n: 1, why: "a fold's name, beside its Show button" },
+  "Projects.tsx": { n: 1, why: "the first part of a path" },
+  "ResponseActivity.tsx": { n: 3, why: "a step of the transcript" },
+  "Room.tsx": { n: 1, why: "a step of the transcript" },
+  "Workspace.tsx": { n: 1, why: "the first part of a path" },
+  "ui.tsx": { n: 1, why: "the first part of a page's path" },
+};
+
+/** Where an arrow still points down, and why each stays. None is on a page a person sets things up on. */
+const DOWN_ARROWS: Record<string, { n: number; why: string }> = {
+  "Sidebar.tsx": {
+    n: 1,
+    why: "Recent folds its list; the owner decides whether it keeps its mark",
+  },
+  "SessionSections.tsx": { n: 2, why: "a session's parts, in the Details pane" },
+  "WorkbenchChanges.tsx": { n: 1, why: "a file of a change opens, as in a file tree" },
+};
 
 /**
  * The muted paragraphs the empty-state check still finds, and why each one

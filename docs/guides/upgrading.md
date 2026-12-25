@@ -1,5 +1,20 @@
 # Upgrading
 
+## Built-in is the Agent Store
+
+The console's Built-in page is the **Agent Store**. It opens from Agents, beside
+New Agent, and is no longer a tab under Customize. Its address is still
+`/agent-store`, and `humagenctl builtin` and the API are unchanged.
+
+- A log line or a message that says to add an agent now says "add it from the
+  Agent Store" in place of "add it from Built-in". Change an alert or a script
+  that matches the old words.
+- `StoreAgent` in the API has a new required field, `tool_effects`: `read`,
+  `write` or `destructive` for each of `tools`.
+- `agentStore.details`, `agentStore.lede`, `agentStore.tools` and
+  `getStarted.lede` are gone from the console. The server still starts with
+  them in `branding.copy`, and their words are not shown.
+
 ## Each Slack channel and GitHub repository gets a project
 
 A message in a Slack channel or on a GitHub repository that nobody linked to a
@@ -30,8 +45,9 @@ Slack app answered in channels without keeping anything. See
 
 ## Built-in agents
 
-The agent store is now one list, **Built-in**, and a workspace has the built-in
-agents someone chose. Workspaces you already have keep every agent they have.
+The **Agent Store**, opened from Agents, lists them all, and a workspace has the
+built-in agents someone chose. Workspaces you already have keep every agent they
+have.
 
 - **A new workspace starts with no agents.** After a model provider, Get Started
   asks for one: the built-in coordinator, `humagen`, or an agent of your own.

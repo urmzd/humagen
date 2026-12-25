@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, MonitorIcon, MoonIcon, SunIcon } from "@humagen/renderweb";
+import { MonitorIcon, MoonIcon, SunIcon } from "@humagen/renderweb";
 import { Input } from "@humagen/renderweb/ui/input";
 import { Switch as SettingSwitch } from "@humagen/renderweb/ui/switch";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import { BillingSettings } from "./Billing.tsx";
 import { BrandingSettings } from "./BrandingSettings.tsx";
 import { DeletionQueue } from "./DeletionQueue.tsx";
 import { EventSettings } from "./EventSettings.tsx";
+import { Fold } from "./Fold.tsx";
 import { ImageSettings } from "./ImageSettings.tsx";
 import { PersonalMemorySettings } from "./MemorySettings.tsx";
 import { ModelProviderSettings } from "./ModelProviders.tsx";
@@ -334,21 +335,13 @@ export function Settings({
                   )}
                 </dl>
                 {me.permissions.length > 0 && (
-                  <details className="group/permissions border-t border-aui-border">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-sm py-2 text-aui-sm text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
-                      Permissions
-                      <ChevronRightIcon
-                        size={16}
-                        aria-hidden
-                        className="text-aui-muted transition-transform group-open/permissions:rotate-90"
-                      />
-                    </summary>
+                  <Fold label="Permissions" spread className="border-t border-aui-border pt-1">
                     <ul className="grid gap-x-6 gap-y-1 pb-2 text-aui-sm text-aui-muted sm:grid-cols-2">
                       {[...new Set(me.permissions.map((p) => doing[p] ?? p))].map((label) => (
                         <li key={label}>{label}</li>
                       ))}
                     </ul>
-                  </details>
+                  </Fold>
                 )}
               </section>
             </>

@@ -46,7 +46,9 @@ var ErrStoreConflict = errors.New("platform: store conflict")
 var builtinWas = []string{"core", "review", "code"}
 
 const (
-	builtinTitle       = "Built-in"
+	builtinTitle = "Built-in"
+	// storeTitle is the console's page that adds and removes them.
+	storeTitle         = "Agent Store"
 	builtinDescription = "Humagen's own agents: a coordinator that answers and brings in the others, helpers that keep the workspace in order, and agents for writing, analysis, code and reviews."
 )
 
@@ -74,7 +76,7 @@ func (p *Platform) builtinPart(agent string) string {
 	return PartOptional
 }
 
-// gives completes "add it from Built-in to ...", for an agent by the name it
+// gives completes "add it from the Agent Store to ...", for an agent by the name it
 // has now.
 func (p *Platform) gives(agent string) string {
 	switch agent {
@@ -149,6 +151,8 @@ type StoreAgent struct {
 	// Tools are the tools it is granted, as its spec names them. A tool
 	// group is one name (wire.MCPGroupPrefix).
 	Tools []string `json:"tools"`
+	// ToolEffects is what each of Tools does, by its name.
+	ToolEffects map[string]ToolEffect `json:"tool_effects"`
 	// Access.Spawn names the agents it may call.
 	Access wire.Access `json:"access"`
 	// Connectors are the surfaces whose connection its tools act through
@@ -157,6 +161,42 @@ type StoreAgent struct {
 	Connectors []string `json:"connectors"`
 	// ToolServers are the tool servers its tool groups name, sorted.
 	ToolServers []string `json:"tool_servers"`
+}
+
+// ToolEffect is what a tool can do, in the one word a list of tools is
+// grouped by.
+type ToolEffect string
+
+const (
+	// ToolReads only reads: a call changes nothing.
+	ToolReads ToolEffect = "read"
+	// ToolWrites creates or changes something.
+	ToolWrites ToolEffect = "write"
+	// ToolDestructive can change what a later call cannot put back: it runs
+	// commands, or acts outside the workspace.
+	ToolDestructive ToolEffect = "destructive"
+)
+
+// toolEffect is what the tool an agent is granted as name does, as the
+// registry declares it (SystemTool.ReadOnly, SystemTool.Destructive), never
+// read from its name. A tool group is what its grant admits, and a tool the
+// registry does not hold is one that writes, so nothing is called safer than
+// it is known to be.
+func (p *Platform) toolEffect(name string) ToolEffect {
+	if g, ok, err := wire.ParseMCPGrant(name); ok {
+		if err == nil && !g.Write {
+			return ToolReads
+		}
+		return ToolWrites
+	}
+	t, _ := p.runTool(name)
+	switch {
+	case t.Destructive:
+		return ToolDestructive
+	case t.ReadOnly:
+		return ToolReads
+	}
+	return ToolWrites
 }
 
 // StoreInstall is what installing a package did.
@@ -222,6 +262,9 @@ func (p *Platform) packageVersion() string {
 func (p *Platform) storeAgent(ctx context.Context, tenant string, spec wire.AgentSpec) (StoreAgent, wire.Revision, error) {
 	a := StoreAgent{Name: spec.Name, Description: spec.Description, Part: p.builtinPart(spec.Name)}
 	a.uses(spec)
+	for _, tool := range a.Tools {
+		a.ToolEffects[tool] = p.toolEffect(tool)
+	}
 	have, err := p.Catalog().Get(ctx, tenant, spec.Name, 0)
 	switch {
 	case errors.Is(err, wire.ErrNotFound):
@@ -252,6 +295,7 @@ func (a *StoreAgent) uses(spec wire.AgentSpec) {
 	a.Provider, a.Model = spec.Provider, spec.Model
 	a.Fallbacks = append([]wire.ModelRef{}, spec.Fallbacks...)
 	a.Tools = append([]string{}, spec.Tools...)
+	a.ToolEffects = make(map[string]ToolEffect, len(spec.Tools))
 	a.Access = wire.Access{Spawn: append([]string{}, spec.Access.Spawn...)}
 	a.Connectors, a.ToolServers = []string{}, []string{}
 	for _, tool := range spec.Tools {
@@ -613,7 +657,7 @@ func (p *Platform) retireAgent(ctx context.Context, tenant, name string, rev int
 }
 
 // NotInstalled says what to install for one of the platform's agents that
-// tenant does not have: "@coder is not installed: add it from Built-in to
+// tenant does not have: "@coder is not installed: add it from the Agent Store to
 // write, test and review code". It is "" for any other agent, and for one
 // the workspace has. Admission asks it of every run, so any other agent is
 // told apart without a read.
@@ -647,7 +691,7 @@ func (p *Platform) NotInstalled(ctx context.Context, tenant, agent string) strin
 			return fmt.Sprintf("@%s is not in this workspace: it is @%s here", name, other)
 		}
 	}
-	return fmt.Sprintf("@%s is not installed: add it from %s %s", name, builtinTitle, p.gives(current))
+	return fmt.Sprintf("@%s is not installed: add it from the %s %s", name, storeTitle, p.gives(current))
 }
 
 // notInstalledFor is the NotInstalled line for a message, for the entry

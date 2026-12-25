@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { BuiltinAgents } from "./BuiltinAgents.tsx";
+import { AgentStore } from "./AgentStore.tsx";
 import { builtinPackage, having } from "./builtin.fixtures.ts";
 import type { StoreAgent, StorePackage } from "./builtin.ts";
 import { PARTS } from "./builtin.ts";
@@ -10,6 +10,7 @@ import { builtinAgent } from "./builtinNames.ts";
 import { stubFetch } from "./dom.ts";
 
 const words = defaultCopy.agentStore;
+const { toolEffects } = defaultCopy.agentSetup;
 const INSTALL = "POST /api/v1/store/packages/built-in/install";
 const REMOVE = "DELETE /api/v1/store/packages/built-in";
 
@@ -45,23 +46,32 @@ function server(
 }
 
 const started = ["humagen", "approver", "housekeeper"];
+const open = (props: Partial<Parameters<typeof AgentStore>[0]> = {}) =>
+  render(<AgentStore canWrite {...props} />);
 const row = (name: string) => {
-  const el = document.querySelector(`[data-agent="${name}"]`);
+  const el = document.querySelector(`[data-store-item="${name}"]`);
   assert.ok(el, `@${name} is listed`);
   return el as HTMLElement;
+};
+/** Opens a row's ⋮ and presses one of its items, by the name people see the agent by. */
+const choose = (shown: string, item: string) => {
+  fireEvent.click(screen.getByRole("button", { name: `More for ${shown}` }));
+  fireEvent.click(screen.getByRole("menuitem", { name: item }));
 };
 /** The changes asked for, each with its query. */
 const asked = () => net?.seen.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.path}`);
 
-test("Built-in: every agent in one list, by what it is for, and none is there until it is added", async () => {
+test("Agent Store: every agent in one list, by what it is for, and none is there until it is added", async () => {
   server(builtinPackage());
-  render(<BuiltinAgents canWrite />);
+  open();
   assert.ok(await screen.findByText(words.count(0, 10)));
   assert.ok(screen.getByRole("heading", { level: 1, name: words.title }));
   const parts = Object.fromEntries(
     [...document.querySelectorAll<HTMLElement>("[data-part]")].map((section) => [
       section.dataset.part,
-      [...section.querySelectorAll<HTMLElement>("[data-agent]")].map((li) => li.dataset.agent),
+      [...section.querySelectorAll<HTMLElement>("[data-store-item]")].map(
+        (li) => li.dataset.storeItem,
+      ),
     ]),
   );
   assert.deepEqual(Object.keys(parts), [...PARTS]);
@@ -75,21 +85,19 @@ test("Built-in: every agent in one list, by what it is for, and none is there un
     ),
   );
   assert.equal(within(row("humagen")).queryByText(/Comes with/), null);
-  assert.match(row("writer").textContent ?? "", /file_write, file_read/);
   assert.deepEqual(asked(), [], "nothing is added by opening the page");
 });
 
-test("Built-in: one agent is added and removed by itself, and the agents are read again", async () => {
+test("Agent Store: one agent is added and removed by itself, and the agents are read again", async () => {
   let changed = 0;
   server(having(builtinPackage(), started));
-  render(<BuiltinAgents canWrite onChanged={() => changed++} />);
+  open({ onChanged: () => changed++ });
   fireEvent.click(await screen.findByRole("button", { name: words.addNamed("Writer") }));
   assert.ok(await screen.findByText(words.addedNote(["Writer"])));
   assert.equal(changed, 1);
-  const link = within(row("writer")).getByRole("link", { name: "Writer" });
-  assert.match(link.getAttribute("href") ?? "", /^\/agents\/writer/);
+  assert.ok(within(row("writer")).getByText(words.added));
 
-  fireEvent.click(screen.getByRole("button", { name: words.removeNamed("Writer") }));
+  choose("Writer", words.remove);
   assert.ok(screen.getByText(words.removeQuestion("Writer", false)));
   assert.deepEqual(asked(), [`${INSTALL}?agent=writer`], "it is asked first");
   fireEvent.click(within(row("writer")).getByRole("button", { name: words.remove }));
@@ -99,16 +107,16 @@ test("Built-in: one agent is added and removed by itself, and the agents are rea
   assert.deepEqual(asked(), [`${INSTALL}?agent=writer`, `${REMOVE}?agent=writer`]);
 });
 
-test("Built-in: Add All adds the rest in one request that names none", async () => {
+test("Agent Store: Add All adds the rest in one request that names none", async () => {
   server(having(builtinPackage(), started));
-  render(<BuiltinAgents canWrite />);
+  open();
   fireEvent.click(await screen.findByRole("button", { name: words.addAll }));
   await waitFor(() => assert.equal(screen.queryByRole("button", { name: words.addAll }), null));
   assert.equal(document.querySelectorAll('[aria-label^="Add "]').length, 0);
   assert.deepEqual(asked(), [INSTALL]);
 });
 
-test("Built-in: removing an agent changed here says so, and removes it all the same", async () => {
+test("Agent Store: removing an agent changed here says so, and removes it all the same", async () => {
   let forced: string | null = null;
   const start = having(builtinPackage(), started, { housekeeper: { customized: true } });
   server(start, {
@@ -117,21 +125,22 @@ test("Built-in: removing an agent changed here says so, and removes it all the s
       return { package: start, retired: ["housekeeper"], customized: ["housekeeper"] };
     },
   });
-  render(<BuiltinAgents canWrite />);
-  fireEvent.click(await screen.findByRole("button", { name: words.removeNamed("Housekeeper") }));
+  open();
+  await screen.findByRole("button", { name: "Housekeeper" });
+  choose("Housekeeper", words.remove);
   assert.ok(within(row("housekeeper")).getByText(words.changed));
   assert.ok(screen.getByText(words.removeQuestion("Housekeeper", true)));
   fireEvent.click(within(row("housekeeper")).getByRole("button", { name: words.remove }));
   await waitFor(() => assert.equal(forced, "true"));
 });
 
-test("Built-in: a taken name and an agent no model can run say why, and cannot be added", async () => {
+test("Agent Store: a taken name and an agent no model can run say why, and cannot be added", async () => {
   const held: Record<string, Partial<StoreAgent>> = {
     writer: { taken: true },
     analyst: { model_issue: "No configured model can use tools." },
   };
   server(having(builtinPackage(), started, held));
-  render(<BuiltinAgents canWrite />);
+  open();
   await screen.findByRole("button", { name: words.addNamed("Coder") });
   assert.ok(within(row("writer")).getByText(words.nameTaken));
   assert.ok(within(row("writer")).getByText(words.taken));
@@ -141,7 +150,7 @@ test("Built-in: a taken name and an agent no model can run say why, and cannot b
   assert.equal(screen.queryByRole("button", { name: words.addNamed("Analyst") }), null);
 });
 
-test("Built-in: a refusal is said, and the list is read again", async () => {
+test("Agent Store: a refusal is said, and the list is read again", async () => {
   server(having(builtinPackage(), started), {
     [INSTALL]: () =>
       new Response(JSON.stringify({ error: "@writer is one of this workspace's own agents" }), {
@@ -149,22 +158,60 @@ test("Built-in: a refusal is said, and the list is read again", async () => {
         headers: { "content-type": "application/json" },
       }),
   });
-  render(<BuiltinAgents canWrite />);
+  open();
   fireEvent.click(await screen.findByRole("button", { name: words.addNamed("Writer") }));
   assert.ok(await screen.findByText(/@writer is one of this workspace's own agents/));
   await waitFor(() => assert.equal(net?.seen.filter((r) => r.method === "GET").length, 2));
 });
 
-test("Built-in: who may not write agents reads the list, and a server with none says so", async () => {
+test("Agent Store: who may not write agents reads the list, and a server with none says so", async () => {
   server(having(builtinPackage(), started));
-  render(<BuiltinAgents canWrite={false} />);
+  open({ canWrite: false });
   assert.ok(await screen.findByText(words.count(3, 10)));
-  assert.equal(screen.queryAllByRole("button").length, 0);
+  assert.equal(screen.queryByRole("button", { name: /^Add/ }), null);
+  fireEvent.click(screen.getByRole("button", { name: "More for Approver" }));
+  assert.deepEqual(
+    screen.getAllByRole("menuitem").map((item) => item.textContent),
+    [words.openAgent],
+    "it may be opened, not removed",
+  );
   cleanup();
   net?.restore();
   net = stubFetch({ "GET /api/v1/store/packages": () => ({ packages: [] }) });
-  render(<BuiltinAgents canWrite />);
+  open();
   assert.ok(await screen.findByText(words.empty));
+});
+
+test("Agent Store: a row opens the agent's details, with its model and tools written out", async () => {
+  server(having(builtinPackage(), started));
+  open();
+  await screen.findByRole("button", { name: words.addNamed("Writer") });
+  assert.doesNotMatch(row("writer").textContent ?? "", /file_write/, "the row leaves tools out");
+  fireEvent.click(within(row("writer")).getByRole("button", { name: "Writer" }));
+  const details = within(await screen.findByRole("dialog", { name: "Writer" }));
+  assert.ok(details.getByText("@writer"));
+  assert.ok(details.getByText(/anthropic \/ claude-sonnet-5-5, then openai/));
+  // Its tools are named in words, under what each can do, as the platform says.
+  const can = (effect: "read" | "write") =>
+    within(details.getByRole("region", { name: toolEffects[effect].title }));
+  assert.ok(can("read").getByText("Read Files"));
+  assert.ok(can("write").getByText("Write Files"));
+  assert.equal(details.queryByRole("region", { name: toolEffects.destructive.title }), null);
+  assert.equal(details.queryByText(/file_write/), null, "no raw tool name");
+  assert.equal(document.querySelector("details, summary"), null, "nothing is folded");
+  // Added from its details, it is then opened from them.
+  fireEvent.click(details.getByRole("button", { name: words.add }));
+  fireEvent.click(await details.findByRole("link", { name: words.openAgent }));
+  assert.equal(window.location.pathname, "/agents/writer");
+  assert.deepEqual(asked(), [`${INSTALL}?agent=writer`]);
+});
+
+test("Agent Store: it is a page under Agents, with a way back and no line of explanation", async () => {
+  server(having(builtinPackage(), started));
+  open();
+  await screen.findByText(words.count(3, 10));
+  fireEvent.click(screen.getByRole("button", { name: defaultCopy.navigation.agents }));
+  assert.equal(window.location.pathname, "/agents");
 });
 
 test("a workspace from before the rename has its built-in agents under their former names", () => {

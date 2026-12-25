@@ -132,12 +132,12 @@ const TABBED: readonly Route["page"][] = [
   "customize",
   "automations",
   "schedules",
-  "agent-store",
 ];
 
 export function workspaceHub(route: Route): WorkspaceHub | null {
   if (settingsPageLabel(route)) return null;
-  // What shapes the agents is one place, as tabs: Agents, Skills, Automations and Built-in.
+  // What shapes the agents is one place, as tabs: Agents, Skills and Automations. The
+  // Agent Store is opened from Agents, so it is lit with them and has no tab (DES-197).
   if (route.page === "customize")
     return route.section === "agents" || route.section === "skills" ? "customize" : null;
   if (route.page === "library") return route.section === "skills" ? "customize" : null;
@@ -186,7 +186,6 @@ export function hubTabs(
           at === "automations" || at === "schedules",
           can("schedules:read"),
         ],
-        [nav.store, { page: "agent-store" }, at === "agent-store", can("agents:read")],
       ] as [string, Route, boolean, boolean][]
     )
       .filter(([, , , visible]) => visible)

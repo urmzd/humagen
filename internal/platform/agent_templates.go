@@ -223,7 +223,7 @@ func (p *Platform) RetireAgent(ctx context.Context, who auth.Principal, name str
 }
 
 // retirable refuses an agent a person may pause but not retire: a built-in
-// one (removed from Built-in, which may add it again) and one the platform
+// one (removed in the Agent Store, which may add it again) and one the platform
 // file declares (written again at every start).
 func (p *Platform) retirable(ctx context.Context, tenant string, have wire.Revision) error {
 	name := have.Spec.Name
@@ -233,7 +233,7 @@ func (p *Platform) retirable(ctx context.Context, tenant string, have wire.Revis
 	}
 	switch {
 	case owns:
-		return fmt.Errorf("%w: @%s is one of the %s agents; pause it, or remove it from %s", ErrAgentProtected, name, builtinTitle, builtinTitle)
+		return fmt.Errorf("%w: @%s is one of the %s agents; pause it, or remove it in the %s", ErrAgentProtected, name, builtinTitle, storeTitle)
 	case p.fileDeclares(tenant, name):
 		return fmt.Errorf("%w: @%s is declared in the platform file; remove it there", ErrAgentProtected, name)
 	}

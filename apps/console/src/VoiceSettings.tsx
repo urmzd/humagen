@@ -4,6 +4,7 @@ import { NativeSelect } from "@humagen/renderweb/ui/native-select";
 import { Switch } from "@humagen/renderweb/ui/switch";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, call, type VoiceKindName } from "./api.ts";
+import { Fold } from "./Fold.tsx";
 import { button, card, field, Label, Problem, primary } from "./ui.tsx";
 import { forgetVoiceSettings } from "./useVoiceNotes.ts";
 import { dollarsToMicros, microsToDollars } from "./voicePrice.ts";
@@ -267,7 +268,7 @@ export function VoiceSettings({ canEdit }: { canEdit: boolean }) {
                         {words.replaces(kindName(current.kind))}
                       </span>
                     )}
-                    <button type="button" className={primary} onClick={() => setEditing(k.kind)}>
+                    <button type="button" className={button} onClick={() => setEditing(k.kind)}>
                       {words.setUp}
                     </button>
                   </span>
@@ -428,8 +429,7 @@ function VoiceForm({
           <Switch type="button" aria-label={words.live} checked={live} onCheckedChange={setLive} />
         </div>
       )}
-      <details className="flex min-w-0 flex-col gap-3">
-        <summary className="cursor-pointer text-aui-sm text-aui-muted">{words.more}</summary>
+      <Fold label={words.more}>
         <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
           <Label text={words.hearModel}>
             <input
@@ -470,7 +470,7 @@ function VoiceForm({
             />
           </Label>
         </div>
-      </details>
+      </Fold>
       <Problem message={problem} />
       <div className="flex items-center gap-2">
         <button type="button" className={button} onClick={onCancel}>

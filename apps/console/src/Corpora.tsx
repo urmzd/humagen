@@ -55,6 +55,7 @@ import {
   titleOf,
   unfiledSources,
 } from "./corpora.ts";
+import { Fold } from "./Fold.tsx";
 import {
   corpusFreshness,
   freshnessTone,
@@ -83,6 +84,7 @@ import {
   rows,
   SkeletonRows,
   Switch,
+  textAction,
 } from "./ui.tsx";
 
 const words = defaultCopy.corpora;
@@ -1471,13 +1473,13 @@ function AddSource({
   const back = (
     <button
       type="button"
-      className="inline-flex min-h-6 items-center self-start rounded-aui text-aui-xs text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+      className={`${textAction} self-start`}
       onClick={() => {
         setStep(null);
         setProblem(null);
       }}
     >
-      ‹ {words.add.back}
+      {words.add.back}
     </button>
   );
   const login = step && typeof step === "object" ? step.login : null;
@@ -2387,8 +2389,7 @@ function TypesTab({
         </section>
       )}
       {owner && (
-        <details className="min-w-0 rounded-aui border border-aui-border p-3">
-          <summary className="cursor-pointer text-aui-sm text-aui-fg">{tw.editJson}</summary>
+        <Fold label={tw.editJson} spread className="rounded-aui border border-aui-border px-3 py-2">
           <form
             aria-label={tw.editJson}
             className="flex min-w-0 flex-col gap-3 pt-3"
@@ -2408,7 +2409,7 @@ function TypesTab({
               </button>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
     </div>
   );

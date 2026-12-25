@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { PersonContext, PersonContextInput } from "./api.ts";
 import { stubFetch } from "./dom.ts";
 import { YourToolServers } from "./ToolServers.tsx";
@@ -145,8 +145,8 @@ test("an existing server's changed list is reviewed before a new snapshot is sav
   });
   render(<YourToolServers references={starts} />);
   fireEvent.click(await screen.findByRole("button", { name: "Review Tools" }));
-  assert.ok(await screen.findByText("delete_note"));
-  assert.ok(screen.getByText("Write, approval required"));
+  const writes = within(await screen.findByRole("region", { name: "Can write" }));
+  assert.ok(writes.getByText("delete_note"), "by its own name, which is what is approved");
   assert.ok(!net.seen.some((r) => r.method === "PUT"));
   fireEvent.click(screen.getByRole("button", { name: "Approve Tool List" }));
   await waitFor(() => assert.equal(net?.seen.filter((r) => r.method === "PUT").length, 1));

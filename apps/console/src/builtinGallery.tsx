@@ -3,14 +3,14 @@ import { createRoot } from "react-dom/client";
 import "@humagen/renderweb/fonts.css";
 import "./styles.css";
 import { defaultCopy } from "@humagen/components";
-import { type BuiltinActions, BuiltinList } from "./BuiltinAgents.tsx";
+import { AgentStoreList, type StoreActions } from "./AgentStore.tsx";
 import { agentShown } from "./branding.ts";
 import { builtinPackage, having } from "./builtin.fixtures.ts";
 import { bringsWith, type StoreAgent, type StorePackage } from "./builtin.ts";
 import { Problem, Segmented, SkeletonRows, setAgentHues } from "./ui.tsx";
 
 /**
- * Every state of the Built-in page, drawn from props alone. Open
+ * Every state of the Agent Store, drawn from props alone. Open
  * /builtin-gallery.html on the dev server; add `?story=<id>` for one story on
  * its own. It calls nothing on the platform and is not part of the built
  * console.
@@ -25,7 +25,7 @@ setAgentHues(
 function Listed({ start, canWrite = true }: { start: StorePackage; canWrite?: boolean }) {
   const [pkg, setPkg] = useState(start);
   const [note, setNote] = useState("");
-  const actions: BuiltinActions = {
+  const actions: StoreActions = {
     canWrite,
     onAdd: (agent?: StoreAgent) => {
       const names = agent && [agent, ...bringsWith(pkg, agent)].map((a) => a.name);
@@ -36,8 +36,9 @@ function Listed({ start, canWrite = true }: { start: StorePackage; canWrite?: bo
       setPkg(having(pkg, [], { [agent.name]: { installed: false, customized: false } }));
       setNote(words.removedNote([agentShown(agent.name)]));
     },
+    onOpenAgent: () => {},
   };
-  return <BuiltinList pkg={pkg} actions={actions} note={note} />;
+  return <AgentStoreList pkg={pkg} actions={actions} note={note} />;
 }
 
 const started = ["humagen", "approver", "housekeeper"];
