@@ -13,6 +13,7 @@ with the same status, and it does not change.
 |------|--------|-------|
 | <a id="account_claimed"></a>`account_claimed` | `409` | The account is linked to another person in this workspace. They must disconnect it first. |
 | <a id="account_refused"></a>`account_refused` | `409` | The account cannot be linked. `detail` says why. |
+| <a id="admin_required"></a>`admin_required` | `403` | Only a person holding the workspace admin role may do this. |
 | <a id="agent_paused"></a>`agent_paused` | `409` | The agent is paused. |
 | <a id="agent_protected"></a>`agent_protected` | `409` | The platform keeps this agent. It cannot be changed or removed here. |
 | <a id="agent_retired"></a>`agent_retired` | `409` | The agent was retired. |
@@ -63,6 +64,7 @@ with the same status, and it does not change.
 | <a id="internal_error"></a>`internal_error` | `500` | A failure on the server. It is logged, and the answer says no more. |
 | <a id="invalid_json"></a>`invalid_json` | `400` | The body is not JSON, or it has a field the route does not know. |
 | <a id="invalid_request"></a>`invalid_request` | `400` | The request is not valid. `detail` says why. |
+| <a id="last_admin"></a>`last_admin` | `409` | The change would leave the workspace no admin. Make someone else an admin first. |
 | <a id="library_invalid"></a>`library_invalid` | `400` | The library change is not valid. `detail` says why. |
 | <a id="library_limit"></a>`library_limit` | `429` | The library is at a limit. `detail` names it. |
 | <a id="main_sign_in_required"></a>`main_sign_in_required` | `403` | This needs a sign-in with the server's own identity provider, and the caller signed in another way. |
@@ -89,7 +91,9 @@ with the same status, and it does not change.
 | <a id="operation_invalid"></a>`operation_invalid` | `400` | The operation is not valid. `detail` says why. |
 | <a id="original_session_required"></a>`original_session_required` | `403` | Adding a credential needs the browser session that started it. |
 | <a id="payment_required"></a>`payment_required` | `402` | A money limit refused it. `detail` says which. |
+| <a id="people_limit"></a>`people_limit` | `429` | The workspace keeps as many people of this kind as it may. `detail` names the limit. |
 | <a id="permission_required"></a>`permission_required` | `403` | The caller lacks the route's permission. `detail` names it. |
+| <a id="person_disabled"></a>`person_disabled` | `409` | The person's sign-in is disabled, so they cannot be given a role. |
 | <a id="person_invalid"></a>`person_invalid` | `400` | The person's details are not valid. `detail` says why. |
 | <a id="policy_limit"></a>`policy_limit` | `429` | A policy's count limit refused the run: runs or tokens in the period, or runs in flight. The body is a `Refusal`. |
 | <a id="policy_set_by_admin"></a>`policy_set_by_admin` | `409` | An admin set this policy. |
@@ -110,6 +114,7 @@ with the same status, and it does not change.
 | <a id="repo_settings_limit"></a>`repo_settings_limit` | `429` | The repository settings are at a limit. `detail` names it. |
 | <a id="request_cancelled"></a>`request_cancelled` | `499` | The caller went away before the answer. Nothing went wrong on the server. |
 | <a id="request_too_large"></a>`request_too_large` | `413` | The request body is larger than the route accepts: 1 MiB for most routes, more for uploads. `detail` says which limit. |
+| <a id="role_beyond_own"></a>`role_beyond_own` | `403` | The change to a role would allow more than the caller's own roles do. |
 | <a id="room_limit"></a>`room_limit` | `429` | The deployment's own limits refused the run: a conversation's rate, or a person's runs in flight. The body is a `Refusal`. |
 | <a id="runs_waiting_limit"></a>`runs_waiting_limit` | `403` | Too many runs are waiting on other runs. |
 | <a id="same_account_required"></a>`same_account_required` | `403` | Add a credential with the account that is signed in. |

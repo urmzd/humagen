@@ -4,9 +4,13 @@
 // A person is recorded when they sign in, when a client maps a Slack person
 // to them, and when the policy grants a role to their subject in a server of
 // one tenant (a grant names no tenant, so with tenants from a claim it
-// records nobody). Nothing here decides who anyone is or what they may do:
-// the identity provider and the policy do. This is what the rest of humagen shows and addresses them by, a
-// name and a handle.
+// records nobody). The directory decides neither who anyone is nor what they
+// may do: it is what the rest of humagen shows and addresses them by, a name
+// and a handle.
+//
+// Beside the directory the package keeps what sign-in reads on every request:
+// the person ID each sign-in belongs to and whether it may still be used
+// (signin.go), and the role an admin gave a person (roles.go).
 //
 // # No email
 //
@@ -75,6 +79,8 @@ const (
 	GitHub = "github"
 	// Policy is the policy granting a role to the person's subject.
 	Policy = "policy"
+	// Given is an admin changing the role they were given (ChangeRole).
+	Given = "given"
 )
 
 // Bounds.
@@ -113,7 +119,8 @@ type Person struct {
 	Handle string `json:"handle"`
 	// Roles are the workspace roles they held when last seen, by name.
 	Roles []string `json:"roles"`
-	// Sources are where they were seen: SignIn, Slack or Policy.
+	// Sources are where they were seen: SignIn, Slack, GitHub, Policy or
+	// Given.
 	Sources []string `json:"sources"`
 	// SeenAt is when they last signed in. Zero for someone who never has.
 	SeenAt    time.Time `json:"seen_at,omitzero"`
@@ -141,7 +148,8 @@ type Sighting struct {
 	// Name is the name they gave. Empty keeps the one on record.
 	Name string
 	// Roles are the roles they hold. Nil keeps those on record. A sign-in's
-	// roles are the whole set, so they replace the record's; the policy's,
+	// roles, and those of a change an admin made, are the whole set, so they
+	// replace the record's; the policy's,
 	// granted to the subject alone, are kept only for someone who has never
 	// signed in.
 	Roles  []string
@@ -156,7 +164,9 @@ func ValidHandle(s string) bool { return validHandle.MatchString(s) }
 // IsReserved reports whether a handle is one no person can hold.
 func IsReserved(handle string) bool { return slices.Contains(Reserved, handle) }
 
-func validSource(s string) bool { return s == SignIn || s == Slack || s == GitHub || s == Policy }
+func validSource(s string) bool {
+	return s == SignIn || s == Slack || s == GitHub || s == Policy || s == Given
+}
 
 func validSubject(s string) bool {
 	return s != "" && len(s) <= MaxSubject && utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)

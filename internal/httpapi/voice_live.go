@@ -68,6 +68,7 @@ func (s *Server) liveVoice(w http.ResponseWriter, r *http.Request, who auth.Prin
 	// The request's context is not used after the upgrade.
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	defer cancel()
+	go s.P.FollowAccess(ctx, who, cancel)
 	go func() {
 		defer cancel()
 		for {

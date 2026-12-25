@@ -120,7 +120,7 @@ type Backends struct {
 	// RoomCounters are a room's rate and each person's runs in flight
 	// (pkg/rooms) on the same database. Nil keeps them in this process.
 	RoomCounters *rooms.PostgresCounters
-	// Notices carries the inbox's and the threads' change notices to every
+	// Notices carries the inbox's, the threads' and the roles' change notices to every
 	// process on the database (orchestration's bus.Notices, Postgres NOTIFY), so a
 	// watcher on one replica hears a change made on another. Nil keeps
 	// them in this process.

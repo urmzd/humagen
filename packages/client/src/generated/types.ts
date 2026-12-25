@@ -746,7 +746,7 @@ whose bytes are not text; its bytes are at
 /** Why a limit refused a run. Its code is `policy_limit` (429), `spend_limit` (402) or `room_limit` (429). */
 export type Refusal = Problem & { limit: RefusalLimit; remaining: number; policy?: { scope: PolicyScope; version: number; period: PolicyPeriod }; resets_at?: string };
 
-export type Permission = "agents:read" | "agents:write" | "runs:read" | "runs:write" | "a2a:use" | "schedules:read" | "schedules:write" | "alerts:read" | "alerts:write" | "knowledge:read" | "knowledge:write" | "knowledge:import" | "evals:read" | "evals:write" | "billing:read" | "billing:write" | "artifacts:read" | "artifacts:write" | "clients:read" | "clients:write" | "projects:read" | "projects:write" | "projects:govern" | "people:read" | "speech:write";
+export type Permission = "agents:read" | "agents:write" | "runs:read" | "runs:write" | "a2a:use" | "schedules:read" | "schedules:write" | "alerts:read" | "alerts:write" | "knowledge:read" | "knowledge:write" | "knowledge:import" | "evals:read" | "evals:write" | "billing:read" | "billing:write" | "artifacts:read" | "artifacts:write" | "clients:read" | "clients:write" | "projects:read" | "projects:write" | "projects:govern" | "people:read" | "people:write" | "speech:write";
 
 /** An authenticated caller. The tenant is the workspace everything they touch is confined to. */
 export interface Principal {
@@ -4129,8 +4129,19 @@ Rules may name a person by @handle when written.
   name?: string;
   /** How they are tagged, unique in the workspace across people and agents. */
   handle: string;
-  /** The workspace roles they held when last seen. */
+  /** The workspace roles they hold. For someone known by no person ID,
+as under Tailscale sign-in, those they held when last seen.
+ */
   roles: string[];
+  /** The one of `roles` an admin gave them, which an admin may change.
+Only an admin is sent it. Absent when they were given none.
+ */
+  given_role?: string;
+  /** Those of `roles` the server's policy grants them, which are not
+changed here. Only an admin is sent them. Absent when there are
+none.
+ */
+  policy_roles?: string[];
   /** Where their own photo is served, or null without one. */
   picture: string | null;
   /** When they last signed in. Absent for someone who never has. */
@@ -8834,6 +8845,10 @@ export interface PreviewJoinResponse {
   decisions: JoinDecision[];
 }
 
+export interface GiveRoleBody {
+  role: string;
+}
+
 export interface DraftSkillFromOutcomeBody {
   snapshot: string;
   scope?: LibraryScope;
@@ -9256,6 +9271,7 @@ export interface ListPeopleResponse {
   waiting?: WaitingPerson[];
   total?: number;
   grants?: RoleGrant[];
+  roles_to_give?: string[];
 }
 
 export interface SetVoiceEnabledBody {

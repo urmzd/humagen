@@ -14,7 +14,6 @@ import (
 
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
-	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -284,7 +283,9 @@ func (a *Authn) continueLink(w http.ResponseWriter, r *http.Request, who identit
 	}
 	err = a.audited(person, "sign_in.add", adding.ID, "GET /auth/callback/{provider}", func() error {
 		return a.primary.store.LinkSignIn(r.Context(), person.Tenant, person.Subject, adding.Issuer, kept.Subject, adding.Account(kept), a.clock(), func(id string) bool {
-			return len(person.Policy().Roles(authz.Identity{Tenant: person.Tenant, Subject: id})) > 0
+			// Roles that cannot be read are something to lose.
+			roles, err := a.primary.store.RolesOf(r.Context(), person.Policy(), person.Tenant, id)
+			return err != nil || len(roles) > 0
 		})
 	})
 	switch {

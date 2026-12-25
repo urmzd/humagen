@@ -132,6 +132,7 @@ import type {
   GitHubRepository,
   GitHubRepositoryContextPreview,
   GitHubRepositoryInput,
+  GiveRoleBody,
   GraphNodeView,
   GraphView,
   HandOffSessionBody,
@@ -5439,6 +5440,55 @@ asked. Agents the caller may not read are left out.
     return this.rawRequest<PreviewJoinResponse>("POST", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Gives the person `role` in place of the one an admin gave them
+before. It holds from their next request, and their open streams end
+so they connect again with it. The roles the server's policy grants
+them stay. The caller is a person holding the admin role, and `role`
+allows nothing the caller may not do. A change that would leave the
+workspace no admin is `last_admin`. Every change is in the audit.
+Under Tailscale, development and mock sign-in the policy sets every
+role, and this is 403.
+ */
+  async giveRole(person: string, body: GiveRoleBody, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    await this.request<void>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async giveRoleRaw(person: string, body: GiveRoleBody, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    return this.rawRequest<void>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** The roles the server's policy grants the person stay. It holds from
+their next request, and their open streams end. The rules are those of
+giving a role. Someone who was given none answers 204.
+ */
+  async takeRole(person: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async takeRoleRaw(person: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    return this.rawRequest<void>("DELETE", path, {
       ...options,
     });
   }

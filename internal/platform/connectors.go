@@ -25,7 +25,6 @@ import (
 	"github.com/urmzd/humagen/internal/repoguidance"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
-	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/egressguard"
 	"github.com/urmzd/humagen/pkg/integrations/github"
@@ -504,16 +503,14 @@ func slackTeamOf(c clients.Client, tag event.Envelope) bool {
 
 // byPolicy is a person known only by their subject, such as the one a
 // client's own connector maps a Slack user to: the roles the workspace's
-// policy grants that subject, and nothing a sign-in would add.
+// policy grants that subject and the one an admin gave them, and nothing a
+// sign-in would add.
 func (p *Platform) byPolicy(tenant, subject string) auth.Principal {
 	if p.activeSubject(tenant, subject) == "" {
 		return auth.Principal{}
 	}
-	pol := p.cfg.Policy
-	if pol == nil {
-		pol = auth.DefaultPolicy()
-	}
-	return auth.Principal{Subject: subject, Name: subject, Tenant: tenant, Kind: auth.User, Roles: pol.Roles(authz.Identity{Subject: subject, Tenant: tenant})}.WithPolicy(pol)
+	pol := p.policy()
+	return auth.Principal{Subject: subject, Name: subject, Tenant: tenant, Kind: auth.User, Roles: p.heldRoles(pol, tenant, subject)}.WithPolicy(pol)
 }
 
 // untaggedFor is who answers a message a client's in-process connector
