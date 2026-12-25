@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Locator, Page } from "playwright-core";
 import { defaultCopy } from "../../packages/components/src/copy.ts";
+import { peopleScreens } from "./people.ts";
 import { assertSelectionBar, topOf } from "./selection.ts";
 import {
   ALERT_TITLE,
@@ -462,6 +463,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         await page.getByRole("menu", { name: "Session actions" }).waitFor();
       },
     },
+    ...peopleScreens,
     ...computerScreens(ids.shared.id),
     ...(ids.side ? sideThreadScreens(ids.shared.id, ids.side) : []),
     // Share offers #pricing, restricted to its members; before restricted channels, open.

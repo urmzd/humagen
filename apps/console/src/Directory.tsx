@@ -211,7 +211,7 @@ function Waiting({
             <span className="min-w-0 flex-1">
               <span className="block truncate text-aui-sm text-aui-fg">{p.name || p.subject}</span>
               <span className="block truncate text-aui-xs text-aui-muted">
-                {[p.subject ? w.id(p.subject) : "", w.seen(ago(p.seen_at))]
+                {[w.seen(ago(p.seen_at)), p.subject ? w.id(p.subject) : ""]
                   .filter(Boolean)
                   .join(" | ")}
               </span>
@@ -484,18 +484,7 @@ function PersonRow({
             )}
           </span>
         )}
-        <Problem message={problem ?? roleProblem ?? null} />
-        {own && (
-          <Confirm
-            question={words.give.own}
-            action={words.give.ownAction}
-            onConfirm={() => {
-              setOwn(null);
-              setRole(own.role);
-            }}
-            onKeep={() => setOwn(null)}
-          />
-        )}
+        <Problem message={problem} />
         <span className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-aui-xs text-aui-muted">
           <span className="truncate">{words.handle(p.handle)}</span>
           {projects.slice(0, SHOWN_PROJECTS).map((proj) => (
@@ -508,12 +497,24 @@ function PersonRow({
           ))}
           {hidden > 0 && <span className="tabular-nums">{words.moreProjects(hidden)}</span>}
         </span>
+        <Problem message={roleProblem ?? null} />
+        {own && (
+          <Confirm
+            question={words.give.own}
+            action={words.give.ownAction}
+            onConfirm={() => {
+              setOwn(null);
+              setRole(own.role);
+            }}
+            onKeep={() => setOwn(null)}
+          />
+        )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1 text-aui-xs text-aui-muted">
         {offered && toGive ? (
           <>
             {fixed.length > 0 && (
-              <span>
+              <span className="text-right">
                 {words.role(fixed)}
                 <span className="sr-only">, </span>
                 <span className="block">{words.give.fixed}</span>

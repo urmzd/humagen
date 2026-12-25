@@ -38,6 +38,10 @@ both are dressed in the browser only, since the fixture dismisses no suggestions
 and the local model proposes no next actions. `alerts-triage` checks an open alert's facts and
 Mark Suggestion Wrong in its card, and `home-next-actions` checks the step's ⋯ (RFC 0019 slice 6).
 
+`people`, `people-waiting`, `people-role-picker`, `people-role-given` and
+`people-role-refused` show an admin giving roles, dressed in the browser, since
+development sign-in has one person and no roles to give (DES-194).
+
 `artifacts-storage` shows storage totals with personal and named project rows.
 `sessions-agent-alignment` shows known and legacy agent names in the Sessions table.
 
