@@ -356,7 +356,7 @@ function environment(answer: () => unknown, summary = summaryWithPulls()) {
 test("Environment: one row says it is a sandbox and explains it before opening Terminal; files open the Workspace, and the repo and branch link out", async () => {
   const { opened, fetch } = environment(() => boxes());
   const sandbox = await screen.findByTestId("panel-environment");
-  await waitFor(() => assert.equal(sandbox.textContent, "Default imageSandbox"));
+  await waitFor(() => assert.equal(sandbox.textContent, "Sandbox"));
   fireEvent.click(sandbox);
   assert.deepEqual(opened.tab, []);
   assert.ok(screen.getByText(/Each run gets its own/));
@@ -394,7 +394,7 @@ test("Terminal follows command access independently of sandbox isolation", async
 test("Environment: a sandbox not started yet is still a sandbox, and says inside when it starts", async () => {
   const { fetch } = environment(() => boxes({ files: 0 }, 0), summarize([], {}));
   const sandbox = await screen.findByTestId("panel-environment");
-  await waitFor(() => assert.equal(sandbox.textContent, "Default imageSandbox"));
+  await waitFor(() => assert.equal(sandbox.textContent, "Sandbox"));
   assert.equal(screen.queryByText(words.sandboxStarts), null);
   fireEvent.click(sandbox);
   assert.ok(screen.getByText(words.sandboxStarts));
@@ -428,8 +428,6 @@ test("Context: the fill is in view without a tap, in words and on a meter, and u
   assert.equal(fill.textContent, "70% used89.7K / 128K");
   const meter = within(fill).getByRole("meter", { name: words.context });
   assert.match(meter.getAttribute("aria-valuetext") ?? "", /89,688 of 128,000/);
-  // Whose call it was, and on what model.
-  assert.match(screen.getByTestId("panel-context-agent").textContent ?? "", /Billing Dev.*gpt-4o/);
   const usage = screen.getByTestId("panel-context-usage");
   assert.equal(usage.getAttribute("aria-expanded"), "false");
   assert.match(usage.textContent ?? "", /\$1\.36/);
@@ -437,6 +435,8 @@ test("Context: the fill is in view without a tap, in words and on a meter, and u
   fireEvent.click(usage);
   assert.equal(usage.getAttribute("aria-expanded"), "true");
   assert.match(screen.getByTestId("panel-context-breakdown").textContent ?? "", /535,004/);
+  // Whose call the fill is, and on what model.
+  assert.match(screen.getByTestId("panel-context-agent").textContent ?? "", /Billing Dev.*gpt-4o/);
 });
 
 test("Context: tokens with no window to measure them against draw no meter", () => {
@@ -460,7 +460,7 @@ test("Context: a session that has reported nothing has no Context, and on a phon
   assert.equal(screen.queryByRole("button"), null);
 });
 
-test("Connectors: what this session used, then what is connected; the rest is one closed row", async () => {
+test("Connectors: what this session used, then what is connected; the last row leads to the rest and counts it", async () => {
   const fetch = stubFetch({
     "GET /api/v1/me/credentials": () => ({
       providers: [
@@ -478,13 +478,10 @@ test("Connectors: what this session used, then what is connected; the rest is on
     screen.getAllByTestId("panel-connector").map((r) => r.textContent),
     [`GitHub${words.connectorUsed}`, "linear"],
   );
-  const off = screen.getByTestId("panel-connectors-off");
-  assert.match(off.textContent ?? "", new RegExp(words.connectorsOff(1)));
   assert.equal(screen.queryByText("jira"), null);
-  fireEvent.click(off);
-  assert.ok(screen.getByText("jira"));
-  const section = screen.getByRole("region", { name: words.connectors });
-  assert.ok(within(section).getByRole("link", { name: words.manageConnectors }));
+  const manage = screen.getByTestId("panel-connectors-manage");
+  assert.equal(manage.textContent, `${words.manageConnectors}${words.connectorsOff(1)}`);
+  assert.ok(manage.getAttribute("href"));
   fetch.restore();
 });
 
@@ -657,7 +654,11 @@ test("Details reads pinned repository guidance from the run's trace", async () =
         }}
       />,
     );
-    const guidance = within(await screen.findByRole("region", { name: "Repository guidance" }));
+    // In the Instructions window, after what is set in Humagen (DES-187).
+    fireEvent.click(await screen.findByTestId("panel-instructions"));
+    const over = within(await screen.findByRole("dialog", { name: "Instructions" }));
+    fireEvent.click(await over.findByRole("button", { name: "acme/billing @ aaaaaaa" }));
+    const guidance = within(over.getByTestId("repository-guidance"));
     assert.equal(
       guidance.getByRole("link", { name: "acme/billing @ aaaaaaa" }).getAttribute("href"),
       `https://github.com/acme/billing/commit/${sha}`,
@@ -1083,13 +1084,13 @@ test("Details separates the latest subagent window from rolled-up usage and indi
     await waitFor(() =>
       assert.equal(screen.getByTestId("panel-context").textContent, "20% used12 / 60"),
     );
+    const used = screen.getByTestId("panel-context-usage");
+    assert.match(used.textContent ?? "", /Session usage \(partial\)7 calls/);
+    fireEvent.click(used);
     assert.match(
       screen.getByTestId("panel-context-agent").textContent ?? "",
       /Editor.*small-model/,
     );
-    const used = screen.getByTestId("panel-context-usage");
-    assert.match(used.textContent ?? "", /Session usage \(partial\)7 calls/);
-    fireEvent.click(used);
     const info = screen.getByTestId("panel-context-breakdown");
     assert.match(info.textContent ?? "", /Model calls7/);
     assert.match(info.textContent ?? "", /Editor1 call/);

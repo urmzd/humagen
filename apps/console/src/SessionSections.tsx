@@ -11,19 +11,20 @@ import {
   GitHubIcon,
   LayersIcon,
   PlugIcon,
+  ScrollTextIcon,
   ServerIcon,
-  SettingsIcon,
   WrenchIcon,
-  XIcon,
 } from "@humagen/renderweb";
-import { DecisionPair, WordsRow } from "@humagen/web";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import type { RunRepoCheckout } from "../../../packages/client/src/generated/types.ts";
 import type { Run } from "./adapter.ts";
-import { api, type Note, type ThreadUsage, type ToolCredential } from "./api.ts";
+import { api, type ThreadUsage, type ToolCredential } from "./api.ts";
 import { agentShown } from "./branding.ts";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
+import { lazyPage } from "./lazy.tsx";
+import { type OpenedWindow, useWindow } from "./openedWindow.ts";
 import type { PaneTab } from "./pane.ts";
+import type { RunGuidance } from "./RepositoryGuidance.tsx";
 import { OriginMark } from "./refChips.tsx";
 import { href, type WorkbenchTabId } from "./route.ts";
 import { SessionCompact } from "./SessionCompact.tsx";
@@ -58,11 +59,16 @@ const row = `${menuRow()} justify-between px-(--row-x)!`;
 export const markSlot =
   "flex size-5 shrink-0 items-center justify-center text-aui-muted [&>svg]:max-h-5";
 
+/** Where a row leads, said when the pointer or the keyboard is on it. A finger has no use for it. */
+const leads =
+  "shrink-0 opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 pointer-coarse:hidden";
+
 /**
- * One row of the panel: a mark, what it is, a short quiet value, and where it
- * leads. A row is one line; `sub` is for what a line cannot hold, such as why
- * something failed. A link out shows its mark on hover and focus, and always
- * where there is no hover.
+ * One row of the panel: a mark, what it is, and a short quiet value. A row is
+ * one line; `sub` is for what a line cannot hold, such as why something
+ * failed. An arrow always there means the row opens in place, under itself. One
+ * that leads elsewhere shows its arrow, or the mark of a link out, on hover
+ * and focus alone.
  */
 export function Row({
   mark,
@@ -74,19 +80,25 @@ export function Row({
   testId,
   expanded,
   controls,
+  dialog = false,
+  children,
 }: {
   mark: ReactNode;
   label: ReactNode;
   /** A second line under the label, as a pull request's numbers or why a checkout failed. */
   sub?: ReactNode;
   value?: ReactNode;
-  onOpen?: () => void;
+  onOpen?: (press: { currentTarget: HTMLElement }) => void;
   href?: string;
   testId?: string;
   /** The row opens a part of the panel in place, which is open or not. */
   expanded?: boolean;
   /** The part it opens. */
   controls?: string;
+  /** It opens a window. */
+  dialog?: boolean;
+  /** The window it opens, which belongs to the row. */
+  children?: ReactNode;
 }) {
   const toggles = expanded !== undefined;
   const leaves = !!link && /^https?:/.test(link);
@@ -112,13 +124,9 @@ export function Row({
             className={`shrink-0 transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`}
           />
         ) : leaves ? (
-          <ExternalLinkIcon
-            size={12}
-            aria-hidden
-            className="shrink-0 pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100 pointer-fine:group-focus-visible/row:opacity-100"
-          />
+          <ExternalLinkIcon size={12} aria-hidden className={leads} />
         ) : (
-          (link || onOpen) && <ChevronRightIcon size={12} aria-hidden className="shrink-0" />
+          (link || onOpen) && <ChevronRightIcon size={12} aria-hidden className={leads} />
         )}
       </span>
     </>
@@ -153,11 +161,13 @@ export function Row({
         onClick={onOpen}
         aria-expanded={toggles ? expanded : undefined}
         aria-controls={toggles ? controls : undefined}
-        className={`${row} ${tall}`}
+        aria-haspopup={dialog ? "dialog" : undefined}
+        className={`group/row ${row} ${tall}`}
         data-testid={testId}
       >
         {body}
       </button>
+      {children}
     </li>
   );
 }
@@ -205,10 +215,6 @@ export function Section({
  */
 export const rowAction =
   "-mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-60 pointer-coarse:mr-0 pointer-coarse:w-4";
-
-/** What a heading's action looks like: an icon at the end of the heading's line. */
-const headingAction =
-  "-mr-2 inline-flex size-8 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:mr-0 pointer-coarse:w-4";
 
 /** A row's value that is only a code, as a commit: read out with what it is, and named on hover. */
 function Named({ what, children }: { what: string; children: string }) {
@@ -330,7 +336,7 @@ export function EnvironmentSection({
   open: PanelOpen;
   /** What the session was set up with before its first message. */
   chosen?: SessionChoice;
-  /** Rows after Working files: Memory. */
+  /** Rows after Working files: Instructions and Memory. */
   children?: ReactNode;
 }) {
   const { boxes, state, retry } = useSandboxes(thread);
@@ -356,16 +362,13 @@ export function EnvironmentSection({
       <OpensInPlace
         testId="panel-environment"
         mark={state === "host" ? <ServerIcon size={16} /> : <LayersIcon size={16} />}
-        label={
-          state === "host"
-            ? words.thisServer
-            : image.name === defaultCopy.sessionSetup.defaultImage
-              ? defaultCopy.sessionSetup.defaultImageValue
-              : image.name
-        }
+        label={state === "host" ? words.thisServer : words.sandboxState.isolated}
         value={
           <span data-state={state} className={stateTone[state]}>
-            {words.sandboxState[state]}
+            {state === "isolated" || state === "none"
+              ? // The default image goes without saying.
+                image.name !== defaultCopy.sessionSetup.defaultImage && image.name
+              : words.sandboxState[state]}
           </span>
         }
       >
@@ -524,11 +527,12 @@ function visibleMcpTools(responses: readonly ResponseState[] | undefined) {
 
 /**
  * Context: how full the latest call was, in words and on a bar that are always
- * in view, with Compact under it for whoever may post, then whose call it was,
- * what the session has used and the MCP tools it called. The window is one
- * agent's; the session's usage includes delegated work. The platform is told
- * one figure for a call's input, so the bar is not split into what fills it.
- * What was not reported is left out, and the section with it when that is all.
+ * in view, then two rows that open: what the session has used, with whose call
+ * the figures are, and the MCP tools it called. Compact is the one button, at
+ * the end, for whoever may post. The window is one agent's; the session's
+ * usage includes delegated work. The platform is told one figure for a call's
+ * input, so the bar is not split into what fills it. What was not reported is
+ * left out, and the section with it when that is all.
  */
 export function ContextSection({
   runs,
@@ -627,23 +631,6 @@ export function ContextSection({
           {tokens != null ? words.contextNoWindow(count(tokens)) : words.checking}
         </li>
       ) : null}
-      {thread && report?.compaction && (
-        <li className="flex flex-col justify-center px-(--row-x) [&>div]:min-h-9 [&>div]:justify-center">
-          <SessionCompact
-            thread={thread}
-            compaction={report.compaction}
-            onAsked={(compaction) => setReport((r) => r && { ...r, compaction })}
-          />
-        </li>
-      )}
-      {current && agent && (
-        <Row
-          testId="panel-context-agent"
-          mark={<AgentMark name={agent} size={16} />}
-          label={<span title={words.contextLatest}>{agentShown(agent)}</span>}
-          value={current.model && <span title={current.model}>{current.model}</span>}
-        />
-      )}
       {used && (
         <OpensInPlace
           testId="panel-context-usage"
@@ -661,6 +648,19 @@ export function ContextSection({
             data-testid="panel-context-breakdown"
             className="flex flex-col gap-2 [overflow-wrap:anywhere]"
           >
+            {current && agent && (
+              <p
+                data-testid="panel-context-agent"
+                title={words.contextLatest}
+                className="flex items-center justify-between gap-3 text-aui-xs"
+              >
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <AgentMark name={agent} size={16} />
+                  <span className="truncate">{agentShown(agent)}</span>
+                </span>
+                <span className="min-w-0 truncate text-aui-muted">{current.model}</span>
+              </p>
+            )}
             <UsageFacts usage={total} />
             {!!report?.agents.length && (
               <div className="flex flex-col">
@@ -718,6 +718,16 @@ export function ContextSection({
           <button type="button" className={textAction} onClick={() => reload((n) => n + 1)}>
             {words.retry}
           </button>
+        </li>
+      )}
+      {thread && report?.compaction && (
+        <li className="flex flex-col justify-center px-(--row-x) [&>div]:min-h-9 [&>div]:justify-center">
+          <SessionCompact
+            thread={thread}
+            compaction={report.compaction}
+            onAsked={(compaction) => setReport((r) => r && { ...r, compaction })}
+            plain
+          />
         </li>
       )}
       {limits && <li>{limits}</li>}
@@ -849,8 +859,8 @@ export function ShowMoreList<T>({
 
 /**
  * Connectors: where the session is attached, then the tools that act as the
- * reader, those this session used first and marked. The ones not connected
- * are one closed row, and the way to manage them is on the heading.
+ * reader, those this session used first and marked. The last row leads to all
+ * of them, and says how many are not connected.
  */
 export function ConnectorsSection({
   summary,
@@ -891,20 +901,7 @@ export function ConnectorsSection({
   if (list === undefined && none) return null;
   if (list !== null && list !== undefined && list.length === 0 && none) return null;
   return (
-    <Section
-      label={words.connectors}
-      testId="connectors"
-      action={
-        <a
-          href={href({ page: "connections" })}
-          aria-label={words.manageConnectors}
-          title={words.manageConnectors}
-          className={headingAction}
-        >
-          <SettingsIcon size={16} />
-        </a>
-      }
-    >
+    <Section label={words.connectors} testId="connectors">
       {attached.length > 0 && (
         <li>
           <ul className="flex flex-col" aria-label={words.attached} data-testid="panel-attached">
@@ -937,19 +934,13 @@ export function ConnectorsSection({
           />
         )}
       </ShowMoreList>
-      {off.length > 0 && (
-        <OpensInPlace
-          testId="panel-connectors-off"
-          mark={<PlugIcon size={16} />}
-          label={words.connectorsOff(off.length)}
-        >
-          <ul className="flex flex-col gap-1 text-aui-muted text-aui-sm capitalize">
-            {off.map((c) => (
-              <li key={c.provider}>{c.provider}</li>
-            ))}
-          </ul>
-        </OpensInPlace>
-      )}
+      <Row
+        testId="panel-connectors-manage"
+        mark={<PlugIcon size={16} />}
+        label={words.manageConnectors}
+        value={off.length > 0 ? words.connectorsOff(off.length) : undefined}
+        href={href({ page: "connections" })}
+      />
     </Section>
   );
 }
@@ -963,161 +954,131 @@ function ConnectorMark({ name }: { name: string }) {
   );
 }
 
-/** A session's own memory as the panel holds it: undefined while read, null when it could not be. */
-type SessionMemory = { notes: Note[]; canWrite: boolean } | null | undefined;
-
 const textAction =
   "inline-flex min-h-7 pointer-coarse:min-h-11 items-center rounded-aui px-1 text-aui-xs text-aui-muted underline-offset-4 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-50";
 
+const MemoryWindow = lazyPage(
+  () => import("./SessionWindows.tsx"),
+  (m) => m.SessionMemoryWindow,
+  { frame: "none" },
+);
+const InstructionsWindow = lazyPage(
+  () => import("./SessionWindows.tsx"),
+  (m) => m.SessionInstructionsWindow,
+  { frame: "none" },
+);
+
+/** Where a session's instructions and memory come from, beside the session itself. */
+export interface SessionSources {
+  /** The workspace, then each project down to the session's own, by what people see for it. */
+  places: readonly { name: string; title: string }[];
+  /** The agents that answer in it, the one that coordinates first. */
+  agents: readonly string[];
+}
+
+const noSources: SessionSources = { places: [], agents: [] };
+
+/** A row that opens a window. */
+function WindowRow({
+  mark,
+  label,
+  value,
+  testId,
+  children,
+}: {
+  mark: ReactNode;
+  label: string;
+  value?: ReactNode;
+  testId: string;
+  children: (opened: OpenedWindow) => ReactNode;
+}) {
+  const { drawn, show, props } = useWindow();
+  return (
+    <Row testId={testId} mark={mark} label={label} value={value} dialog onOpen={show}>
+      {drawn && children(props)}
+    </Row>
+  );
+}
+
 /**
- * Memory, in one row: how much this session keeps for every agent answering
- * in it, and how much waits on the reader. It opens to the notes, then to the
- * memory the session's calls read and wrote. Proposals from the memory agent
- * are sent to no agent until someone approves them. Nobody writes a note
- * here, and a session with none has no row.
+ * Instructions: what the agents here are told, from the workspace down, and
+ * the files they read from a repository. The row names them; the window it
+ * opens shows and changes them (DES-187).
+ */
+export function InstructionsRow({
+  sources = noSources,
+  guidance = [],
+}: {
+  sources?: SessionSources;
+  guidance?: readonly RunGuidance[];
+}) {
+  if (sources.places.length === 0 && sources.agents.length === 0 && guidance.length === 0)
+    return null;
+  return (
+    <WindowRow
+      testId="panel-instructions"
+      mark={<ScrollTextIcon size={16} />}
+      label={defaultCopy.instructionsWindow.title}
+    >
+      {(opened) => <InstructionsWindow {...opened} sources={sources} guidance={guidance} />}
+    </WindowRow>
+  );
+}
+
+/**
+ * Memory: what is kept for the session, its project, its agents and the
+ * reader, in a window its row opens (DES-187). The row says only what waits:
+ * how many of the session's own the reader has to review. Nobody writes one
+ * from here (DES-093).
  */
 export function MemoryRow({
   thread,
+  sources = noSources,
   used = [],
 }: {
   thread: string | undefined;
+  sources?: SessionSources;
   /** The memory the session's calls read or wrote. */
   used?: readonly UsedItem[];
 }) {
-  const [memory, setMemory] = useState<SessionMemory>();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  // Once something here was decided the row stays, so the last answer does not take it away.
-  const [decided, setDecided] = useState(false);
+  const [waiting, setWaiting] = useState(0);
   const [tick, setTick] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick reads it again.
   useEffect(() => {
     if (!thread) return;
     let on = true;
-    sessionMemory
-      .read(thread)
-      .then((m) => on && setMemory({ notes: m.notes, canWrite: m.can_write }))
-      .catch(() => on && setMemory(null));
+    sessionMemory.read(thread).then(
+      (m) =>
+        on && setWaiting(m.can_write ? m.notes.filter((n) => n.status === "pending").length : 0),
+      // The window says what could not be read, and offers to try again.
+      () => on && setWaiting(0),
+    );
     return () => {
       on = false;
     };
   }, [thread, tick]);
-  if (!thread || memory === undefined) return null;
-  if (memory === null)
-    return (
-      <li className="flex min-h-9 items-center justify-between gap-2 px-(--row-x) text-aui-sm">
-        <span className="text-aui-muted">{words.memoryFailed}</span>
-        <button type="button" className={textAction} onClick={() => setTick((t) => t + 1)}>
-          {words.retry}
-        </button>
-      </li>
-    );
-  const change = async (act: () => Promise<unknown>) => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await act();
-      setDecided(true);
-      setTick((t) => t + 1);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  // Proposals wait on a decision, so they come first and every one is shown:
-  // Show More folds only kept notes, past the first three rows. Each group
-  // keeps the order the server gave.
-  const notes = [...memory.notes].sort(
-    (a, b) => Number(b.status === "pending") - Number(a.status === "pending"),
-  );
-  const kept = notes.filter((n) => n.status === "approved").length;
-  const proposed = notes.filter((n) => n.status === "pending").length;
-  if (notes.length === 0 && used.length === 0 && !decided) return null;
+  if (!thread) return null;
   return (
-    <OpensInPlace
+    <WindowRow
       testId="panel-memory"
       mark={<BrainIcon size={16} />}
       label={words.memory}
       value={
-        notes.length === 0 ? (
-          used.length > 0 ? (
-            words.connectorUsed
-          ) : (
-            words.memoryEmpty
-          )
-        ) : (
-          <>
-            {kept > 0 && words.memoryCount(kept)}
-            {kept > 0 && proposed > 0 && ", "}
-            {proposed > 0 &&
-              (memory.canWrite ? (
-                <span className="text-aui-warn">{words.memoryToReview(proposed)}</span>
-              ) : (
-                words.memoryProposals(proposed)
-              ))}
-          </>
-        )
+        waiting > 0 ? (
+          <span className="text-aui-warn">{words.memoryToReview(waiting)}</span>
+        ) : undefined
       }
     >
-      {/* The list stands under the row's words, so its own rows add no edge. */}
-      <ul className="flex flex-col [--row-x:0px]" data-testid="panel-memory-notes">
-        <ShowMoreList items={notes} shown={Math.max(3, proposed)}>
-          {(n) => (
-            <WordsRow
-              key={n.id}
-              data-testid="memory-note"
-              data-status={n.status}
-              end={
-                !memory.canWrite ? (
-                  n.status === "pending" && (
-                    <span className="text-aui-muted text-aui-xs">{words.memoryProposed}</span>
-                  )
-                ) : n.status === "pending" ? (
-                  <DecisionPair
-                    about={n.text}
-                    busy={busy}
-                    onDecline={() => void change(() => sessionMemory.forget(thread, n.id))}
-                    onApprove={() => void change(() => sessionMemory.approve(thread, [n.id]))}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={words.memoryRemove}
-                    title={words.memoryRemove}
-                    className={rowAction}
-                    disabled={busy}
-                    onClick={() => void change(() => sessionMemory.forget(thread, n.id))}
-                  >
-                    <XIcon size={16} aria-hidden />
-                  </button>
-                )
-              }
-            >
-              {n.text}
-            </WordsRow>
-          )}
-        </ShowMoreList>
-        {used.map((u) => (
-          <li
-            key={`${u.detail}:${u.label}`}
-            data-testid="memory-used"
-            className="flex gap-2 py-1 text-aui-muted text-aui-xs"
-          >
-            {u.detail && <span className="shrink-0">{u.detail}</span>}
-            <span className="min-w-0 [overflow-wrap:anywhere]">{u.label}</span>
-          </li>
-        ))}
-        {failed && (
-          <li role="alert" className="pt-1 text-aui-bad text-aui-xs">
-            {words.memorySaveFailed}
-          </li>
-        )}
-        <li className="sr-only" aria-live="polite">
-          {words.memoryCount(kept)}
-        </li>
-      </ul>
-    </OpensInPlace>
+      {(opened) => (
+        <MemoryWindow
+          {...opened}
+          thread={thread}
+          sources={sources}
+          used={used}
+          onChanged={() => setTick((t) => t + 1)}
+        />
+      )}
+    </WindowRow>
   );
 }
 
@@ -1240,9 +1201,15 @@ export function SessionSections({
   children,
   chosen,
   origin,
+  sources,
+  guidance,
   context = true,
 }: {
   chosen?: SessionChoice;
+  /** Where its instructions and memory come from, beside the session itself. */
+  sources?: SessionSources;
+  /** What its runs read from their repositories. */
+  guidance?: readonly RunGuidance[];
   thread: string | undefined;
   runs: readonly Run[];
   responses: readonly ResponseState[] | undefined;
@@ -1274,7 +1241,13 @@ export function SessionSections({
             open={open}
             chosen={chosen}
           >
-            <MemoryRow key={thread} thread={thread} used={summary.used.memory} />
+            <InstructionsRow key={`instructions:${thread}`} sources={sources} guidance={guidance} />
+            <MemoryRow
+              key={`memory:${thread}`}
+              thread={thread}
+              sources={sources}
+              used={summary.used.memory}
+            />
           </EnvironmentSection>
           {context && (
             <ContextSection key={thread} runs={runs} thread={thread} responses={responses} />

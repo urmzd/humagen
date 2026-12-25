@@ -1255,6 +1255,29 @@ visible older history pages on reset.
     });
   }
 
+  /** Takes posting in the session, as approving and removing do. A proposal stays a proposal. */
+  async editSessionMemory(id: string, note: string, body: NoteInput, options?: RequestOptions): Promise<Note> {
+    let path = "/api/v1/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    return this.request<Note>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async editSessionMemoryRaw(id: string, note: string, body: NoteInput, options?: RequestOptions): Promise<ApiResponse<Note>> {
+    let path = "/api/v1/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    return this.rawRequest<Note>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** Remove a note or a proposal from a session's memory */
   async forgetSessionMemory(id: string, note: string, options?: RequestOptions): Promise<void> {
     let path = "/api/v1/sessions/{id}/memory/{note}";

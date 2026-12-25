@@ -622,12 +622,12 @@ details[open] > :not(summary) {
 .humagen-sidebar-reveal {
   animation: humagen-fade var(--humagen-dur) var(--humagen-ease-out) 60ms backwards;
 }
-/* Keep the larger reading scale local to navigation, Details and conversation prose. */
-:where(.humagen-sidebar, .humagen-details) :where(.text-aui-sm) {
+/* Keep the larger reading scale local to navigation, Details, what it opens and conversation prose. */
+:where(.humagen-sidebar, .humagen-details, .humagen-wide-modal) :where(.text-aui-sm) {
   font-size: 0.9375rem;
   line-height: 1.375rem;
 }
-:where(.humagen-sidebar, .humagen-details) :where(.text-aui-xs) {
+:where(.humagen-sidebar, .humagen-details, .humagen-wide-modal) :where(.text-aui-xs) {
   font-size: 0.875rem;
   line-height: 1.25rem;
 }
