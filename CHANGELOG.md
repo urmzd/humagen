@@ -1,5 +1,23 @@
 # Changelog
 
+<!-- sr:release 0.337.0 -->
+## 0.337.0 (2026-12-25)
+
+### Breaking
+
+- **agents**: built-in agents are one list each workspace chooses from (#1023) ([82b8857](https://github.com/urmzd/humagen/commit/82b88572e5b1c0aa29720923898fe5f05fb45c50))
+
+### Features
+
+- **console**: say who wrote what in a session of several agents, and keep Send beside Stop (#1021) ([3ee7801](https://github.com/urmzd/humagen/commit/3ee7801dc614d0520fea5dc779a4368ccee2c7cd))
+
+### Misc
+
+- **dataguard**: profile offline inspection and guarded chat round trips (#1022) ([97f5c59](https://github.com/urmzd/humagen/commit/97f5c5941a3e16ad20a9cd3827f8c066d28ff9c5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.336.1...v0.337.0)
+
+
 <!-- sr:release 0.336.1 -->
 ## 0.336.1 (2026-12-24)
 
