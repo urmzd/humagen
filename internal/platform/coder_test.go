@@ -34,14 +34,14 @@ func TestInstalledCoderRunsTestsAndLeavesWorkForTheNextTurn(t *testing.T) {
 		agenttest.TextResponse("Published the test result."),
 	}}
 	p := startWith(t, platform.Config{
-		TestBuiltinProvider: "coding-test", TestBuiltinModel: "coding-test",
+		PreinstallBuiltins: true, TestBuiltinProvider: "coding-test", TestBuiltinModel: "coding-test",
 		Sandbox: isolation.Sandbox{Leaser: leaser},
 		AgentOptions: []native.Option{native.WithProvider("coding-test", func(native.Spec) (types.Provider, error) {
 			return model, nil
 		})},
 	})
 	t.Cleanup(func() { _ = p.Close() })
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 
 	r, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "coder-start", Agent: platform.BuiltinCoder, Text: "Write and run the test."})
 	if err != nil {

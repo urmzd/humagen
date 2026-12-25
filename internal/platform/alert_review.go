@@ -90,6 +90,9 @@ func (p *Platform) ReviewAlert(ctx context.Context, who auth.Principal, id strin
 	}
 	defer unlockReview()
 	agent := p.cfg.EntryAgent
+	if why := p.NotInstalled(ctx, who.Tenant, agent); why != "" {
+		return SessionView{}, false, fmt.Errorf("%w: %s", ErrNotAvailable, why)
+	}
 	rec, err := p.Sessions.Open(ctx, who.Tenant, session.Open{Parent: source.ID, Agent: agent, Label: reviewLabel(a.ID), Channel: wire.Channel(who.Tenant)})
 	if err != nil {
 		return SessionView{}, false, err

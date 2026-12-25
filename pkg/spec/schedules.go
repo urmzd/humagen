@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/urmzd/humagen-sdk/orchestration/connectors/cron"
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 )
 
@@ -45,7 +44,7 @@ func checkSchedules(sp PlatformSpec) error {
 	for _, b := range BuiltinAgents {
 		known[b] = true
 	}
-	for old := range legacy.BuiltinAgents() {
+	for _, old := range formerAgents() {
 		known[old] = true
 	}
 	blind := false

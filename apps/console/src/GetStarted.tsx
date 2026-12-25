@@ -10,10 +10,17 @@ import {
   type ModelProviderKind,
   type Policy,
   type Preferences,
-  type StorePackage,
 } from "./api.ts";
 import { agentShown, titled } from "./branding.ts";
-import { follow, Pill } from "./cards.tsx";
+import {
+  addBuiltins,
+  bringsWith,
+  canAdd,
+  partOf,
+  type StoreAgent,
+  type StorePackage,
+} from "./builtin.ts";
+import { follow } from "./cards.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import { type Editing, HOSTED, ProviderForm } from "./ProviderForm.tsx";
 import type { DataGuard, IdentitySource } from "./providerApi.ts";
@@ -34,9 +41,9 @@ import {
   SkeletonRows,
 } from "./ui.tsx";
 import { SPEND_DRAFT } from "./usage.ts";
-import { ROLE_NAMES } from "./workers.ts";
 
 const words = defaultCopy.getStarted;
+const store = defaultCopy.agentStore;
 
 /** Quiet text, no underline, a full hit area on touch: a step's way elsewhere. */
 const quietAction =
@@ -195,15 +202,15 @@ export function GetStarted({
         );
       case "agents":
         return (
-          facts.core && (
-            <InstallCore
-              core={facts.core}
-              onInstalled={() => {
-                changed();
-                onAgentsChanged?.();
-              }}
-            />
-          )
+          <Coordinator
+            pkg={facts.builtin}
+            done={!!steps.find((s) => s.key === "agents")?.done}
+            onAdded={() => {
+              changed();
+              onAgentsChanged?.();
+            }}
+            onNavigate={onNavigate}
+          />
         );
       case "spend":
         return (
@@ -691,91 +698,141 @@ function KeyForm({
   );
 }
 
-/** What each of Core's agents does, the tools each is granted, and Install Core while it is not installed. */
-function InstallCore({
-  core,
-  onInstalled,
+/**
+ * The workspace's first agent: the built-in coordinator with the helpers
+ * chosen beside it, the recommended ones picked to begin with, or an agent of
+ * the person's own. The rest can be added from Built-in, or by the
+ * coordinator, whenever there is work for them.
+ */
+function Coordinator({
+  pkg,
+  done,
+  onAdded,
+  onNavigate,
 }: {
-  core: StorePackage;
-  onInstalled: (pkg: StorePackage) => void;
+  /** The built-in agents, or undefined on a server that has none: then one is made. */
+  pkg?: StorePackage;
+  done: boolean;
+  onAdded: () => void;
+  onNavigate?: (route: Route) => void;
 }) {
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const partial = core.installed && core.missing.length > 0;
-  // The list is the agents people ask. One another agent calls is named on
-  // that one's row, and one that only does a job for the platform (the skill
-  // runner) is left to the tools below. Where some are missing, each has a
-  // row to say so.
-  const called = new Set(partial ? [] : core.agents.flatMap((a) => a.access.spawn ?? []));
-  const rows = core.agents.filter(
-    (a) => partial || !(called.has(a.name) || ROLE_NAMES.has(a.name)),
+  const lead = pkg && partOf(pkg, "coordinator")[0];
+  if (done)
+    return (
+      <Line
+        text={
+          lead?.installed
+            ? words.agents.coordinates(agentShown(lead.name))
+            : words.agents.ownAnswers
+        }
+      >
+        {pkg && (
+          <PageLink to={{ page: "agent-store" }} onNavigate={onNavigate} className={quietAction}>
+            {words.agents.more}
+          </PageLink>
+        )}
+      </Line>
+    );
+  const own = (
+    <PageLink
+      to={{ page: "agent-create" }}
+      onNavigate={onNavigate}
+      className={lead && canAdd(lead) ? quietAction : primary}
+    >
+      {words.agents.own}
+    </PageLink>
+  );
+  if (!pkg || !lead) return <div>{own}</div>;
+  const picked = (agent: StoreAgent) =>
+    canAdd(agent) && (chosen[agent.name] ?? agent.part === "recommended");
+  // One a picked agent calls comes along, so it shows as picked and cannot be left out.
+  const along = new Set(
+    pkg.agents.filter(picked).flatMap((a) => bringsWith(pkg, a).map((called) => called.name)),
+  );
+  const picks = (part: StoreAgent["part"]) => (
+    <ul className={choiceList}>
+      {partOf(pkg, part).map((agent) => (
+        <li key={agent.name}>
+          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 px-4 py-2.5">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 shrink-0 accent-aui-accent"
+              checked={picked(agent) || along.has(agent.name)}
+              disabled={!canAdd(agent) || along.has(agent.name)}
+              onChange={(e) => setChosen((c) => ({ ...c, [agent.name]: e.target.checked }))}
+            />
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-aui-fg text-aui-sm">{agentShown(agent.name)}</span>
+              <span className="text-aui-muted text-aui-xs">
+                {canAdd(agent) || agent.installed
+                  ? agent.description
+                  : agent.taken
+                    ? store.taken
+                    : agent.model_issue}
+              </span>
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
   );
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex items-center gap-3">
-        {core.installed && !partial ? (
-          <Pill tone="ok">{words.agents.installed}</Pill>
-        ) : (
-          <button
-            type="button"
-            className={partial ? button : primary}
-            disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              setProblem(null);
-              api.installStorePackage(core.name).then(
-                (out) => {
-                  setBusy(false);
-                  onInstalled(out.package);
-                },
-                (error) => {
-                  setBusy(false);
-                  setProblem(error instanceof ApiError ? error.message : words.agents.failed);
-                },
-              );
-            }}
-          >
-            {busy
-              ? words.agents.installing
-              : partial
-                ? words.agents.addMissing
-                : words.agents.install}
-          </button>
+    <form
+      className="flex min-w-0 flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        setProblem(null);
+        const names = pkg.agents.filter((a) => a === lead || picked(a)).map((a) => a.name);
+        addBuiltins(pkg.name, names)
+          .then(onAdded, (e) => setProblem(e instanceof ApiError ? e.message : words.agents.failed))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <div className="flex min-w-0 flex-col gap-0.5 pt-1">
+        <span className="font-medium text-aui-fg text-aui-sm">{agentShown(lead.name)}</span>
+        <span className="text-aui-muted text-aui-xs">{lead.description}</span>
+        {!canAdd(lead) && (
+          <span className="text-aui-warn text-aui-xs">
+            {lead.taken ? store.taken : lead.model_issue}
+          </span>
         )}
       </div>
-      <Problem message={problem} />
-      <ul className={choiceList}>
-        {rows.map((agent) => (
-          <li key={agent.name} className="flex min-w-0 flex-col gap-0.5 px-4 py-3">
-            <span className="flex flex-wrap items-center gap-2 text-aui-sm text-aui-fg">
-              {agentShown(agent.name)}
-              {partial && core.missing.includes(agent.name) && <Pill>{words.agents.notAdded}</Pill>}
-            </span>
-            <span className="text-aui-xs text-aui-muted">{agent.description}</span>
-            {!partial && !!agent.access.spawn?.length && (
-              <span className="text-aui-xs text-aui-muted">
-                {words.agents.brings(agent.access.spawn.map(agentShown))}
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <fieldset disabled={busy} className="flex min-w-0 flex-col">
+        <legend className="pb-2 text-aui-fg text-aui-sm">
+          {words.agents.recommended}{" "}
+          <span className="text-aui-muted text-aui-xs">{words.agents.recommendedHint}</span>
+        </legend>
+        {picks("recommended")}
+      </fieldset>
+      {/* Folded: one agent is enough to start with. */}
       <details>
-        <summary className="cursor-pointer text-aui-sm text-aui-muted">
-          {words.agents.grants}
+        <summary className="cursor-pointer text-aui-fg text-aui-sm">
+          {words.agents.optional}{" "}
+          <span className="text-aui-muted text-aui-xs">{words.agents.optionalHint}</span>
         </summary>
-        <dl className="flex flex-col gap-2 pt-3">
-          {core.agents.map((agent) => (
-            <div key={agent.name} className="min-w-0">
-              <dt className="text-aui-sm text-aui-fg">{agentShown(agent.name)}</dt>
-              <dd className="break-words text-aui-xs text-aui-muted">
-                {words.agents.tools(agent.tools)}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <fieldset
+          disabled={busy}
+          aria-label={words.agents.optional}
+          className="flex min-w-0 flex-col pt-2"
+        >
+          {picks("optional")}
+        </fieldset>
       </details>
-    </div>
+      <Problem message={problem} />
+      <div className="flex flex-wrap items-center gap-2">
+        {canAdd(lead) && (
+          <button type="submit" className={primary} disabled={busy}>
+            {busy ? words.agents.settingUp : words.agents.setUp}
+          </button>
+        )}
+        {own}
+      </div>
+    </form>
   );
 }
 

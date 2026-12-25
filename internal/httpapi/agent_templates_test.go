@@ -44,7 +44,7 @@ func TestAgentTemplatesAreListed(t *testing.T) {
 // a stale revision and the platform's own agents, and takes it out of the
 // workspace; a new agent may then take its name.
 func TestRetireAgent(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	owner := f.machine(t, "acme", everything...)
 	secretAgent(t, f, owner)
 	if err := f.p.EnsureBuiltins(t.Context(), "acme"); err != nil {
@@ -72,20 +72,20 @@ func TestRetireAgent(t *testing.T) {
 	want(t, f, owner, "POST", "/api/agents", helperSpec, http.StatusConflict)
 }
 
-// A store package's agents and the platform's own are paused, never retired
-// by a person: the Store and the platform write them again.
+// The platform's agents are paused or removed from Built-in, never retired as
+// a person's own are: Built-in writes them again.
 func TestRetireRefusesAgentsThePlatformWrites(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	owner := f.machine(t, "acme", everything...)
 	if err := f.p.EnsureBuiltins(t.Context(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	want(t, f, owner, "POST", "/api/store/packages/core/install", "", http.StatusOK)
-	got := want(t, f, owner, "DELETE", "/api/agents/humagen-writer", "", http.StatusConflict)
-	if msg, _ := got["error"].(string); !strings.Contains(msg, "pause it instead") && !strings.Contains(msg, "Store package") {
+	want(t, f, owner, "POST", "/api/store/packages/built-in/install", "", http.StatusOK)
+	got := want(t, f, owner, "DELETE", "/api/agents/writer", "", http.StatusConflict)
+	if msg, _ := got["error"].(string); !strings.Contains(msg, "pause it, or remove it from Built-in") {
 		t.Fatalf("a package agent's refusal says %q", msg)
 	}
-	want(t, f, owner, "GET", "/api/agents/humagen-writer/look", "", http.StatusOK)
+	want(t, f, owner, "GET", "/api/agents/writer/look", "", http.StatusOK)
 }
 
 // An agent the platform file declares is the file's, whoever wrote its

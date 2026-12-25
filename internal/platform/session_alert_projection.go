@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -117,13 +116,15 @@ func (p *Platform) sessionAlertAgent(tenant, explicit string) (string, error) {
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		return "", err
 	}
-	if _, err := p.Catalog().Get(ctx, tenant, BuiltinAnalyst, 0); err != nil {
-		if errors.Is(err, wire.ErrNotFound) {
-			return "", nil
-		}
+	name, err := p.builtinName(ctx, tenant, BuiltinAnalyst)
+	if err != nil {
 		return "", err
 	}
-	return BuiltinAnalyst, nil
+	held, err := p.holdsBuiltin(ctx, tenant, name)
+	if err != nil || !held {
+		return "", err
+	}
+	return name, nil
 }
 
 // A recorded human decision on non-question attention resolves its projection.

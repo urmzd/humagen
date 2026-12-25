@@ -8,7 +8,7 @@ import (
 
 func TestAgentPackageUpgradeCustomizeReset(t *testing.T) {
 	ctx := t.Context()
-	p, err := New(Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := New(Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -16,7 +16,7 @@ func TestAgentPackageUpgradeCustomizeReset(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
 		t.Fatal(err)
 	}
-	installForTest(t, p, "acme", "humagen/core")
+	installForTest(t, p, "acme", BuiltinPackage)
 	original, err := p.Agents.Get(ctx, "acme", BuiltinWriter, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestAgentPackageUpgradeCustomizeReset(t *testing.T) {
 			continue
 		}
 		found = true
-		if r.Rev != saved.Rev || r.Spec.SystemPrompt != custom.SystemPrompt || !r.Customized || !r.UpdateAvailable || r.Package.Name != "humagen/core" || r.Package.Version != old.Package.Version || r.Package.Latest != original.Spec.Package.Version {
+		if r.Rev != saved.Rev || r.Spec.SystemPrompt != custom.SystemPrompt || !r.Customized || !r.UpdateAvailable || r.Package.Name != BuiltinPackage || r.Package.Version != old.Package.Version || r.Package.Latest != original.Spec.Package.Version {
 			t.Fatalf("customization: %+v", r)
 		}
 	}

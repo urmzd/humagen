@@ -25,10 +25,10 @@ var namedCategories = map[string]operations.Category{
 	"list_databases": operations.ReadContext, "read_database": operations.ReadContext, "find_records": operations.ReadContext, "get_record": operations.ReadContext, "assess_impact": operations.ReadContext,
 	"define_database": operations.Other, "upsert_record": operations.Other, "watch_record": operations.Other, "link_records": operations.Other, "create_project": operations.Other, "draft_library_skill": operations.Other, "notify_stakeholders": operations.ExternalMessages,
 
-	coordinationTool:         operations.CallAgents,
-	ToolListMessageReacts:    operations.ReadContext,
-	ToolReactToMessage:       operations.Other,
-	"add_recorded_eval_case": operations.Other, "agent": operations.CallAgents, "alert_create": operations.Other, "alert_resolve": operations.Other,
+	coordinationTool:      operations.CallAgents,
+	ToolListMessageReacts: operations.ReadContext,
+	ToolReactToMessage:    operations.Other,
+	"add_builtin_agent":   operations.Other, "add_recorded_eval_case": operations.Other, "agent": operations.CallAgents, "alert_create": operations.Other, "alert_resolve": operations.Other,
 	"apply_agent_change": operations.Other, "apply_workspace_prompt": operations.Other, "ask_person": operations.Other, "call_agent": operations.CallAgents,
 	"catalog_query": operations.ReadContext, "catalog_search": operations.ReadContext, "connect_connection": operations.Other, "corpus_query": operations.ReadContext,
 	"corpus_graph": operations.ReadContext, "corpus_search": operations.ReadContext,
@@ -234,8 +234,8 @@ func TestATurnsToolsAreBuiltFromTheRegistry(t *testing.T) {
 		}
 		built++
 	}
-	if built != 71 {
-		t.Errorf("built %d tools, want 71", built)
+	if built != 72 {
+		t.Errorf("built %d tools, want 72", built)
 	}
 	for _, name := range []string{"no_such_tool", "list_schedules", "session_call", "delegate_task"} {
 		if _, err := tools.Lookup(name); !errors.Is(err, native.ErrNoSuchTool) {
@@ -277,6 +277,7 @@ func TestEachToolsOwnApprovalIsWhatItAsked(t *testing.T) {
 	req := runtime.Request{Tenant: "acme", Definition: native.Revision{Spec: native.Spec{Name: "humagen"}}}
 	managers, admins := []string{"role:admin", "role:manager"}, []string{"role:admin"}
 	for name, want := range map[string]native.ApprovalRequest{
+		ToolAddBuiltin:           {Prompt: "Approve add builtin agent?", Approvers: managers, SelfApproval: true},
 		ToolPauseAgent:           {Prompt: "Approve pause agent?", Approvers: managers, SelfApproval: true},
 		ToolRetireAgent:          {Prompt: "Approve retire agent?", Approvers: managers, SelfApproval: true},
 		ToolWriteEval:            {Prompt: "Approve write eval suite?", Approvers: managers, SelfApproval: true},
@@ -330,8 +331,8 @@ func TestEachToolsOwnApprovalIsWhatItAsked(t *testing.T) {
 			t.Errorf("%s declares approvers of its own", tl.Name)
 		}
 	}
-	if own != 21 {
-		t.Errorf("%d tools carry their own approvers, want 21", own)
+	if own != 22 {
+		t.Errorf("%d tools carry their own approvers, want 22", own)
 	}
 }
 

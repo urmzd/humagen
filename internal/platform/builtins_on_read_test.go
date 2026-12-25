@@ -1,6 +1,7 @@
 package platform_test
 
 import (
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestReadingTheAgentsChecksTheBuiltinsOnceUntilAnAgentChanges(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Backends: platform.Backends{Agents: defs}})
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), Now: now, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Backends: platform.Backends{Agents: defs}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,45 +44,61 @@ func TestReadingTheAgentsChecksTheBuiltinsOnceUntilAnAgentChanges(t *testing.T) 
 			t.Fatal(err)
 		}
 	}
-	has := func(name string) bool {
-		_, err := p.Catalog().Get(ctx, tenant, name, 0)
-		return err == nil
-	}
-	// Another process retires the approval agent: the write does not pass
-	// through this process's store, as one in a replica would not.
-	elsewhere := func() {
+	// stale writes the approval agent as an earlier release shipped it.
+	stale := func(to wire.AgentStore) {
 		t.Helper()
-		if err := defs.Source().Retire(ctx, tenant, platform.BuiltinApprover, "replica"); err != nil {
+		r, err := to.Get(ctx, tenant, platform.BuiltinApprover, 0)
+		if err != nil {
 			t.Fatal(err)
 		}
+		old := r.Spec.Clone()
+		old.Package.Version, old.SystemPrompt = "sha256:earlier", "As it shipped."
+		if _, err := to.Revise(ctx, tenant, old, r.Rev, "platform"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := func() bool {
+		t.Helper()
+		r, err := p.Catalog().Get(ctx, tenant, platform.BuiltinApprover, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Spec.SystemPrompt != "As it shipped."
 	}
 
 	// The first read writes the built-ins, so the next checks again and is trusted.
 	read()
 	read()
-	if !has(platform.BuiltinApprover) {
+	if !current() {
 		t.Fatal("the first read did not install the approval agent")
 	}
 
-	// Reads within BuiltinsRecheck do not check: the agent retired elsewhere stays gone.
-	elsewhere()
+	// Reads within BuiltinsRecheck do not check: what another process, as a
+	// replica on an earlier release would, wrote past this one stands.
+	stale(wire.NewAgents(defs.Source(), "offline"))
 	for range 5 {
-		later(platform.BuiltinsRecheck / 10)
 		read()
 	}
-	if has(platform.BuiltinApprover) {
+	if current() {
 		t.Fatal("a read within the interval checked the built-ins again")
 	}
 
-	// Once the interval has passed, a read checks and puts it back.
+	// Once the interval has passed, a read checks and brings it up to date.
 	later(platform.BuiltinsRecheck)
 	read()
-	if !has(platform.BuiltinApprover) {
-		t.Fatal("a read after the interval did not put the approval agent back")
+	if !current() {
+		t.Fatal("a read after the interval left the approval agent as it was")
 	}
 
-	// A deletion through this process is seen by the very next read.
+	// A write through this process is seen by the very next read.
 	read()
+	stale(p.Agents)
+	read()
+	if !current() {
+		t.Fatal("the read after a write did not check the built-ins")
+	}
+
+	// One the workspace removes stays removed.
 	approver, err := p.Catalog().Get(ctx, tenant, platform.BuiltinApprover, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -89,12 +106,9 @@ func TestReadingTheAgentsChecksTheBuiltinsOnceUntilAnAgentChanges(t *testing.T) 
 	if err := p.Agents.Delete(ctx, tenant, platform.BuiltinApprover, approver.Rev); err != nil {
 		t.Fatal(err)
 	}
-	if has(platform.BuiltinApprover) {
-		t.Fatal("the deletion did not take")
-	}
 	read()
-	if !has(platform.BuiltinApprover) {
-		t.Fatal("the read after a deletion did not put the built-in back")
+	if _, err := p.Catalog().Get(ctx, tenant, platform.BuiltinApprover, 0); !errors.Is(err, wire.ErrNotFound) {
+		t.Fatalf("a read put back an agent the workspace removed: %v", err)
 	}
 
 	// Another workspace is checked on its own: its first read installs its built-ins.

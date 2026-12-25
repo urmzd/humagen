@@ -17,7 +17,6 @@ import (
 	"github.com/urmzd/humagen/pkg/corpora"
 	"github.com/urmzd/humagen/pkg/graph"
 	"github.com/urmzd/humagen/pkg/knowledge"
-	"github.com/urmzd/humagen/pkg/projects"
 )
 
 // Knowledge maintenance keeps people told about what needs them in their
@@ -274,17 +273,8 @@ func (p *Platform) raiseKnowledge(ctx context.Context, tenant string, a knowledg
 	if a.person == "" || !p.invitationReader(tenant, a.person).Can(auth.KnowledgeRead) {
 		return nil
 	}
-	// The alert lands in the person's own session with the builder. Before
-	// a workspace has a model there is no built-in to hold that session, and
-	// the alert stays in the person's alert center alone.
-	session, project, agent := "", "", ""
-	if id, err := p.EnsureAlertSession(ctx, tenant, BuiltinBuilder, "", a.person, a.title); err == nil {
-		th, err := p.Threads.Get(tenant, id)
-		if err != nil {
-			return err
-		}
-		session, project, agent = id, th.Project, BuiltinBuilder
-	} else if !errors.Is(err, projects.ErrInvalid) {
+	session, project, agent, err := p.ownAlertPlace(ctx, tenant, a.person, a.title)
+	if err != nil {
 		return err
 	}
 	held, raised, err := p.Alerts.Raise(tenant, a.key, alerts.Alert{

@@ -112,7 +112,7 @@ func (p *Platform) withReviewTool(req runtime.Request) runtime.Request {
 // the tools it was granted.
 func (p *Platform) withReviewReads(req runtime.Request) runtime.Request {
 	spec := req.Definition.Spec
-	if req.RunID == "" || wire.NormalizeName(spec.Name) != BuiltinCoder {
+	if req.RunID == "" || builtinOf(wire.NormalizeName(spec.Name)) != BuiltinCoder {
 		return req
 	}
 	if pinned, err := p.pinnedSpec(req); err == nil && pinned.Package == nil {

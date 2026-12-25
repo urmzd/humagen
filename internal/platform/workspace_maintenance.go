@@ -54,7 +54,7 @@ import (
 
 const (
 	// suggestionPrefix starts a suggestion's key: suggestion/<kind>/<target>,
-	// such as suggestion/agent.flagged/humagen-writer.
+	// such as suggestion/agent.flagged/writer.
 	suggestionPrefix = "suggestion/"
 	// maintainEvery is how often the leader passes over every workspace.
 	maintainEvery = 15 * time.Minute
@@ -648,7 +648,7 @@ func mayApproveChanges(who auth.Principal) bool {
 }
 
 // shownAgent is what people call an agent: its look's display name, else
-// its handle in title case, so humagen-writer is Humagen Writer.
+// its handle in title case, so skill-runner is Skill Runner.
 func (p *Platform) shownAgent(tenant, agent string) string {
 	if looks, err := p.AgentLooks.Get(tenant, []string{agent}); err == nil {
 		if name := strings.TrimSpace(looks[agent].DisplayName); name != "" {

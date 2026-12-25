@@ -331,7 +331,7 @@ func stage(t *testing.T, c *cast, cfg platform.Config) *platform.Platform {
 		}
 	})
 	for name := range c.says {
-		if platform.IsBuiltin(name) {
+		if cfg.TestBuiltinProvider != "" && platform.IsBuiltin(name) {
 			continue
 		}
 		spec := wire.AgentSpec{
@@ -661,12 +661,12 @@ func TestTheWriterPublishesAFile(t *testing.T) {
 			"lead":                 {tagging(platform.BuiltinWriter, "Write the launch plan"), say("The plan is published.")},
 		},
 		spawn: map[string][]string{"lead": {platform.BuiltinWriter}},
-	}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	ctx := t.Context()
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 
 	alone, err := p.Converse(ctx, tenant, platform.Turn{ID: "api-1", Agent: platform.BuiltinWriter, Text: "Write the launch plan"})
 	if err != nil {

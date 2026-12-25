@@ -159,7 +159,8 @@ func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 	// The agent's notes where the run is filed are its own to change (read
 	// only from a confined conversation); what it keeps across the workspace
 	// is read beside them.
-	own := drive.Agent(project, run.Agent)
+	notes := p.NotesAgent(run.Tenant, run.Agent)
+	own := drive.Agent(project, notes)
 	var mounts []drive.Mount
 	// An agent whose memory is turned off is given none of its own.
 	off := p.agentMemoryOff(run.Tenant, run.Agent)
@@ -167,8 +168,8 @@ func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 		mounts = append(mounts, drive.Mount{Tree: own, Dir: own.Mount(), ReadOnly: confined})
 	}
 	if project != "" && !off {
-		wide := drive.Agent("", run.Agent)
-		mounts = append(mounts, drive.Mount{Tree: wide, Dir: "project/memory/@workspace-agent/" + run.Agent, ReadOnly: true})
+		wide := drive.Agent("", notes)
+		mounts = append(mounts, drive.Mount{Tree: wide, Dir: "project/memory/@workspace-agent/" + notes, ReadOnly: true})
 	}
 	chain := tree.Chain(project)
 	for i, pr := range chain {

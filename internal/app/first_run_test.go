@@ -125,7 +125,8 @@ func TestStartTakesAModelKeyFromItsEnvironment(t *testing.T) {
 			t.Errorf("start's notes:\n%s", s)
 		}
 		ready, _ := getJSON(t, addr, "/api/v1/me")["ready"].(map[string]any)
-		if ready["ok"] != true {
+		// A provider is set up, and the workspace has yet to choose an agent.
+		if ready["ok"] != false || ready["cause"] != "no_agents" {
 			t.Fatalf("ready = %v", ready)
 		}
 		providers := getJSON(t, addr, "/api/v1/model-providers")
@@ -333,7 +334,9 @@ func said(t *testing.T, args ...string) (string, []string) {
 }
 
 // A first run asks nothing, says what it found, and opens the console on the
-// next thing to do: a first question, or the provider step with no key.
+// next thing to do: the provider step with no key, and choosing the
+// workspace's agent with one. A deployment that starts every workspace with
+// the coordinator opens on a first question.
 func TestAFirstStartOpensTheNextThingToDo(t *testing.T) {
 	for _, name := range []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"} {
 		t.Setenv(name, "")
@@ -356,11 +359,18 @@ func TestAFirstStartOpensTheNextThingToDo(t *testing.T) {
 		t.Setenv("HUMAGEN_HOME", t.TempDir())
 		t.Setenv("ANTHROPIC_API_KEY", "sk-secret")
 		out, opened := said(t, "-open")
-		if !slices.Equal(opened, []string{"/?ask=What+can+you+do+here%3F"}) {
+		if !slices.Equal(opened, []string{"/get-started/agents"}) {
 			t.Errorf("opened %v", opened)
 		}
 		if !strings.Contains(out, "Model  anthropic, on the key in $ANTHROPIC_API_KEY") || strings.Contains(out, "sk-secret") {
 			t.Errorf("said:\n%s", out)
+		}
+	})
+	t.Run("a key and an agent", func(t *testing.T) {
+		t.Setenv("HUMAGEN_HOME", t.TempDir())
+		t.Setenv("ANTHROPIC_API_KEY", "sk-secret")
+		if _, opened := said(t, "-open", "-preinstall-builtins"); !slices.Equal(opened, []string{"/?ask=What+can+you+do+here%3F"}) {
+			t.Errorf("opened %v", opened)
 		}
 	})
 	// A run nobody watches at a desktop opens nothing.

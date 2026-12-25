@@ -27,11 +27,11 @@ func as(run runs.Run, agent string) runtime.Request {
 // revision when nothing changed, and the builder's saves wait for a manager.
 func TestBuiltinAnalystAndBuilder(t *testing.T) {
 	ctx := context.Background()
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	for range 2 {
 		if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 			t.Fatal(err)
@@ -105,13 +105,55 @@ func TestRunsSummaryTool(t *testing.T) {
 	}
 }
 
-func TestSaveAgentTool(t *testing.T) {
+// A workspace that starts with only its coordinator grows from there: the
+// coordinator reads which built-in agents it could add and adds the one the
+// work needs, and no agent but the coordinator may.
+func TestTheCoordinatorAddsBuiltinAgents(t *testing.T) {
 	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	ctx := t.Context()
+	who := installer
+	who.Tenant = tenant
+	if _, err := p.InstallPackage(ctx, who, platform.BuiltinPackage, platform.BuiltinEntry); err != nil {
+		t.Fatal(err)
+	}
+	run, _ := turn(t, p, "api-1", "")
+	req := as(run, platform.BuiltinEntry)
+	if out, err := use(t, p, req, platform.ToolListAgents, nil); err != nil || !strings.Contains(out, platform.BuiltinWriter) || !strings.Contains(out, platform.BuiltinHousekeeper) {
+		t.Fatalf("list_agents = %s, %v", out, err)
+	}
+	add := func(r runtime.Request, name string) (string, error) {
+		t.Helper()
+		out, _, err := p.UseTool(ctx, r, platform.ToolAddBuiltin, map[string]any{"name": name})
+		return out, err
+	}
+	if out, err := add(req, platform.BuiltinWriter); err != nil || !strings.Contains(out, "Added "+platform.BuiltinWriter) {
+		t.Fatalf("add the writer = %q, %v", out, err)
+	}
+	entry, err := p.Agents.Get(ctx, tenant, platform.BuiltinEntry, 0)
+	if err != nil || !slices.Contains(entry.Spec.Access.Spawn, platform.BuiltinWriter) {
+		t.Fatalf("the coordinator may call %v, %v", entry.Spec.Access.Spawn, err)
+	}
+	if _, err := p.Agents.Get(ctx, tenant, platform.BuiltinAnalyst, 0); !errors.Is(err, wire.ErrNotFound) {
+		t.Fatalf("the analyst came along: %v", err)
+	}
+	if out, err := add(req, platform.BuiltinWriter); err != nil || !strings.Contains(out, "already has") {
+		t.Fatalf("add it again = %q, %v", out, err)
+	}
+	if _, err := add(req, "poet"); !errors.Is(err, wire.ErrNotFound) {
+		t.Fatalf("an agent nobody ships = %v", err)
+	}
+	if _, err := add(as(run, platform.BuiltinWriter), platform.BuiltinAnalyst); !errors.Is(err, platform.ErrBuilder) {
+		t.Fatalf("the writer added an agent: %v", err)
+	}
+}
+
+func TestSaveAgentTool(t *testing.T) {
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	ctx := t.Context()
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	run, _ := turn(t, p, "api-1", "")
 	req := as(run, platform.BuiltinBuilder)
 	save := func(r runtime.Request, args map[string]any) (string, error) {
@@ -180,7 +222,7 @@ func TestSaveAgentTool(t *testing.T) {
 // anywhere, as its save is approved by a manager who need not own the home.
 // A new agent's name is held to what the agents route holds it to.
 func TestTheBuilderNeverReadsOrRevisesAnAgentOutsideItsReach(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	ctx := t.Context()
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)

@@ -208,6 +208,7 @@ async function main(): Promise<void> {
       "-f",
       spec,
       "-auth=dev",
+      "-preinstall-builtins",
       "-state=memory",
       "-storage=memory",
       `-addr=127.0.0.1:${port}`,

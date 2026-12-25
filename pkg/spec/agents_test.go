@@ -51,8 +51,8 @@ func TestEachAgentCheckNamesItsPath(t *testing.T) {
 			`agents[0].project: "Initech" is not a project in this file`,
 		},
 		"a home for the platform's own": {
-			"    projects:\n" + field, "    - project: Field\n      spec: {name: humagen-writer, provider: p, model: m, system_prompt: X.}\n",
-			`agents[0].project: humagen-writer is one of the platform's own agents`,
+			"    projects:\n" + field, "    - project: Field\n      spec: {name: approver, provider: p, model: m, system_prompt: X.}\n",
+			`agents[0].project: approver is one of the platform's own agents`,
 		},
 		"a workspace default its allow list leaves out": {
 			"    agents: {allow: [lead], default: helper}\n", platformAgentsYAML,
@@ -80,8 +80,8 @@ func TestAgentListsTheStoreTakesPass(t *testing.T) {
 	workspace := `    agents: {enable: ["*"], default: "*"}
     projects:
       - {name: Field, agents: {enable: [helper], default: helper}}
-      - {name: Globex, parent: Field, kind: account, agents: {allow: [globex-helper, humagen-writer], default: globex-helper}}
-      - {name: Initech, parent: Field, agents: {default: humagen-analyst}}
+      - {name: Globex, parent: Field, kind: account, agents: {allow: [globex-helper, writer], default: globex-helper}}
+      - {name: Initech, parent: Field, agents: {default: analyst}}
 `
 	cfg, err := loadBody(t, platformDoc(workspace, fileAgentsYAML))
 	if err != nil {

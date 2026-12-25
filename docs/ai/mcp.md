@@ -46,7 +46,7 @@ their permissions allow.
 | Skills | `list_library_skills`, `draft_library_skill`, `propose_library_skill` |
 | Project databases | `list_databases`, `read_database`, `define_database`, `find_records`, `get_record`, `upsert_record`, `link_records`, `assess_impact`, `watch_record` |
 | Agents | `list_agents`, `list_agent_revisions`, `create_agent`, `revise_agent`, `reset_agent`, `get_agent_control`, `put_agent_control`, `get_agent_roster`, `get_agent_health`, `list_agent_changes` |
-| Agent store | `list_store_packages`, `install_store_package`, `remove_store_package` |
+| Built-in agents | `list_store_packages`, `install_store_package`, `remove_store_package` |
 | Evals | `list_eval_suites`, `create_eval_suite`, `update_eval_suite`, `delete_eval_suite`, `run_eval_suite`, `list_eval_runs` |
 | Conversations | `send_messages`, `send_messages_under`, `list_messages`, `get_message`, `get_message_context`, `rate_message`, `stop_message`, `trace_message`, `list_threads`, `get_run`, `get_analytics` |
 | Agent work | `agent` calls another agent for part of the work. `get_context` reads the place a conversation came from, such as a Slack thread or a pull request |

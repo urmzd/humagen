@@ -88,7 +88,7 @@ func TestACalledAgentsApprovalWaitsOnItsApproverAndNeverOnTheRequester(t *testin
 		}
 		s.Approvals, s.Approvers = []string{platform.ToolFileWrite}, []string{admin.Subject, operator.Subject}
 	}
-	p := stage(t, c, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+	p := stage(t, c, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
 	setAgents(t, p, "~", platform.AgentsInput{Enable: []string{"*"}, Default: "*"})
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)

@@ -27,6 +27,7 @@ import { asksOf } from "./asks.ts";
 import { AUTO } from "./availability.ts";
 import { bangCommand, commandHint, commandHold, commandsHere } from "./BangCommand.tsx";
 import { type Branding, workspaceCoordinator } from "./branding.ts";
+import { builtinAgent } from "./builtinNames.ts";
 import { aiNoticeHeight, Composer, type ComposerSeed } from "./Composer.tsx";
 import { ComposerFooter } from "./ComposerFooter.tsx";
 import type { ConversationForkActions } from "./ConversationForkPanels.tsx";
@@ -92,20 +93,19 @@ export type Starter = { agent: string; label: string; text: string };
 
 export const STARTERS: Starter[] = [
   {
-    agent: "humagen-analyst",
+    agent: "analyst",
     label: "How are my agents doing?",
     text: "How did my agents do today?",
   },
-  { agent: "humagen-writer", label: "Write a report", text: "Write a one-page report on " },
-  { agent: "humagen-coder", label: "Review a pull request", text: "Review the pull request " },
+  { agent: "writer", label: "Write a report", text: "Write a one-page report on " },
+  { agent: "coder", label: "Review a pull request", text: "Review the pull request " },
   // A workspace from before the code agent reviewed may have only this one.
   { agent: "code-reviewer", label: "Review a pull request", text: "Review the pull request " },
 ];
 
 /**
- * The console's own starters: three into the entry agent, which every
- * workspace has (RFC 0019), then those above, offered once their Store
- * package is installed.
+ * The console's own starters: three into the coordinator (RFC 0019), then
+ * those above. Each is offered once the workspace has its agent.
  */
 export function defaultStarters(entry: string): Starter[] {
   const s = defaultCopy.chat.starters;
@@ -823,10 +823,10 @@ export function Chat({
 
   // A suggestion is offered only for an agent that can answer where the conversation goes.
   const starters = (ownStarters ?? defaultStarters(workspaceCoordinator()))
-    .filter(
-      (st) =>
-        agents.some((a) => a.spec.name === st.agent) && offered !== null && offered.has(st.agent),
-    )
+    .flatMap((st) => {
+      const agent = builtinAgent(st.agent, (name) => agents.some((a) => a.spec.name === name));
+      return agent && offered?.has(agent) ? [{ ...st, agent }] : [];
+    })
     .filter((st, i, all) => all.findIndex((one) => one.label === st.label) === i);
 
   // A session from Home is filed in the person's Personal project, and one

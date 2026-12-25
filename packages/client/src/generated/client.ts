@@ -4076,22 +4076,23 @@ builder's `retire_agent` tool does the same after approval.
     });
   }
 
-  /** The store holds the platform's optional agents as packages, each a
-versioned base definition: Core (the writer and the analyst) and
-Review (the code reviewer and its security, architecture and test
-specialists). The entry agent and the approval agent are in every
-workspace and are not in the store.
+  /** The platform's own agents are one package, `built-in`. A new
+workspace has none of them unless the deployment sets
+`preinstall_builtins`: it takes the ones it wants, or makes its own.
+Each agent's `part` says what it is for: the `coordinator`, which
+answers when nobody is named and is the one agent a workspace needs;
+those `recommended` with it, which keep the workspace in order; and
+the `optional` rest.
 
-Whether a package is installed is read from the workspace's agents:
-it is installed while any of its agents is there, not retired.
-`missing` names the agents installing would add. A server that
-ships no agents of its own lists no packages.
+Whether the package is installed is read from the workspace's
+agents: it is installed while any of its agents is there, not
+retired. `missing` names the agents installing would add. A server
+that ships no agents of its own lists no packages.
 
 Each agent says what installing grants it: its model, its tools,
 the connectors and tool servers those tools need, and the agents it
-may call. These come from the spec the package ships, so they are
-the same for every workspace. The store's packages are built in and
-few, so the listing is not paged.
+may call. These come from the spec the package ships, with this
+workspace's model choices. The listing is not paged.
  */
   async listStorePackages(options?: RequestOptions): Promise<ListStorePackagesResponse> {
     const path = "/api/v1/store/packages";
@@ -4107,46 +4108,56 @@ few, so the listing is not paged.
     });
   }
 
-  /** Adds the package's missing agents, each a platform revision at the
-package's current version. A retired name is revived: its versions
-continue, and every pinned revision stays as it was. Installing an
-installed package adds nothing, so a package with an agent retired
-is restored by installing it again.
+  /** Adds the agents `agent` names, or every one the workspace lacks,
+each a platform revision at its current version. A retired name is
+revived: its versions continue, and every pinned revision stays as
+it was. An agent the workspace has already is left as it is.
 
-Refused with 409, before anything is added, while one of the
-workspace's own agents (not based on the package) holds one of its
-names; the message names it.
+A name one of the workspace's own agents or a person's handle holds
+stays theirs, and an agent no configured model can run waits until
+one can. Installing the whole package adds the others, and is
+refused with 409 only when it could add none; naming such an agent
+is refused with 409, before anything is added, saying why.
  */
-  async installStorePackage(name: string, options?: RequestOptions): Promise<StoreInstall> {
+  async installStorePackage(name: string, agent?: string[], options?: RequestOptions): Promise<StoreInstall> {
     let path = "/api/v1/store/packages/{name}/install";
     path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.request<StoreInstall>("POST", path, {
       ...options,
     });
   }
 
-  async installStorePackageRaw(name: string, options?: RequestOptions): Promise<ApiResponse<StoreInstall>> {
+  async installStorePackageRaw(name: string, agent?: string[], options?: RequestOptions): Promise<ApiResponse<StoreInstall>> {
     let path = "/api/v1/store/packages/{name}/install";
     path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.rawRequest<StoreInstall>("POST", path, {
       ...options,
     });
   }
 
-  /** Retires the package's agents, the way any agent is retired: its
-history, pinned revisions and the runs they answered stay readable,
-and installing the package again brings it back. A name one of the
-workspace's own agents holds is never retired.
+  /** Retires the agents `agent` names, or all the package's, the way any
+agent is retired: its history, pinned revisions and the runs they
+answered stay readable, and installing it again brings it back. A
+name one of the workspace's own agents holds is never retired.
 
 An agent someone in the workspace changed is retired only with
 `force=true`. Without it the removal is refused with 409, naming
 those agents, and nothing is retired. Removing a package that is not
 installed retires nothing.
  */
-  async removeStorePackage(name: string, force?: boolean, options?: RequestOptions): Promise<StoreRemoval> {
+  async removeStorePackage(name: string, agent?: string[], force?: boolean, options?: RequestOptions): Promise<StoreRemoval> {
     let path = "/api/v1/store/packages/{name}";
     path = path.replace("{name}", encodeURIComponent(String(name)));
     const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
     if (force !== undefined && force !== null) _q.set("force", String(force));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
@@ -4155,10 +4166,11 @@ installed retires nothing.
     });
   }
 
-  async removeStorePackageRaw(name: string, force?: boolean, options?: RequestOptions): Promise<ApiResponse<StoreRemoval>> {
+  async removeStorePackageRaw(name: string, agent?: string[], force?: boolean, options?: RequestOptions): Promise<ApiResponse<StoreRemoval>> {
     let path = "/api/v1/store/packages/{name}";
     path = path.replace("{name}", encodeURIComponent(String(name)));
     const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
     if (force !== undefined && force !== null) _q.set("force", String(force));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;

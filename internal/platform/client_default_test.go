@@ -55,8 +55,20 @@ func TestAClientInheritsTheDefaultItDoesNotName(t *testing.T) {
 // that lists nobody still routes to nobody.
 func TestAClientWithNothingToInheritRoutesToNobody(t *testing.T) {
 	p := startWith(t, platform.Config{})
-	if got := p.ClientDefault(clients.Client{Tenant: tenant, ID: "app", Surface: clients.Slack, Enabled: true}); got != (platform.Nearer{}) {
-		t.Fatalf("who answers = %+v, want nobody", got)
+	for _, c := range []clients.Client{
+		{Surface: clients.Slack},
+		{Surface: clients.Slack, Agents: []string{"lead"}},
+		{Surface: clients.GitHub, Agents: []string{"*"}},
+	} {
+		c.Tenant, c.ID, c.Enabled = tenant, "app", true
+		if got := p.ClientDefault(c); got != (platform.Nearer{}) {
+			t.Fatalf("who answers %s %v = %+v, want nobody", c.Surface, c.Agents, got)
+		}
+	}
+	// A chat app allowed any agent is answered by one of the workspace's own.
+	any := clients.Client{Tenant: tenant, ID: "app", Surface: clients.Slack, Enabled: true, Agents: []string{"*"}}
+	if got := p.ClientDefault(any); got != (platform.Nearer{Agent: "helper", From: "entry"}) {
+		t.Fatalf("who answers an app allowed any agent = %+v", got)
 	}
 }
 

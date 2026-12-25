@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -17,77 +18,85 @@ import (
 	"github.com/urmzd/humagen/pkg/credref"
 )
 
-const storeUsage = `usage: humagenctl store list [flags]
-       humagenctl store install NAME [flags]
-       humagenctl store remove NAME [--force] [flags]
+const builtinUsage = `usage: humagenctl builtin list [flags]
+       humagenctl builtin install [AGENT...] [flags]
+       humagenctl builtin remove AGENT... | --all [--force] [flags]
 
-The agent store of a running server, through its API. NAME is a package's
-name (humagen/core) or its last part (core). The names of the packs Core took
-in (review, code) still install it.
+The built-in agents of a running server, through its API. A workspace needs
+one agent, the coordinator (humagen); the others help it and are added by
+name. Install with no name adds every one the workspace lacks.
 
 Flags: --server URL (HUMAGEN_URL), --token REF (env:HUMAGEN_TOKEN), --json
-Run humagenctl store VERB --help for a verb's flags.`
+Run humagenctl builtin VERB --help for a verb's flags.`
 
-type storeOptions struct {
-	verb, name, server, token  string
-	force, json, explicitToken bool
+// builtinPackage is the package the API holds the built-in agents in, and
+// builtinPackages every name it answers to, its own and those of the packages
+// it took in, without their humagen/. A script written for one installs it.
+const builtinPackage = "built-in"
+
+var builtinPackages = []string{builtinPackage, "builtin", "core", "review", "code"}
+
+type builtinOptions struct {
+	verb, server, token string
+	// name is the package, and agents those of it asked for: none is all.
+	name                            string
+	agents                          []string
+	all, force, json, explicitToken bool
 }
 
-// storePackage is the part of the API's StorePackage the text output shows.
-// Every value is printed as the server answered it: nothing about a package
-// is worked out here.
-type storePackage struct {
-	Name      string `json:"name"`
-	Title     string `json:"title"`
-	Version   string `json:"version"`
-	Installed bool   `json:"installed"`
-	Agents    []struct {
+// builtinListing is the part of the API's StorePackage the text output shows.
+// Every value is printed as the server answered it: nothing about an agent is
+// worked out here.
+type builtinListing struct {
+	Name   string `json:"name"`
+	Title  string `json:"title"`
+	Agents []struct {
 		Name            string `json:"name"`
+		Description     string `json:"description"`
+		Part            string `json:"part"`
+		Installed       bool   `json:"installed"`
 		UpdateAvailable bool   `json:"update_available"`
+		Taken           bool   `json:"taken"`
 	} `json:"agents"`
-	Missing []string `json:"missing"`
 }
 
-func parseStore(args []string, out io.Writer) (storeOptions, error) {
-	var c storeOptions
+func parseBuiltin(args []string, out io.Writer) (builtinOptions, error) {
+	var c builtinOptions
 	if len(args) == 0 {
-		if _, err := fmt.Fprintln(out, storeUsage); err != nil {
+		if _, err := fmt.Fprintln(out, builtinUsage); err != nil {
 			return c, err
 		}
-		return c, errors.New("humagenctl store needs a verb: list, install or remove")
+		return c, errors.New("humagenctl builtin needs a verb: list, install or remove")
 	}
 	switch args[0] {
 	case "help", "-h", "-help", "--help":
-		if _, err := fmt.Fprintln(out, storeUsage); err != nil {
+		if _, err := fmt.Fprintln(out, builtinUsage); err != nil {
 			return c, err
 		}
 		return c, flag.ErrHelp
 	case "list", "install", "remove":
 		c.verb = args[0]
 	case "update":
-		return c, errors.New("the API has no call that takes a package update; humagenctl store list shows where one is offered")
+		return c, errors.New("the API has no call that takes an update; humagenctl builtin list shows where one is offered")
 	default:
-		return c, errors.New("unknown store verb; choose list, install or remove")
+		return c, errors.New("unknown builtin verb; choose list, install or remove")
 	}
-	fs := flag.NewFlagSet("store "+c.verb, flag.ContinueOnError)
+	fs := flag.NewFlagSet("builtin "+c.verb, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&c.server, "server", or(os.Getenv("HUMAGEN_URL"), "http://localhost:8080"), "Humagen API URL (HUMAGEN_URL)")
 	fs.StringVar(&c.token, "token", defaultToken, tokenUsage)
 	fs.BoolVar(&c.json, "json", false, "print the API response as JSON")
 	if c.verb == "remove" {
 		fs.BoolVar(&c.force, "force", false, "retire agents changed in the workspace too")
+		fs.BoolVar(&c.all, "all", false, "remove every built-in agent, the coordinator included")
 	}
-	named := c.verb != "list"
 	fs.Usage = func() {
 		fs.SetOutput(out)
-		if named {
-			fmt.Fprintf(out, "usage: humagenctl store %s NAME [flags]\n", c.verb)
-		} else {
-			fmt.Fprintf(out, "usage: humagenctl store %s [flags]\n", c.verb)
-		}
+		names := map[string]string{"install": " [AGENT...]", "remove": " AGENT... | --all"}[c.verb]
+		fmt.Fprintf(out, "usage: humagenctl builtin %s%s [flags]\n", c.verb, names)
 		fs.PrintDefaults()
 	}
-	// Flags are read on either side of the package name.
+	// Flags are read on either side of the names.
 	var names []string
 	for rest := args[1:]; ; {
 		if err := fs.Parse(rest); err != nil {
@@ -104,13 +113,27 @@ func parseStore(args []string, out io.Writer) (storeOptions, error) {
 			c.explicitToken = true
 		}
 	})
+	c.name = builtinPackage
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		switch {
+		case name == "":
+			return c, errors.New("an agent's name is empty; humagenctl builtin list shows them")
+		case !slices.Contains(builtinPackages, strings.TrimPrefix(name, "humagen/")):
+			c.agents = append(c.agents, name)
+		case len(names) > 1:
+			return c, fmt.Errorf("%s is the whole package, not one of its agents; name it alone, or the agents you want", name)
+		default:
+			c.name, c.all = name, true
+		}
+	}
 	switch {
-	case !named && len(names) != 0:
-		return c, errors.New("unexpected arguments; use humagenctl store list --help")
-	case named && (len(names) != 1 || strings.TrimSpace(names[0]) == ""):
-		return c, fmt.Errorf("humagenctl store %s needs one package name; humagenctl store list shows them", c.verb)
-	case named:
-		c.name = names[0]
+	case c.verb == "list" && len(names) != 0:
+		return c, errors.New("unexpected arguments; use humagenctl builtin list --help")
+	case c.verb == "remove" && len(c.agents) == 0 && !c.all:
+		return c, errors.New("humagenctl builtin remove needs an agent's name, or --all; humagenctl builtin list shows them")
+	case c.all && len(c.agents) != 0:
+		return c, errors.New("--all removes every built-in agent; leave the names out, or leave out --all")
 	}
 	if c.token != "" {
 		ref, err := credref.Parse(c.token)
@@ -130,11 +153,11 @@ func parseStore(args []string, out io.Writer) (storeOptions, error) {
 	return c, nil
 }
 
-// storeCmd sends one store request to the running server and prints its
-// answer. The server's store decides everything: what is installed, what an
-// install adds and what a removal retires.
-func storeCmd(args []string, out io.Writer) error {
-	c, err := parseStore(args, out)
+// builtinCmd sends one request to the running server and prints its
+// answer. The server decides everything: what is installed, what an install
+// adds and what a removal retires.
+func builtinCmd(args []string, out io.Writer) error {
+	c, err := parseBuiltin(args, out)
 	if err != nil {
 		return err
 	}
@@ -145,14 +168,21 @@ func storeCmd(args []string, out io.Writer) error {
 		return err
 	}
 	method, path := http.MethodGet, "/api/v1/store/packages"
+	query := url.Values{}
+	for _, name := range c.agents {
+		query.Add("agent", name)
+	}
 	switch c.verb {
 	case "install":
 		method, path = http.MethodPost, path+"/"+url.PathEscape(c.name)+"/install"
 	case "remove":
 		method, path = http.MethodDelete, path+"/"+url.PathEscape(c.name)
 		if c.force {
-			path += "?force=true"
+			query.Set("force", "true")
 		}
+	}
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
 	raw, err := c.request(ctx, token, method, path)
 	if err != nil {
@@ -165,58 +195,56 @@ func storeCmd(args []string, out io.Writer) error {
 	switch c.verb {
 	case "install":
 		var res struct {
-			Package storePackage `json:"package"`
-			Added   []string     `json:"added"`
+			Added []string `json:"added"`
 		}
 		if err := json.Unmarshal(raw, &res); err != nil {
 			return fmt.Errorf("decode install: %w", err)
 		}
-		_, err = fmt.Fprintf(out, "Installed %s %s, added: %s\n", res.Package.Name, res.Package.Version, storeNames(res.Added))
+		_, err = fmt.Fprintf(out, "Installed: %s\n", agentNames(res.Added))
 	case "remove":
 		var res struct {
-			Package    storePackage `json:"package"`
-			Retired    []string     `json:"retired"`
-			Customized []string     `json:"customized"`
+			Retired []string `json:"retired"`
 		}
 		if err := json.Unmarshal(raw, &res); err != nil {
 			return fmt.Errorf("decode removal: %w", err)
 		}
-		_, err = fmt.Fprintf(out, "Removed %s, retired: %s\n", res.Package.Name, storeNames(res.Retired))
+		_, err = fmt.Fprintf(out, "Removed: %s\n", agentNames(res.Retired))
 	default:
 		var res struct {
-			Packages []storePackage `json:"packages"`
+			Packages []builtinListing `json:"packages"`
 		}
 		if err := json.Unmarshal(raw, &res); err != nil {
 			return fmt.Errorf("decode packages: %w", err)
 		}
 		if len(res.Packages) == 0 {
-			_, err = fmt.Fprintln(out, "The store has no packages.")
+			_, err = fmt.Fprintln(out, "This server ships no built-in agents.")
 			return err
 		}
 		w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "NAME\tVERSION\tINSTALLED\tUPDATE AVAILABLE\tMISSING\tTITLE")
+		fmt.Fprintln(w, "AGENT\tPART\tINSTALLED\tDESCRIPTION")
 		for _, p := range res.Packages {
-			installed := "no"
-			if p.Installed {
-				installed = "yes"
-			}
-			var updates []string
 			for _, a := range p.Agents {
-				if a.UpdateAvailable {
-					updates = append(updates, a.Name)
+				state := "no"
+				switch {
+				case a.Installed && a.UpdateAvailable:
+					state = "yes, update available"
+				case a.Installed:
+					state = "yes"
+				case a.Taken:
+					state = "name taken"
 				}
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", a.Name, a.Part, state, a.Description)
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", p.Name, p.Version, installed, storeNames(updates), storeNames(p.Missing), p.Title)
 		}
 		err = w.Flush()
 	}
 	return err
 }
 
-// storeNames is a list of agent names as one cell or clause; none is "-".
-func storeNames(names []string) string {
+// agentNames is a list of agent names as one clause.
+func agentNames(names []string) string {
 	if len(names) == 0 {
-		return "-"
+		return "nothing"
 	}
 	return strings.Join(names, ", ")
 }
@@ -224,7 +252,7 @@ func storeNames(names []string) string {
 // request sends one call and returns the server's JSON unchanged. A refusal
 // is returned with its status, the server's own words and what to do next.
 // The token is only ever sent, never printed.
-func (c storeOptions) request(ctx context.Context, token, method, path string) (json.RawMessage, error) {
+func (c builtinOptions) request(ctx context.Context, token, method, path string) (json.RawMessage, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.server+path, nil)
 	if err != nil {
 		return nil, err
@@ -245,7 +273,7 @@ func (c storeOptions) request(ctx context.Context, token, method, path string) (
 		return nil, err
 	}
 	if len(data) > 1<<20 {
-		return nil, errors.New("store API response exceeds 1 MiB")
+		return nil, errors.New("API response exceeds 1 MiB")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		hint := ""
@@ -259,10 +287,9 @@ func (c storeOptions) request(ctx context.Context, token, method, path string) (
 			}
 			hint = "; this token lacks " + need + ", use one that has it with --token REF or HUMAGEN_TOKEN"
 		case http.StatusNotFound:
-			if c.name != "" {
-				hint = "; no package named " + c.name + " on this server, see humagenctl store list"
-			} else {
-				hint = "; this server has no agent store, check --server or HUMAGEN_URL"
+			hint = "; this server has no built-in agents, check --server or HUMAGEN_URL"
+			if c.verb != "list" {
+				hint = "; humagenctl builtin list shows the agents this server has"
 			}
 		case http.StatusConflict:
 			if c.verb == "remove" && !c.force {
@@ -272,7 +299,7 @@ func (c storeOptions) request(ctx context.Context, token, method, path string) (
 		return nil, fmt.Errorf("%s %s: HTTP %d: %s%s", method, path, resp.StatusCode, strings.Join(strings.Fields(problemText(string(data))), " "), hint)
 	}
 	if !json.Valid(data) {
-		return nil, errors.New("store API returned invalid JSON; check that --server or HUMAGEN_URL is a Humagen server")
+		return nil, errors.New("the API returned invalid JSON; check that --server or HUMAGEN_URL is a Humagen server")
 	}
 	return json.RawMessage(data), nil
 }

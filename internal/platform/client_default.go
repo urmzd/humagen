@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"slices"
 
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -9,8 +10,12 @@ import (
 )
 
 // inherited is the default a client that names none follows, wherever its
-// message is filed: the workspace's ("project:~"), else the entry agent
-// (FromEntry), which answers where the workspace names none.
+// message is filed: the workspace's ("project:~"), else the agent that answers
+// where the workspace names none (FromEntry). That is the entry agent, or in
+// a workspace set up without one, the first of its agents for a chat app
+// allowed any of them. An app nobody has said that of answers with none of
+// them until someone chooses who does, and so does a GitHub app, which
+// reviews what nobody asked it to.
 //
 // It is held to the client's list as a default it names is: a client that
 // lists agents and leaves this one out has none, and is never given another
@@ -22,6 +27,11 @@ func (p *Platform) inherited(c clients.Client) Nearer {
 		out = Nearer{Agent: named, From: fromProject(from)}
 	} else if r, err := p.Catalog().Get(context.Background(), c.Tenant, p.cfg.EntryAgent, 0); err == nil && p.isEntry(r) {
 		out = Nearer{Agent: r.Spec.Name, From: FromEntry}
+	}
+	if out.Agent == "" && c.Surface != clients.GitHub && slices.Contains(c.Agents, clients.AnyAgent) {
+		if first, err := p.standIn(context.Background(), c.Tenant, projects.Root, nil); err == nil && first != "" {
+			return Nearer{Agent: first, From: FromEntry}
+		}
 	}
 	if len(c.Agents) > 0 && !c.Routes(out.Agent) {
 		return Nearer{}

@@ -65,10 +65,8 @@ func TestStartWorksWithNothingConfigured(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("start did not listen")
 	}
-	// Signed in as the developer with no key, the console answers with the
-	// agents every workspace has, the entry agent and the approval agent, on
-	// the chain they ship with, and no example agent and nothing from the
-	// store: they run once an administrator enables a provider.
+	// Signed in as the developer, the console answers, and the workspace has
+	// no agents and no example of one: the person setting it up chooses.
 	var body []byte
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -87,8 +85,8 @@ func TestStartWorksWithNothingConfigured(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if !strings.Contains(string(body), `"name":"humagen"`) || !strings.Contains(string(body), `"name":"approver"`) || strings.Contains(string(body), `"name":"humagen-writer"`) || strings.Contains(string(body), `"lead"`) {
-		t.Errorf("want the entry and approval agents, nothing from the store and no example agent: %s", body)
+	if strings.Contains(string(body), `"name":`) {
+		t.Errorf("want no agents until someone chooses them: %s", body)
 	}
 	cancel()
 	select {
