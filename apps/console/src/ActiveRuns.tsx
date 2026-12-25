@@ -134,14 +134,13 @@ function callRows(root: string, state: ResponseState): ActiveRun[] {
   });
 }
 
-/** Goes to what a row names in the conversation: its question, its call, or its turn. */
-function reveal(row: ActiveRun) {
+/** What a row names in the conversation: its question, its call, or its turn. */
+export function runTarget(row: ActiveRun): HTMLElement | null {
   // Its turn in the conversation, not one a pane beside it draws.
   const turn = document.querySelector<HTMLElement>(
     `[data-docked] [data-turn-id="${CSS.escape(row.root)}"]`,
   );
-  const root = turn?.closest<HTMLElement>("[data-docked]");
-  if (!turn) return;
+  if (!turn) return null;
   const call =
     row.root !== row.id
       ? turn.querySelector<HTMLElement>(`[data-call-run="${CSS.escape(row.id)}"]`)
@@ -156,13 +155,21 @@ function reveal(row: ActiveRun) {
             `[data-aui-block-id="batch:${CSS.escape(row.root)}:actions"]`,
         )
       : undefined;
-  const target =
+  return (
     card?.closest<HTMLElement>("[data-aui-decision]") ??
     card?.querySelector<HTMLElement>("[data-aui-decision]") ??
     card?.closest<HTMLElement>("[data-inline-decision]") ??
     card ??
     call ??
-    turn;
+    turn
+  );
+}
+
+/** Goes to what a row names, clear of the composer, and gives it focus. */
+export function revealRun(row: ActiveRun) {
+  const target = runTarget(row);
+  if (!target) return;
+  const root = target.closest<HTMLElement>("[data-docked]");
   const log = target.closest<HTMLElement>('[role="log"]');
   const dock = root?.querySelector<HTMLElement>('[data-layer="composer-dock"]');
   if (log && dock) {
@@ -319,10 +326,10 @@ export function ActiveRuns({
 }) {
   if (!rows.length) return null;
   const go = (row: ActiveRun) => {
-    if (!onLeave || !window.matchMedia("(max-width: 1023px)").matches) return reveal(row);
+    if (!onLeave || !window.matchMedia("(max-width: 1023px)").matches) return revealRun(row);
     // The pane is a modal there: nothing under it can be focused until it has closed.
     onLeave();
-    setTimeout(() => reveal(row), 0);
+    setTimeout(() => revealRun(row), 0);
   };
   return (
     <Section label={words.label} testId="active-runs">
