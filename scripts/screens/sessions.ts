@@ -1888,6 +1888,33 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       act: paneTabsReady,
     },
     {
+      // DES-193: one file's changes, coloured, with the changed lines marked.
+      name: "session-changes-diff",
+      path: `${session}?panel=details&bench=changes&benchRef=plan.md`,
+      act: async (page) => {
+        await readySession(page);
+        const diff = page.getByTestId("changes-diff");
+        await diff.waitFor();
+        await diff.scrollIntoViewIfNeeded();
+      },
+    },
+    {
+      // DES-189: the bell opens a panel beside the session. A phone has the page.
+      name: "notifications-panel",
+      path: session,
+      act: async (page) => {
+        await readySession(page);
+        if ((page.viewportSize()?.width ?? 0) < 768) {
+          await page.goto(new URL("/notifications", page.url()).href);
+          await page.getByRole("searchbox").first().waitFor();
+          return;
+        }
+        await page.locator("[data-notifications-toggle]").filter({ visible: true }).click();
+        const panel = page.locator("[data-notifications]");
+        await panel.locator("[data-notification]").first().waitFor();
+      },
+    },
+    {
       // DES-080: Details itself, at rest: plain rows, one bar, and what opens.
       name: "session-details",
       path: `${session}?panel=details`,
