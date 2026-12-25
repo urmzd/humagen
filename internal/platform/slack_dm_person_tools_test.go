@@ -65,7 +65,10 @@ func TestASlackDirectMessageIsWhereAPersonUsesTheirOwnPlugins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = p.Close() })
+	t.Cleanup(func() {
+		p.titling.Wait() // naming sends through the transport the guard's fake puts back
+		_ = p.Close()
+	})
 	host = p
 	machine := SlackAppMachine(team)
 	c, err := p.ApplySlackApp(ctx, tenant, "file", SlackApp{Team: team, Machine: machine})

@@ -2016,7 +2016,11 @@ function computerScreens(session: string): SessionScreen[] {
             problems: [],
           },
         });
-        await page.getByRole("tab", { name: words.files, exact: true }).waitFor();
+        // The computer's own Files, not the pane's.
+        await page
+          .getByRole("tab", { name: words.files, exact: true })
+          .and(page.locator(":not([data-pane-tab])"))
+          .waitFor();
         await page.getByText("/project/repos/launch-site", { exact: true }).waitFor();
         await page.getByText("/me/conversation.md", { exact: true }).waitFor();
       },

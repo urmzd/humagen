@@ -82,6 +82,10 @@ func Desktop(ctx, lifetime context.Context, conn *websocket.Conn, inst isolation
 	_ = frames.Close()
 	select {
 	case err := <-finished:
+		if over && errors.Is(err, ErrNoDisplay) {
+			// As below, before the read in progress ends with this call.
+			_ = conn.Close(StatusNoDisplay, "this computer has no display")
+		}
 		if err != nil {
 			return err
 		}

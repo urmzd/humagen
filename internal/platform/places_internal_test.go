@@ -64,7 +64,7 @@ func newPrimarySlack(t *testing.T) *primarySlack {
 	registry.Declare(KindAnthropic, KindAnthropic, block, keys)
 	b.p, err = New(Config{
 		Workspace: t.TempDir(), RequirePrimaryPerson: true, Backends: Backends{Shared: st}, Policy: pol, ProtectedChat: registry,
-		TestBuiltinProvider: KindAnthropic, TestBuiltinModel: "claude-sonnet-5-5",
+		PreinstallBuiltins: true, TestBuiltinProvider: KindAnthropic, TestBuiltinModel: "claude-sonnet-5-5",
 		Stops: func(_ context.Context, req runtime.StopRequest) error {
 			b.mu.Lock()
 			defer b.mu.Unlock()
