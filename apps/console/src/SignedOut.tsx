@@ -2,6 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { useEffect, useState } from "react";
 import type { SignInProvider } from "../../../packages/client/src/generated/types.ts";
 import type { Branding } from "./api.ts";
+import { takeInviteLink } from "./inviteLink.ts";
 import { keepLastSignIn, lastSignIn } from "./lastSignIn.ts";
 import { TitleIntro } from "./pages.ts";
 import { providerIcon } from "./providerIcon.tsx";
@@ -43,6 +44,8 @@ export function SignedOut({
   // A late read must not replace the focused link on the still card.
   const [intro] = useState(TitleIntro.loaded);
   const [last] = useState(lastSignIn);
+  // An invite's link is kept before the person leaves to sign in.
+  useEffect(() => takeInviteLink(), []);
   useEffect(() => {
     if (line !== undefined && !out) keepLastSignIn(null);
   }, [line, out]);

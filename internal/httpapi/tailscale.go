@@ -18,16 +18,16 @@ func NewTailscaleAuthn(addr, publicURL, tenant string, policy *auth.Policy) (*Au
 	p.hint = "open Humagen through its Tailscale Serve URL from a user-owned tailnet device"
 	p.reason = "tailnet"
 	p.policy = policy
-	p.person = func(r *http.Request) (auth.Principal, error) {
+	p.person = func(r *http.Request) (identity, error) {
 		login, err := identityHeader(r, "Tailscale-User-Login")
 		if err != nil {
-			return auth.Principal{}, err
+			return identity{}, err
 		}
 		name, err := identityHeader(r, "Tailscale-User-Name")
 		if err != nil {
-			return auth.Principal{}, err
+			return identity{}, err
 		}
-		return auth.TailscalePrincipal(tenant, login, name, policy)
+		return itself(auth.TailscalePrincipal(tenant, login, name, policy))
 	}
 	return &Authn{Secure: true, proxy: p}, nil
 }

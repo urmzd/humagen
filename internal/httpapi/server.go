@@ -371,6 +371,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	s.vitalRoutes(mux)
 	s.projectRoutes(mux)
 	s.peopleRoutes(mux)
+	s.inviteRoutes(mux)
 	s.voiceRoutes(mux)
 	s.threadRoutes(mux)
 	s.billingRoutes(mux)
@@ -1929,6 +1930,16 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		failCode(w, http.StatusConflict, "person_disabled", "This person's sign-in is disabled, so they cannot be given a role.")
 	case errors.Is(err, people.ErrRoleChanged):
 		failCode(w, http.StatusConflict, codeVersionConflict, "Someone else changed this role just now. Reload to see it.")
+	case errors.Is(err, people.ErrInvited):
+		failCode(w, http.StatusConflict, "invite_open", "That address has an open invite. Send it again or cancel it.")
+	case errors.Is(err, people.ErrInviteOver):
+		failCode(w, http.StatusNotFound, "invite_over", "This invite no longer works.")
+	case errors.Is(err, people.ErrAddressUnproven):
+		failCode(w, http.StatusForbidden, "invite_address_unproven", "Your sign-in does not show the invited address.")
+	case errors.Is(err, people.ErrHoldsRole):
+		failCode(w, http.StatusConflict, "invite_role_held", "You have a role here already.")
+	case errors.Is(err, people.ErrRoleRemoved):
+		failCode(w, http.StatusForbidden, "invite_refused", "An admin has to give you a role.")
 	case errors.Is(err, people.ErrLimit):
 		failCode(w, http.StatusTooManyRequests, "people_limit", detail(err, people.ErrLimit))
 	case errors.Is(err, people.ErrInvalid):

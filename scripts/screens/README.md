@@ -40,7 +40,10 @@ Mark Suggestion Wrong in its card, and `home-next-actions` checks the step's ⋯
 
 `people`, `people-waiting`, `people-role-picker`, `people-role-given` and
 `people-role-refused` show an admin giving roles, dressed in the browser, since
-development sign-in has one person and no roles to give (DES-194).
+development sign-in has one person and no roles to give (DES-194). `people-invites`,
+`people-invite`, `people-invite-blocked` and `people-invite-link` show them inviting
+someone, and `join`, `join-code`, `join-waiting` and `join-expired` the page the invite's
+link opens for a person with no role, dressed in the same way (DES-195).
 
 `artifacts-storage` shows storage totals with personal and named project rows.
 `sessions-agent-alignment` shows known and legacy agent names in the Sessions table.

@@ -781,7 +781,8 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 		"ProjectAgentsInput": {typ: platform.AgentsInput{}, written: true}, "AgentPlace": {typ: platform.AgentPlace{}}, "AgentHome": {typ: agentHome{}},
 		"Person":        {typ: personView{}},
 		"PersonProject": {typ: personProject{}},
-		"ProjectEntry":  {typ: projects.Entry{}}, "ProjectKindSpec": {typ: projects.KindSpec{}}, "ProjectAccess": {typ: projects.Access{}},
+		"Invite":        {typ: inviteView{}}, "SentInvite": {typ: sentInvite{}}, "OwnInvite": {typ: ownInvite{}},
+		"ProjectEntry": {typ: projects.Entry{}}, "ProjectKindSpec": {typ: projects.KindSpec{}}, "ProjectAccess": {typ: projects.Access{}},
 		"ProjectInheritedOwner": {typ: inheritedOwner{}}, "ProjectMember": {typ: memberView{}}, "ProjectMembers": {typ: projectMembersView{}}, "ProjectOwner": {typ: ownerView{}},
 		"ProjectLimitInput": {typ: projectLimitBody{}, written: true}, "InboxCounts": {typ: inbox.Counts{}},
 		"AnnouncementInput": {typ: struct {
@@ -1141,7 +1142,7 @@ func (c *contract) sweep(tok string) {
 			c.call(tok, "GET", op.path, op.path, "", http.StatusNotFound)
 			continue
 		}
-		if op.path == "/api/v1/read-audit" || op.path == "/api/v1/audit" || op.path == "/api/v1/me/memory" || op.path == "/api/v1/me/notifications" || op.path == "/api/v1/me/context" || op.path == "/api/v1/catalog/connectors/bigquery/setup" {
+		if op.path == "/api/v1/read-audit" || op.path == "/api/v1/audit" || op.path == "/api/v1/me/memory" || op.path == "/api/v1/me/notifications" || op.path == "/api/v1/me/context" || op.path == "/api/v1/catalog/connectors/bigquery/setup" || op.path == "/api/v1/invites" {
 			c.call(tok, "GET", op.path, op.path, "", http.StatusForbidden)
 			continue
 		}
@@ -3514,8 +3515,8 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		if !strings.HasPrefix(op.path, "/api/") || len(params) == 0 {
 			continue
 		}
-		if op.path == "/api/v1/role-grants/{person}" {
-			// This server keeps no given roles. exerciseRoleGrants has one that does.
+		if op.path == "/api/v1/role-grants/{person}" || strings.HasPrefix(op.path, "/api/v1/invites/") {
+			// This server keeps no given roles. exerciseRoleGrants and exerciseInvites have one that does.
 			continue
 		}
 		path := op.path
@@ -3636,6 +3637,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "DELETE", "/api/v1/agents/{name}/memory/{id}", "/api/v1/agents/ghost/memory/m1", "", http.StatusNotFound)
 
 	exerciseRoleGrants(c)
+	exerciseInvites(c)
 
 	// Every status code the contract documents was answered at least once,
 	// or is listed in unexercised with the reason it is not.
@@ -3689,6 +3691,9 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 // send that is hard to provoke in a test, never a guess.
 var unexercised = map[string]string{
 	"PUT /api/v1/role-grants/{person} 429":                            "a workspace gives at most 500 people the admin role, covered by TestGivenAdminsAreBounded in pkg/people",
+	"POST /api/v1/invites 429":                                        "a workspace has at most 200 open invites, covered by TestOpenInvitesAreBounded in pkg/people",
+	"POST /api/v1/invites/{invite}/resend 400":                        "the policy no longer declares the invite's role, covered by TestAnInviteIsHeldToThePolicyOfTheDay in pkg/people",
+	"POST /api/v1/me/invite/join 429":                                 "an invite to be one more than 500 admins, the limit role-grants has",
 	"PUT /api/v1/me/app-state 429":                                    "a new key in a group of 1000 records, covered by TestAProgramsAppStateIsBounded",
 	"POST /api/v1/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
 	"POST /api/v1/files/shares 409":                                   "an opaque share ID collided during its atomic creation",

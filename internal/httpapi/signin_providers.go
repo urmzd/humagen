@@ -172,10 +172,13 @@ func (a *Authn) recall(k auth.Kept) (identity, error) {
 	for _, p := range a.also {
 		if p.Made(k) {
 			who, err := p.Recall(k, a.Verifier.Tenant(), a.Verifier.Policy())
-			return identity{Principal: who, issuer: p.Issuer, subject: k.Subject}, err
+			// A provider gives no address it has not verified (auth.Provider).
+			address, _ := auth.Mailbox(who.Email)
+			return identity{Principal: who, issuer: p.Issuer, subject: k.Subject, address: address}, err
 		}
 	}
-	return itself(a.Verifier.Recall(k))
+	who, err := a.Verifier.Recall(k)
+	return identity{Principal: who, address: a.Verifier.ProvenAddress(k)}, err
 }
 
 // itself is an identity that is the Principal's own subject.

@@ -19,6 +19,7 @@ import (
 
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/notifications"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -56,6 +57,9 @@ type Authn struct {
 	// also are the ways to sign in beside Verifier's issuer, in the order
 	// they are offered (signin_providers.go).
 	also []*otherSignIn
+	// invites sends invites and the codes that prove their addresses. Nil is
+	// a server that sends no email.
+	invites notifications.EmailSender
 	// mainName is what the sign-in page calls Verifier's issuer.
 	mainName string
 	// log says what a page may not, such as a code that could not be mailed.
@@ -213,6 +217,9 @@ type identity struct {
 	// issuer and subject bind the person to an ID that is theirs. They are
 	// empty for the server's own issuer, whose subject is the Principal's.
 	issuer, subject string
+	// address is the mailbox the sign-in verified as theirs, or empty. It is
+	// Principal.Email only when whoever gave that vouches for it.
+	address string
 }
 
 func (a *Authn) bindPerson(ctx context.Context, id identity) (auth.Principal, error) {
@@ -276,7 +283,7 @@ func (a *Authn) verified(r *http.Request) (identity, error) {
 		return identity{Principal: *a.Dev}, nil
 	}
 	if a.proxy != nil {
-		return itself(a.proxy.authenticate(r))
+		return a.proxy.authenticate(r)
 	}
 	if h := r.Header.Get("Authorization"); h != "" {
 		raw, ok := strings.CutPrefix(h, "Bearer ")

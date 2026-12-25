@@ -70,6 +70,8 @@ import type {
   ChannelInput,
   ChannelUpdate,
   ChannelView,
+  CheckInviteAddressBody,
+  CheckInviteAddressResponse,
   ClientAppTokens,
   ClientBridgeDeliveryResponse,
   ClientCapabilityPolicy,
@@ -94,6 +96,7 @@ import type {
   CorpusMemberRef,
   CorpusSearch,
   CreateCallRequest,
+  CreateInviteBody,
   CreateKnowledgeSourceBody,
   CreateRunRequest,
   CreateSessionAlertBody,
@@ -148,6 +151,7 @@ import type {
   InboxMessage,
   InstallationCapabilities,
   InviteSessionPersonBody,
+  JoinByInviteBody,
   JudgeAlertTriageBody,
   KnowledgeAttachment,
   KnowledgeDocument,
@@ -176,6 +180,7 @@ import type {
   ListHousekeepingEventsResponse,
   ListHousekeepingRunsResponse,
   ListInboxResponse,
+  ListInvitesResponse,
   ListKnowledgeAttachmentsResponse,
   ListKnowledgeDocumentsResponse,
   ListKnowledgeResourcesResponse,
@@ -240,6 +245,7 @@ import type {
   NoteList,
   NoteSelection,
   OutcomeLearningPreview,
+  OwnInvite,
   OwnerAction,
   PersonContext,
   PersonContextInput,
@@ -315,7 +321,9 @@ import type {
   ScratchpadList,
   SearchKnowledgeResponse,
   SearchMemoryResponse,
+  SendInviteCodeBody,
   SendSignInCodeBody,
+  SentInvite,
   SessionCompaction,
   SessionComputers,
   SessionInput,
@@ -335,6 +343,7 @@ import type {
   SetVoiceEnabledBody,
   SetWhoAnswersBody,
   Settings,
+  ShowOwnInviteBody,
   SideThreadInput,
   SideThreads,
   SkillProposal,
@@ -3219,6 +3228,79 @@ address with the caller's bearer token.
     });
   }
 
+  /** Reads it and changes nothing. The token is posted so that it is in no
+address. An invite that is not open, or is another workspace's, is 404
+with code `invite_over`. A caller who holds a role is 409 with code
+`invite_role_held`, and one whose role was taken away is 403 with code
+`invite_refused`.
+ */
+  async showOwnInvite(body: ShowOwnInviteBody, options?: RequestOptions): Promise<OwnInvite> {
+    const path = "/api/v1/me/invite";
+    return this.request<OwnInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async showOwnInviteRaw(body: ShowOwnInviteBody, options?: RequestOptions): Promise<ApiResponse<OwnInvite>> {
+    const path = "/api/v1/me/invite";
+    return this.rawRequest<OwnInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** For a caller whose sign-in does not carry the invited address,
+verified. The code works for 10 minutes and for this caller alone, and
+replaces the one before it. The limits are those of a sign-in code: 5
+an hour for one address, and 429 with code `sign_in_code_limit` past
+them.
+ */
+  async sendInviteCode(body: SendInviteCodeBody, options?: RequestOptions): Promise<void> {
+    const path = "/api/v1/me/invite/code";
+    await this.request<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async sendInviteCodeRaw(body: SendInviteCodeBody, options?: RequestOptions): Promise<ApiResponse<void>> {
+    const path = "/api/v1/me/invite/code";
+    return this.rawRequest<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Gives the caller the invite's role and ends the invite. The caller's
+sign-in carries the invited address, verified by the provider, or
+`code` is the one sent there: 403 with code `invite_address_unproven`
+or `sign_in_code_wrong` otherwise. A code works for 5 tries. An invite
+whose admin may no longer give the role is 404 with code
+`invite_over`.
+ */
+  async joinByInvite(body: JoinByInviteBody, options?: RequestOptions): Promise<void> {
+    const path = "/api/v1/me/invite/join";
+    await this.request<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async joinByInviteRaw(body: JoinByInviteBody, options?: RequestOptions): Promise<ApiResponse<void>> {
+    const path = "/api/v1/me/invite/join";
+    return this.rawRequest<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** Every way this server offers, the server's own identity provider
 first, and which of them sign the caller in. Empty when the server
 offers one way, and for a caller that is not a person in a browser.
@@ -5488,6 +5570,109 @@ giving a role. Someone who was given none answers 204.
   async takeRoleRaw(person: string, options?: RequestOptions): Promise<ApiResponse<void>> {
     let path = "/api/v1/role-grants/{person}";
     path = path.replace("{person}", encodeURIComponent(String(person)));
+    return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** The invites nobody has used, the newest first, and whether this server
+emails them. An invite that was used, cancelled or has expired is not
+kept. The caller is a person holding the admin role. Under Tailscale,
+development and mock sign-in there are no invites, and this is 403.
+ */
+  async listInvites(options?: RequestOptions): Promise<ListInvitesResponse> {
+    const path = "/api/v1/invites";
+    return this.request<ListInvitesResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listInvitesRaw(options?: RequestOptions): Promise<ApiResponse<ListInvitesResponse>> {
+    const path = "/api/v1/invites";
+    return this.rawRequest<ListInvitesResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Whoever proves the address is theirs may join with `role`, once,
+within 7 days. The role is one of `roles_to_give`, and the caller must
+still be able to give it when they join. An address has one open
+invite at a time: another is 409 with code `invite_open`. The server
+emails the link, or answers it when it cannot. An invite lets nobody
+past the server's sign-in settings.
+ */
+  async createInvite(body: CreateInviteBody, options?: RequestOptions): Promise<SentInvite> {
+    const path = "/api/v1/invites";
+    return this.request<SentInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async createInviteRaw(body: CreateInviteBody, options?: RequestOptions): Promise<ApiResponse<SentInvite>> {
+    const path = "/api/v1/invites";
+    return this.rawRequest<SentInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** `blocked` is true only when the server's own settings tell, as when it
+signs in the accounts of one Google domain. False says nothing: the
+identity provider may still refuse the person. Nothing is said of
+whether the address is known here.
+ */
+  async checkInviteAddress(body: CheckInviteAddressBody, options?: RequestOptions): Promise<CheckInviteAddressResponse> {
+    const path = "/api/v1/invites/check";
+    return this.request<CheckInviteAddressResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async checkInviteAddressRaw(body: CheckInviteAddressBody, options?: RequestOptions): Promise<ApiResponse<CheckInviteAddressResponse>> {
+    const path = "/api/v1/invites/check";
+    return this.rawRequest<CheckInviteAddressResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Under a new link that works for 7 days. The link before it stops
+working, and the role is now given by the caller.
+ */
+  async resendInvite(invite: string, options?: RequestOptions): Promise<SentInvite> {
+    let path = "/api/v1/invites/{invite}/resend";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
+    return this.request<SentInvite>("POST", path, {
+      ...options,
+    });
+  }
+
+  async resendInviteRaw(invite: string, options?: RequestOptions): Promise<ApiResponse<SentInvite>> {
+    let path = "/api/v1/invites/{invite}/resend";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
+    return this.rawRequest<SentInvite>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** Its link stops working, and its address is deleted. */
+  async cancelInvite(invite: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/invites/{invite}";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async cancelInviteRaw(invite: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/invites/{invite}";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
     return this.rawRequest<void>("DELETE", path, {
       ...options,
     });

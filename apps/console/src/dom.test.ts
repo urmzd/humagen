@@ -110,6 +110,8 @@ await loadTests([
   "/src/projects.dom.test.tsx",
   "/src/directory.dom.test.tsx",
   "/src/person-role.dom.test.tsx",
+  "/src/invites.dom.test.tsx",
+  "/src/join.dom.test.tsx",
   "/src/room.dom.test.tsx",
   "/src/session-answers.dom.test.tsx",
   "/src/chat.dom.test.tsx",

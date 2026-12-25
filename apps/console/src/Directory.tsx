@@ -1,5 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { PencilIcon, ProjectIcon } from "@humagen/renderweb";
+import { UndoNote } from "@humagen/web";
 import { type FormEvent, useEffect, useState } from "react";
 import {
   ApiError,
@@ -11,6 +12,8 @@ import {
   type WaitingPerson,
 } from "./api.ts";
 import { Reference, Tag } from "./cards.tsx";
+import { InviteDrawer, OpenInvites } from "./Invites.tsx";
+import { type Invite, openInvites, type SentInvite } from "./invitesApi.ts";
 import { PersonMark } from "./PersonMark.tsx";
 import { mayGive, type RoleChange, RolePicker, useRoleChange } from "./PersonRole.tsx";
 import type { RolesOffered } from "./rolesApi.ts";
@@ -40,6 +43,8 @@ const words = defaultCopy.directory;
  * their own. The reader changes their own name in place on their row. An admin
  * gives, changes and takes away roles on the rows of both, where the server
  * keeps them; a role from the server's configuration is only shown (DES-194).
+ * They also invite someone by email address, and the invites nobody has used
+ * yet are under Waiting (DES-195).
  */
 export function DirectoryPage({
   can,
@@ -86,9 +91,18 @@ export function DirectoryPage({
     };
   }, [readable, tabbed, changes]);
   const v = words.views;
+  const toGive = typeof waiting === "object" ? waiting.toGive : undefined;
+  const invites = useInvites(readable && !!toGive?.length);
   return (
     <Page
       title={words.title}
+      actions={
+        toGive?.length ? (
+          <button type="button" className={button} onClick={invites.start}>
+            {words.invite.action}
+          </button>
+        ) : undefined
+      }
       tabs={
         readable && tabbed ? (
           <Tabs<"people" | "waiting">
@@ -107,10 +121,15 @@ export function DirectoryPage({
         ) : undefined
       }
     >
+      {invites.note}
+      {toGive && invites.drawer(toGive)}
       {!readable ? (
         <Empty inline title={words.empty.people} />
       ) : view === "waiting" && tabbed ? (
-        <Waiting waiting={waiting} onPage={setWaiting} />
+        <div className="flex flex-col gap-6">
+          <Waiting waiting={waiting} onPage={setWaiting} />
+          {invites.list}
+        </div>
       ) : (
         <People
           me={me}
@@ -122,6 +141,78 @@ export function DirectoryPage({
       )}
     </Page>
   );
+}
+
+/** The open invites, the form that makes one, and what was just done; nothing for anyone but an admin. */
+function useInvites(on: boolean) {
+  const w = words.invite;
+  const [open, setOpen] = useState<{ invites: Invite[]; emails: boolean } | "failed">();
+  const [drawer, setDrawer] = useState(false);
+  const [sent, setSent] = useState<SentInvite | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    openInvites().then(
+      (r) => live && setOpen(r),
+      () => live && setOpen("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [on]);
+  const without = (id: string) =>
+    setOpen((was) =>
+      typeof was === "object" ? { ...was, invites: was.invites.filter((i) => i.id !== id) } : was,
+    );
+  const done = (next: SentInvite) => {
+    setOpen((was) => ({
+      emails: typeof was === "object" && was.emails,
+      invites: [
+        next.invite,
+        ...(typeof was === "object" ? was.invites.filter((i) => i.id !== next.invite.id) : []),
+      ],
+    }));
+    setSent(next);
+    // One that was emailed is done. Another is not until its link is copied.
+    setDrawer(!next.emailed);
+    setSaid(next.emailed ? w.sent(next.invite.address) : null);
+  };
+  const emails = typeof open === "object" && open.emails;
+  return {
+    start: () => {
+      setSent(null);
+      setSaid(null);
+      setDrawer(true);
+    },
+    note: said && <UndoNote onDismiss={() => setSaid(null)}>{said}</UndoNote>,
+    drawer: (toGive: string[]) => (
+      <InviteDrawer
+        open={drawer}
+        toGive={toGive}
+        emails={emails}
+        sent={sent}
+        onSent={done}
+        onClose={() => setDrawer(false)}
+      />
+    ),
+    list:
+      open === "failed" ? (
+        <Problem message={w.unread} />
+      ) : (
+        open && (
+          <OpenInvites
+            invites={open.invites}
+            emails={emails}
+            onSent={done}
+            onCancelled={(i) => {
+              without(i.id);
+              setSaid(w.cancelled(i.address));
+            }}
+          />
+        )
+      ),
+  };
 }
 
 /** The people waiting read so far, the cursor of the next page and how many wait in all. */

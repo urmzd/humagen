@@ -4452,6 +4452,28 @@ export const defaultCopy = {
       unknown: "This sign-in did not finish. Sign in again.",
     },
   },
+  /** The page an invite's link opens, in place of the console (DES-195). */
+  join: {
+    /** The one line: the workspace and the role. */
+    offer: (workspace: string, role: string) => `Join ${workspace} with the ${role} role.`,
+    action: "Join",
+    /** The step that proves the invited address, when the sign-in does not carry it. */
+    sent: (address: string) => `Enter the code we sent to ${address}.`,
+    code: "Code",
+    again: "Send Another Code",
+    /** The invite cannot be used: used, cancelled, replaced or expired, which is not said. */
+    over: "This invite no longer works. Ask an admin for a new one.",
+    /** They hold a role already. */
+    held: "You already have a role here.",
+    open: "Open Workspace",
+    /** They cannot prove the address, or had a role taken away. */
+    waiting:
+      "We could not confirm this invite is yours. A workspace admin needs to grant you access.",
+    /** The page was opened without the rest of its link, as after a proxy's own sign-in page. */
+    lost: "Open the link in your invite again.",
+    failed: "The invite could not be read. Try again.",
+    joinFailed: "You could not join. Try again.",
+  },
   /** Settings > Profile: the ways a person signs in, when the server offers several. */
   signInMethods: {
     title: "Sign-in methods",
@@ -6162,6 +6184,43 @@ export const defaultCopy = {
       /** Asked before an admin changes the role they were given themselves. */
       own: "Change your own role? Only another admin can give it back.",
       ownAction: "Change",
+    },
+    /** Inviting someone by email address, and the invites nobody has used yet (DES-195). */
+    invite: {
+      action: "Invite",
+      title: "Invite someone",
+      address: "Email address",
+      role: "Role",
+      send: "Send Invite",
+      /** The same, where the server sends no email. */
+      create: "Create Link",
+      cancel: "Cancel",
+      done: "Done",
+      /** Under the fields, before it is sent. */
+      terms: "The link works once, for 7 days.",
+      /** The server's own sign-in settings keep the address out. */
+      blocked: (domain: string) =>
+        `This server signs in ${domain} accounts only, so this person may be refused.`,
+      failed: "The invite could not be sent. Try again.",
+      sent: (address: string) => `Invite sent to ${address}.`,
+      /** The link, for the admin to pass on when it was not emailed. */
+      link: "Invite link",
+      copy: "Copy Link",
+      copied: "Copied",
+      copyFailed: "Could not copy. Select the link and copy it.",
+      linkFor: (address: string) =>
+        `This link was not emailed. Send it to ${address} yourself. It is shown only now.`,
+      /** The list, and what a row says and does. */
+      open: "Open invites",
+      expires: (when: string) => `Expires ${when}`,
+      unread: "The open invites could not be read.",
+      resend: "Send Again",
+      renew: "New Link",
+      withdraw: "Cancel Invite",
+      /** Asked first: the link cannot be made to work again. */
+      ask: "Cancel this invite? Its link stops working.",
+      cancelled: (address: string) => `The invite to ${address} was cancelled.`,
+      changeFailed: "The invite could not be changed. Try again.",
     },
     /** The reader's own name, changed in place on their row. */
     editName: "Edit Your Name",

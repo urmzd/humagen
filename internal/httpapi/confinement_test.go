@@ -716,6 +716,9 @@ func (h hidden) value(path, param string) (string, bool) {
 		// A person ID of the hidden workspace's. This server keeps no given
 		// roles, and one that does is TestWhoMayNotChangeRoles.
 		return "person:" + strings.Repeat("A", 26), true
+	case "invite":
+		// Nor invites: TestAnInviteStaysInItsWorkspace has a server that does.
+		return strings.Repeat("a", 26), true
 	case "name":
 		switch {
 		case path == repositorySkillImportPath:
