@@ -194,6 +194,17 @@ func parse(id string, data []byte, v drive.Version) (Note, bool) {
 	return n, true
 }
 
+// ExpiredFile reports whether a file is a note whose expiry has passed at at,
+// by the header parse reads. Any other file does not expire.
+func ExpiredFile(path, data string, at time.Time) bool {
+	id, ok := noteID(path)
+	if !ok {
+		return false
+	}
+	n, ok := parse(id, []byte(data), drive.Version{})
+	return ok && !n.ExpiresAt.IsZero() && !n.ExpiresAt.After(at)
+}
+
 // Screen is the Humagen SDK's memory policy over a file in a tree that is not a
 // person's own: a note's text, or any other file's content. It is the
 // drive's screen.

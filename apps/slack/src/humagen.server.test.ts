@@ -62,12 +62,15 @@ const PERSON = "ana";
 /** What the stand-in model answers every call with. */
 const REPLY = "Answered by the stand-in model.";
 
+/** The body of every call the stand-in model was sent. */
+const asked: string[] = [];
+
 /** An OpenAI-compatible chat completions server that streams REPLY. */
 async function standInModel(): Promise<{ server: Server; base: string }> {
   const s = createHTTPServer(async (req, res) => {
-    for await (const _ of req) {
-      // The request is read and not looked at.
-    }
+    let body = "";
+    for await (const part of req) body += part;
+    asked.push(body);
     if (req.method !== "POST" || !req.url?.endsWith("/chat/completions")) {
       res.writeHead(404).end();
       return;
@@ -195,6 +198,8 @@ before(async () => {
       personas,
       "-f",
       spec,
+      // The coordinator is an agent a workspace adds; these conversations need it.
+      "-preinstall-builtins",
       "-sandbox=unisolated",
       "-workspace",
       join(dir, "workspace"),
@@ -451,7 +456,13 @@ test(
     await app.idle();
     const first = posted[0]?.runs[0];
     assert.ok(first, "the mention started a run");
-    assert.match(posted[0]?.message.text ?? "", /Ship status/);
+    assert.equal(posted[0]?.message.text, "@lead what can you do?", "their words alone");
+    assert.ok(
+      asked.some((body) => body.includes("Ship status")),
+      "the run reads what the channel is for",
+    );
+    assert.equal(posted[0]?.thread.project, "slack-releases", "kept in the channel's own project");
+    assert.equal(posted[0]?.thread.visibility, "shared");
     assert.equal(first.agent, "humagen", "Humagen coordinates the mention");
     assert.equal(posted[0]?.runs.length, 1);
     assert.deepEqual(

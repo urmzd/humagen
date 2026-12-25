@@ -141,6 +141,14 @@ func NewVerifier(ctx context.Context, cfg OIDCConfig) (*Verifier, error) {
 // Issuer identifies the authority used for discovery and token verification.
 func (v *Verifier) Issuer() string { return v.cfg.Issuer }
 
+// Tenant is the one every caller is in, or empty when a claim says which.
+func (v *Verifier) Tenant() string {
+	if v.cfg.TenantClaim != "" {
+		return ""
+	}
+	return v.cfg.Tenant
+}
+
 // Policy is what the verifier assigns roles with: the configured policy plus
 // the GroupRoles grants.
 func (v *Verifier) Policy() *Policy { return v.policy }
@@ -200,6 +208,21 @@ func (v *Verifier) Recall(k Kept) (Principal, error) {
 		return Principal{}, ErrUnauthenticated
 	}
 	return v.person(k.Subject, k.Claims)
+}
+
+// ProvenAddress is the address a session's sign-in verified as the person's,
+// or "" when the issuer did not say it did. An address it only passes on is
+// one anybody could have typed.
+func (v *Verifier) ProvenAddress(k Kept) string {
+	verified, _ := k.Claims["email_verified"].(bool)
+	if v.cfg.Issuer == googleIssuer {
+		return GoogleAddress(str(k.Claims["email"]), str(k.Claims["hd"]), verified)
+	}
+	address, ok := Mailbox(str(k.Claims["email"]))
+	if !ok || !verified {
+		return ""
+	}
+	return address
 }
 
 // issued reports whether iss names this verifier's issuer. Google writes its

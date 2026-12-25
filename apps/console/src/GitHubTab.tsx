@@ -2,7 +2,7 @@ import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
 import { WebSurface } from "@humagen/renderweb";
 import { ChangeReview } from "@humagen/web";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { GitHubIssue, GitHubPull } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
 import { githubRef } from "./github-ref.ts";
@@ -79,14 +79,13 @@ export function GitHubTab(props: { tab: PaneTab; review?: PullReview }) {
 }
 function GitHubContent({ tab, review }: { tab: PaneTab; review?: PullReview }) {
   const ref = useMemo(() => githubRef(tab.ref ?? ""), [tab.ref]);
-  const region = useRef<HTMLElement>(null);
   const pull = tab.kind !== "issue";
   const [value, setValue] = useState<GitHubPull | GitHubIssue>();
   const [problem, setProblem] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState(1);
   const [phone, setPhone] = useState("changes");
-  const [file, setFile] = useState("");
+  const [focus, setFocus] = useState<{ path: string; line: number }>();
   useEffect(() => {
     void attempt;
     let live = true;
@@ -109,6 +108,11 @@ function GitHubContent({ tab, review }: { tab: PaneTab; review?: PullReview }) {
       live = false;
     };
   }, [ref, pull, attempt, page]);
+  const changed = value && "workflows" in value ? value.files : undefined;
+  const files = useMemo(
+    () => (changed ?? []).map((f) => ({ path: f.filename, patch: f.patch })),
+    [changed],
+  );
   if (problem)
     return (
       <div role="alert" className="p-4">
@@ -121,20 +125,12 @@ function GitHubContent({ tab, review }: { tab: PaneTab; review?: PullReview }) {
   if (!value) return <output className="p-4">{w.loading}</output>;
   const summary = review?.summary;
   const pins = review?.pins ?? [];
-  const files = "workflows" in value ? (value.files ?? []) : [];
-  const selected = files.find((f) => f.filename === file) ?? files[0];
   const jump = (path: string, line: number) => {
-    setFile(path);
     setPhone("changes");
-    setTimeout(() => {
-      region.current
-        ?.querySelector(`[data-review-line="${line}"]`)
-        ?.scrollIntoView?.({ block: "center" });
-    }, 0);
+    setFocus({ path, line });
   };
   return (
     <section
-      ref={region}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
       aria-label={pull ? w.pull : w.issue}
     >
@@ -193,27 +189,10 @@ function GitHubContent({ tab, review }: { tab: PaneTab; review?: PullReview }) {
           <div
             className={`${phone !== "changes" ? "hidden lg:block" : ""} min-w-0 overflow-auto border-aui-border lg:border-r`}
           >
-            <label className="block p-2 text-aui-xs">
-              {w.files}
-              <select
-                className="ml-2 max-w-full bg-aui-bg p-2"
-                value={selected?.filename ?? ""}
-                onChange={(e) => setFile(e.target.value)}
-              >
-                {files.map((f) => (
-                  <option key={f.filename}>{f.filename}</option>
-                ))}
-              </select>
-            </label>
-            {selected?.patch ? (
-              <ChangeReview
-                key={selected.filename}
-                patch={`diff --git a/${selected.filename} b/${selected.filename}\n--- a/${selected.filename}\n+++ b/${selected.filename}\n${selected.patch}`}
-                pins={pins}
-                layout="unified"
-              />
+            {files.length ? (
+              <ChangeReview files={files} pins={pins} focus={focus} layout="unified" />
             ) : (
-              <p className="p-3">{w.noPatch}</p>
+              <p className="p-3">{w.noFiles}</p>
             )}
           </div>
         )}

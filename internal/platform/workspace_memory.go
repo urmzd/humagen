@@ -89,6 +89,21 @@ func treeOf(u runs.MemoryUse) drive.Tree {
 	return drive.Tree{Kind: drive.Kind(u.Kind), Person: u.Person, Project: u.Project, Agent: u.Agent}
 }
 
+// givenMounts are the trees a run is given (MemoryMounts), then those its
+// record says were installed and the rule no longer gives: a run in a private
+// conversation keeps saying it was given its person's memory once others read
+// the conversation.
+func (p *Platform) givenMounts(r runs.Run) []drive.Mount {
+	mounts := p.MemoryMounts(r)
+	for _, u := range r.Memory {
+		t := treeOf(u)
+		if !slices.ContainsFunc(mounts, func(m drive.Mount) bool { return m.Tree.Key() == t.Key() }) {
+			mounts = append(mounts, drive.Mount{Tree: t, Dir: u.Dir, ReadOnly: u.ReadOnly})
+		}
+	}
+	return mounts
+}
+
 // ConversationMemories reads what memory a conversation draws on, newest
 // run first and at most MaxSandboxRuns of them.
 func (p *Platform) ConversationMemories(ctx context.Context, who auth.Principal, id string) (ConversationMemory, error) {
@@ -182,7 +197,7 @@ func (p *Platform) ConversationMemories(ctx context.Context, who auth.Principal,
 		for _, u := range r.Memory {
 			recorded[treeOf(u).Key()] = u
 		}
-		for _, m := range p.MemoryMounts(r) {
+		for _, m := range p.givenMounts(r) {
 			addConversation(m.Tree, m.Dir, m.ReadOnly)
 			if !readable(m.Tree) {
 				rm.Hidden++

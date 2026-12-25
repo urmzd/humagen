@@ -1,5 +1,93 @@
 # Upgrading
 
+## Each Slack channel and GitHub repository gets a project
+
+A message in a Slack channel or on a GitHub repository that nobody linked to a
+project now makes a project for it, under the app's `home`, and is filed there.
+Before, all of them were filed in `home` itself, and with primary sign-in the
+Slack app answered in channels without keeping anything. See
+[how it is decided](../architecture/projects.md#channels-and-repositories-with-a-project-of-their-own).
+
+- Channels and repositories already linked to a project stay with it. To move
+  one that is not, link it to a project. The next session there starts in that
+  project.
+- Sessions in `home` stay there, and so does work on an issue or pull request
+  whose session began there.
+- What `home` holds (its instructions, skills, knowledge and limits) reaches
+  the new projects, which are under it.
+- An app homed at the workspace (`~`, or no `home`) gets one project, Slack
+  channels or GitHub repositories, to keep them in.
+- With primary sign-in, a question in a Slack channel is now a session its
+  project's readers can open. A private channel's is read by the people in it.
+- To see private channels' names and members, add the `groups:read` and
+  `mpim:read` bot scopes to the Slack app and reinstall it. Without them the
+  app still works, and whoever asks in a private channel joins its project.
+- A data guard policy needs no new entries: a made project is asked about as
+  the project it is in. With primary sign-in the policy must list
+  `slack-app-<team ID in lowercase>` and the GitHub app's `home`.
+- An app that calls the API itself: `POST /api/v1/sessions` with a `surface` no
+  longer answers with `public_reply`. It answers with the session and its runs.
+
+## Built-in agents
+
+The agent store is now one list, **Built-in**, and a workspace has the built-in
+agents someone chose. Workspaces you already have keep every agent they have.
+
+- **A new workspace starts with no agents.** After a model provider, Get Started
+  asks for one: the built-in coordinator, `humagen`, or an agent of your own.
+  The approver and the housekeeper are recommended with it, and the rest are
+  optional. To start every workspace with the coordinator, the approver and the
+  housekeeper instead, set `preinstall_builtins: true` in the System document's
+  `spec`, or pass `-preinstall-builtins`. Set it if a script creates a workspace
+  and asks it something straight away.
+- **You can remove any of them**, the coordinator and the approver too, and no
+  restart brings one back. With no coordinator and no default agent, the first
+  agent offered answers.
+- **Each is added and removed by itself**, in the console, with
+  `humagenctl builtin install NAME`, or by asking the coordinator. An older
+  workspace gets the housekeeper this way. `humagenctl store` still works.
+- **The API** keeps its paths. `GET /api/v1/store/packages` now lists one
+  package, `built-in`, and each agent says its `part`. Install and remove take
+  `agent`, once for each agent. The names `core`, `review` and `code` still
+  install; `humagen/entry` and `humagen/system` are gone.
+- `ready` on `GET /api/v1/me` has a new cause, `no_agents`.
+
+### Move to the new names
+
+`humagen-writer`, `humagen-analyst` and `humagen-coder` are now `writer`,
+`analyst` and `coder`. A workspace that has them keeps the former names, and
+nothing breaks, until you move them. Back up the database, then:
+
+```sh
+humagenctl migrate builtin-names -state postgres          # prints what would change
+humagenctl migrate builtin-names -state postgres -apply
+```
+
+`-tenant NAME` does one workspace. Running it again is safe.
+
+- **What moves:** each agent with its settings, memory, call policy, pauses,
+  spend limits and look, and every setting that names it: workspace and project
+  defaults, apps, repositories, schedules and evals.
+- **What stays under the former name:** past runs, conversations, the audit log
+  and usage. The former name still reaches the agent, so old conversations go on
+  with the same memory and call policy.
+- **What you change yourself:** names in your platform file and in your
+  authorization policy file. The command lists your own agents that call one by
+  its former name; those calls work.
+- A spend limit counts from zero under the new name.
+- An agent is left whole, and the command says so, when its new name is taken by
+  one of your agents or people. Rename that one, then run it again.
+
+### Wording keys that are gone
+
+If you set any of these in `branding.copy`, remove them: the server does not
+start on a key it does not know. Under `agentStore`: `agents`,
+`everyAgentTools`, `install`, `installed`, `installing`, `kindFilter`, `kinds`,
+`restore`, `search`, `showAll` and `uses`. Under `getStarted.agents`:
+`addMissing`, `grants`, `install`, `installed`, `installing` and `notAdded`.
+Under `preferences.platformAgents.roles`: `humagen-analyst`, `humagen-coder` and
+`humagen-writer`, which are now `analyst`, `coder` and `writer`.
+
 ## Apps follow the workspace's default agent
 
 A Slack or GitHub app that names no default agent now uses the workspace's,
@@ -47,6 +135,85 @@ in the client's `home`.
 - Direct messages from before the upgrade stay where they are, and replies in
   their threads stay with them. The next message that starts a thread is filed in
   the Personal project.
+
+### Check older Slack direct messages
+
+First review **project-readable webhook runs**. A Slack DM can look private
+in Slack while its question and answer are available to other people in
+Humagen. An older private thread in the same project can still be limited to
+its participants. The current app home and the sign-in mode alone cannot tell
+you who can read either record.
+
+Run the inventory on a **restricted, already upgraded Postgres snapshot**.
+Use a role with only schema usage and SELECT on `humagen_state`. Set
+`HUMAGEN_POSTGRES_URL` through your secret manager. From a checkout with
+Python 3.11+ and Psycopg 3 installed, substitute your tenant and the instant
+the last old writer stopped. The merge time may differ from your upgrade.
+
+```sh
+umask 077
+python3 scripts/slack-dm-inventory/inventory.py \
+  --tenant acme --before 2026-12-24T08:00:00Z > dm-inventory.jsonl
+```
+
+The command uses one read-only, repeatable-read transaction and pages through
+250 records at a time. It never starts Humagen, makes a Personal project,
+contacts Slack or changes placement. The database parses stored JSON and
+returns only metadata. Restrict the report like the snapshot. It contains
+internal IDs, project and channel names and creation times. Discard partial
+output on failure. Check the final `complete` line, counts and tenant before
+using it. Zero scanned records can mean the wrong tenant.
+
+- The cutoff is exclusive and uses creation time. A later reply does not
+  change an older thread's inclusion. Each Slack D-channel thread or root
+  session counts once, including the assistant pane and roots identified
+  only by their Slack parent. The second pass checks top-level Slack webhook
+  runs, including older trigger formats. One Slack discussion may have
+  multiple independent webhook runs. Counts measure records, not people.
+  Check `slack_runs_without_channel` for inconclusive origins. Records that
+  never kept Slack metadata cannot be identified reliably.
+- `placement` compares the stored project's Personal owner with the creator
+  or mapped webhook actor. An empty project is the workspace root. Expected
+  sender-owned Personal records are counted separately. Review mismatches,
+  moves, missing projects and other anomalies individually. The inventory
+  shows current placement. It cannot reconstruct prior membership or prove
+  anyone read a message.
+- `ordinary_audience` gives the widest ordinary human audience consistent
+  with the stored placement. `project_readers` includes inherited viewers.
+  With no thread head the run follows project access even if its accounting
+  channel is restricted. With a head, a restricted channel further narrows
+  the readers. Private threads also require human participation.
+  `people` counts distinct human participants, not readers. A deleted
+  thread is inaccessible. Archiving alone does not revoke access.
+- Treat `reported_audience` as the last session report used for knowledge
+  checks. It cannot grant read access. `host_machine` describes a configured
+  surface host. Environment-only clients can be unknown. Verify effective
+  project roles, channel membership, session and agent restrictions, fork
+  and ancestor gates, and exceptional `projects:govern` access separately.
+  In a Personal project a non-primary host can read only its eligible DM.
+  With primary sign-in the app can deliver only the runs it started there.
+
+**Options after review**
+
+1. Leave correctly confined history in place. Start a fresh DM thread for
+   new private work. A reply on the old thread keeps its old placement.
+2. For broader or uncertain audiences, pause sensitive replies and have the
+   workspace owner review access and delivery records by ID. Follow your
+   incident and retention procedures. Narrowing project membership affects
+   other work and cannot recall copies already delivered.
+3. If relocation is required, review a separate plan with the verified
+   owner, a backup, a rehearsal and a rollback check. The existing
+   `humagenctl migrate private-placement` considers only isolated qualifying
+   private conversations at the workspace root, including eligible Slack
+   sessions and console conversations. Even its preview takes locks and
+   attempts writes before rollback. It cannot relocate a named project's
+   old thread or a webhook-only run. Avoid direct row edits and raw
+   republication. Preserve the original and use an owner-reviewed summary
+   in a new private thread when continuity is needed.
+
+To test on a disposable database, set `HUMAGEN_E2E_POSTGRES_URL` and run
+`python3 -m unittest discover -s scripts/slack-dm-inventory -v`. The fixtures
+use a connection-local temporary table.
 
 ## The Store's packs are one, Core
 

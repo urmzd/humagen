@@ -192,6 +192,38 @@ export function fixtureResponse(request: ModelRequest) {
   }
   const current = request.messages.slice(lastUser + 1);
   const asks = plain(request.messages[lastUser]?.content);
+  // These launch conversations want a reply. The native deck workflow below
+  // would ask the lead and helper for tools they do not have.
+  if (asks.includes("When does packaging arrive, and what are the November"))
+    return {
+      delta: {
+        role: "assistant",
+        content:
+          "Packaging arrives November 8. Keep the November 12 press embargo and review retail availability on November 19.",
+      },
+      finish: "stop",
+    };
+  if (asks.includes("draft the launch checklist with me"))
+    return {
+      delta: {
+        role: "assistant",
+        content:
+          "Confirm the briefing owner, check the private budget and review the plan on Monday.",
+      },
+      finish: "stop",
+    };
+  if (
+    asks.includes("what would you check first?") ||
+    asks.includes("What should we check before the launch?") ||
+    asks.includes("Summarize the launch plan")
+  )
+    return {
+      delta: {
+        role: "assistant",
+        content: "Check the packaging date and confirm who owns the launch briefing.",
+      },
+      finish: "stop",
+    };
   const choice = asks.includes(DECISION_CHOICE_ASK);
   if (choice || asks.includes(DECISION_REPLY_ASK)) {
     if (current.some((message) => message.role === "tool"))

@@ -209,7 +209,7 @@ var platformRoles = []string{BuiltinApprover, BuiltinHousekeeper, BuiltinSkillRu
 
 // platformRole reports whether agent is one of the platformRoles in tenant,
 // as the platform wrote it. A workspace's own agent that held one of those
-// names first (housekeeperTaken) is not one: it answers like any agent. Only
+// names first (ownsBuiltin) is not one: it answers like any agent. Only
 // a first revision someone else wrote says so; a revision that cannot be
 // read is an error, so a handoff never goes ahead on a failed read.
 func (p *Platform) platformRole(ctx context.Context, tenant, agent string) (bool, error) {
@@ -252,7 +252,7 @@ func (p *Platform) handedOffAt(ctx context.Context, tag event.Envelope) bool {
 		return on
 	}
 	th, err := p.Threads.Get(tag.Tenant, wire.Meta(tag)[runs.MetaThread])
-	return err == nil && th.Session != nil && (th.Handoffs > 0 || p.personalTranscriptShared(tag.Tenant, th, personOf(wire.ActorOf(tag))))
+	return err == nil && th.Session != nil && p.sentTheRoom(tag.Tenant, th, personOf(wire.ActorOf(tag)))
 }
 
 type decidingKey struct{}

@@ -10,7 +10,7 @@ import { policyWords } from "./Governance.tsx";
 const writer: Revision = {
   rev: 2,
   spec: {
-    name: "humagen-writer",
+    name: "writer",
     description: "Writes a document.",
     provider: "offline",
     model: "offline",
@@ -90,7 +90,7 @@ const render = (builtin: boolean, canWrite = true, startOn: Tab = "prompt", home
       rules={[]}
       alerts={[]}
       stats={undefined}
-      workspaceDefault="humagen-writer"
+      workspaceDefault="writer"
       tree={[field, personal]}
       home={home}
       personalProject="personal-ada"
@@ -200,7 +200,7 @@ test("Revisions: restore is offered for an older revision, never for a built-in"
 test("Memory: a writer keeps a built-in's memory, as the server allows; a reader cannot", () => {
   for (const builtin of [true, false]) {
     const html = render(builtin, true, "memory");
-    // Each note is edited where it stands, a line adds one, and a proposal is kept or discarded.
+    // Each note is edited where it stands, a line adds one, and a proposal is declined or approved.
     assert.match(
       html,
       /<textarea\b[^>]*aria-label="Note"[^>]*>Releases go out on Tuesdays\.<\/textarea>/,
@@ -208,12 +208,12 @@ test("Memory: a writer keeps a built-in's memory, as the server allows; a reader
     );
     assert.match(html, /aria-label="Forget: Releases go out on Tuesdays\."/, `builtin ${builtin}`);
     assert.match(html, /aria-label="Add a note"/, `builtin ${builtin}`);
-    assert.match(html, /aria-label="Keep: Ada prefers short plans\."/, `builtin ${builtin}`);
-    assert.match(html, /aria-label="Discard: Ada prefers short plans\."/, `builtin ${builtin}`);
+    assert.match(html, /aria-label="Decline: Ada prefers short plans\."/, `builtin ${builtin}`);
+    assert.match(html, /aria-label="Approve: Ada prefers short plans\."/, `builtin ${builtin}`);
   }
   const reader = render(false, false, "memory");
   assert.match(text(reader), /Releases go out on Tuesdays\./);
-  assert.doesNotMatch(reader, /aria-label="(Note"|Forget: |Add a |Keep: |Discard: )/);
+  assert.doesNotMatch(reader, /aria-label="(Note"|Forget: |Add a |Approve: |Decline: )/);
 });
 
 test("a call policy reads as a sentence about who may call and who approves", () => {
@@ -298,8 +298,8 @@ test("each agent's card shows its last day as figures: its runs, the share that 
       [label.working, label.waiting, label.runs, label.success, label.median, label.spend],
     );
     // The shown name, not the handle, and no tape or stroke.
-    assert.match(html, />Humagen Writer<\/a>/);
-    assert.doesNotMatch(html, />humagen-writer</);
+    assert.match(html, />Writer<\/a>/);
+    assert.doesNotMatch(html, />writer</);
     assert.doesNotMatch(html, /Lives in|Members of|Private/);
     assert.doesNotMatch(html, /humagen-tape|humagen-stroke/);
   }

@@ -149,6 +149,13 @@ type found struct {
 // search cache (WithSearchCache): a tree changed since the last search reads
 // only the files that changed.
 func (s *Store) Search(ctx context.Context, tenant string, who Actor, trees []Tree, query string, limit int) ([]Hit, error) {
+	return s.SearchKept(ctx, tenant, who, trees, query, limit, nil)
+}
+
+// SearchKept is Search over the files keep keeps, given each match's path
+// and text. A file it leaves out takes no place among the hits. A nil keep
+// keeps every file.
+func (s *Store) SearchKept(ctx context.Context, tenant string, who Actor, trees []Tree, query string, limit int, keep func(tree Tree, path, text string) bool) ([]Hit, error) {
 	if len(query) > maxQuery || len(trees) > MaxSearchTrees {
 		return nil, fmt.Errorf("%w: a search reads at most %d trees with a query of at most %d bytes", ErrInvalid, MaxSearchTrees, maxQuery)
 	}
@@ -197,7 +204,7 @@ func (s *Store) Search(ctx context.Context, tenant string, who Actor, trees []Tr
 					score++
 				}
 			}
-			if score > 0 {
+			if score > 0 && (keep == nil || keep(tree, e.Path, x.text)) {
 				hits = append(hits, found{Hit: Hit{Tree: tree, Path: e.Path, Version: v.N, Score: score}, hash: e.Hash})
 			}
 		}

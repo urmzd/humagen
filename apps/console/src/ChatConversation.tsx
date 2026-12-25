@@ -44,7 +44,7 @@ import { pullReview } from "./review-pins.ts";
 import { type ConversationPanel, type ConversationView, href } from "./route.ts";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { SessionDetailsPanel, sessionFiles } from "./SessionPanel.tsx";
-import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
+import { referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { useItemStops } from "./stops.tsx";
 import { AgentMark, AgentTint, answeredAt, Checkpoint, cause, Mentioned, Presence } from "./ui.tsx";
 import { Workspace } from "./Workspace.tsx";
@@ -315,11 +315,8 @@ export function RunsConversation({
                 defaultCopy.projects.workspace
           }
           private={room?.thread.visibility === "private"}
-          origin={<OriginButton place={chatPlace} />}
           progress={active.progress}
-          location={
-            chatPlace && <SessionPlace place={chatPlace} sender={path[0]?.actor?.display} />
-          }
+          location={<SessionPlace place={chatPlace} sender={path[0]?.actor?.display} />}
           agents={summary?.agents ?? [...new Set(turns.map((t) => t.agent))]}
           people={room?.thread.participants?.filter((p) => p.kind === "person").map((p) => p.name)}
           onPanel={(next) => openPanel(next)}
@@ -429,7 +426,7 @@ export function RunsConversation({
             thread={threadId}
             open={shownView.panel === "workspace"}
             view={shownView}
-            onView={(next) => openPanel("workspace", next)}
+            onView={(next) => openPanel(next.panel ?? "workspace", next)}
             onClose={() => openPanel()}
             onRequest={
               canRun && !room?.thread.read_only

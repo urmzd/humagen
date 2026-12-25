@@ -940,6 +940,30 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
   /api/v1/sessions/{id}/memory/{note}:
+    put:
+      operationId: editSessionMemory
+      tags: [sessions]
+      summary: Correct a note or a proposal of a session's memory, keeping its provenance
+      description: Takes posting in the session, as approving and removing do. A proposal stays a proposal.
+      x-permission: runs:write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: note, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NoteInput'}
+      responses:
+        '200':
+          description: The corrected note
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Note'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
     delete:
       operationId: forgetSessionMemory
       tags: [sessions]
@@ -2012,6 +2036,38 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/clients/{id}/messages/{ts}:
+    delete:
+      operationId: retractSurfaceMessage
+      tags: [clients]
+      summary: Carry out a person's deletion of their message on a client's surface
+      description: |
+        For the client's own machine, which saw the message deleted on its
+        surface (Slack does not say who deleted it); 404 to anyone else. The
+        message's words, tags and files are removed, whatever is still
+        answering it is stopped, and the runs that answered it are shown to
+        nobody. When the conversation began with it and nobody else wrote in
+        it, the conversation is archived too, and joins the deletion queue
+        like any other. The runs stay in the run journal, as they do when a
+        conversation is deleted. Asking again answers the same. 404 when the
+        server never had the message.
+      x-permission: runs:write
+      parameters:
+        - {$ref: '#/components/parameters/ClientID'}
+        - {name: ts, in: path, required: true, description: The message's own ts., schema: {type: string, maxLength: 64}}
+        - {name: channel, in: query, required: true, schema: {type: string, maxLength: 100}}
+        - {name: thread_ts, in: query, required: false, description: "The thread's ts. Absent is `ts`: the message began its thread.", schema: {type: string, maxLength: 100}}
+      responses:
+        '200':
+          description: What the deletion left.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SurfaceRetraction'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/ServerError'}
   /api/v1/memory/promote:
     post:
       operationId: promoteMemory
@@ -2785,7 +2841,9 @@ paths:
         or `/?signin=iap`, never back to `return_to`, and the console says
         why. Anything else is answered 401 with code `sign_in_tailnet` or
         `sign_in_iap`: in plain text to a browser, as problem details
-        otherwise. A browser navigates here; a script has no use for it.
+        otherwise. On a server that offers several ways to sign in
+        (`GET /auth/providers`), a browser that names none gets a page that
+        asks which. A browser navigates here; a script has no use for it.
       x-permission: public
       security: []
       parameters:
@@ -2793,9 +2851,25 @@ paths:
           in: query
           description: A local path to land on after sign-in. Anything else becomes `/`, as does a path longer than 2048 bytes, a path with a control character, a backslash, or an encoded slash or backslash that would start it with two.
           schema: {type: string}
+        - name: provider
+          in: query
+          description: The way to sign in, an `id` from `GET /auth/providers`. `sso`, or none, is the server's own identity provider.
+          schema: {type: string}
       responses:
+        "200":
+          description: A page that asks which way to sign in.
+          content:
+            text/html:
+              schema: {type: string}
         "302":
           description: Redirect to the identity provider.
+        "400":
+          description: The server does not offer that way to sign in.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
         "303":
           description: Under Tailscale or IAP sign-in, a browser the proxy did not vouch for, to `/?signin=tailnet` or `/?signin=iap`. When the sign-in cannot be recorded, a browser on a server that serves the console, to `/?signin=unavailable`.
         "401":
@@ -2829,7 +2903,9 @@ paths:
         `refused`, `unverified` or `unavailable`, which the console shows on
         its sign-in card. Anything else gets the reason with code `sign_in_`
         and the reason, such as `sign_in_expired`: in plain text to a browser,
-        as problem details otherwise.
+        as problem details otherwise. A sign-in that began at
+        `POST /api/v1/me/sign-ins/{provider}` makes no session: it ends on a
+        page that goes on to that provider.
       x-permission: public
       security: []
       parameters:
@@ -2837,6 +2913,11 @@ paths:
         - {name: code, in: query, schema: {type: string}}
         - {name: error, in: query, schema: {type: string}}
       responses:
+        "200":
+          description: A page that goes on to the provider a person is adding.
+          content:
+            text/html:
+              schema: {type: string}
         "302":
           description: Signed in. Redirect to where sign-in started.
         "303":
@@ -2862,15 +2943,243 @@ paths:
               schema: {$ref: "#/components/schemas/Problem"}
             text/plain:
               schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/callback/{provider}:
+    get:
+      operationId: finishProviderLogin
+      tags: [auth]
+      summary: Finish a browser sign-in with Google, GitHub or Slack
+      description: |
+        Each provider redirects to its own address here, and a sign-in
+        started with one is not finished at another's. It ends as
+        `GET /auth/callback` does, with one more reason: `outsider`, for an
+        account the server does not let sign in: by its organization,
+        workspace, domain or address.
+        A sign-in that adds the provider to a person's own
+        (`POST /api/v1/me/sign-ins/{provider}`) makes no session. A browser
+        on a server that serves the console then goes to
+        `/settings/profile?sign_in=` and `added`, `refused`, `unverified`,
+        `stale`, `outsider`, `taken`, `elsewhere`, `account` or
+        `unavailable`.
+        Anything else gets 204, or code `sign_in_not_added`.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: provider, in: path, required: true, description: "An `id` from `GET /auth/providers`, other than `sso`.", schema: {type: string}}
+        - {name: state, in: query, schema: {type: string}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
+      responses:
+        "204":
+          description: The provider was added to the person's sign-in.
+        "302":
+          description: Signed in. Redirect to where sign-in started.
+        "303":
+          description: A browser goes to the console, which says how the sign-in or adding it ended.
+        "400":
+          description: The sign-in was not started from this browser, or expired.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: The provider refused, the account may not sign in here, or the sign-in could not be verified or added.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/email:
+    get:
+      operationId: askEmailSignIn
+      tags: [auth]
+      summary: The form a sign-in by email is at
+      description: |
+        Where `/auth/login?provider=email` sends a browser on a server that
+        offers sign-in by email. It asks for an address, or for the code sent
+        to one. The `humagen_login` cookie names the sign-in. A script has no
+        use for this route.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: another, in: query, description: "Present, it asks for another address when a code was sent.", schema: {type: string}}
+      responses:
+        "200":
+          description: The form.
+          content:
+            text/html:
+              schema: {type: string}
+        "303":
+          description: A browser whose sign-in is over goes to the console, which says so.
+        "400":
+          description: The server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+    post:
+      operationId: sendSignInCode
+      tags: [auth]
+      summary: Send a sign-in code to an address
+      description: |
+        The answer is the same whether the address may sign in or not; only
+        one that may is sent a code. It has 8 digits and is good for 10
+        minutes, once, with the `humagen_login` cookie this answer sets. A
+        new code ends the one before. One address is sent at most 5 an hour,
+        and the server sends at most 300. A request from another site is
+        refused.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: {type: string, maxLength: 254}
+      responses:
+        "200":
+          description: The form that asks for the code.
+          content:
+            text/html:
+              schema: {type: string}
+        "303":
+          description: A browser whose sign-in is over goes to the console, which says so.
+        "400":
+          description: That is no address, the server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: Posted by another site.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "429":
+          description: Too many codes were asked for, code `sign_in_code_limit`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/email/code:
+    post:
+      operationId: finishEmailSignIn
+      tags: [auth]
+      summary: Sign in with the code sent to an address
+      description: |
+        A code may be typed wrong 4 times. The fifth ends it. It ends as
+        `GET /auth/callback/{provider}` does: with a session, a page that
+        returns to `humagenctl login`, or the address added to a person's own
+        ways to sign in. A request from another site is refused.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string, description: "The digits. Anything between them is ignored.", maxLength: 64}
+      responses:
+        "200":
+          description: A page that goes back to `humagenctl login`, or shows the code to paste there.
+          content:
+            text/html:
+              schema: {type: string}
+        "204":
+          description: The address was added to the person's sign-in.
+        "303":
+          description: Signed in. Redirect to where sign-in started, or to the console, which says how it ended.
+        "400":
+          description: No code was sent, the server does not offer sign-in by email, or no sign-in is under way in this browser.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: That is not the code, or it was typed wrong too often, code `sign_in_code_wrong`; or the address could not be added.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/html:
+              schema: {type: string, description: "To a browser: the form again, with what was wrong."}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "503":
+          description: The sign-in could not be read or recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/providers:
+    get:
+      operationId: listSignInProviders
+      tags: [auth]
+      summary: The ways to sign in
+      description: |
+        What the sign-in card offers, the server's own identity provider
+        first. The list is empty when there is nothing to choose: one way to
+        sign in, development auth, or a proxy that signs people in.
+      x-permission: public
+      security: []
+      responses:
+        "200":
+          description: The ways to sign in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items: {$ref: "#/components/schemas/SignInProvider"}
   /auth/logout:
     post:
       operationId: logout
       tags: [auth]
-      summary: End the browser session
+      summary: End the browser session, or humagenctl's
       description: |
         Clears the cookie and forgets the session. Succeeds without a
         session too. The cookie is cleared even when the session cannot be
         forgotten; that answer is 503, and the session ends at its time.
+        A request with a `humagenctl login` token as its bearer ends that
+        token's session and no other, and leaves cookies alone.
       x-permission: public
       security: []
       responses:
@@ -2883,6 +3192,141 @@ paths:
               schema: {$ref: "#/components/schemas/Problem"}
             text/plain:
               schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/cli:
+    get:
+      operationId: askCommandSignIn
+      tags: [auth]
+      summary: Ask a person to sign humagenctl in
+      description: |
+        The page `humagenctl login` opens. It says what is asked and starts
+        nothing: the person's yes is the POST. A request that does not accept
+        `text/html` is the command checking that this server can sign it in,
+        and is answered as JSON. Under development auth, and under Tailscale
+        or IAP sign-in, there is no token to give: 400 with code
+        `cli_sign_in_unsupported`. A script has no use for this route.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
+        - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+      responses:
+        "200":
+          description: The question, or that this server can sign a command in.
+          content:
+            text/html:
+              schema: {type: string}
+            application/json:
+              schema:
+                type: object
+                required: [sign_in]
+                properties:
+                  sign_in: {type: string, enum: [browser]}
+        "400":
+          description: The address is not one `humagenctl login` makes, or this server's sign-in gives no token.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+    post:
+      operationId: approveCommandSignIn
+      tags: [auth]
+      summary: Start the sign-in a person said yes to
+      description: |
+        The form on the page `GET /auth/cli` shows. It sets the
+        `humagen_login` cookie and answers a page that goes on to the
+        identity provider. `/auth/callback` then ends on a page that sends
+        the command a code at `http://127.0.0.1:{port}/callback`, or shows
+        the code when no port was named. When the sign-in fails, the command
+        is sent `error` as `refused`, `unverified`, `outsider` or
+        `unavailable`. A request from another site is refused.
+      x-permission: public
+      security: []
+      parameters:
+        - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
+        - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+      requestBody:
+        description: Which way to sign in, when the server offers several.
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                provider: {type: string, description: "An `id` from `GET /auth/providers`. None is the server's own identity provider."}
+      responses:
+        "200":
+          description: A page that goes on to the identity provider.
+          content:
+            text/html:
+              schema: {type: string}
+        "400":
+          description: The address is not one `humagenctl login` makes, this server's sign-in gives no token, or it does not offer that way to sign in.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+        "403":
+          description: Another site sent the request.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+            text/plain:
+              schema: {type: string, description: "To a browser, which asked for a page: its Accept names text/html."}
+  /auth/cli/token:
+    post:
+      operationId: tradeCommandCode
+      tags: [auth]
+      summary: Trade a humagenctl sign-in's code for a token
+      description: |
+        A code works once, for 5 minutes, and only with the verifier whose
+        challenge started the sign-in; a wrong verifier spends it. The token
+        is opaque and names a session kept on the server, which stores only
+        its hash. It holds the roles the policy grants the person on each
+        request, and ends 8 hours after its last use, 24 hours after it was
+        given, at `POST /auth/logout`, or when the person is disabled.
+      x-permission: public
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, code_verifier]
+              properties:
+                code: {type: string}
+                code_verifier: {type: string}
+      responses:
+        "200":
+          description: The token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expires_at]
+                properties:
+                  token: {type: string, description: "Sent as `Authorization: Bearer <token>`. Starts with `humagen_cli_`."}
+                  expires_at: {type: string, format: date-time, description: The latest it can end.}
+        "400":
+          description: The code is wrong, expired or already used.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "503":
+          description: The session could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
 
   /api/v1/me:
     get:
@@ -3021,6 +3465,198 @@ paths:
               schema: {$ref: "#/components/schemas/AccessDecision"}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/ServerError"}
+
+  /api/v1/me/invite:
+    post:
+      operationId: showOwnInvite
+      tags: [session]
+      summary: The invite whose link the caller holds
+      description: |
+        Reads it and changes nothing. The token is posted so that it is in no
+        address. An invite that is not open, or is another workspace's, is 404
+        with code `invite_over`. A caller who holds a role is 409 with code
+        `invite_role_held`, and one whose role was taken away is 403 with code
+        `invite_refused`.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: What follows `#` in the invite's link.
+                  type: string
+      responses:
+        "200":
+          description: The invite.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OwnInvite"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/me/invite/code:
+    post:
+      operationId: sendInviteCode
+      tags: [session]
+      summary: Email a code to the invited address
+      description: |
+        For a caller whose sign-in does not carry the invited address,
+        verified. The code works for 10 minutes and for this caller alone, and
+        replaces the one before it. The limits are those of a sign-in code: 5
+        an hour for one address, and 429 with code `sign_in_code_limit` past
+        them.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: What follows `#` in the invite's link.
+                  type: string
+      responses:
+        "204": {description: Sent.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503":
+          description: This server sends no email, or the code could not be sent, code `invite_code_unsent`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+  /api/v1/me/invite/join:
+    post:
+      operationId: joinByInvite
+      tags: [session]
+      summary: Join with an invite
+      description: |
+        Gives the caller the invite's role and ends the invite. The caller's
+        sign-in carries the invited address, verified by the provider, or
+        `code` is the one sent there: 403 with code `invite_address_unproven`
+        or `sign_in_code_wrong` otherwise. A code works for 5 tries. An invite
+        whose admin may no longer give the role is 404 with code
+        `invite_over`.
+      x-permission: authenticated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: What follows `#` in the invite's link.
+                  type: string
+                code: {type: string, maxLength: 16}
+      responses:
+        "204": {description: Joined.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/me/sign-ins:
+    get:
+      operationId: listOwnSignIns
+      tags: [session]
+      summary: The caller's ways to sign in
+      description: |
+        Every way this server offers, the server's own identity provider
+        first, and which of them sign the caller in. Empty when the server
+        offers one way, and for a caller that is not a person in a browser.
+      x-permission: authenticated
+      responses:
+        "200":
+          description: The ways to sign in.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sign_ins]
+                properties:
+                  sign_ins:
+                    type: array
+                    items: {$ref: "#/components/schemas/OwnSignIn"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/me/sign-ins/{provider}:
+    post:
+      operationId: addOwnSignIn
+      tags: [session]
+      summary: Start adding a way to sign in
+      description: |
+        Answers where the browser goes: a fresh sign-in with the server's own
+        identity provider as the same person, then one with the provider to
+        add. After that the provider signs in this person, with their roles.
+        An account that signs in somebody else is refused. Two accounts are
+        never joined because they share an email address. Only a browser
+        signed in with the server's own identity provider may ask: 403 with
+        code `main_sign_in_required` otherwise.
+      x-permission: authenticated
+      parameters:
+        - {name: provider, in: path, required: true, description: "An `id` from `GET /auth/providers`, other than `sso`.", schema: {type: string}}
+      responses:
+        "200":
+          description: Where the browser goes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: {type: string, format: uri}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+        "503":
+          description: The sign-in could not be recorded, as when the database cannot be reached.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+    delete:
+      operationId: removeOwnSignIn
+      tags: [session]
+      summary: Remove a way to sign in
+      description: |
+        The provider then signs in nobody the caller is, and its sessions
+        stop being theirs at once. The server's own identity provider cannot
+        be removed.
+      x-permission: authenticated
+      parameters:
+        - {name: provider, in: path, required: true, description: "An `id` from `GET /auth/providers`, other than `sso`.", schema: {type: string}}
+      responses:
+        "204":
+          description: Removed.
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409":
+          description: The browser is signed in with it, code `sign_in_in_use`.
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
         "500": {$ref: "#/components/responses/ServerError"}
 
   /api/v1/me/tool-servers/review:
@@ -4193,29 +4829,30 @@ paths:
     get:
       operationId: listStorePackages
       tags: [agents]
-      summary: List the agent store's packages and what this workspace has of each
+      summary: List the built-in agents and what this workspace has of them
       description: |
-        The store holds the platform's optional agents as packages, each a
-        versioned base definition: Core (the writer and the analyst) and
-        Review (the code reviewer and its security, architecture and test
-        specialists). The entry agent and the approval agent are in every
-        workspace and are not in the store.
+        The platform's own agents are one package, `built-in`. A new
+        workspace has none of them unless the deployment sets
+        `preinstall_builtins`: it takes the ones it wants, or makes its own.
+        Each agent's `part` says what it is for: the `coordinator`, which
+        answers when nobody is named and is the one agent a workspace needs;
+        those `recommended` with it, which keep the workspace in order; and
+        the `optional` rest.
 
-        Whether a package is installed is read from the workspace's agents:
-        it is installed while any of its agents is there, not retired.
-        `missing` names the agents installing would add. A server that
-        ships no agents of its own lists no packages.
+        Whether the package is installed is read from the workspace's
+        agents: it is installed while any of its agents is there, not
+        retired. `missing` names the agents installing would add. A server
+        that ships no agents of its own lists no packages.
 
         Each agent says what installing grants it: its model, its tools,
         the connectors and tool servers those tools need, and the agents it
-        may call. These come from the spec the package ships, so they are
-        the same for every workspace. The store's packages are built in and
-        few, so the listing is not paged.
+        may call. These come from the spec the package ships, with this
+        workspace's model choices. The listing is not paged.
       x-permission: agents:read
       x-readonly: true
       responses:
         "200":
-          description: The store's packages.
+          description: The packages of built-in agents.
           content:
             application/json:
               schema:
@@ -4233,21 +4870,23 @@ paths:
     post:
       operationId: installStorePackage
       tags: [agents]
-      summary: Install a package from the agent store
+      summary: Install built-in agents
       description: |
-        Adds the package's missing agents, each a platform revision at the
-        package's current version. A retired name is revived: its versions
-        continue, and every pinned revision stays as it was. Installing an
-        installed package adds nothing, so a package with an agent retired
-        is restored by installing it again.
+        Adds the agents `agent` names, or every one the workspace lacks,
+        each a platform revision at its current version. A retired name is
+        revived: its versions continue, and every pinned revision stays as
+        it was. An agent the workspace has already is left as it is.
 
-        Refused with 409, before anything is added, while one of the
-        workspace's own agents (not based on the package) holds one of its
-        names; the message names it.
+        A name one of the workspace's own agents or a person's handle holds
+        stays theirs, and an agent no configured model can run waits until
+        one can. Installing the whole package adds the others, and is
+        refused with 409 only when it could add none; naming such an agent
+        is refused with 409, before anything is added, saying why.
       x-permission: agents:write
       x-idempotent: true
       parameters:
         - {$ref: "#/components/parameters/StorePackageName"}
+        - {$ref: "#/components/parameters/StoreAgents"}
       responses:
         "200":
           description: What installing added, and the package as the workspace has it now.
@@ -4263,12 +4902,12 @@ paths:
     delete:
       operationId: removeStorePackage
       tags: [agents]
-      summary: Remove a package from this workspace
+      summary: Remove built-in agents from this workspace
       description: |
-        Retires the package's agents, the way any agent is retired: its
-        history, pinned revisions and the runs they answered stay readable,
-        and installing the package again brings it back. A name one of the
-        workspace's own agents holds is never retired.
+        Retires the agents `agent` names, or all the package's, the way any
+        agent is retired: its history, pinned revisions and the runs they
+        answered stay readable, and installing it again brings it back. A
+        name one of the workspace's own agents holds is never retired.
 
         An agent someone in the workspace changed is retired only with
         `force=true`. Without it the removal is refused with 409, naming
@@ -4279,6 +4918,7 @@ paths:
       x-idempotent: true
       parameters:
         - {$ref: "#/components/parameters/StorePackageName"}
+        - {$ref: "#/components/parameters/StoreAgents"}
         - name: force
           in: query
           required: false
@@ -5583,6 +6223,210 @@ paths:
         "413": {$ref: "#/components/responses/TooLarge"}
         "500": {$ref: "#/components/responses/ServerError"}
 
+  /api/v1/role-grants/{person}:
+    put:
+      operationId: giveRole
+      tags: [people]
+      summary: Give a person a role
+      description: |
+        Gives the person `role` in place of the one an admin gave them
+        before. It holds from their next request, and their open streams end
+        so they connect again with it. The roles the server's policy grants
+        them stay. The caller is a person holding the admin role, and `role`
+        allows nothing the caller may not do. A change that would leave the
+        workspace no admin is `last_admin`. Every change is in the audit.
+        Under Tailscale, development and mock sign-in the policy sets every
+        role, and this is 403.
+      x-permission: people:write
+      parameters:
+        - name: person
+          in: path
+          required: true
+          description: The person ID sign-in gave them, which is the `subject` of the directory and of the people waiting.
+          schema: {type: string, maxLength: 200}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  description: One of `roles_to_give` from `GET /api/v1/people`.
+                  type: string
+      responses:
+        "204": {description: Given.}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    delete:
+      operationId: takeRole
+      tags: [people]
+      summary: Take away the role an admin gave a person
+      description: |
+        The roles the server's policy grants the person stay. It holds from
+        their next request, and their open streams end. The rules are those of
+        giving a role. Someone who was given none answers 204.
+      x-permission: people:write
+      parameters:
+        - name: person
+          in: path
+          required: true
+          description: The person ID sign-in gave them, which is the `subject` of the directory and of the people waiting.
+          schema: {type: string, maxLength: 200}
+      responses:
+        "204": {description: Taken away.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites:
+    get:
+      operationId: listInvites
+      tags: [people]
+      summary: The open invites
+      description: |
+        The invites nobody has used, the newest first, and whether this server
+        emails them. An invite that was used, cancelled or has expired is not
+        kept. The caller is a person holding the admin role. Under Tailscale,
+        development and mock sign-in there are no invites, and this is 403.
+      x-permission: people:write
+      responses:
+        "200":
+          description: The open invites.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invites, emails]
+                properties:
+                  invites:
+                    type: array
+                    items: {$ref: "#/components/schemas/Invite"}
+                  emails:
+                    description: Whether this server sends email. Without it, every link is for the admin to pass on.
+                    type: boolean
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/ServerError"}
+    post:
+      operationId: createInvite
+      tags: [people]
+      summary: Invite someone by email address
+      description: |
+        Whoever proves the address is theirs may join with `role`, once,
+        within 7 days. The role is one of `roles_to_give`, and the caller must
+        still be able to give it when they join. An address has one open
+        invite at a time: another is 409 with code `invite_open`. The server
+        emails the link, or answers it when it cannot. An invite lets nobody
+        past the server's sign-in settings.
+      x-permission: people:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address, role]
+              properties:
+                address: {type: string, format: email, maxLength: 254}
+                role:
+                  description: One of `roles_to_give` from `GET /api/v1/people`.
+                  type: string
+      responses:
+        "201":
+          description: Invited.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SentInvite"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "429": {$ref: "#/components/responses/TooMany"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites/check:
+    post:
+      operationId: checkInviteAddress
+      tags: [people]
+      summary: Whether the sign-in settings keep an address out
+      description: |
+        `blocked` is true only when the server's own settings tell, as when it
+        signs in the accounts of one Google domain. False says nothing: the
+        identity provider may still refuse the person. Nothing is said of
+        whether the address is known here.
+      x-permission: people:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address]
+              properties:
+                address: {type: string, format: email, maxLength: 254}
+      responses:
+        "200":
+          description: What the settings say.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocked]
+                properties:
+                  blocked: {type: boolean}
+                  domain:
+                    description: The one domain whose accounts sign in here, when the address is not in it.
+                    type: string
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "413": {$ref: "#/components/responses/TooLarge"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites/{invite}/resend:
+    post:
+      operationId: resendInvite
+      tags: [people]
+      summary: Send an invite again
+      description: |
+        Under a new link that works for 7 days. The link before it stops
+        working, and the role is now given by the caller.
+      x-permission: people:write
+      parameters:
+        - {name: invite, in: path, required: true, description: "The `id` of an open invite.", schema: {type: string, maxLength: 200}}
+      responses:
+        "200":
+          description: Sent again.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SentInvite"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
+  /api/v1/invites/{invite}:
+    delete:
+      operationId: cancelInvite
+      tags: [people]
+      summary: Cancel an invite
+      description: Its link stops working, and its address is deleted.
+      x-permission: people:write
+      parameters:
+        - {name: invite, in: path, required: true, description: "The `id` of an open invite.", schema: {type: string, maxLength: 200}}
+      responses:
+        "204": {description: Cancelled.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/ServerError"}
   /api/v1/runs:
     get:
       operationId: listRuns
@@ -12442,6 +13286,14 @@ paths:
                     type: array
                     maxItems: 32
                     items: {$ref: "#/components/schemas/RoleGrant"}
+                  roles_to_give:
+                    description: |
+                      The roles the reader may give, in the policy's order:
+                      each allows nothing theirs does not. Only an admin is
+                      sent it, on a server that keeps given roles. Absent,
+                      the policy sets every role.
+                    type: array
+                    items: {type: string}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
@@ -14513,9 +15365,10 @@ components:
         `Authorization: Bearer <token>`. A machine uses a client-credentials
         token and is granted exactly the scopes on it that are named
         `humagen:<permission>`, for example `humagen:runs:write`. A person
-        using a CLI sends an access token too, and gets roles from its groups
-        claim. An ID token is not an API credential and is refused. There is
-        no revocation check beyond expiry.
+        sends the token `humagenctl login` gives them (`/auth/cli/token`), and
+        has the roles they have in the console. Under OIDC sign-in a person's
+        own access token from the provider is refused, and an ID token always
+        is. A provider's token has no revocation check beyond expiry.
     sessionCookie:
       type: apiKey
       in: cookie
@@ -14558,8 +15411,19 @@ components:
       name: name
       in: path
       required: true
-      description: The package's name (`humagen/core`, path-escaped), or its last part (`core`). The names of the packages Core took in (`humagen/review`, `humagen/code`) still install Core, and are refused with 409 on a removal.
+      description: The package's name, `built-in`. The names of the packages it took in (`core`, `review`, `code`, with or without `humagen/`, path-escaped) still install it, and are refused with 409 on a removal.
       schema: {type: string}
+    StoreAgents:
+      name: agent
+      in: query
+      required: false
+      description: Only this agent of the package. Repeat it for several; leave it out for all of them. A name the package does not have is refused with 404.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 32
+        items: {type: string}
     RunID:
       name: id
       in: path
@@ -15926,6 +16790,7 @@ components:
         - projects:write
         - projects:govern
         - people:read
+        - people:write
         - speech:write
     Principal:
       description: An authenticated caller. The tenant is the workspace everything they touch is confined to.
@@ -15944,6 +16809,25 @@ components:
           description: A machine's permissions, from its token.
           type: array
           items: {$ref: "#/components/schemas/Permission"}
+    SignInProvider:
+      description: One way to sign in.
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, description: "What `/auth/login` takes as `provider`: `sso` is the server's own identity provider."}
+        name: {type: string, description: "What a person reads, such as Okta or GitHub."}
+    OwnSignIn:
+      description: One way to sign in, as the caller has it.
+      type: object
+      required: [id, name, main, current, added]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        main: {type: boolean, description: "The server's own identity provider, which is neither added nor removed here."}
+        current: {type: boolean, description: This browser is signed in with it.}
+        added: {type: boolean, description: It signs in the caller.}
+        account: {type: string, description: "What the caller is called there, such as a GitHub login."}
+        added_at: {type: string, format: date-time}
     AccessDecision:
       description: Why the caller may or may not do one thing.
       type: object
@@ -16037,7 +16921,8 @@ components:
       description: |
         Whether the workspace's agents can answer now, said before anyone
         sends a message. Any signed-in caller reads it. It asks what a turn
-        of the entry agent would find before its first model call, whether
+        of the entry agent, or in a workspace without one the first of its
+        agents that can run, would find before its first model call, whether
         a provider it would run on has a key that can be read, and the
         sandbox, and calls no provider.
       type: object
@@ -16046,13 +16931,14 @@ components:
         ok: {type: boolean}
         cause:
           description: |
-            Why not, the first found of: `no_provider`, none of the entry
-            agent's models runs on a provider that is set up and on;
+            Why not, the first found of: `no_provider`, none of its models
+            runs on a provider that is set up and on; `no_agents`, a provider
+            is set up and the workspace has no agent of any kind;
             `key_unreadable`, a provider is set up but no key it would run on
             can be read; `sandbox_down`, the sandbox cannot start the
             instances tools run in. Absent when `ok`.
           type: string
-          enum: [no_provider, key_unreadable, sandbox_down]
+          enum: [no_provider, no_agents, key_unreadable, sandbox_down]
     AdminsTold:
       description: What telling the admins came to.
       type: object
@@ -16061,7 +16947,7 @@ components:
         cause:
           description: Why agents cannot answer, as `ready` says it.
           type: string
-          enum: [no_provider, key_unreadable, sandbox_down]
+          enum: [no_provider, no_agents, key_unreadable, sandbox_down]
         at:
           description: When the caller told the admins, now or earlier within the day.
           type: string
@@ -16201,7 +17087,7 @@ components:
         version: {type: string}
         latest: {type: string}
     StorePackage:
-      description: One of the agent store's packages, as the workspace has it.
+      description: The platform's own agents as a package, as the workspace has it.
       type: object
       additionalProperties: false
       required: [name, title, description, version, installed, agents, missing]
@@ -16225,13 +17111,17 @@ components:
           type: array
           items: {type: string}
     StoreAgent:
-      description: One agent of a store package, as the workspace has it.
+      description: One built-in agent, as the workspace has it.
       type: object
       additionalProperties: false
-      required: [name, description, installed, customized, update_available, taken, provider, model, fallbacks, tools, access, connectors, tool_servers]
+      required: [name, description, part, installed, customized, update_available, taken, provider, model, fallbacks, tools, access, connectors, tool_servers]
       properties:
         name: {type: string}
         description: {type: string}
+        part:
+          description: "What it is for in a workspace: the coordinator, which answers when nobody is named and is the one agent a workspace needs, one recommended with it, or optional."
+          type: string
+          enum: [coordinator, recommended, optional]
         installed:
           description: The workspace has it, from this package.
           type: boolean
@@ -16242,10 +17132,10 @@ components:
           description: It is customized and based on an older version than the package's current one.
           type: boolean
         taken:
-          description: One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed.
+          description: One of the workspace's own agents, not based on this package, or a person's handle holds the name. It stays theirs, and this agent is not installed until it is free.
           type: boolean
         model_issue:
-          description: Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes.
+          description: Why no configured model meets this agent's requirements. It is not installed until one does.
           type: string
         provider:
           description: |
@@ -16275,18 +17165,18 @@ components:
           type: array
           items: {type: string}
     StoreInstall:
-      description: What installing a package added.
+      description: What installing added.
       type: object
       additionalProperties: false
       required: [package, added]
       properties:
         package: {$ref: "#/components/schemas/StorePackage"}
         added:
-          description: The agents created or restored. Empty when the package was installed already.
+          description: The agents created or restored. Empty when the workspace had them already.
           type: array
           items: {type: string}
     StoreRemoval:
-      description: What removing a package retired.
+      description: What removing retired.
       type: object
       additionalProperties: false
       required: [package, retired, customized]
@@ -18367,6 +19257,10 @@ components:
           description: How often a session was handed to another agent (POST /api/v1/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation.
           type: integer
           minimum: 0
+        retracted:
+          description: The messages whose authors deleted them on its surface. What answered them is shown to nobody, and every agent answering the conversation is sent it as it stands now.
+          type: array
+          items: {type: string}
         surface: {$ref: "#/components/schemas/ThreadSurface"}
         addressed:
           description: The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message.
@@ -18880,7 +19774,18 @@ components:
           description: A message on a surface that addressed nobody, read because the thread listens to its poster, such as a Slack reply with no mention of the app. Unless it tags an agent its answer does not change the thread's `listener`.
           type: boolean
         edited_at:
-          description: When its author last corrected a spoken message's words.
+          description: When its author last changed its words, by correcting a spoken message or editing it on its surface.
+          type: string
+          format: date-time
+        edit_id:
+          description: The surface's own id for its last edit there, such as a Slack edit's ts.
+          type: string
+          maxLength: 64
+        revision:
+          description: How many times an edit had it answered again. Absent is none.
+          type: integer
+        deleted_at:
+          description: When its author deleted it on its surface. It keeps its place and says nothing, and the runs that answered it are not shown.
           type: string
           format: date-time
         command: {$ref: "#/components/schemas/ThreadCommand"}
@@ -19533,7 +20438,9 @@ components:
         the client names as its `slack.machine` sends one, with `act_as` of
         that client. The thread is found by its surface, or started and filed
         where the platform says: the channel the Slack channel is bound to,
-        shared, or else the client's home; and for a direct message or the
+        or the project a link names; else the project made for the Slack
+        channel by the first message there (`made_for`), and the client's
+        home once that one is archived; and for a direct message or the
         assistant pane, the sender's Personal project, private to them. The text is Slack's own: the app's mention is
         dropped, a mapped bot or person is their tag, and anyone else is
         plain and refused. A thread under an announcement the client posted
@@ -19555,7 +20462,30 @@ components:
           description: The message's own ts, which makes a second post of it change nothing. Absent is `ts`.
           type: string
           maxLength: 64
-        public_context: {type: string, maxLength: 24000, description: "Public Slack context verified by the embedded app. Under primary sign-in the server replies without creating a session."}
+        edited:
+          description: |
+            The ts of an edit, when its author changed the message after it was
+            posted: `text` replaces what the message says. It is answered again,
+            and whatever is still answering the old words stops first; with
+            `post_only` only its words change. A message still waiting to be
+            answered is answered once, with the new words. The same edit, or an
+            older one, changes nothing. 404 when the server never had the message.
+          type: string
+          maxLength: 32
+        public_context:
+          description: |
+            What people last said in the public channel around a message that
+            starts a thread there. The runs that message starts read it as
+            untrusted background. It is kept as nobody's message, and is
+            read only with an `audience` of `public_channel`.
+          type: string
+          maxLength: 24000
+        channel_name:
+          description: |
+            What the channel is called on Slack, without its `#`. The project
+            made for a channel nobody linked is named after it.
+          type: string
+          maxLength: 120
         app_user:
           description: The app's own bot user id, whose mention is not a tag.
           type: string
@@ -19565,6 +20495,22 @@ components:
           description: Slack's short-lived token for acting for the person in this turn. Accepted and never kept or passed on.
           type: string
           maxLength: 512
+    SurfaceRetraction:
+      description: What deleting a message on a client's surface left here.
+      type: object
+      required: [session, message, archived, runs]
+      properties:
+        session: {type: string}
+        message:
+          description: The message's id in the conversation, where it keeps its place and says nothing (`deleted_at`).
+          type: string
+        archived:
+          description: "The conversation is archived."
+          type: boolean
+        runs:
+          description: The runs that answered the message, which nobody is shown any more.
+          type: array
+          items: {type: string}
     SurfaceAudience:
       description: |
         Who is in the Slack conversation a message was asked in. A root
@@ -19584,6 +20530,12 @@ components:
           type: array
           maxItems: 500
           items: {type: string, maxLength: 32}
+        partial:
+          description: |
+            `members` are only the ones the app knows of, such as the person
+            asking, because Slack would not list them or there are too many.
+            Those named join, and nobody is taken out for not being named.
+          type: boolean
     SessionPosted:
       description: What one message posted to a session did, as a chat surface's root session or the console posts it.
       type: object
@@ -19606,7 +20558,6 @@ components:
         rule: {type: string}
         reason: {type: string}
         origin_delivery: {type: string, enum: [pending, sent, blocked, unconfirmed, connect]}
-        public_reply: {type: string, description: "A tool-free reply for the public Slack thread. No session or run was created."}
         repeated: {type: boolean, description: The message was already posted; nothing started again.}
     ThreadSurface:
       description: The thread on a client's surface this thread is. It never changes.
@@ -19930,6 +20881,33 @@ components:
           description: The built-in kind it behaves as.
           type: string
           enum: [team, account]
+    ProjectMadeFor:
+      description: |
+        The Slack channel or GitHub repository a project was made for, by the
+        first message someone sent there while nobody had linked it to a
+        project. What starts there is filed in this project until someone
+        links the place elsewhere, or archives the project.
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          type: string
+          enum: [slack, github]
+        id:
+          description: |
+            The place as its provider names it: a Slack team and channel
+            (`T0TEAM/C0TEAM`), or a repository in lower case (`acme/app`). A
+            Slack team alone, or none on GitHub, is the project the others
+            are kept under.
+          type: string
+          maxLength: 256
+        name:
+          description: What it is called there, such as `#releases` or `acme/app`.
+          type: string
+          maxLength: 256
+        private:
+          description: Not everyone in the workspace can open it there, so the project is read by its members alone.
+          type: boolean
     ProjectAccount:
       description: What an account project records about its customer.
       type: object
@@ -19989,6 +20967,8 @@ components:
         personal_owner:
           description: Immutable human subject for a server-provisioned personal project.
           type: string
+        made_for:
+          "$ref": "#/components/schemas/ProjectMadeFor"
         name:
           type: string
           maxLength: 63
@@ -20949,6 +21929,48 @@ components:
       properties:
         text: {type: string, maxLength: 8000}
         language: {type: string}
+    Invite:
+      description: An open invite, as an admin sees it.
+      type: object
+      required: [id, address, role, invited_at, expires_at]
+      properties:
+        id: {type: string}
+        address: {type: string, format: email}
+        role: {type: string}
+        invited_at:
+          description: When its link was last sent.
+          type: string
+          format: date-time
+        expires_at: {type: string, format: date-time}
+    SentInvite:
+      description: An invite just made or sent again.
+      type: object
+      required: [invite, emailed]
+      properties:
+        invite: {$ref: "#/components/schemas/Invite"}
+        emailed: {type: boolean}
+        link:
+          description: The invite's link, for the admin to pass on, when it was not emailed. It is answered this once.
+          type: string
+          format: uri
+    OwnInvite:
+      description: An invite, as whoever opened its link sees it.
+      type: object
+      required: [role, address, proof, expires_at]
+      properties:
+        role: {type: string}
+        address:
+          description: The invited address with its name cut to one letter.
+          type: string
+        proof:
+          description: |
+            How the caller shows the address is theirs. `sign_in`: their
+            sign-in carries it already. `code`: a code this server emails
+            there. `none`: they cannot here, and an admin gives them a role
+            instead.
+          type: string
+          enum: [sign_in, code, none]
+        expires_at: {type: string, format: date-time}
     Person:
       description: |
         One person in the directory. No email address is shown: a subject
@@ -20970,7 +21992,21 @@ components:
           type: string
           pattern: "^[a-z0-9][a-z0-9._-]{0,31}$"
         roles:
-          description: The workspace roles they held when last seen.
+          description: |
+            The workspace roles they hold. For someone known by no person ID,
+            as under Tailscale sign-in, those they held when last seen.
+          type: array
+          items: {type: string}
+        given_role:
+          description: |
+            The one of `roles` an admin gave them, which an admin may change.
+            Only an admin is sent it. Absent when they were given none.
+          type: string
+        policy_roles:
+          description: |
+            Those of `roles` the server's policy grants them, which are not
+            changed here. Only an admin is sent them. Absent when there are
+            none.
           type: array
           items: {type: string}
         picture:
@@ -24179,7 +25215,8 @@ components:
           description: |
             Who answers what the client raises that names no agent: its own
             default (`from: client`), else the workspace's (`project:~`), else
-            the entry agent (`entry`). An inherited default is held to
+            the entry agent (`entry`), or for a chat app allowed any agent in
+            a workspace without one, the first of its agents. An inherited default is held to
             `agents` as the client's own is. Absent when nobody answers, and
             when it is an agent the caller may not read.
           allOf:

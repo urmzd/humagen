@@ -43,7 +43,7 @@ export function Inspector({
   footer?: ReactNode;
   /** Stays under the header while the body scrolls, such as an intro line. */
   lead?: ReactNode;
-  /** A tab strip under the header, which draws its own rule. */
+  /** A tab strip, on the header's line in place of the title: the open tab is what the pane is called. */
   tabs?: ReactNode;
   /**
    * The body is as tall as the inspector and does not scroll or pad: what is
@@ -115,15 +115,23 @@ export function Inspector({
       }}
       className={`humagen-inspector fixed inset-y-0 right-0 left-auto z-40 aui-glass m-0 h-dvh max-h-none max-w-full flex-col border-y-0 border-r-0 p-0 text-aui-fg open:flex pointer-events-none open:pointer-events-auto translate-x-6 opacity-0 open:translate-none open:opacity-100 starting:open:translate-x-6 starting:open:opacity-0 transition-[opacity,translate,display,overlay] transition-discrete duration-(--aui-dur-overlay) ease-(--aui-ease-overlay) motion-reduce:transition-none backdrop:pointer-events-none open:backdrop:pointer-events-auto backdrop:bg-black/25 backdrop:opacity-0 open:backdrop:opacity-100 starting:open:backdrop:opacity-0 backdrop:transition-opacity backdrop:duration-(--aui-dur-overlay) backdrop:ease-(--aui-ease-overlay) motion-reduce:backdrop:transition-none ${wide ? "w-[min(44rem,100vw)] lg:w-[min(44rem,45vw)]" : "w-[min(24rem,100vw)]"}`}
     >
-      <header className="flex min-h-16 shrink-0 items-center justify-between gap-3 border-aui-border border-b px-5 py-3 lg:h-[var(--humagen-header-h,4.5rem)] lg:min-h-0">
+      <header
+        className={`flex min-h-14 shrink-0 items-center justify-between border-aui-border border-b lg:h-[var(--humagen-header-h,3.5rem)] lg:min-h-0 ${shown.tabs ? "gap-1 pr-3 pl-2 max-sm:px-4" : "gap-3 px-5 py-2"}`}
+      >
         <h2
           ref={heading}
           tabIndex={-1}
           id={label}
-          className="min-w-0 truncate font-medium text-aui-sm outline-none"
+          className={
+            shown.tabs ? "sr-only" : "min-w-0 truncate font-medium text-aui-sm outline-none"
+          }
         >
           {shown.title}
         </h2>
+        {/* On the header's own rule, so the open tab's line sits on it. */}
+        {shown.tabs && (
+          <div className="flex min-w-0 flex-1 items-center self-stretch">{shown.tabs}</div>
+        )}
         <span className="ml-auto flex shrink-0 items-center gap-1">{actions}</span>
         <button
           type="button"
@@ -137,8 +145,6 @@ export function Inspector({
       {shown.lead && (
         <div className="shrink-0 border-aui-border border-b px-5 py-4">{shown.lead}</div>
       )}
-      {/* On a phone the tabs keep the 16px side gutter every control keeps. */}
-      {shown.tabs && <div className="shrink-0 px-2 max-sm:px-4">{shown.tabs}</div>}
       {fill ? (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{shown.children}</div>
       ) : (

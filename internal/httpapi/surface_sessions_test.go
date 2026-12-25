@@ -64,3 +64,31 @@ func TestAConversationThreadRefusesASessionPostWithACode(t *testing.T) {
 		t.Fatalf("a reply where nobody listens reads %s, want code not_listening", got.raw)
 	}
 }
+
+// An edit replaces what a message says, and a deletion removes it with what
+// answered it, over the API the Slack app uses.
+func TestAChatServiceEditsAndDeletesAPersonsMessage(t *testing.T) {
+	f := newFixtureGranting(t, platform.Config{}, `grant operator to subject "ana"`)
+	c := &contract{t: t, f: f, spec: loadSpec(t), seen: map[string]bool{}}
+	admin, app := f.machine(t, "acme", everything...), f.signedAs(t, "svc-one")
+	want(t, f, admin, "POST", "/api/agents", helperSpec, http.StatusCreated)
+	client := strings.Replace(slackApp("one", "A01ONE", "svc-one"), `"machine":"svc-one"`, `"machine":"svc-one","people":{"U01ANA":"ana"}`, 1)
+	want(t, f, admin, "POST", "/api/clients", client, http.StatusCreated)
+	post := func(message, text, extra string) string {
+		return `{"text":"` + text + `","act_as":{"client":"one","user":"U01ANA"},"surface":{"client":"one","channel":"C01TEAM","ts":"1700000000.000100","message":"` + message + `","app_user":"UAPP","audience":{"type":"public_channel"}` + extra + `}`
+	}
+	sessions := "/api/v1/sessions"
+	c.call(app, "POST", sessions, sessions, post("1700000000.000100", "<@UAPP> nothing here yet", `,"edited":"1700000000.000500"}`), http.StatusNotFound)
+	c.call(app, "POST", sessions, sessions, post("1700000000.000100", "<@UAPP> plan the lease", "}"), http.StatusCreated)
+	edited := c.call(app, "POST", sessions, sessions, post("1700000000.000100", "<@UAPP> plan the contract", `,"edited":"1700000000.000500"},"post_only":true`), http.StatusOK)
+	if !strings.Contains(string(edited.raw), "plan the contract") || !strings.Contains(string(edited.raw), `"edited_at"`) {
+		t.Fatalf("after the edit: %s", edited.raw)
+	}
+	route := "/api/v1/clients/{id}/messages/{ts}"
+	got := c.call(app, "DELETE", route, "/api/v1/clients/one/messages/1700000000.000100?channel=C01TEAM&thread_ts=1700000000.000100", "", http.StatusOK)
+	runs, _ := got.field("runs").([]any)
+	if got.field("session") != edited.field("id") || got.field("archived") != true || len(runs) != 1 {
+		t.Fatalf("the deletion = %s", got.raw)
+	}
+	c.call(app, "GET", "/api/v1/runs/{id}", "/api/v1/runs/"+runs[0].(string), "", http.StatusNotFound)
+}

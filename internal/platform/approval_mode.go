@@ -166,7 +166,11 @@ func (p *Platform) autoApprove(ctx context.Context, run runs.Run, q event.Questi
 // it never approves more than they could themselves now.
 func (p *Platform) approvingFor(tenant string, a threads.Approval) auth.Principal {
 	held := a.Roles
-	if p.People != nil {
+	if p.cfg.RequirePrimaryPerson {
+		// What they hold is known now, not only when last seen.
+		now := p.byPolicy(tenant, a.By).Roles
+		held = slices.DeleteFunc(slices.Clone(held), func(r string) bool { return !slices.Contains(now, auth.Role(r)) })
+	} else if p.People != nil {
 		if seen, err := p.People.Get(tenant, a.By); err == nil {
 			held = slices.DeleteFunc(slices.Clone(held), func(r string) bool { return !slices.Contains(seen.Roles, r) })
 		}

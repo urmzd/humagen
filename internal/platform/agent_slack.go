@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/slackmanifest"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -50,7 +51,7 @@ func linkedInstall(c clients.Client) (agent, bot string, ok bool) {
 		return "", "", false
 	}
 	for _, a := range c.Agents {
-		if a != c.DefaultAgent {
+		if a != c.DefaultAgent && legacy.RenamedAgents()[a] != c.DefaultAgent {
 			return "", "", false
 		}
 	}

@@ -445,6 +445,7 @@ export function libraryScreens(call: Call): Screen[] {
         await memory();
         await page.reload();
         await page.getByText(remembered, { exact: true }).waitFor();
+        await page.getByText(remembered, { exact: true }).click();
         await page.getByRole("button", { name: "Edit", exact: true }).first().click();
         await page.getByRole("button", { name: "Save Correction", exact: true }).waitFor();
       },
@@ -456,7 +457,7 @@ export function libraryScreens(call: Call): Screen[] {
         await suggestion();
         await page.goto(new URL("/library/memory?scope=workspace", page.url()).href);
         await page.getByText(remembered, { exact: true }).waitFor();
-        await page.getByRole("button", { name: "Keep", exact: true }).first().waitFor();
+        await page.getByRole("button", { name: `Approve: ${remembered}`, exact: true }).waitFor();
       },
     },
     {
@@ -573,7 +574,7 @@ export function libraryScreens(call: Call): Screen[] {
     {
       name: "you-notifications",
       path: "/you/notifications",
-      act: (page) => heading(page, "Notifications"),
+      act: (page) => heading(page, "Notification Settings"),
     },
     {
       name: "you-privacy",
@@ -755,7 +756,7 @@ export function libraryScreens(call: Call): Screen[] {
         await heading(page, "Notifications");
         const control = page.getByRole("group", { name: views.label, exact: true });
         const inbox = control.getByRole("button", { name: new RegExp(`^${views.inbox}`) });
-        assert.equal(await inbox.getAttribute("aria-pressed"), "true", "the Inbox is the default");
+        assert.equal(await inbox.getAttribute("aria-pressed"), "true", "Current is the default");
         for (const name of [views.hidden, views.done])
           await control.getByRole("button", { name: new RegExp(`^${name}`) }).waitFor();
         const unread = page.getByRole("button", { name: views.unread, exact: true });

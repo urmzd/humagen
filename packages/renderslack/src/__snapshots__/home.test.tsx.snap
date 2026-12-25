@@ -1686,7 +1686,7 @@ Inbox | <!date^1791897000^{date_short_pretty} at {time}|2026-10-13 13:10 UTC>
     {
       "elements": [
         {
-          "text": "<https://example.com/console/?view=inbox|8 more in the inbox>",
+          "text": "<https://example.com/console/?view=inbox|8 more in Notifications>",
           "type": "mrkdwn",
         },
         {

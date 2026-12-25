@@ -76,7 +76,7 @@ func guardedEnvPlatform(t *testing.T, vars map[string]string, before func(*platf
 	p, err = platform.New(platform.Config{Policy: policy,
 		Workspace: t.TempDir(), ClientInterval: -1, StopGrace: 2 * time.Second,
 		RequirePrimaryPerson: true, ProtectedChat: registry, DeclaredKinds: map[string]string{"anthropic": "anthropic"},
-		TestBuiltinProvider: "anthropic", TestBuiltinModel: "claude-sonnet-5-5",
+		PreinstallBuiltins: true, TestBuiltinProvider: "anthropic", TestBuiltinModel: "claude-sonnet-5-5",
 		Env:        func(name string) (string, bool) { v, ok := vars[name]; return v, ok },
 		SecretRefs: refs,
 		GitHubAPI:  func(string) github.API { return fake },
@@ -151,10 +151,23 @@ func mentionReview(t *testing.T, p *platform.Platform, vars map[string]string) r
 	}
 }
 
-// With $HUMAGEN_GITHUB_HOME unset, the environment's GitHub client files
-// its conversations in the github project, which the server creates at
-// start. A mention's run is filed there, acts for nobody, and its first
-// model request reaches the guard as the github project's.
+// siteProject is the project acme/site is given by the first mention there.
+const siteProject = "github-acme-site"
+
+// under fails unless project is the one acme/site is kept in, made under home.
+func under(t *testing.T, p *platform.Platform, project, home string) {
+	t.Helper()
+	got, err := p.GetProject(guardTenant, project)
+	if err != nil || project != siteProject || got.Parent != home {
+		t.Fatalf("the run is filed in %q under %q (%v), want %q under %q", project, got.Parent, err, siteProject, home)
+	}
+}
+
+// With $HUMAGEN_GITHUB_HOME unset, the environment's GitHub client keeps
+// its repositories under the github project, which the server creates at
+// start. A mention's run is filed in the repository's own project there, acts
+// for nobody, and its first model request reaches the guard as the github
+// project's, the one a policy lists.
 func TestTheEnvironmentsGitHubClientFilesRunsInTheGitHubProject(t *testing.T) {
 	vars := githubEnv("")
 	vars[EnvGitHubFailedWorkflows] = "acme/site"
@@ -175,7 +188,8 @@ func TestTheEnvironmentsGitHubClientFilesRunsInTheGitHubProject(t *testing.T) {
 	t.Logf("run: project=%q client=%q actor=%+v status=%s error=%q", run.Project, run.Client, run.Actor, run.Status, run.Error)
 	t.Logf("scopes %v; guard decisions %+v; provider requests %v", scopes, decisions, sent)
 	want := egressscope.Scope{Tenant: guardTenant, Project: DefaultGitHubHome}
-	if run.Project != DefaultGitHubHome || run.Actor.User != "" || run.Client != defaultGitHubClient {
+	under(t, p, run.Project, DefaultGitHubHome)
+	if run.Actor.User != "" || run.Client != defaultGitHubClient {
 		t.Fatalf("the run is filed in %q for %q through %q", run.Project, run.Actor.User, run.Client)
 	}
 	if len(decisions) == 0 || decisions[0].Scope != want {
@@ -186,7 +200,7 @@ func TestTheEnvironmentsGitHubClientFilesRunsInTheGitHubProject(t *testing.T) {
 	}
 }
 
-// $HUMAGEN_GITHUB_HOME files the client's conversations in a project the
+// $HUMAGEN_GITHUB_HOME keeps the client's repositories under a project the
 // workspace already has, and the server creates no github project.
 func TestHUMAGEN_GITHUB_HOMEFilesRunsInTheProjectItNames(t *testing.T) {
 	vars := githubEnv("site/general")
@@ -201,26 +215,28 @@ func TestHUMAGEN_GITHUB_HOMEFilesRunsInTheProjectItNames(t *testing.T) {
 	run := mentionReview(t, p, vars)
 	_, decisions, _ := m.Snapshot()
 	want := egressscope.Scope{Tenant: guardTenant, Project: "site"}
-	if run.Project != "site" || len(decisions) == 0 || decisions[0].Scope != want || run.Status != runs.Completed {
+	under(t, p, run.Project, "site")
+	if len(decisions) == 0 || decisions[0].Scope != want || run.Status != runs.Completed {
 		t.Fatalf("run in %q ended %s (%s); guard decisions %+v, want %+v", run.Project, run.Status, run.Error, decisions, want)
 	}
 }
 
-// A client homed at the workspace root files its runs in no project, so a
-// chat guard sends none of their model requests: the transport withholds
-// them before the guard is asked.
-func TestAGitHubClientHomedAtTheRootSendsNothing(t *testing.T) {
+// A client homed at the workspace root keeps its repositories under a project
+// of its own, so a guard is asked about that one and never about no project.
+// A policy that does not list it sends nothing.
+func TestAGitHubClientHomedAtTheRootIsAskedAboutItsOwnProject(t *testing.T) {
 	vars := githubEnv(projects.RootAddress)
 	p, m := guardedEnvPlatform(t, vars, nil)
 	run := mentionReview(t, p, vars)
 	scopes, decisions, sent := m.Snapshot()
 	t.Logf("run: project=%q status=%s; scopes %v; guard decisions %+v; provider requests %v", run.Project, run.Status, scopes, decisions, sent)
-	if run.Project != "" || len(decisions) != 0 || len(sent) != 0 || run.Status != runs.Failed || !strings.Contains(run.Error, "data guard: request withheld by policy") {
-		t.Fatalf("root run in %q ended %s (%s); scopes %v, guard decisions %+v, provider requests %v", run.Project, run.Status, run.Error, scopes, decisions, sent)
+	under(t, p, run.Project, "github-repositories")
+	if len(decisions) == 0 || run.Status != runs.Completed {
+		t.Fatalf("run in %q ended %s (%s); guard decisions %+v, provider requests %v", run.Project, run.Status, run.Error, decisions, sent)
 	}
 	for _, s := range scopes {
-		if s != (egressscope.Scope{}) {
-			t.Fatalf("a root run was given scope %+v", s)
+		if s != (egressscope.Scope{Tenant: guardTenant, Project: "github-repositories"}) {
+			t.Fatalf("a run of a client homed at the root was given scope %+v", s)
 		}
 	}
 }

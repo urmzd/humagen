@@ -171,4 +171,6 @@ func (p *Platform) DismissEvalCandidate(who auth.Principal, c evals.Candidate) e
 // BuilderProtected reports whether the builder tools may not change an
 // agent: the entry agent, the analyst and the approval agent
 // (helperProtected). Agent > Evals offers no Draft a Fix for one.
-func (p *Platform) BuilderProtected(name string) bool { return p.helperProtected(name) }
+func (p *Platform) BuilderProtected(tenant, name string) bool {
+	return p.helperProtected(tenant, name)
+}

@@ -120,7 +120,6 @@ export const MONITOR_TABS: MonitorTab[] = ["overview", "rules", "health"];
 
 /** The Directory: who and what is in the workspace, for everyone in it. */
 export type DirectoryTab = "people" | "agents" | "projects";
-export const DIRECTORY_TABS: DirectoryTab[] = ["people", "agents", "projects"];
 
 /**
  * What a project is for, as the Projects page narrows to it with `?kind=`:
@@ -170,8 +169,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 export type SetupStep =
   | "name"
   | "provider"
-  | "session"
   | "agents"
+  | "session"
   | "spend"
   | "notifications"
   | "integrations"
@@ -179,8 +178,8 @@ export type SetupStep =
 export const SETUP_STEPS: SetupStep[] = [
   "name",
   "provider",
-  "session",
   "agents",
+  "session",
   "spend",
   "notifications",
   "integrations",
@@ -223,7 +222,7 @@ export const WORKSPACE_SECTIONS: WorkspaceSection[] = [
  * panel's own address; every other tab is `?bench=`. All four are addresses
  * from the start, so a tab's own change adds no route.
  */
-export const WORKBENCH_TAB_IDS = ["details", "computers", "changes", "terminal"] as const;
+export const WORKBENCH_TAB_IDS = ["details", "computers", "changes", "terminal", "new"] as const;
 export type WorkbenchTabId = (typeof WORKBENCH_TAB_IDS)[number];
 /** The most characters of a workbench tab's own selection an address carries. */
 export const MAX_BENCH_REF = 512;
@@ -275,7 +274,7 @@ export const FILES_WHERE: FilesWhere[] = ["mine", "shared", "sent", "project"];
 /** The filter an older Files tab became. */
 const tabWhere = (tab: string | null | undefined): FilesWhere | undefined =>
   tab === "mine" || tab === "shared" || tab === "project" ? tab : undefined;
-/** The reader's own views of their notifications, besides the Inbox, which is the default. */
+/** The reader's own views of their notifications, besides Current, which is the default. */
 export const NOTIFICATION_VIEWS = ["unread", "hidden", "done"] as const;
 export type NotificationView = (typeof NOTIFICATION_VIEWS)[number];
 
@@ -369,7 +368,7 @@ export type Route =
   /** The handoffs between agents, or one agent's (`agent`), opened from that agent's page. */
   | { page: "agent-network"; handoff?: string; agent?: string }
   /** Agents › Store: the catalog of packages, or one package's page by its name (`humagen/core`). */
-  | { page: "agent-store"; package?: string }
+  | { page: "agent-store" }
   | { page: "agent-control"; agent?: string }
   | { page: "action-policy"; scope?: "workspace" | "agent" | "project" | "personal"; name?: string }
   | {
@@ -377,7 +376,7 @@ export type Route =
       message?: string;
       alert?: string;
       kind?: string;
-      /** The reader's view; the Inbox, the default, is left out of the address. */
+      /** The reader's view; Current, the default, is left out of the address. */
       view?: NotificationView;
     }
   | { page: "audit" }
@@ -513,7 +512,7 @@ const PAGE_TITLES: Record<Page, string> = {
   message: "Message",
   item: "Item",
   sessions: "Sessions",
-  alerts: "Inbox",
+  alerts: "Notifications",
   history: defaultCopy.history.title,
   customize: "Customize",
   library: "Library",
@@ -568,8 +567,8 @@ const NAVIGATION_TITLES: Partial<Record<Page, keyof typeof defaultCopy.navigatio
   audit: "audit",
   usage: "usage",
   you: "you",
-  notifications: "notifications",
-  inbox: "notifications",
+  notifications: "inbox",
+  inbox: "inbox",
   projects: "projects",
   schedules: "schedules",
   agents: "agents",
@@ -713,8 +712,7 @@ export function href(r: Route): string {
         ? `/agent-network/handoffs/${enc(r.handoff)}`
         : `/agent-network${r.agent ? `?agent=${enc(r.agent)}` : ""}`;
     case "agent-store":
-      // A package's name has a slash of its own, kept as one in the path.
-      return r.package ? `/agent-store/${r.package.split("/").map(enc).join("/")}` : "/agent-store";
+      return "/agent-store";
     case "agent-control":
       return r.agent ? `/agents/${enc(r.agent)}/control` : "/agent-controls";
     case "agent-setup":
@@ -1179,10 +1177,9 @@ function read(pathname: string, search: string): Route {
       return a === "handoffs" && b
         ? { page: "agent-network", handoff: b }
         : { page: "agent-network", agent: queryText(q, "agent", 200) || undefined };
-    case "agent-store": {
-      const name = parts.slice(1).join("/");
-      return { page: "agent-store", package: name && name.length <= 200 ? name : undefined };
-    }
+    // A package had a page of its own here once: its links open the list.
+    case "agent-store":
+      return { page: "agent-store" };
     case "agent-controls":
       return { page: "agent-control" };
     case "agent-models":

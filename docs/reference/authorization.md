@@ -13,7 +13,8 @@ anything give you this permission, and does anything take it away?
 1. **Who you are.** Your identity provider signs you in and vouches for
    claims about you: your subject, email and groups.
 2. **Your roles.** Each `grant` in the policy whose subject matches those
-   claims gives you its roles. No match, no role.
+   claims gives you its roles. An admin may have given you one more in the
+   console ([below](#roles-given-in-the-console)). Neither, no role.
 3. **The rules.** A role's `allow` and `deny` rules, plus those of every role
    it extends, decide the permission. Nothing allowed means no. A deny beats
    every allow, from any role you hold.
@@ -179,7 +180,8 @@ writes by resource adds `speech`.
 The directory has one permission, `people:read`: seeing who is in the
 workspace, by name, handle, picture and roles. `allow read on *` holds it, so
 every built-in role does, and a policy file that lists reads by resource adds
-`people`. A grant to a subject (`grant operator to subject "okta|00u1ana"`)
+`people`. Changing the roles in it has another, `people:write`
+([Roles given in the console](#roles-given-in-the-console)). A grant to a subject (`grant operator to subject "okta|00u1ana"`)
 also puts that person in the directory before they first sign in. With
 tenants from a claim (`-tenant-claim`, `tenant.claim`) it does not: the one
 policy is every tenant's and a grant names no tenant, so a person enters a
@@ -204,6 +206,74 @@ Without it, the built-in policy (`pkg/auth/default.authz`) declares `viewer`,
 `-admin-group`, `-manager-group`, `-operator-group` and `-viewer-group` flags
 become grants of those roles. With a policy file, the file decides, and a group flag is added
 as a grant only if it is set on the command line.
+
+## Roles given in the console
+
+Under OIDC, Okta and IAP sign-in, where Humagen knows each person by an ID it
+issued, an admin gives roles in the console: People > Waiting for someone who
+signed in with none, and People for everyone else. The policy file is still
+read at start, and its grants still count. A person holds the roles it grants
+them and the one an admin gave them.
+
+- **The policy says what a role allows.** Only a role it declares is given. One
+  it stops declaring gives nothing.
+- **A role holds from the next request.** An open event stream or live voice
+  session ends when its person's role changes, and opens again as they are now.
+  Work done for them while they are away reads their role as it starts.
+- **Only an admin changes roles.** That is a person holding the role `admin`
+  and the permission `people:write`. A machine never is, whatever scopes its
+  token carries.
+- **Nobody gives more than they hold.** A role that allows something the admin
+  may not do is not given, changed or taken away by them.
+- **An admin is left.** The last admin who can sign in cannot be changed or
+  removed, by themselves or by two admins removing each other at once. An admin
+  the policy names counts, and one whose sign-in is disabled does not.
+- **A grant in the file is not changed here.** The console shows it as set by
+  the server.
+- **Every change is audited** as `person.role`, with the role before and after.
+  A refusal by the rule on the last admin is recorded as failed.
+- **A store that cannot be read gives nobody a role**, the policy's included,
+  until it can.
+
+`PUT /api/v1/role-grants/{person}` gives a role and
+`DELETE /api/v1/role-grants/{person}` takes it away. The first admin is named in
+the policy file, since nobody can give a role before there is one. Under
+Tailscale, development and mock sign-in the file and flags alone set roles.
+
+## Invites
+
+On the same servers an admin invites someone by email address: People > Invite,
+with one of the roles they may give. The person opens the link, signs in, sees
+the workspace and the role, and presses Join. Opening the link changes nothing.
+
+- **The link works once, for 7 days.** The server emails it when the System
+  document has `notifications.email`. Without it, or when the mail fails, the
+  admin is shown the link once, to pass on.
+- **The link is not enough.** The person's sign-in must carry the invited
+  address, verified by the provider: `email_verified` in an OIDC token, or the
+  address GitHub, Slack or Google vouches for. A Google account outside
+  gmail.com counts only when it belongs to a Workspace domain, under IAP too.
+  Otherwise a one-time code is emailed to the address, under the limits of a
+  sign-in code. When that cannot be done they are in People > Waiting, where an
+  admin gives them a role.
+- **It gives what its admin may give when it is used.** The rules above are
+  checked again at Join, for the admin who made the invite or last sent it
+  again. One who is no longer an admin, or whose own roles no longer cover the
+  role, lets nobody in.
+- **It changes no role and gives none back.** Someone who holds a role keeps it.
+  Someone whose role was taken away is let in by an admin alone.
+- **It lets nobody past sign-in.** An invite does not admit an address the
+  identity provider or the sign-in settings refuse. With `-iap-domain` the
+  console warns of an address outside that domain. No other setting tells.
+- **It joins no accounts.** The role goes to the person who is signed in, and to
+  no other sign-in with the same address.
+- **An address has one open invite.** An admin sends it again, which ends the
+  link before, or cancels it. A workspace has at most 200.
+- **The address is deleted when the invite ends**: when it is used or cancelled,
+  and within 10 minutes of when it expires.
+- **Each step is audited**: `invite.create`, `invite.resend`, `invite.cancel`,
+  `invite.code`, `invite.join` and `invite.expire`, by the invite's ID and never
+  its address. Joining is recorded as `person.role` too.
 
 ## Debug with Explain
 

@@ -119,8 +119,12 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 	c.call(token, "POST", "/api/v1/sessions/{id}/memory", path+"/memory", `{"text":""}`, 400)
 	c.call(token, "GET", "/api/v1/sessions/{id}/memory", path+"/memory", "", 200)
 	c.call(token, "POST", "/api/v1/sessions/{id}/memory/approve", path+"/memory/approve", fmt.Sprintf(`{"ids":[%q]}`, kept.str("id")), 200)
+	c.call(token, "PUT", "/api/v1/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), `{"text":"The service runs in three regions."}`, 200)
+	c.call(token, "PUT", "/api/v1/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), `{"text":""}`, 400)
+	c.call(token, "PUT", "/api/v1/sessions/{id}/memory/{note}", path+"/memory/missing", `{"text":"Nothing to correct."}`, 404)
 	c.call(token, "DELETE", "/api/v1/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), "", 204)
 	c.call(token, "DELETE", "/api/v1/sessions/{id}/memory/{note}", path+"/memory/"+kept.str("id"), "", 404)
+	note := c.call(token, "POST", "/api/v1/sessions/{id}/memory", path+"/memory", `{"text":"The pager goes to Ana."}`, 201)
 	c.call(token, "POST", "/api/v1/sessions/{id}/stop", path+"/stop", `{"children":true}`, 204)
 	// Compacted on request: refused while there is nothing to compact, and
 	// taken once there is, which the usage then says.
@@ -181,5 +185,5 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 	if err := scan.Err(); err != nil {
 		t.Fatal(err)
 	}
-	return map[string]string{"token": token, "id": id, "run": runID, "alert": alert.str("id"), "review": review.str("id")}
+	return map[string]string{"token": token, "id": id, "run": runID, "alert": alert.str("id"), "review": review.str("id"), "note": note.str("id")}
 }

@@ -120,7 +120,11 @@ export interface RunRequest {
  * and this app's bot user, whose mention is not a tag. Only the client's
  * machine sends one, and the platform files the thread from the binding.
  */
-export interface SurfaceRef {
+export interface SurfaceRef extends ChannelReport {
+  /**
+   * What the runs a new thread starts read as background: what a public
+   * channel is for, and what people last said there. No message holds it.
+   */
   public_context?: string;
   files?: boolean;
   client: string;
@@ -128,6 +132,31 @@ export interface SurfaceRef {
   ts: string;
   message?: string;
   app_user?: string;
+  /** The message was edited, at this Slack ts: the text replaces what it said. */
+  edited?: string;
+}
+
+/** What Slack says of the channel a message was posted in, when it says. */
+export interface ChannelReport {
+  /** Without its "#". The project made for the channel is named after it. */
+  channel_name?: string;
+  audience?: {
+    type: "public_channel" | "private_channel" | "mpim";
+    /** Who is in it, unless it is public: at most 500. */
+    members?: string[];
+    /** Members are only the ones this app knows of. */
+    partial?: boolean;
+  };
+}
+
+/** What deleting a Slack person's message took with it. */
+export interface Retraction {
+  session: string;
+  message: string;
+  /** The conversation began with it and was theirs alone, so it was archived. */
+  archived: boolean;
+  /** The runs that answered it, stopped and shown to nobody now. */
+  runs: string[];
 }
 
 /** The body of `POST /api/v1/sessions?view=thread` with a surface: a Slack person's message. */
@@ -147,7 +176,6 @@ export interface ThreadPostRequest {
 
 /** What posting a message did, as `POST /api/v1/sessions?view=thread` answers. Only the fields this app reads. */
 export interface ThreadPosted {
-  public_reply?: string;
   thread: { id: string; project: string; channel: string; visibility: string };
   message: { id: string; text: string };
   runs: Run[];
@@ -340,6 +368,15 @@ export interface Humagen {
    * starts in the console is. Same request and same answer as `postThread`.
    */
   postSession(body: ThreadPostRequest, options?: CallOptions): Promise<ThreadPosted>;
+  /**
+   * Take back a Slack message its author deleted: its words, what answered it
+   * and, when it was theirs alone, its conversation. Null when humagen never
+   * had it.
+   */
+  retractMessage(
+    client: string,
+    at: { channel: string; ts: string; threadTs: string },
+  ): Promise<Retraction | null>;
   /**
    * Set how a humagen thread's gated actions are approved, for a person the
    * client maps: `auto`, the approval agent decides as them, or `ask`. The
@@ -792,6 +829,15 @@ export function httpHumagen(cfg: {
         ...view.posted,
         thread: view.thread,
       };
+    },
+    retractMessage: (client, at) => {
+      const query = `channel=${enc(at.channel)}&thread_ts=${enc(at.threadTs)}`;
+      return orNull(
+        http<Retraction>(
+          "DELETE",
+          `/api/v1/clients/${enc(client)}/messages/${enc(at.ts)}?${query}`,
+        ),
+      );
     },
     setApprovalMode: (thread, mode, actAs, run) =>
       http<unknown>("PUT", `/api/v1/sessions/${enc(thread)}/approval`, {

@@ -123,10 +123,10 @@ func TestAWebhooksDirectMessageIsFiledInItsSendersPersonalProject(t *testing.T) 
 		t.Fatalf("direct messages are filed at %q #%s and %q, want ada's Personal project %q", first.Project, first.Channel, reply.Project, own)
 	}
 	if p.Seer(readsAs("bob")).Run(first) || !p.Seer(readsAs("ada")).Run(first) || !p.Seer(readsAs("bob")).Run(mention) {
-		t.Fatal("a direct message is read by its sender alone, and a mention in the home by whoever reads the home")
+		t.Fatal("a direct message is read by its sender alone, and a mention in a channel by whoever reads its project")
 	}
-	if mention.Project != "Launch" {
-		t.Fatalf("a mention in an unbound channel is filed at %q, want the client's home", mention.Project)
+	if mention.Project != "slack-c09" {
+		t.Fatalf("a mention in an unbound channel is filed at %q, want the channel's own project", mention.Project)
 	}
 	if n := p.Projects.Tree(tenant).Personal(); n != 1 {
 		t.Fatalf("%d personal projects, want ada's alone: a refused message makes none", n)

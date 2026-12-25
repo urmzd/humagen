@@ -43,14 +43,14 @@ test("a recap's schedule name is one a schedule can have", () => {
 test("Add Weekly Recap posts the agent's answer to the project", () => {
   const s = weeklyRecap(
     "Field",
-    "humagen-analyst",
+    "analyst",
     "What changed in Field engineering since the last recap?",
     "Weekly",
   );
   assert.deepEqual(s, {
     name: "field-recap",
     expression: recapCron("Field"),
-    agent: "humagen-analyst",
+    agent: "analyst",
     text: "What changed in Field engineering since the last recap?",
     project: "Field",
     description: "Weekly",
@@ -60,7 +60,7 @@ test("Add Weekly Recap posts the agent's answer to the project", () => {
 
 test("the workspace's recap is filed in the workspace, ~", () => {
   for (const root of ["", "~"]) {
-    const s = weeklyRecap(root, "humagen-analyst", "What changed?", "Weekly");
+    const s = weeklyRecap(root, "analyst", "What changed?", "Weekly");
     assert.equal(s.name, "workspace-recap");
     assert.equal(s.project, "~");
     assert.equal(s.expression, recapCron("~"));
@@ -86,8 +86,8 @@ test("only a schedule filed in a project can post to one", () => {
   assert.equal(deliverFor(undefined, "inbox"), "inbox");
 });
 
-test("a recap asks humagen-analyst when it is there", () => {
-  assert.equal(recapAgent(["lead", "humagen-analyst"]), "humagen-analyst");
+test("a recap asks analyst when it is there", () => {
+  assert.equal(recapAgent(["lead", "analyst"]), "analyst");
   assert.equal(recapAgent(["lead"]), "lead");
   assert.equal(recapAgent([]), undefined);
 });

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { defaultCopy } from "@humagen/components";
 import { ChangeReview, CodeEditor, type ReviewComment } from "@humagen/web";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 
 afterEach(cleanup);
@@ -180,4 +181,55 @@ test("switching the reviewed comparison cancels a comment on the previous versio
     />,
   );
   assert.equal(screen.queryByRole("textbox"), null);
+});
+
+test("several files are one page, each under its own name, and close one at a time", () => {
+  const view = render(
+    <ChangeReview
+      files={[
+        { path: "cmd/api/main.go", patch: "@@ -1 +1 @@\n-old one\n+new one" },
+        { path: "README.md", patch: "@@ -1 +1,2 @@\n hello\n+more" },
+        { path: "logo.png" },
+      ]}
+    />,
+  );
+  const words = defaultCopy.editor;
+  assert.ok(screen.getByText(words.fileCount(3)));
+  const main = screen.getByRole("region", { name: words.diffFor("cmd/api/main.go") });
+  assert.ok(within(main).getByRole("table"));
+  assert.ok(within(main).getByRole("button", { name: words.copyPath("cmd/api/main.go") }));
+  // The words that changed, and not the word both lines keep.
+  assert.deepEqual(
+    [...main.querySelectorAll("[data-mark]")].map((el) => el.textContent),
+    ["old", "new"],
+  );
+  const name = within(main).getByRole("button", { expanded: true });
+  fireEvent.click(name);
+  assert.equal(within(main).queryByRole("table"), null);
+  assert.equal(name.getAttribute("aria-expanded"), "false");
+  assert.ok(screen.getByRole("table", { name: words.diffFor("README.md") }));
+  assert.ok(screen.getByText(words.binary));
+  view.unmount();
+});
+
+test("a place to look at opens its file and is drawn even inside a fold", async () => {
+  const before = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`);
+  const after = [...before.slice(0, 59), "changed"];
+  const props = { before: before.join("\n"), after: after.join("\n"), path: "a.txt" };
+  const view = render(<ChangeReview {...props} />);
+  assert.equal(view.container.querySelector('[data-review-line="10"]'), null);
+  view.rerender(<ChangeReview {...props} focus={{ path: "a.txt", line: 10 }} />);
+  assert.ok(view.container.querySelector('[data-review-line="10"]'));
+  // What is folded opens in place.
+  fireEvent.click(screen.getAllByRole("button", { name: /^Show All/ })[0] as HTMLElement);
+  assert.ok(view.container.querySelector('[data-review-line="1"]'));
+});
+
+test("code is coloured by its language once it is read, and its text stays exact", async () => {
+  const code = 'const name = "Ada"; // greet';
+  const view = render(<ChangeReview before="" after={code} path="a.ts" layout="unified" />);
+  await waitFor(() =>
+    assert.ok(view.container.querySelector('[style*="--aui-syntax-token-keyword"]')),
+  );
+  assert.equal(view.container.querySelector('[data-line="add"] td:last-child')?.textContent, code);
 });

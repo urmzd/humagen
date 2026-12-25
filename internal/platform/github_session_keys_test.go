@@ -88,7 +88,7 @@ func TestTheBackfillLeavesAPlaceWhoseSessionIsKeyedByItsProject(t *testing.T) {
 	r.raise(t, mention)
 	now := await(t, p, runIDOf(mention), runs.Completed)
 	keyed, err := p.Threads.Get(tenant, now.Thread)
-	if err != nil || keyed.Session == nil || keyed.Session.Label != "home:Launch" {
+	if err != nil || keyed.Session == nil || keyed.Session.Label != "home:github-acme-handbook" {
 		t.Fatalf("the mention's session = %+v, %v", keyed, err)
 	}
 	applied, err := p.BackfillSessions(ctx, tenant, true)

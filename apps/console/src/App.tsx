@@ -21,6 +21,7 @@ import {
   ApiError,
   api,
   type Branding,
+  call,
   type Me,
   type Preferences,
   type ProjectView,
@@ -35,7 +36,8 @@ import {
 } from "./api.ts";
 import { dismissBoot } from "./boot.ts";
 import { accentAttribute, agentShown, brandCopy, servedBranding } from "./branding.ts";
-import { pushDevice, useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
+import { useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
+import { builtinAgent } from "./builtinNames.ts";
 import { Chat } from "./Chat.tsx";
 import { CONNECT_PERMISSION } from "./connections.ts";
 import { signInAddress } from "./consentReturn.ts";
@@ -56,7 +58,6 @@ import {
   AgentDetail,
   AgentNetwork,
   AgentOperations,
-  AgentStore,
   Agents,
   AlertsPage,
   AppPage,
@@ -65,6 +66,7 @@ import {
   Assignments,
   Audit,
   Automations,
+  BuiltinAgents,
   Catalog,
   Connections,
   ContextHealth,
@@ -81,6 +83,7 @@ import {
   MessageFocus,
   Monitor,
   NotificationsPage,
+  NotificationsPanel,
   PersonalPreferences,
   ProjectPage,
   ProjectsPage,
@@ -93,6 +96,7 @@ import {
   SettingsFrame,
   SetupTip,
   ShortcutHelp,
+  SignedOut,
   SkillsLibrary,
   Splash,
   Usage,
@@ -124,6 +128,7 @@ import {
 } from "./runNews.ts";
 import { HomeStarted, useSessionAttention } from "./SessionCenter.tsx";
 import { DrawerButton, PhoneBarActions, Sidebar, useEdgeSwipe } from "./Sidebar.tsx";
+import type { SignedOutCard } from "./SignedOut.tsx";
 import { setupLeft } from "./settingsLinks.tsx";
 import { type ShellList, shellLists } from "./shellLists.ts";
 import { globalShortcut } from "./shortcuts.ts";
@@ -134,7 +139,7 @@ import {
   sidebarStartsOpen,
 } from "./sidebarState.ts";
 import { syncThemeColor } from "./standalone.ts";
-import { preloadSignOutIntro, SignedOut, TitleCard } from "./TitleCard.tsx";
+import { preloadSignOut, TitleCard } from "./TitleCard.tsx";
 import { arrive, FIRST_HOLD_MS, settled } from "./transition.ts";
 import {
   type AgentProfile,
@@ -151,7 +156,7 @@ import {
 import { defaultUsageView } from "./usageView.ts";
 import { WorkspaceTabs } from "./WorkspaceTabs.tsx";
 import { useWaitingApprovals } from "./waitingApprovals.ts";
-import { hubTabs, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
+import { hubTabs, placeOf, settingsPageLabel, workspaceHub } from "./workspace-navigation.ts";
 import { useBrandingStyle } from "./workspaceBranding.ts";
 
 // Every agent mark draws the look its agent chose.
@@ -159,11 +164,23 @@ drawAgentLooks();
 
 type Session =
   | { state: "loading" }
-  // branding is the workspace's, when the person was signed in to one.
-  // markless: the workspace had a logo of its own that cannot be drawn signed out.
-  | { state: "signed-out"; problem?: string; markless?: boolean }
-  | { state: "error"; message: string }
+  | { state: "signed-out"; card: SignedOutCard }
+  | { state: "error"; message: string; retry?: () => void }
   | { state: "ready"; me: Me; branding: Branding };
+
+/** The sign-in card with the ways to sign in, which are none when the server cannot say: it has Sign In then. */
+const signedOut = async (card: SignedOutCard): Promise<Session> => {
+  const code = SignedOut.preload();
+  const none = (): SignedOutCard => ({});
+  const { providers } = await call<Pick<SignedOutCard, "providers">>(
+    "GET",
+    "/auth/providers",
+  ).catch(none);
+  await code;
+  return { state: "signed-out", card: { ...card, providers } };
+};
+
+const reload = () => window.location.reload();
 
 /** Where sign-in starts, coming back to this page after. */
 function signInUrl(): string {
@@ -219,8 +236,7 @@ export function App({
         if (e instanceof ApiError && e.status === 401) {
           // Let a signed-out visitor choose when to go to the identity provider.
           clearDrafts();
-          setSession({ state: "signed-out", problem });
-          return;
+          return signedOut({ line: problem }).then(setSession);
         }
         setSession({ state: "error", message: defaultCopy.splash.unreachable });
       });
@@ -240,34 +256,44 @@ export function App({
     // Humagen's mark is never drawn in its stead.
     return (
       <TitleCard branding={preloaded ?? servedBranding()} line={session.message}>
-        <button type="button" className={primary} onClick={() => window.location.reload()}>
+        <button type="button" className={primary} onClick={session.retry ?? reload}>
           {defaultCopy.splash.tryAgain}
         </button>
       </TitleCard>
     );
   }
   if (session.state === "signed-out") {
-    return (
-      <SignedOut
-        branding={servedBranding()}
-        signIn={signInUrl()}
-        line={session.problem}
-        markless={session.markless}
-      />
-    );
+    const { card } = session;
+    // Signing in never waits on the card's code: without it, the server asks which way.
+    if (!SignedOut.loaded())
+      return (
+        <TitleCard
+          branding={servedBranding()}
+          line={card.line ?? (card.out ? defaultCopy.splash.signedOut : undefined)}
+          markless={card.markless}
+        >
+          <a className={primary} href={signInUrl()}>
+            {defaultCopy.splash.signIn}
+          </a>
+        </TitleCard>
+      );
+    return <SignedOut branding={servedBranding()} signIn={signInUrl()} {...card} />;
   }
   const branding = session.branding;
   const signOut = () => {
-    preloadSignOutIntro(branding);
-    const out = () => void api.logout().then(signedOut, signedOut);
-    // While they are still signed in, this device stops getting their updates.
-    if (pushDevice()) import("./pushDevice.ts").then((push) => push.leavePush()).then(out, out);
-    else out();
-  };
-  const signedOut = () => {
-    clearDrafts();
-    configureAgentHues(undefined);
-    setSession({ state: "signed-out", markless: Boolean(branding.logo) && !servedBranding().logo });
+    preloadSignOut(branding);
+    import("./signOut.ts").then(
+      async (m) => {
+        const ended = await m.signOut(branding);
+        setSession(
+          ended
+            ? await signedOut(ended)
+            : { state: "error", message: defaultCopy.splash.signOutFailed, retry: signOut },
+        );
+      },
+      // Without its code they are signed out all the same, and the page read again says how it went.
+      () => api.logout().then(reload, reload),
+    );
   };
   // Signed in, and no rule grants a role: there is no console to show.
   if (noRole(session.me)) return <Splash branding={session.branding} onSignOut={signOut} />;
@@ -292,9 +318,12 @@ export function App({
  * page's, so the console draws into a frame already there rather than over a
  * blank page. It shows only after a beat, so a fast start never flashes it.
  */
-/** Signed in, and no rule grants a role: Splash, in place of the console. */
+/** Signed in, and no rule grants a role, or opening an invite: Splash, in place of the console. */
 function noRole(me: Pick<Me, "permissions" | "principal">): boolean {
-  return (me.permissions ?? []).length === 0 && me.principal.kind === "user";
+  return (
+    window.location.pathname === "/join" ||
+    ((me.permissions ?? []).length === 0 && me.principal.kind === "user")
+  );
 }
 
 function ShellLoading() {
@@ -311,7 +340,7 @@ function ShellLoading() {
 }
 
 /** The platform's own agents the console offers ways into. */
-export const BUILTIN_ANALYST = "humagen-analyst";
+const BUILTIN_ANALYST = "analyst";
 /** The helper that builds agents with you: the entry agent, which took over from the builder. */
 export const BUILTIN_BUILDER = "humagen";
 
@@ -421,7 +450,7 @@ function Console({
   const [inboxTick, setInboxTick] = useState(0);
   // Read again whenever the inbox changes, as the Approvals page is.
   const approvalsWaiting = useWaitingApprovals(can("runs:read"), inboxTick);
-  // One count for Inbox. A held call usually raises an alert too, so the two
+  // One count for Notifications. A held call usually raises an alert too, so the two
   // are not added: the larger is the least that surely waits.
   const badge = Math.max(alertsWaiting, approvalsWaiting);
   useBrandingStyle(branding.style);
@@ -564,6 +593,12 @@ function Console({
   const hub = workspaceHub(route);
   const tabs = hub ? hubTabs(hub, route, can) : [];
   const drawer = open && narrow;
+  // The notifications open beside the sidebar: in a column of their own where
+  // the page keeps its width, else over it. Its own pages need none.
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const wide = useMedia("(min-width: 1280px)");
+  const canNotice = can("runs:read") && !narrow && placeOf(route) !== "inbox";
+  const notices = noticesOpen && canNotice;
   // Back, Forward and shortcuts can change pages while the phone menu is open.
   useEffect(() => {
     if (!drawer) return;
@@ -576,17 +611,17 @@ function Console({
     };
   }, [drawer]);
 
-  // While no model provider answers, nothing can: someone who may set one up
-  // lands on Get Started, as `ready` on GET /api/v1/me says. Once per load; a
-  // person who cannot set one up, or who put the guide off, is not
-  // moved, and later navigation is their own.
+  // While no model provider answers, or there is no agent to, nothing can:
+  // someone who may set one up lands on Get Started, as `ready` on GET
+  // /api/v1/me says. Once per load; a person who cannot, or who put the guide
+  // off, is not moved, and later navigation is their own.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on arrival only, not on every route
   useEffect(() => {
     const ready = me.ready;
-    const provider = ready && !ready.ok && ready.cause !== "sandbox_down";
+    const blocked = ready && !ready.ok && ready.cause !== "sandbox_down";
     if (
-      provider &&
-      can("clients:write") &&
+      blocked &&
+      can(ready.cause === "no_agents" ? "agents:write" : "clients:write") &&
       !["settings", "get-started"].includes(route.page) &&
       !setupLeft()
     )
@@ -907,6 +942,7 @@ function Console({
   const sharedHere = useRef(false);
   // A built-in can be asked when the workspace has it and the reader may start runs.
   const canAsk = (name: string) => can("runs:write") && agents.some((a) => a.spec.name === name);
+  const analyst = builtinAgent(BUILTIN_ANALYST, canAsk);
   // An alert's link names the alert. What fired is resolved in the inbox, so it opens the message the alert raised.
   const alertLinked =
     route.page === "inbox" || route.page === "notifications" ? route.alert : undefined;
@@ -1058,6 +1094,8 @@ function Console({
           onPin={pin}
           onPinProject={pinProject}
           inboxCount={badge}
+          notifications={notices}
+          onNotifications={canNotice ? () => setNoticesOpen((was) => !was) : undefined}
           live={live}
           onSearch={() => {
             setSearchOpen(true);
@@ -1077,6 +1115,18 @@ function Console({
               : undefined
           }
         />
+        {notices && (
+          <NotificationsPanel
+            signal={inboxTick}
+            docked={wide && !sessionPane}
+            onOpen={openSource}
+            onGo={navigate}
+            onClose={() => {
+              setNoticesOpen(false);
+              document.querySelector<HTMLElement>("[data-notifications-toggle]")?.focus();
+            }}
+          />
+        )}
         <Presence when={searchOpen}>
           {(leaving) => (
             <QuickSwitcher
@@ -1356,12 +1406,7 @@ function Console({
                       </Page>
                     ))}
                   {route.page === "agent-store" && (
-                    <AgentStore
-                      canWrite={can("agents:write")}
-                      selected={route.package}
-                      onOpen={(name) => go({ page: "agent-store", package: name })}
-                      onChanged={loadAgents}
-                    />
+                    <BuiltinAgents canWrite={can("agents:write")} onChanged={loadAgents} />
                   )}
                   {route.page === "agent-network" &&
                     (can("runs:read") ? (
@@ -1772,9 +1817,7 @@ function Console({
                           : undefined
                       }
                       onAsk={
-                        canAsk(BUILTIN_ANALYST)
-                          ? (ask) => go({ page: "new", agent: BUILTIN_ANALYST, ask })
-                          : undefined
+                        analyst ? (ask) => go({ page: "new", agent: analyst, ask }) : undefined
                       }
                     />
                   )}

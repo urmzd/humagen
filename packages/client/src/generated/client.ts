@@ -5,6 +5,7 @@ import type {
   ActionPolicy,
   ActionPolicyInput,
   AddKnowledgeDocumentBody,
+  AddOwnSignInResponse,
   AdminsTold,
   AgentChange,
   AgentControl,
@@ -37,11 +38,13 @@ import type {
   AppStateInput,
   AppStateList,
   AppStateRecord,
+  ApproveCommandSignInBody,
   ApproveSkillProposalBody,
   Approved,
   ArchiveThreadBody,
   Artifact,
   ArtifactSave,
+  AskCommandSignInResponse,
   AssignProjectActionItemBody,
   Assignment,
   AssignmentInput,
@@ -67,6 +70,8 @@ import type {
   ChannelInput,
   ChannelUpdate,
   ChannelView,
+  CheckInviteAddressBody,
+  CheckInviteAddressResponse,
   ClientAppTokens,
   ClientBridgeDeliveryResponse,
   ClientCapabilityPolicy,
@@ -91,6 +96,7 @@ import type {
   CorpusMemberRef,
   CorpusSearch,
   CreateCallRequest,
+  CreateInviteBody,
   CreateKnowledgeSourceBody,
   CreateRunRequest,
   CreateSessionAlertBody,
@@ -112,6 +118,7 @@ import type {
   FindHelpResponse,
   FindModelProviderModelsBody,
   FindModelProviderModelsResponse,
+  FinishEmailSignInBody,
   ForkProjectBody,
   ForkThreadBody,
   GetAgentHuesResponse,
@@ -128,6 +135,7 @@ import type {
   GitHubRepository,
   GitHubRepositoryContextPreview,
   GitHubRepositoryInput,
+  GiveRoleBody,
   GraphNodeView,
   GraphView,
   HandOffSessionBody,
@@ -143,6 +151,7 @@ import type {
   InboxMessage,
   InstallationCapabilities,
   InviteSessionPersonBody,
+  JoinByInviteBody,
   JudgeAlertTriageBody,
   KnowledgeAttachment,
   KnowledgeDocument,
@@ -171,6 +180,7 @@ import type {
   ListHousekeepingEventsResponse,
   ListHousekeepingRunsResponse,
   ListInboxResponse,
+  ListInvitesResponse,
   ListKnowledgeAttachmentsResponse,
   ListKnowledgeDocumentsResponse,
   ListKnowledgeResourcesResponse,
@@ -181,6 +191,7 @@ import type {
   ListMentionsResponse,
   ListModelProvidersResponse,
   ListNativeNotificationsResponse,
+  ListOwnSignInsResponse,
   ListPendingMemoryResponse,
   ListPeopleResponse,
   ListPoliciesResponse,
@@ -195,6 +206,7 @@ import type {
   ListRunningCommandsResponse,
   ListSchedulesResponse,
   ListSettingsEventsResponse,
+  ListSignInProvidersResponse,
   ListSkillProposalsResponse,
   ListSkillsResponse,
   ListSourceLinkSuggestionsResponse,
@@ -233,6 +245,7 @@ import type {
   NoteList,
   NoteSelection,
   OutcomeLearningPreview,
+  OwnInvite,
   OwnerAction,
   PersonContext,
   PersonContextInput,
@@ -308,6 +321,9 @@ import type {
   ScratchpadList,
   SearchKnowledgeResponse,
   SearchMemoryResponse,
+  SendInviteCodeBody,
+  SendSignInCodeBody,
+  SentInvite,
   SessionCompaction,
   SessionComputers,
   SessionInput,
@@ -327,6 +343,7 @@ import type {
   SetVoiceEnabledBody,
   SetWhoAnswersBody,
   Settings,
+  ShowOwnInviteBody,
   SideThreadInput,
   SideThreads,
   SkillProposal,
@@ -351,6 +368,7 @@ import type {
   SuggestSkillsBody,
   SuggestSkillsResponse,
   Summary,
+  SurfaceRetraction,
   TestLibrarySkillBody,
   Thread,
   ThreadInput,
@@ -367,6 +385,8 @@ import type {
   ToolCredential,
   ToolCredentialInput,
   ToolCredentials,
+  TradeCommandCodeBody,
+  TradeCommandCodeResponse,
   UpdatePreferencesBody,
   VaultCiphertext,
   VaultSelector,
@@ -1245,6 +1265,29 @@ visible older history pages on reset.
     });
   }
 
+  /** Takes posting in the session, as approving and removing do. A proposal stays a proposal. */
+  async editSessionMemory(id: string, note: string, body: NoteInput, options?: RequestOptions): Promise<Note> {
+    let path = "/api/v1/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    return this.request<Note>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async editSessionMemoryRaw(id: string, note: string, body: NoteInput, options?: RequestOptions): Promise<ApiResponse<Note>> {
+    let path = "/api/v1/sessions/{id}/memory/{note}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{note}", encodeURIComponent(String(note)));
+    return this.rawRequest<Note>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
   /** Remove a note or a proposal from a session's memory */
   async forgetSessionMemory(id: string, note: string, options?: RequestOptions): Promise<void> {
     let path = "/api/v1/sessions/{id}/memory/{note}";
@@ -2100,6 +2143,44 @@ agent must be one the client may route to.
     });
   }
 
+  /** For the client's own machine, which saw the message deleted on its
+surface (Slack does not say who deleted it); 404 to anyone else. The
+message's words, tags and files are removed, whatever is still
+answering it is stopped, and the runs that answered it are shown to
+nobody. When the conversation began with it and nobody else wrote in
+it, the conversation is archived too, and joins the deletion queue
+like any other. The runs stay in the run journal, as they do when a
+conversation is deleted. Asking again answers the same. 404 when the
+server never had the message.
+ */
+  async retractSurfaceMessage(id: string, ts: string, channel: string, threadTs?: string, options?: RequestOptions): Promise<SurfaceRetraction> {
+    let path = "/api/v1/clients/{id}/messages/{ts}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{ts}", encodeURIComponent(String(ts)));
+    const _q = new URLSearchParams();
+    if (channel !== undefined && channel !== null) _q.set("channel", String(channel));
+    if (threadTs !== undefined && threadTs !== null) _q.set("thread_ts", String(threadTs));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<SurfaceRetraction>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async retractSurfaceMessageRaw(id: string, ts: string, channel: string, threadTs?: string, options?: RequestOptions): Promise<ApiResponse<SurfaceRetraction>> {
+    let path = "/api/v1/clients/{id}/messages/{ts}";
+    path = path.replace("{id}", encodeURIComponent(String(id)));
+    path = path.replace("{ts}", encodeURIComponent(String(ts)));
+    const _q = new URLSearchParams();
+    if (channel !== undefined && channel !== null) _q.set("channel", String(channel));
+    if (threadTs !== undefined && threadTs !== null) _q.set("thread_ts", String(threadTs));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<SurfaceRetraction>("DELETE", path, {
+      ...options,
+    });
+  }
+
   /** Copies only the selected approved unexpired text, kind and expiry. The new note is pending and attributed to the copier. Private original provenance is never copied. */
   async promoteMemory(body: PromoteMemoryBody, options?: RequestOptions): Promise<Note> {
     const path = "/api/v1/memory/promote";
@@ -2742,26 +2823,30 @@ browser on a server that serves the console goes to `/?signin=tailnet`
 or `/?signin=iap`, never back to `return_to`, and the console says
 why. Anything else is answered 401 with code `sign_in_tailnet` or
 `sign_in_iap`: in plain text to a browser, as problem details
-otherwise. A browser navigates here; a script has no use for it.
+otherwise. On a server that offers several ways to sign in
+(`GET /auth/providers`), a browser that names none gets a page that
+asks which. A browser navigates here; a script has no use for it.
  */
-  async startLogin(returnTo?: string, options?: RequestOptions): Promise<void> {
+  async startLogin(returnTo?: string, provider?: string, options?: RequestOptions): Promise<string> {
     let path = "/auth/login";
     const _q = new URLSearchParams();
     if (returnTo !== undefined && returnTo !== null) _q.set("return_to", String(returnTo));
+    if (provider !== undefined && provider !== null) _q.set("provider", String(provider));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
-    await this.request<void>("GET", path, {
+    return this.request<string>("GET", path, {
       ...options,
     });
   }
 
-  async startLoginRaw(returnTo?: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+  async startLoginRaw(returnTo?: string, provider?: string, options?: RequestOptions): Promise<ApiResponse<string>> {
     let path = "/auth/login";
     const _q = new URLSearchParams();
     if (returnTo !== undefined && returnTo !== null) _q.set("return_to", String(returnTo));
+    if (provider !== undefined && provider !== null) _q.set("provider", String(provider));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
-    return this.rawRequest<void>("GET", path, {
+    return this.rawRequest<string>("GET", path, {
       ...options,
     });
   }
@@ -2777,10 +2862,52 @@ goes to `/?signin=` and the reason: `elsewhere`, `expired`,
 `refused`, `unverified` or `unavailable`, which the console shows on
 its sign-in card. Anything else gets the reason with code `sign_in_`
 and the reason, such as `sign_in_expired`: in plain text to a browser,
-as problem details otherwise.
+as problem details otherwise. A sign-in that began at
+`POST /api/v1/me/sign-ins/{provider}` makes no session: it ends on a
+page that goes on to that provider.
  */
-  async finishLogin(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<void> {
+  async finishLogin(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<string> {
     let path = "/auth/callback";
+    const _q = new URLSearchParams();
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (code !== undefined && code !== null) _q.set("code", String(code));
+    if (error !== undefined && error !== null) _q.set("error", String(error));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  async finishLoginRaw(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/callback";
+    const _q = new URLSearchParams();
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (code !== undefined && code !== null) _q.set("code", String(code));
+    if (error !== undefined && error !== null) _q.set("error", String(error));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Each provider redirects to its own address here, and a sign-in
+started with one is not finished at another's. It ends as
+`GET /auth/callback` does, with one more reason: `outsider`, for an
+account the server does not let sign in: by its organization,
+workspace, domain or address.
+A sign-in that adds the provider to a person's own
+(`POST /api/v1/me/sign-ins/{provider}`) makes no session. A browser
+on a server that serves the console then goes to
+`/settings/profile?sign_in=` and `added`, `refused`, `unverified`,
+`stale`, `outsider`, `taken`, `elsewhere`, `account` or
+`unavailable`.
+Anything else gets 204, or code `sign_in_not_added`.
+ */
+  async finishProviderLogin(provider: string, state?: string, code?: string, error?: string, options?: RequestOptions): Promise<void> {
+    let path = "/auth/callback/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
     const _q = new URLSearchParams();
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (code !== undefined && code !== null) _q.set("code", String(code));
@@ -2792,8 +2919,9 @@ as problem details otherwise.
     });
   }
 
-  async finishLoginRaw(state?: string, code?: string, error?: string, options?: RequestOptions): Promise<ApiResponse<void>> {
-    let path = "/auth/callback";
+  async finishProviderLoginRaw(provider: string, state?: string, code?: string, error?: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/auth/callback/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
     const _q = new URLSearchParams();
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (code !== undefined && code !== null) _q.set("code", String(code));
@@ -2805,9 +2933,104 @@ as problem details otherwise.
     });
   }
 
+  /** Where `/auth/login?provider=email` sends a browser on a server that
+offers sign-in by email. It asks for an address, or for the code sent
+to one. The `humagen_login` cookie names the sign-in. A script has no
+use for this route.
+ */
+  async askEmailSignIn(another?: string, options?: RequestOptions): Promise<string> {
+    let path = "/auth/email";
+    const _q = new URLSearchParams();
+    if (another !== undefined && another !== null) _q.set("another", String(another));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  async askEmailSignInRaw(another?: string, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/email";
+    const _q = new URLSearchParams();
+    if (another !== undefined && another !== null) _q.set("another", String(another));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The answer is the same whether the address may sign in or not; only
+one that may is sent a code. It has 8 digits and is good for 10
+minutes, once, with the `humagen_login` cookie this answer sets. A
+new code ends the one before. One address is sent at most 5 an hour,
+and the server sends at most 300. A request from another site is
+refused.
+ */
+  async sendSignInCode(body: SendSignInCodeBody, options?: RequestOptions): Promise<string> {
+    const path = "/auth/email";
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async sendSignInCodeRaw(body: SendSignInCodeBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    const path = "/auth/email";
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  /** A code may be typed wrong 4 times. The fifth ends it. It ends as
+`GET /auth/callback/{provider}` does: with a session, a page that
+returns to `humagenctl login`, or the address added to a person's own
+ways to sign in. A request from another site is refused.
+ */
+  async finishEmailSignIn(body: FinishEmailSignInBody, options?: RequestOptions): Promise<string> {
+    const path = "/auth/email/code";
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async finishEmailSignInRaw(body: FinishEmailSignInBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    const path = "/auth/email/code";
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  /** What the sign-in card offers, the server's own identity provider
+first. The list is empty when there is nothing to choose: one way to
+sign in, development auth, or a proxy that signs people in.
+ */
+  async listSignInProviders(options?: RequestOptions): Promise<ListSignInProvidersResponse> {
+    const path = "/auth/providers";
+    return this.request<ListSignInProvidersResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listSignInProvidersRaw(options?: RequestOptions): Promise<ApiResponse<ListSignInProvidersResponse>> {
+    const path = "/auth/providers";
+    return this.rawRequest<ListSignInProvidersResponse>("GET", path, {
+      ...options,
+    });
+  }
+
   /** Clears the cookie and forgets the session. Succeeds without a
 session too. The cookie is cleared even when the session cannot be
 forgotten; that answer is 503, and the session ends at its time.
+A request with a `humagenctl login` token as its bearer ends that
+token's session and no other, and leaves cookies alone.
  */
   async logout(options?: RequestOptions): Promise<void> {
     const path = "/auth/logout";
@@ -2819,6 +3042,102 @@ forgotten; that answer is 503, and the session ends at its time.
   async logoutRaw(options?: RequestOptions): Promise<ApiResponse<void>> {
     const path = "/auth/logout";
     return this.rawRequest<void>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** The page `humagenctl login` opens. It says what is asked and starts
+nothing: the person's yes is the POST. A request that does not accept
+`text/html` is the command checking that this server can sign it in,
+and is answered as JSON. Under development auth, and under Tailscale
+or IAP sign-in, there is no token to give: 400 with code
+`cli_sign_in_unsupported`. A script has no use for this route.
+ */
+  async askCommandSignIn(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<AskCommandSignInResponse> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<AskCommandSignInResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async askCommandSignInRaw(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<ApiResponse<AskCommandSignInResponse>> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<AskCommandSignInResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** The form on the page `GET /auth/cli` shows. It sets the
+`humagen_login` cookie and answers a page that goes on to the
+identity provider. `/auth/callback` then ends on a page that sends
+the command a code at `http://127.0.0.1:{port}/callback`, or shows
+the code when no port was named. When the sign-in fails, the command
+is sent `error` as `refused`, `unverified`, `outsider` or
+`unavailable`. A request from another site is refused.
+ */
+  async approveCommandSignIn(challenge: string, state: string, port?: number, body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<string> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.request<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  async approveCommandSignInRaw(challenge: string, state: string, port?: number, body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+    let path = "/auth/cli";
+    const _q = new URLSearchParams();
+    if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
+    if (state !== undefined && state !== null) _q.set("state", String(state));
+    if (port !== undefined && port !== null) _q.set("port", String(port));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
+    return this.rawRequest<string>("POST", path, {
+      body,
+      contentType: "application/x-www-form-urlencoded",
+      ...options,
+    });
+  }
+
+  /** A code works once, for 5 minutes, and only with the verifier whose
+challenge started the sign-in; a wrong verifier spends it. The token
+is opaque and names a session kept on the server, which stores only
+its hash. It holds the roles the policy grants the person on each
+request, and ends 8 hours after its last use, 24 hours after it was
+given, at `POST /auth/logout`, or when the person is disabled.
+ */
+  async tradeCommandCode(body: TradeCommandCodeBody, options?: RequestOptions): Promise<TradeCommandCodeResponse> {
+    const path = "/auth/cli/token";
+    return this.request<TradeCommandCodeResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async tradeCommandCodeRaw(body: TradeCommandCodeBody, options?: RequestOptions): Promise<ApiResponse<TradeCommandCodeResponse>> {
+    const path = "/auth/cli/token";
+    return this.rawRequest<TradeCommandCodeResponse>("POST", path, {
+      body,
+      contentType: "application/json",
       ...options,
     });
   }
@@ -2944,6 +3263,141 @@ address with the caller's bearer token.
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<AccessDecision>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Reads it and changes nothing. The token is posted so that it is in no
+address. An invite that is not open, or is another workspace's, is 404
+with code `invite_over`. A caller who holds a role is 409 with code
+`invite_role_held`, and one whose role was taken away is 403 with code
+`invite_refused`.
+ */
+  async showOwnInvite(body: ShowOwnInviteBody, options?: RequestOptions): Promise<OwnInvite> {
+    const path = "/api/v1/me/invite";
+    return this.request<OwnInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async showOwnInviteRaw(body: ShowOwnInviteBody, options?: RequestOptions): Promise<ApiResponse<OwnInvite>> {
+    const path = "/api/v1/me/invite";
+    return this.rawRequest<OwnInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** For a caller whose sign-in does not carry the invited address,
+verified. The code works for 10 minutes and for this caller alone, and
+replaces the one before it. The limits are those of a sign-in code: 5
+an hour for one address, and 429 with code `sign_in_code_limit` past
+them.
+ */
+  async sendInviteCode(body: SendInviteCodeBody, options?: RequestOptions): Promise<void> {
+    const path = "/api/v1/me/invite/code";
+    await this.request<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async sendInviteCodeRaw(body: SendInviteCodeBody, options?: RequestOptions): Promise<ApiResponse<void>> {
+    const path = "/api/v1/me/invite/code";
+    return this.rawRequest<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Gives the caller the invite's role and ends the invite. The caller's
+sign-in carries the invited address, verified by the provider, or
+`code` is the one sent there: 403 with code `invite_address_unproven`
+or `sign_in_code_wrong` otherwise. A code works for 5 tries. An invite
+whose admin may no longer give the role is 404 with code
+`invite_over`.
+ */
+  async joinByInvite(body: JoinByInviteBody, options?: RequestOptions): Promise<void> {
+    const path = "/api/v1/me/invite/join";
+    await this.request<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async joinByInviteRaw(body: JoinByInviteBody, options?: RequestOptions): Promise<ApiResponse<void>> {
+    const path = "/api/v1/me/invite/join";
+    return this.rawRequest<void>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Every way this server offers, the server's own identity provider
+first, and which of them sign the caller in. Empty when the server
+offers one way, and for a caller that is not a person in a browser.
+ */
+  async listOwnSignIns(options?: RequestOptions): Promise<ListOwnSignInsResponse> {
+    const path = "/api/v1/me/sign-ins";
+    return this.request<ListOwnSignInsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listOwnSignInsRaw(options?: RequestOptions): Promise<ApiResponse<ListOwnSignInsResponse>> {
+    const path = "/api/v1/me/sign-ins";
+    return this.rawRequest<ListOwnSignInsResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Answers where the browser goes: a fresh sign-in with the server's own
+identity provider as the same person, then one with the provider to
+add. After that the provider signs in this person, with their roles.
+An account that signs in somebody else is refused. Two accounts are
+never joined because they share an email address. Only a browser
+signed in with the server's own identity provider may ask: 403 with
+code `main_sign_in_required` otherwise.
+ */
+  async addOwnSignIn(provider: string, options?: RequestOptions): Promise<AddOwnSignInResponse> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    return this.request<AddOwnSignInResponse>("POST", path, {
+      ...options,
+    });
+  }
+
+  async addOwnSignInRaw(provider: string, options?: RequestOptions): Promise<ApiResponse<AddOwnSignInResponse>> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    return this.rawRequest<AddOwnSignInResponse>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** The provider then signs in nobody the caller is, and its sessions
+stop being theirs at once. The server's own identity provider cannot
+be removed.
+ */
+  async removeOwnSignIn(provider: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async removeOwnSignInRaw(provider: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/me/sign-ins/{provider}";
+    path = path.replace("{provider}", encodeURIComponent(String(provider)));
+    return this.rawRequest<void>("DELETE", path, {
       ...options,
     });
   }
@@ -3767,22 +4221,23 @@ builder's `retire_agent` tool does the same after approval.
     });
   }
 
-  /** The store holds the platform's optional agents as packages, each a
-versioned base definition: Core (the writer and the analyst) and
-Review (the code reviewer and its security, architecture and test
-specialists). The entry agent and the approval agent are in every
-workspace and are not in the store.
+  /** The platform's own agents are one package, `built-in`. A new
+workspace has none of them unless the deployment sets
+`preinstall_builtins`: it takes the ones it wants, or makes its own.
+Each agent's `part` says what it is for: the `coordinator`, which
+answers when nobody is named and is the one agent a workspace needs;
+those `recommended` with it, which keep the workspace in order; and
+the `optional` rest.
 
-Whether a package is installed is read from the workspace's agents:
-it is installed while any of its agents is there, not retired.
-`missing` names the agents installing would add. A server that
-ships no agents of its own lists no packages.
+Whether the package is installed is read from the workspace's
+agents: it is installed while any of its agents is there, not
+retired. `missing` names the agents installing would add. A server
+that ships no agents of its own lists no packages.
 
 Each agent says what installing grants it: its model, its tools,
 the connectors and tool servers those tools need, and the agents it
-may call. These come from the spec the package ships, so they are
-the same for every workspace. The store's packages are built in and
-few, so the listing is not paged.
+may call. These come from the spec the package ships, with this
+workspace's model choices. The listing is not paged.
  */
   async listStorePackages(options?: RequestOptions): Promise<ListStorePackagesResponse> {
     const path = "/api/v1/store/packages";
@@ -3798,46 +4253,56 @@ few, so the listing is not paged.
     });
   }
 
-  /** Adds the package's missing agents, each a platform revision at the
-package's current version. A retired name is revived: its versions
-continue, and every pinned revision stays as it was. Installing an
-installed package adds nothing, so a package with an agent retired
-is restored by installing it again.
+  /** Adds the agents `agent` names, or every one the workspace lacks,
+each a platform revision at its current version. A retired name is
+revived: its versions continue, and every pinned revision stays as
+it was. An agent the workspace has already is left as it is.
 
-Refused with 409, before anything is added, while one of the
-workspace's own agents (not based on the package) holds one of its
-names; the message names it.
+A name one of the workspace's own agents or a person's handle holds
+stays theirs, and an agent no configured model can run waits until
+one can. Installing the whole package adds the others, and is
+refused with 409 only when it could add none; naming such an agent
+is refused with 409, before anything is added, saying why.
  */
-  async installStorePackage(name: string, options?: RequestOptions): Promise<StoreInstall> {
+  async installStorePackage(name: string, agent?: string[], options?: RequestOptions): Promise<StoreInstall> {
     let path = "/api/v1/store/packages/{name}/install";
     path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.request<StoreInstall>("POST", path, {
       ...options,
     });
   }
 
-  async installStorePackageRaw(name: string, options?: RequestOptions): Promise<ApiResponse<StoreInstall>> {
+  async installStorePackageRaw(name: string, agent?: string[], options?: RequestOptions): Promise<ApiResponse<StoreInstall>> {
     let path = "/api/v1/store/packages/{name}/install";
     path = path.replace("{name}", encodeURIComponent(String(name)));
+    const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.rawRequest<StoreInstall>("POST", path, {
       ...options,
     });
   }
 
-  /** Retires the package's agents, the way any agent is retired: its
-history, pinned revisions and the runs they answered stay readable,
-and installing the package again brings it back. A name one of the
-workspace's own agents holds is never retired.
+  /** Retires the agents `agent` names, or all the package's, the way any
+agent is retired: its history, pinned revisions and the runs they
+answered stay readable, and installing it again brings it back. A
+name one of the workspace's own agents holds is never retired.
 
 An agent someone in the workspace changed is retired only with
 `force=true`. Without it the removal is refused with 409, naming
 those agents, and nothing is retired. Removing a package that is not
 installed retires nothing.
  */
-  async removeStorePackage(name: string, force?: boolean, options?: RequestOptions): Promise<StoreRemoval> {
+  async removeStorePackage(name: string, agent?: string[], force?: boolean, options?: RequestOptions): Promise<StoreRemoval> {
     let path = "/api/v1/store/packages/{name}";
     path = path.replace("{name}", encodeURIComponent(String(name)));
     const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
     if (force !== undefined && force !== null) _q.set("force", String(force));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
@@ -3846,10 +4311,11 @@ installed retires nothing.
     });
   }
 
-  async removeStorePackageRaw(name: string, force?: boolean, options?: RequestOptions): Promise<ApiResponse<StoreRemoval>> {
+  async removeStorePackageRaw(name: string, agent?: string[], force?: boolean, options?: RequestOptions): Promise<ApiResponse<StoreRemoval>> {
     let path = "/api/v1/store/packages/{name}";
     path = path.replace("{name}", encodeURIComponent(String(name)));
     const _q = new URLSearchParams();
+    if (agent !== undefined && agent !== null) { for (const _v of agent) _q.append("agent", String(_v)); }
     if (force !== undefined && force !== null) _q.set("force", String(force));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
@@ -5095,6 +5561,158 @@ asked. Agents the caller may not read are left out.
     return this.rawRequest<PreviewJoinResponse>("POST", path, {
       body,
       contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Gives the person `role` in place of the one an admin gave them
+before. It holds from their next request, and their open streams end
+so they connect again with it. The roles the server's policy grants
+them stay. The caller is a person holding the admin role, and `role`
+allows nothing the caller may not do. A change that would leave the
+workspace no admin is `last_admin`. Every change is in the audit.
+Under Tailscale, development and mock sign-in the policy sets every
+role, and this is 403.
+ */
+  async giveRole(person: string, body: GiveRoleBody, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    await this.request<void>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async giveRoleRaw(person: string, body: GiveRoleBody, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    return this.rawRequest<void>("PUT", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** The roles the server's policy grants the person stay. It holds from
+their next request, and their open streams end. The rules are those of
+giving a role. Someone who was given none answers 204.
+ */
+  async takeRole(person: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async takeRoleRaw(person: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/role-grants/{person}";
+    path = path.replace("{person}", encodeURIComponent(String(person)));
+    return this.rawRequest<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  /** The invites nobody has used, the newest first, and whether this server
+emails them. An invite that was used, cancelled or has expired is not
+kept. The caller is a person holding the admin role. Under Tailscale,
+development and mock sign-in there are no invites, and this is 403.
+ */
+  async listInvites(options?: RequestOptions): Promise<ListInvitesResponse> {
+    const path = "/api/v1/invites";
+    return this.request<ListInvitesResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  async listInvitesRaw(options?: RequestOptions): Promise<ApiResponse<ListInvitesResponse>> {
+    const path = "/api/v1/invites";
+    return this.rawRequest<ListInvitesResponse>("GET", path, {
+      ...options,
+    });
+  }
+
+  /** Whoever proves the address is theirs may join with `role`, once,
+within 7 days. The role is one of `roles_to_give`, and the caller must
+still be able to give it when they join. An address has one open
+invite at a time: another is 409 with code `invite_open`. The server
+emails the link, or answers it when it cannot. An invite lets nobody
+past the server's sign-in settings.
+ */
+  async createInvite(body: CreateInviteBody, options?: RequestOptions): Promise<SentInvite> {
+    const path = "/api/v1/invites";
+    return this.request<SentInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async createInviteRaw(body: CreateInviteBody, options?: RequestOptions): Promise<ApiResponse<SentInvite>> {
+    const path = "/api/v1/invites";
+    return this.rawRequest<SentInvite>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** `blocked` is true only when the server's own settings tell, as when it
+signs in the accounts of one Google domain. False says nothing: the
+identity provider may still refuse the person. Nothing is said of
+whether the address is known here.
+ */
+  async checkInviteAddress(body: CheckInviteAddressBody, options?: RequestOptions): Promise<CheckInviteAddressResponse> {
+    const path = "/api/v1/invites/check";
+    return this.request<CheckInviteAddressResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  async checkInviteAddressRaw(body: CheckInviteAddressBody, options?: RequestOptions): Promise<ApiResponse<CheckInviteAddressResponse>> {
+    const path = "/api/v1/invites/check";
+    return this.rawRequest<CheckInviteAddressResponse>("POST", path, {
+      body,
+      contentType: "application/json",
+      ...options,
+    });
+  }
+
+  /** Under a new link that works for 7 days. The link before it stops
+working, and the role is now given by the caller.
+ */
+  async resendInvite(invite: string, options?: RequestOptions): Promise<SentInvite> {
+    let path = "/api/v1/invites/{invite}/resend";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
+    return this.request<SentInvite>("POST", path, {
+      ...options,
+    });
+  }
+
+  async resendInviteRaw(invite: string, options?: RequestOptions): Promise<ApiResponse<SentInvite>> {
+    let path = "/api/v1/invites/{invite}/resend";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
+    return this.rawRequest<SentInvite>("POST", path, {
+      ...options,
+    });
+  }
+
+  /** Its link stops working, and its address is deleted. */
+  async cancelInvite(invite: string, options?: RequestOptions): Promise<void> {
+    let path = "/api/v1/invites/{invite}";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
+    await this.request<void>("DELETE", path, {
+      ...options,
+    });
+  }
+
+  async cancelInviteRaw(invite: string, options?: RequestOptions): Promise<ApiResponse<void>> {
+    let path = "/api/v1/invites/{invite}";
+    path = path.replace("{invite}", encodeURIComponent(String(invite)));
+    return this.rawRequest<void>("DELETE", path, {
       ...options,
     });
   }

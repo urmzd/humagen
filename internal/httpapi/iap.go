@@ -98,12 +98,14 @@ func NewIAPAuthn(ctx context.Context, c IAPConfig) (*Authn, error) {
 	p.hint = "open Humagen at its public URL, where Google Cloud Identity-Aware Proxy signs you in"
 	p.reason = "iap"
 	p.policy = c.Policy
-	p.person = func(r *http.Request) (auth.Principal, error) {
+	p.domain = c.Domain
+	p.person = func(r *http.Request) (identity, error) {
 		a, err := verifyIAP(r, keys, c)
 		if err != nil {
-			return auth.Principal{}, err
+			return identity{}, err
 		}
-		return auth.IAPPrincipal(c.Tenant, a.Sub, a.Email, a.HD, c.Policy)
+		who, err := auth.IAPPrincipal(c.Tenant, a.Sub, a.Email, a.HD, c.Policy)
+		return identity{Principal: who, address: auth.GoogleAddress(a.Email, a.HD, true)}, err
 	}
 	return &Authn{Secure: true, proxy: p}, nil
 }

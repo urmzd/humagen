@@ -14,12 +14,12 @@ const mascot = (el: ParentNode) => {
 const drawing = (el: ParentNode) => mascot(el).innerHTML.replace(/m[_\w]*?-(?=shade|hat)/g, "");
 
 test("an agent is one character, drawn the same at every size", () => {
-  const first = render(<AgentInitials name="humagen-writer" size={12} />);
+  const first = render(<AgentInitials name="writer" size={12} />);
   const small = drawing(first.container);
   assert.equal(mascot(first.container).getAttribute("data-persona"), "writer");
   first.unmount();
   for (const size of [16, 28, 40, 96]) {
-    const { container, unmount } = render(<AgentInitials name="humagen-writer" size={size} />);
+    const { container, unmount } = render(<AgentInitials name="writer" size={size} />);
     assert.equal(mascot(container).getAttribute("data-persona"), "writer", `${size}px`);
     assert.equal(mascot(container).getAttribute("width"), String(size));
     assert.equal(

@@ -335,7 +335,7 @@ func (p *Platform) forkHistoryOf(ctx context.Context, who auth.Principal, source
 	var turns []threads.Turn
 	if strings.HasPrefix(through, "m-") {
 		message, err := p.Threads.Message(who.Tenant, source.ID, through)
-		if err != nil {
+		if err != nil || message.DeletedAt != nil {
 			return nil, threads.ErrNotFound
 		}
 		turns = append(p.roomBefore(who.Tenant, source, message), threads.MessageTurn(message))

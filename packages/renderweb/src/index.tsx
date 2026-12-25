@@ -9,6 +9,7 @@ import { webImpls } from "./impls";
 
 export { Amount } from "./amount";
 export { ActionContext, buttonClass, DenseContext, Menu, smallButton } from "./buttons";
+export { CodeText, type Mark } from "./CodeText";
 export {
   CitationChip,
   CitationProvenance,
@@ -35,6 +36,7 @@ export {
   refKey,
   remarkGitHubRefs,
 } from "./github-refs";
+export { type Highlighted, languageOf, lineTokens, type Token, useHighlight } from "./highlight";
 export * from "./icons";
 export { Fields, localizeTimes, MarkdownHeadingContext, webImpls } from "./impls";
 export { MentionContext, remarkMentions, splitMentions } from "./mentions";

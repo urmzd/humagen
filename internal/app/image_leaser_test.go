@@ -257,6 +257,40 @@ func TestComputerClassUsesApprovedLimitsForOneLease(t *testing.T) {
 	}
 }
 
+// People's own computers have an image and a size of their own. Runs keep the
+// deployment's, and what a person chose still wins.
+func TestComputersHaveTheirOwnDefaults(t *testing.T) {
+	l := testImageLeaser(t, isolate.PoolConfig{Max: 4})
+	browser := platform.ComputerClass{Name: "browser", CPUMillis: 2000, MemoryMiB: 1536, DiskMiB: 1024, PIDs: 512}
+	small := platform.ComputerClass{Name: "small", CPUMillis: 500, MemoryMiB: 256, DiskMiB: 64, PIDs: 64}
+	l.classes, l.computersImage, l.computerClass = []platform.ComputerClass{small, browser}, "desktop", browser
+	lease := func(req isolation.Request, class *platform.ComputerClass) *isolate.Spec {
+		t.Helper()
+		var inst isolation.Instance
+		var err error
+		if class == nil {
+			inst, err = l.Lease(t.Context(), req)
+		} else {
+			inst, err = l.LeaseComputer(t.Context(), req, *class, func(bool) {})
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = inst.Close(context.Background()) }()
+		driver, _ := drivers.Load(l)
+		return driver.(*countingDriver).lastSpec.Load()
+	}
+	if got := lease(isolation.Request{}, &platform.ComputerClass{}); got.Image != "desktop" || got.Resources.MemoryBytes != 1536<<20 || got.Resources.PIDs != 512 {
+		t.Errorf("a computer nobody configured: %+v", got)
+	}
+	if got := lease(isolation.Request{Image: "chosen"}, &small); got.Image != "chosen" || got.Resources.MemoryBytes != 256<<20 {
+		t.Errorf("a person's choice: %+v", got)
+	}
+	if got := lease(isolation.Request{}, nil); got.Image != "local" || got.Resources.WithDefaults() != (isolate.Resources{}).WithDefaults() {
+		t.Errorf("a run took a computer's defaults: %+v", got)
+	}
+}
+
 // A computer holds its instance while idle. However many people start one,
 // runs still find instances, and those past the computers' share wait their
 // turn in the order they asked.

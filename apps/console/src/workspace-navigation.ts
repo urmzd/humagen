@@ -51,16 +51,17 @@ export interface PlaceEntry<Id extends string = SidebarPlace> {
 }
 
 /**
- * The places the sidebar lists, each by its one name and only for someone
- * who may read it. Two of them gather pages as tabs: Inbox holds what waits
- * on the reader (alerts, approvals, updates), Customize what shapes the
+ * The sidebar's places, each by its one name and only for someone who may
+ * read it. The first is the bell at its head, the others are rows. Two of
+ * them gather pages as tabs: Notifications holds what waits on the reader
+ * (alerts, approvals, updates), Customize what shapes the
  * agents (hubTabs). Each opens the first of its pages the reader may see.
  * Sessions are the list under these, so they are no row of their own.
  */
 export function sidebarPlaces(can: (permission: string) => boolean): PlaceEntry[] {
   const nav = defaultCopy.navigation;
   const places: [SidebarPlace, Route | undefined][] = [
-    // Held calls are read as the mailbox is, so a reader without alerts still has an Inbox.
+    // Held calls are read as the mailbox is, so a reader without alerts still has Notifications.
     [
       "inbox",
       can("alerts:read")
@@ -136,7 +137,7 @@ const TABBED: readonly Route["page"][] = [
 
 export function workspaceHub(route: Route): WorkspaceHub | null {
   if (settingsPageLabel(route)) return null;
-  // What shapes the agents is one place, as tabs: Agents, Skills, Automations and the Store.
+  // What shapes the agents is one place, as tabs: Agents, Skills, Automations and Built-in.
   if (route.page === "customize")
     return route.section === "agents" || route.section === "skills" ? "customize" : null;
   if (route.page === "library") return route.section === "skills" ? "customize" : null;

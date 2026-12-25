@@ -8,7 +8,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/memory"
@@ -105,7 +104,7 @@ func (p *Platform) MemoryFolders(ctx context.Context, who auth.Principal, q stri
 			}
 			for _, rev := range rows {
 				name := rev.Spec.Name
-				if legacy.IsBuiltinAgent(name) || !seer.Agent(name) || !matches(name, rev.Spec.Description) {
+				if p.formerHandle(who.Tenant, name) || !seer.Agent(name) || !matches(name, rev.Spec.Description) {
 					continue
 				}
 				home, _ := tree.Home(name)

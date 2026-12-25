@@ -83,6 +83,8 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 		t.Fatalf("the example's sandbox = %+v %+v %v", cfg.System.Spec.Sandbox, sb, err)
 	} else if len(sb.ComputerClasses) != 1 || sb.ComputerClasses[0] != (ComputerClass{Name: "development", CPUMillis: 2000, MemoryMiB: 4096, DiskMiB: 1024, PIDs: 512}) {
 		t.Fatalf("the example's computer classes = %+v", sb.ComputerClasses)
+	} else if sb.ComputersImage != "ghcr.io/urmzd/humagen-computer:v0.335.0" || sb.DefaultComputerClass != "development" {
+		t.Fatalf("the example's computers = %q %q", sb.ComputersImage, sb.DefaultComputerClass)
 	}
 	if cfg.System.Spec.Execution.IsolatedWorkingFiles {
 		t.Fatal("the example should keep the default isolated working file transport")
@@ -118,7 +120,7 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	if w.Instructions == nil || len(w.Projects) != 3 || !w.ReleaseNotes || w.Retention() != 180*24*time.Hour {
 		t.Fatalf("workspace = %+v", w)
 	}
-	if w.TriageAgent == nil || *w.TriageAgent != "humagen-analyst" {
+	if w.TriageAgent == nil || *w.TriageAgent != "analyst" {
 		t.Fatalf("the example's triage agent = %v", w.TriageAgent)
 	}
 	if s := w.Suggestions; s == nil || !s.On() || s.Enabled == nil || len(s.Off) != 0 {
@@ -190,6 +192,7 @@ func TestMistakesAreRefusedWithTheirPlace(t *testing.T) {
 		"a pasted key":             {plat + "  models: [{name: a, kind: anthropic, anthropic: {key: {ref: sk-ant-123}}}]\n", "use env:NAME"},
 		"a block for another kind": {sys + "  blobs: {kind: disk, s3: {bucket: b}}\n", `unknown field "s3"`},
 		"a field in a block":       {sys + "  blobs: {kind: s3, s3: {bucket: b, bukket: c}}\n", `unknown field "bukket"`},
+		"a size nobody offers":     {sys + "  sandbox: {kind: docker, docker: {default_computer_class: big}}\n", `"big" is not one of computer_classes`},
 		"no url":                   {sys + "  stores: {kind: postgres}\n", "url is required"},
 		"a gcs bucket missing":     {sys + "  blobs: {kind: gcs, gcs: {prefix: p}}\n", "bucket is required"},
 		"half the s3 keys":         {sys + "  blobs: {kind: s3, s3: {bucket: b, access_key: {ref: env:A}}}\n", "go together"},

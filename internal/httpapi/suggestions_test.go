@@ -170,7 +170,7 @@ func TestAnotherTenantsSuggestionIsNotFound(t *testing.T) {
 // the workspace's settings carry suggestions, kept when a write leaves them
 // out; a kind that does not exist is 400.
 func TestTheAgentsListAndSettingsCarrySuggestions(t *testing.T) {
-	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	ana := f.person(t, "acme", "00u-ana", "Ana", "humagen-admins")
 	out := want(t, f, ana, "GET", "/api/agents", "", http.StatusOK)
 	var protected []string

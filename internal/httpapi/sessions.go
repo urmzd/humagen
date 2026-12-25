@@ -35,7 +35,7 @@ func (s *Server) sessionRoutes(mux *routes) {
 	mux.HandleFunc("POST /api/v1/sessions/{id}/messages", s.authed(auth.RunsWrite, byView(s.seenSession(s.postSession), map[string]handler{"thread": s.seenThread(s.postMessage)})))
 	mux.HandleFunc("GET /api/v1/sessions/{id}/side", s.authed(auth.RunsRead, s.seenSession(s.listSideThreads)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/side", s.authed(auth.RunsWrite, s.seenSession(s.openSideThread)))
-	mux.HandleFunc("GET /api/v1/sessions/{id}/stream", s.authed(auth.RunsRead, s.seenSession(s.sessionEvents)))
+	mux.HandleFunc("GET /api/v1/sessions/{id}/stream", s.authed(auth.RunsRead, s.seenSession(s.followed(s.sessionEvents))))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/stop", s.authed(auth.RunsWrite, s.seenSession(s.stopSession)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/compact", s.authed(auth.RunsWrite, s.seenSession(s.compactSession)))
 	mux.HandleFunc("POST /api/v1/sessions/{id}/browser", s.authed(auth.RunsWrite, s.seenSession(s.sessionBrowser)))
@@ -438,6 +438,9 @@ func (s *Server) sessionEvents(w http.ResponseWriter, r *http.Request, who auth.
 	defer tick.Stop()
 	gate := newRunGate(r.Context(), s.P, who)
 	for {
+		if r.Context().Err() != nil {
+			return
+		}
 		select {
 		case <-r.Context().Done():
 			return

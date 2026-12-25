@@ -71,9 +71,6 @@ import type {
   SessionPostInput,
   SkillUsage,
   SourceDependencies,
-  StoreInstall,
-  StorePackage,
-  StoreRemoval,
   ThreadCommand,
   ThreadFollowup,
   ThreadImport,
@@ -132,8 +129,6 @@ export type {
   ProjectUpdate,
   ProjectView,
   SourceDependencies,
-  StoreAgent,
-  StorePackage,
   ThreadFollowup,
 } from "../../../packages/client/src/generated/types.ts";
 
@@ -1493,18 +1488,6 @@ export const api = {
       look,
       ...(hue === undefined ? {} : { hue }),
     }),
-  /** The agent store's packages, and what the workspace has of each. */
-  storePackages: () =>
-    call<{ packages: StorePackage[] }>("GET", "/api/v1/store/packages").then((r) => r.packages),
-  /** Adds a package's missing agents. Installing an installed package adds nothing. */
-  installStorePackage: (name: string) =>
-    call<StoreInstall>("POST", `/api/v1/store/packages/${encodeURIComponent(name)}/install`),
-  /** Retires a package's agents; `force` retires those changed in the workspace too. */
-  removeStorePackage: (name: string, force = false) =>
-    call<StoreRemoval>(
-      "DELETE",
-      `/api/v1/store/packages/${encodeURIComponent(name)}${force ? "?force=true" : ""}`,
-    ),
   createAgent: (spec: AgentSpec) => call<Revision>("POST", "/api/v1/agents", spec),
   /** The goals a new agent can start from, blank first, and the model it starts on. */
   agentTemplates: () => call<AgentTemplateCatalog>("GET", "/api/v1/agent-templates"),
@@ -2494,11 +2477,11 @@ export interface ThreadMessage {
   text: string;
   mentions: ThreadMention[];
   answers?: { run: string; question: string };
-  /** Set on a message posted while agents worked: queued, replacing that work, or stopping it. */
+  /** Posted while agents worked: it queued, replaced or stopped that work. */
   followup?: ThreadFollowup;
   via: string;
   surface_id?: string;
-  /** Files posted with it, by name where the poster gave one. */
+  /** Files posted with it. */
   attachments?: {
     name?: string;
     alt?: string;
@@ -2506,13 +2489,16 @@ export interface ThreadMessage {
     digest?: string;
     unread?: string;
   }[];
-  /** A command its author ran in the session's sandbox ("!" and the command), and how it came out. */
+  /** A command its author ran in the sandbox ("!"), and how it came out. */
   command?: ThreadCommand;
   handoff?: { from: string; to: string };
   who_answers?: { from: string; to: string };
   unanswered?: string;
-  /** Sent by another session's agent (`message_session`): only that session's ID. */
+  /** Sent by another session's agent (`message_session`). */
   from_session?: { session: string; agent: string; run: string; hops: number };
+  /** Its author edited it, or deleted it, in Slack. */
+  edited_at?: string;
+  deleted_at?: string;
   at: string;
 }
 

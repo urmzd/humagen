@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useContext } from "react";
+import type { ComponentProps } from "react";
 import type { Me } from "./api.ts";
 import { ConversationPage } from "./ConversationShell.tsx";
 import { type Column, DataTable } from "./DataTable.tsx";
@@ -12,7 +12,6 @@ import { PLACE_ICONS } from "./placeIcons.tsx";
 import { unreadPrefs } from "./preferences.ts";
 import { QuickSwitcher } from "./QuickSwitcher.tsx";
 import { documentTitle, href } from "./route.ts";
-import { PhoneFolded } from "./SessionViews.tsx";
 import { SettingsFrame, SettingsNav } from "./Settings.tsx";
 import { ShortcutHelp } from "./ShortcutHelp.tsx";
 import { PhoneBarActions, Sidebar } from "./Sidebar.tsx";
@@ -482,7 +481,7 @@ test("New, Search and the places scroll with sessions, and Search shows this dev
     within(places)
       .getAllByRole("link")
       .map((a) => a.textContent),
-    [nav.newConversation, nav.inbox, nav.projects, nav.files, nav.customize],
+    [nav.newConversation, nav.projects, nav.files, nav.customize],
   );
 });
 
@@ -537,16 +536,13 @@ test("a phone's bar offers Search and New Session without the drawer", () => {
   cleanup();
 });
 
-function Folded() {
-  const folded = useContext(PhoneFolded);
-  return (
-    <ul aria-label="Folded">
-      {folded.map((f) => (
-        <li key={f.id}>{f.label}</li>
-      ))}
-    </ul>
-  );
-}
+const rowNames: ComponentProps<typeof ConversationPage>["menu"] = (rows) => (
+  <ul aria-label="Menu">
+    {rows.map((row) => (
+      <li key={row.id}>{row.label}</li>
+    ))}
+  </ul>
+);
 
 test("a session's project is a link back to it, and on a phone its menu opens it", () => {
   render(
@@ -557,7 +553,7 @@ test("a session's project is a link back to it, and on a phone its menu opens it
       private={false}
       agents={[]}
       onPanel={() => {}}
-      views={<Folded />}
+      menu={rowNames}
     >
       <p>Thread</p>
     </ConversationPage>,
@@ -567,8 +563,8 @@ test("a session's project is a link back to it, and on a phone its menu opens it
   assert.equal(heading.parentElement?.textContent, "Spring launch/Draft the launch plan");
   assert.ok(heading.parentElement?.contains(link));
   assert.equal(link.getAttribute("href"), "/projects/launch");
-  const folded = within(screen.getByRole("list", { name: "Folded" }));
-  assert.ok(folded.getByText(defaultCopy.conversation.openProject));
+  const menu = within(screen.getByRole("list", { name: "Menu" }));
+  assert.ok(menu.getByText(defaultCopy.conversation.openProject));
   cleanup();
   // Without its name, as an older chat passes it, the project stays words.
   render(
@@ -578,7 +574,7 @@ test("a session's project is a link back to it, and on a phone its menu opens it
       private={false}
       agents={[]}
       onPanel={() => {}}
-      views={<Folded />}
+      menu={rowNames}
     >
       <p>Thread</p>
     </ConversationPage>,

@@ -712,6 +712,13 @@ func (h hidden) unplaced(path, param string) bool {
 func (h hidden) value(path, param string) (string, bool) {
 	prefix := func(p string) bool { return strings.HasPrefix(path, p) }
 	switch param {
+	case "person":
+		// A person ID of the hidden workspace's. This server keeps no given
+		// roles, and one that does is TestWhoMayNotChangeRoles.
+		return "person:" + strings.Repeat("A", 26), true
+	case "invite":
+		// Nor invites: TestAnInviteStaysInItsWorkspace has a server that does.
+		return strings.Repeat("a", 26), true
 	case "name":
 		switch {
 		case path == repositorySkillImportPath:
@@ -822,6 +829,9 @@ func (h hidden) value(path, param string) (string, bool) {
 		// A user id on the hidden client's surface; the client itself is
 		// what an outsider cannot find.
 		return "U01HIDDEN", prefix("/api/clients/")
+	case "ts":
+		// A message there, named the same way.
+		return "1700000000.000100", prefix("/api/v1/clients/")
 	case "credential_id":
 		return h.credentialID, h.credentialID != ""
 	case "provider":
@@ -850,7 +860,7 @@ func (h hidden) value(path, param string) (string, bool) {
 			return h.sessionMessage, h.sessionMessage != ""
 		}
 	case "note":
-		if prefix("/api/sessions/") {
+		if prefix("/api/sessions/") || prefix("/api/v1/sessions/") {
 			return h.sessionNote, h.sessionNote != ""
 		}
 	case "n":

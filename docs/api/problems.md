@@ -13,6 +13,7 @@ with the same status, and it does not change.
 |------|--------|-------|
 | <a id="account_claimed"></a>`account_claimed` | `409` | The account is linked to another person in this workspace. They must disconnect it first. |
 | <a id="account_refused"></a>`account_refused` | `409` | The account cannot be linked. `detail` says why. |
+| <a id="admin_required"></a>`admin_required` | `403` | Only a person holding the workspace admin role may do this. |
 | <a id="agent_paused"></a>`agent_paused` | `409` | The agent is paused. |
 | <a id="agent_protected"></a>`agent_protected` | `409` | The platform keeps this agent. It cannot be changed or removed here. |
 | <a id="agent_retired"></a>`agent_retired` | `409` | The agent was retired. |
@@ -27,6 +28,9 @@ with the same status, and it does not change.
 | <a id="call_fan_out_limit"></a>`call_fan_out_limit` | `403` | The run has made as many calls as it may. |
 | <a id="call_policy_invalid"></a>`call_policy_invalid` | `400` | The call policy is not valid. `detail` says why. |
 | <a id="call_policy_limit"></a>`call_policy_limit` | `429` | The call policy is at its limit. |
+| <a id="cli_code_invalid"></a>`cli_code_invalid` | `400` | The code from `humagenctl login` is wrong, expired or already used. Run it again. |
+| <a id="cli_sign_in_invalid"></a>`cli_sign_in_invalid` | `400` | The address did not come from `humagenctl login`. Run it again. |
+| <a id="cli_sign_in_unsupported"></a>`cli_sign_in_unsupported` | `400` | This server's sign-in gives no token to `humagenctl login`: a proxy signs people in, or nobody signs in. |
 | <a id="client_invalid"></a>`client_invalid` | `400` | The client is not valid. `detail` says why. |
 | <a id="client_limit"></a>`client_limit` | `429` | The workspace has as many clients as it may. |
 | <a id="client_managed"></a>`client_managed` | `409` | The server's configuration manages this client. It cannot be changed here. |
@@ -60,8 +64,16 @@ with the same status, and it does not change.
 | <a id="internal_error"></a>`internal_error` | `500` | A failure on the server. It is logged, and the answer says no more. |
 | <a id="invalid_json"></a>`invalid_json` | `400` | The body is not JSON, or it has a field the route does not know. |
 | <a id="invalid_request"></a>`invalid_request` | `400` | The request is not valid. `detail` says why. |
+| <a id="invite_address_unproven"></a>`invite_address_unproven` | `403` | The caller's sign-in does not carry the invited address, verified, and no right code was typed. |
+| <a id="invite_code_unsent"></a>`invite_code_unsent` | `503` | The code that proves the invited address could not be sent. An admin can give the person a role instead. |
+| <a id="invite_open"></a>`invite_open` | `409` | The address has an open invite. Send it again or cancel it. |
+| <a id="invite_over"></a>`invite_over` | `404` | The invite is not open: it was used, cancelled, sent again under a new link, expired, or never made in this workspace. |
+| <a id="invite_refused"></a>`invite_refused` | `403` | The person had a role that was taken away. An invite does not give it back; an admin does. |
+| <a id="invite_role_held"></a>`invite_role_held` | `409` | The person holds a role already. An invite does not change it. |
+| <a id="last_admin"></a>`last_admin` | `409` | The change would leave the workspace no admin. Make someone else an admin first. |
 | <a id="library_invalid"></a>`library_invalid` | `400` | The library change is not valid. `detail` says why. |
 | <a id="library_limit"></a>`library_limit` | `429` | The library is at a limit. `detail` names it. |
+| <a id="main_sign_in_required"></a>`main_sign_in_required` | `403` | This needs a sign-in with the server's own identity provider, and the caller signed in another way. |
 | <a id="memory_ask_unavailable"></a>`memory_ask_unavailable` | `409` | Memory cannot be asked now. `detail` says why. |
 | <a id="memory_sensitive"></a>`memory_sensitive` | `400` | The note carries personal data, such as an email address or a card number, so it was not stored. |
 | <a id="method_not_allowed"></a>`method_not_allowed` | `405` | The path does not take that method. `Allow` lists the ones it takes. |
@@ -85,7 +97,9 @@ with the same status, and it does not change.
 | <a id="operation_invalid"></a>`operation_invalid` | `400` | The operation is not valid. `detail` says why. |
 | <a id="original_session_required"></a>`original_session_required` | `403` | Adding a credential needs the browser session that started it. |
 | <a id="payment_required"></a>`payment_required` | `402` | A money limit refused it. `detail` says which. |
+| <a id="people_limit"></a>`people_limit` | `429` | The workspace keeps as many people of this kind as it may. `detail` names the limit. |
 | <a id="permission_required"></a>`permission_required` | `403` | The caller lacks the route's permission. `detail` names it. |
+| <a id="person_disabled"></a>`person_disabled` | `409` | The person's sign-in is disabled, so they cannot be given a role. |
 | <a id="person_invalid"></a>`person_invalid` | `400` | The person's details are not valid. `detail` says why. |
 | <a id="policy_limit"></a>`policy_limit` | `429` | A policy's count limit refused the run: runs or tokens in the period, or runs in flight. The body is a `Refusal`. |
 | <a id="policy_set_by_admin"></a>`policy_set_by_admin` | `409` | An admin set this policy. |
@@ -106,6 +120,7 @@ with the same status, and it does not change.
 | <a id="repo_settings_limit"></a>`repo_settings_limit` | `429` | The repository settings are at a limit. `detail` names it. |
 | <a id="request_cancelled"></a>`request_cancelled` | `499` | The caller went away before the answer. Nothing went wrong on the server. |
 | <a id="request_too_large"></a>`request_too_large` | `413` | The request body is larger than the route accepts: 1 MiB for most routes, more for uploads. `detail` says which limit. |
+| <a id="role_beyond_own"></a>`role_beyond_own` | `403` | The change to a role would allow more than the caller's own roles do. |
 | <a id="room_limit"></a>`room_limit` | `429` | The deployment's own limits refused the run: a conversation's rate, or a person's runs in flight. The body is a `Refusal`. |
 | <a id="runs_waiting_limit"></a>`runs_waiting_limit` | `403` | Too many runs are waiting on other runs. |
 | <a id="same_account_required"></a>`same_account_required` | `403` | Add a credential with the account that is signed in. |
@@ -117,9 +132,16 @@ with the same status, and it does not change.
 | <a id="session_call_invalid"></a>`session_call_invalid` | `400` | The session call is not valid. `detail` says why. |
 | <a id="session_not_removed"></a>`session_not_removed` | `503` | The browser is signed out, but its session could not be removed. The session ends at its time. |
 | <a id="settings_invalid"></a>`settings_invalid` | `400` | The settings are not valid. `detail` says why. |
+| <a id="sign_in_address_required"></a>`sign_in_address_required` | `400` | A code is sent to an email address, and none was given. |
+| <a id="sign_in_code_limit"></a>`sign_in_code_limit` | `429` | Too many sign-in codes were asked for: at most 5 an hour for one address, and 300 in all. Sign in another way, or wait. |
+| <a id="sign_in_code_wrong"></a>`sign_in_code_wrong` | `403` | The code is not the one sent for this sign-in, or was typed wrong 5 times. Ask for another. |
 | <a id="sign_in_elsewhere"></a>`sign_in_elsewhere` | `400` | The sign-in was not started from this browser. |
 | <a id="sign_in_expired"></a>`sign_in_expired` | `400` | The sign-in expired. Start again. |
 | <a id="sign_in_iap"></a>`sign_in_iap` | `401` | Under Identity-Aware Proxy sign-in, the proxy did not vouch for the caller. |
+| <a id="sign_in_in_use"></a>`sign_in_in_use` | `409` | The browser is signed in the way it would remove. Sign in another way first. |
+| <a id="sign_in_not_added"></a>`sign_in_not_added` | `403` | The other way to sign in was not added. `detail` says why. |
+| <a id="sign_in_outsider"></a>`sign_in_outsider` | `403` | The account is not one of those the server lets sign in: by its organization, workspace, domain or address. |
+| <a id="sign_in_provider_unknown"></a>`sign_in_provider_unknown` | `400` | The server does not offer that way to sign in. |
 | <a id="sign_in_refused"></a>`sign_in_refused` | `403` | The identity provider refused the sign-in. |
 | <a id="sign_in_tailnet"></a>`sign_in_tailnet` | `401` | Under Tailscale sign-in, the tailnet did not vouch for the caller. |
 | <a id="sign_in_unavailable"></a>`sign_in_unavailable` | `503` | Sign-in is not available now. Try again. |

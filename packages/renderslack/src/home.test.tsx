@@ -57,8 +57,8 @@ describe("homeView", () => {
     for (const e of elements(view.blocks).filter((e) => e.type === "button")) {
       expect(e.text?.text.length).toBeLessThanOrEqual(LIMITS.buttonText);
     }
-    // Eight rows, then a count: the rest live in the inbox.
-    expect(JSON.stringify(view.blocks)).toContain("52 more in the inbox");
+    // Eight rows, then a count: the rest are in Notifications.
+    expect(JSON.stringify(view.blocks)).toContain("52 more in Notifications");
     // The header's length depends on the product's name, so only its clipping is pinned.
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/^header clipped from \d+ to 150 chars$/);
@@ -179,7 +179,7 @@ describe("Home notifications on Slack", () => {
     };
     const text = JSON.stringify(homeView(<Home home={relative} />).view.blocks);
     expect(text).not.toContain("/?view=");
-    expect(text).toContain("18 more in the inbox");
+    expect(text).toContain("18 more in Notifications");
   });
 
   it("caps the list and links the rest of each kind to its page", () => {
@@ -187,7 +187,7 @@ describe("Home notifications on Slack", () => {
     expect(warnings).toEqual([]);
     expect(notificationRows(view.blocks)).toHaveLength(8);
     const text = JSON.stringify(view.blocks);
-    expect(text).toContain("<https://example.com/console/?view=inbox|8 more in the inbox>");
+    expect(text).toContain("<https://example.com/console/?view=inbox|8 more in Notifications>");
     expect(text).toContain("<https://example.com/console/?view=alerts|4 more open alerts>");
   });
 

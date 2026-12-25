@@ -1,7 +1,7 @@
 import {
   type Names,
-  type PublicChannel,
   readThread,
+  type SlackChannel,
   sinceLastTurn,
   withHistory,
 } from "./history.ts";
@@ -83,7 +83,7 @@ export function channelTitle(text: string): string {
 export type Place = { code: false } | { code: true; origin: Session | null };
 
 interface ChannelInfo {
-  channel?: PublicChannel & {
+  channel?: SlackChannel & {
     properties?: {
       record_channel?: { record_type?: string };
       agent_session?: { origin_link?: { channel_id?: string; ts?: string } };
@@ -156,7 +156,10 @@ export class CodeChannels {
    * will not describe is an ordinary one, and after a missing scope Slack is
    * not asked again.
    */
-  async place(channel: string, describe?: (info?: PublicChannel) => void): Promise<Place> {
+  async place(
+    channel: string,
+    describe?: (info?: SlackChannel, refused?: string) => void,
+  ): Promise<Place> {
     if (channel.startsWith("D") || this.blind) return { code: false };
     const known = this.places.get(channel);
     // Only the link is cached. Public channel details can change between mentions.
@@ -178,6 +181,7 @@ export class CodeChannels {
       } else {
         this.log(`channel ${channel} could not be read (${code}); answered as an ordinary channel`);
       }
+      describe?.(undefined, code);
       return { code: false };
     }
     const properties = info.channel?.properties;

@@ -430,7 +430,7 @@ func TestCopiedMemoryStripsNonportableProvenanceWhenAudienceExpands(t *testing.T
 		t.Fatal("copied provenance disclosed original private run")
 	}
 	copied, _ = p.Projects.Get(tenant, "Copy")
-	shown := p.Seer(peer).ProjectForkOrigin(copied)
+	shown := p.Seer(peer).ProjectOrigin(copied)
 	if shown.Fork == nil || shown.Fork.Source != "" || shown.Fork.By != "" {
 		t.Fatalf("lineage disclosed hidden source: %+v", shown.Fork)
 	}

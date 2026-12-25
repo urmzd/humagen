@@ -10,6 +10,7 @@ import {
 } from "@humagen/core";
 import { ListChecksIcon, TerminalIcon } from "@humagen/renderweb";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { stubFetch } from "./dom.ts";
 import { HumanActivityList, HumanActivityNote, useHumanActivity } from "./humanActivity.tsx";
 import { lazyView } from "./lazy.tsx";
 import type { ConversationView } from "./route.ts";
@@ -69,7 +70,7 @@ const tab = (id: WorkbenchTab["id"], more: Partial<WorkbenchTab> = {}): Workbenc
   view: id === "details" ? DetailsTab : Probe,
   ...more,
 });
-test("Workbench links to each specialist's own conversation", () => {
+test("Workbench links to each specialist's own conversation", async () => {
   render(
     <SessionWorkbench
       runs={[]}
@@ -84,7 +85,7 @@ test("Workbench links to each specialist's own conversation", () => {
       ]}
     />,
   );
-  const list = screen.getByRole("list", { name: words.coordination.specialists });
+  const list = await screen.findByRole("list", { name: words.coordination.specialists });
   assert.equal(
     within(list).getByRole("link", { name: "Ops" }).getAttribute("href"),
     "/messages/s_ops",
@@ -95,7 +96,7 @@ test("Workbench links to each specialist's own conversation", () => {
   );
 });
 
-test("a specialist at work for several people has a row for each of its threads, told apart", () => {
+test("a specialist at work for several people has a row for each of its threads, told apart", async () => {
   render(
     <SessionWorkbench
       runs={[]}
@@ -111,7 +112,7 @@ test("a specialist at work for several people has a row for each of its threads,
       ]}
     />,
   );
-  const list = screen.getByRole("list", { name: words.coordination.specialists });
+  const list = await screen.findByRole("list", { name: words.coordination.specialists });
   assert.deepEqual(
     within(list)
       .getAllByRole("link")
@@ -191,6 +192,7 @@ test("opening a tab is an address: the tab, its selection, and whether the pane 
       panel: "details",
       bench: "changes",
       benchRef: "x",
+      expanded: true,
     },
   );
   assert.deepEqual(openBench({ panel: "details", bench: "terminal", expanded: true }, "details"), {
@@ -199,10 +201,10 @@ test("opening a tab is an address: the tab, its selection, and whether the pane 
   });
 });
 
-test("with only Details built the pane is the Details it was: no strip, the same rows", async () => {
+test("Details is the pane's first tab, with its own rows", async () => {
   bench({ panel: "details" }, [tab("details")]);
   assert.ok(await screen.findByTestId("session-panel"));
-  assert.equal(screen.queryByRole("tablist"), null);
+  assert.equal(screen.getByRole("tab", { selected: true }).textContent, words.tab.details);
   assert.equal(screen.getByTestId("workbench-tab").getAttribute("data-bench"), "details");
   assert.ok(screen.getByRole("heading", { name: details.title }));
 });
@@ -234,6 +236,10 @@ test("a tab opens at its address, is given the session and its selection, and na
       .map((t) => [t.textContent, t.getAttribute("aria-selected")]),
     [
       [words.tab.details, "false"],
+      [defaultCopy.workspace.pane.kind.files, "false"],
+      [words.tab.changes, "false"],
+      [defaultCopy.workspace.pane.kind.artifacts, "false"],
+      // Session Commands is not always there: it is a tab while it is open.
       [words.tab.terminal, "true"],
     ],
   );
@@ -255,6 +261,61 @@ test("a tab opens at its address, is given the session and its selection, and na
     { panel: "details" },
     { panel: "details", bench: "terminal", benchRef: "box-1", expanded: true },
   ]);
+});
+
+test("New Tab searches everything the pane can show, by keyboard alone", async () => {
+  const { WorkbenchNewTab } = await import("./WorkbenchNewTab.tsx");
+  const net = stubFetch({
+    [`GET /api/v1/sessions/${thread}/files`]: () => ({
+      files: [
+        { path: "docs/plan.md", bytes: 10 },
+        { path: "src/planner.ts", bytes: 10 },
+      ],
+      writable: true,
+    }),
+  });
+  const opened: unknown[] = [];
+  render(
+    <WorkbenchNewTab
+      {...session}
+      onSelection={() => {}}
+      record={() => {}}
+      expanded={false}
+      summary={
+        {
+          outputs: [{ key: "a", artifactId: "a1", title: "Launch plan", type: "Document" }],
+          links: [],
+          edits: [],
+          environment: [],
+        } as never
+      }
+      openTab={(id) => opened.push(id)}
+      openFile={(id) => opened.push({ artifact: id })}
+      openWorkspace={(tab) => opened.push(tab)}
+    />,
+  );
+  const field = screen.getByRole("searchbox", { name: words.newTab.search });
+  await screen.findByRole("button", { name: /planner\.ts/ });
+  const groups = () => screen.getAllByRole("region").map((g) => g.getAttribute("aria-label"));
+  assert.deepEqual(groups(), [words.newTab.open, words.newTab.artifacts, words.newTab.files]);
+  fireEvent.change(field, { target: { value: "plan" } });
+  assert.deepEqual(groups(), [words.newTab.artifacts, words.newTab.files]);
+  // A folder finds its files too, and Enter opens the first result.
+  fireEvent.change(field, { target: { value: "docs/pl" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  assert.deepEqual(opened.at(-1), { kind: "file", ref: "docs/plan.md" });
+  // The arrows go down into the results and back up to the search.
+  fireEvent.change(field, { target: { value: "plan" } });
+  field.focus();
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  assert.match(document.activeElement?.textContent ?? "", /Launch plan/);
+  fireEvent.click(document.activeElement as HTMLElement);
+  assert.deepEqual(opened.at(-1), { artifact: "a1" });
+  fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" });
+  assert.equal(document.activeElement, field);
+  fireEvent.change(field, { target: { value: "nowhere" } });
+  assert.equal(screen.getByRole("status").textContent, words.newTab.none("nowhere"));
+  net.restore();
 });
 
 test("a strip whose tabs go on past its edge marks that edge with a chevron that scrolls toward it", () => {

@@ -38,8 +38,7 @@ func (p *Platform) CallPolicy(ctx context.Context, tenant, agent string) (callpo
 	if _, err := p.Catalog().Get(ctx, tenant, agent, 0); err != nil {
 		return callpolicy.Policy{}, err
 	}
-	pol, _, err := p.CallPolicies.Get(tenant, agent)
-	return pol, err
+	return p.calleePolicy(tenant, agent)
 }
 
 // SetCallPolicy stores an agent's call policy. Every agent it names must be
@@ -48,7 +47,11 @@ func (p *Platform) SetCallPolicy(ctx context.Context, tenant, agent, by string, 
 	if _, err := p.Catalog().Get(ctx, tenant, agent, 0); err != nil {
 		return callpolicy.Policy{}, err
 	}
-	pol.Agent = agent
+	name, err := p.currentAgent(tenant, agent)
+	if err != nil {
+		return callpolicy.Policy{}, err
+	}
+	pol.Agent = name
 	known := func(name string) bool {
 		_, err := p.Catalog().Get(ctx, tenant, name, 0)
 		return err == nil
@@ -56,10 +59,22 @@ func (p *Platform) SetCallPolicy(ctx context.Context, tenant, agent, by string, 
 	return p.CallPolicies.Put(tenant, pol, known, by, p.now())
 }
 
+// calleePolicy is the policy calls to an agent are held to. A former handle
+// is held to the policy of the agent it is, so a call under it passes no
+// limit set since.
+func (p *Platform) calleePolicy(tenant, callee string) (callpolicy.Policy, error) {
+	name, err := p.currentAgent(tenant, callee)
+	if err != nil {
+		return callpolicy.Policy{}, err
+	}
+	pol, _, err := p.CallPolicies.Get(tenant, name)
+	return pol, err
+}
+
 // admitCall is the callee's side of a call: whether its policy lets caller
 // call it, and whether the call may go ahead without a person.
 func (p *Platform) admitCall(ctx context.Context, tenant, caller, callee string) error {
-	pol, _, err := p.CallPolicies.Get(tenant, callee)
+	pol, err := p.calleePolicy(tenant, callee)
 	if err != nil {
 		return err
 	}
@@ -85,7 +100,7 @@ var fallbackApprovers = []string{"role:manager", "role:admin"}
 // it, and how long it waits before it is denied. It does not say whether the
 // call is admitted: admitCall does. The call tool's Approval asks it.
 func (p *Platform) callApproval(tenant, caller, callee string) (needed bool, approvers []string, selfApproval bool, expires time.Duration) {
-	pol, _, err := p.CallPolicies.Get(tenant, callee)
+	pol, err := p.calleePolicy(tenant, callee)
 	if err != nil {
 		// A policy that cannot be read is not a reason to skip a person.
 		return true, slices.Clone(fallbackApprovers), false, callpolicy.DefaultExpiry
@@ -196,7 +211,7 @@ func (p *Platform) callTargets(tenant, runID, caller string, spawn []string) []s
 		if !tree.AvailableInSession(at.Project, callee, sessionID) || !seen(callee) {
 			continue
 		}
-		pol, _, err := p.CallPolicies.Get(tenant, callee)
+		pol, err := p.calleePolicy(tenant, callee)
 		if err == nil && pol.Admits(caller) {
 			out = append(out, callee)
 		}
@@ -237,7 +252,7 @@ func (p *Platform) Reachable(ctx context.Context, tenant, caller string) (out []
 		if callee == caller {
 			continue
 		}
-		pol, _, err := p.CallPolicies.Get(tenant, callee)
+		pol, err := p.calleePolicy(tenant, callee)
 		if err != nil {
 			return nil, false, err
 		}

@@ -574,13 +574,17 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 	project, channel := "", ""
 	switch {
 	case c != nil && origin.Type == RefSlack:
-		at, err := p.filedAt(who, *c, origin.Channel)
-		if err != nil {
+		ref := SurfaceRef{Channel: origin.Channel, Audience: origin.Audience}
+		at := filing{}
+		if resource, ok := slackResource(origin.Channel); ok && !verified {
+			at = p.filedOutside(*c, resource, p.slackChannelPlace(*c, ref, humanSubject(who), projects.OpenUnknown), false)
+		} else if at, err = p.filedAt(who, *c, ref, projects.OpenUnknown); err != nil {
 			return threads.Thread{}, false, err
 		}
 		project, channel = at.project, at.channel
 	case c != nil && origin.Type == RefGitHub:
-		project, channel = p.repositoryPlace(*c, origin.Repo)
+		at := p.repositoryFiled(*c, repositoryResource(origin.Repo), "", humanSubject(who), verified)
+		project, channel = at.project, at.channel
 	case c != nil:
 		h := c.HomeOf()
 		project, channel = h.Project, h.Channel
@@ -617,8 +621,15 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 		// owns the place's root.
 		owner = mentioned
 	}
+	if owner == "" && c == nil {
+		// A place no client serves is the workspace's own: any agent of it
+		// that who posts reads may own the root.
+		if owner, err = p.standIn(ctx, who.Tenant, project, p.Seer(who).Agent); err != nil {
+			return threads.Thread{}, false, err
+		}
+	}
 	if owner == "" {
-		return threads.Thread{}, false, fmt.Errorf("%w: nobody answers here: the server has no entry agent, and neither the origin's client nor the workspace names a default agent", ErrNoDefault)
+		return threads.Thread{}, false, fmt.Errorf("%w: nobody answers here: neither the origin's client nor the workspace names a default agent", ErrNoDefault)
 	}
 	if !verified && origin.Type == RefGitHub {
 		// A GitHub pull request's or issue's root is started only by its
@@ -702,7 +713,7 @@ func (p *Platform) rootAt(ctx context.Context, who auth.Principal, place string,
 		return threads.Thread{}, false, threads.ErrNotFound
 	}
 	if !adopted && !created && vis == threads.Private && origin.Audience != nil && len(origin.Audience.Members) > 0 {
-		if err := p.keepAudience(who.Tenant, th, people); err != nil {
+		if err := p.keepAudience(who.Tenant, th, people, origin.Audience.Partial); err != nil {
 			return threads.Thread{}, false, err
 		}
 	}

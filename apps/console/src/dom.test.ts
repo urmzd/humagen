@@ -21,8 +21,10 @@ import { loadTests } from "./testload.ts";
 // may still be running the tests after this module returns.
 GlobalRegistrator.register({ url: "http://localhost:5173/" });
 await loadTests([
+  "/src/arrivals.dom.test.tsx",
   "/src/share-skill.dom.test.tsx",
   "/src/title-card.dom.test.tsx",
+  "/src/sign-in-methods.dom.test.tsx",
   "/src/system-events.dom.test.tsx",
   "/src/composer-overlay.dom.test.tsx",
   "/src/active-runs.dom.test.tsx",
@@ -39,6 +41,7 @@ await loadTests([
   "/src/session-context-panel.dom.test.tsx",
   "/src/session-compact.dom.test.tsx",
   "/src/session-memory.dom.test.tsx",
+  "/src/instructions-window.dom.test.tsx",
   "/src/memory-ask.dom.test.tsx",
   "/src/session-setup.dom.test.tsx",
   "/src/image-settings.dom.test.tsx",
@@ -54,7 +57,7 @@ await loadTests([
   "/src/conversation-overview.dom.test.tsx",
   "/src/github-tab.dom.test.tsx",
   "/src/model-providers.dom.test.tsx",
-  "/src/agent-store.dom.test.tsx",
+  "/src/builtin-agents.dom.test.tsx",
   "/src/agent-effort.dom.test.tsx",
   "/src/agent-review-settings.dom.test.tsx",
   "/src/agent-look.dom.test.tsx",
@@ -106,6 +109,9 @@ await loadTests([
   "/src/agents.dom.test.tsx",
   "/src/projects.dom.test.tsx",
   "/src/directory.dom.test.tsx",
+  "/src/person-role.dom.test.tsx",
+  "/src/invites.dom.test.tsx",
+  "/src/join.dom.test.tsx",
   "/src/room.dom.test.tsx",
   "/src/session-answers.dom.test.tsx",
   "/src/chat.dom.test.tsx",

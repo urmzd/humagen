@@ -38,7 +38,12 @@ func (p *Platform) actionDecision(tenant, project string, agents []string, perso
 		scopes = append(scopes, operations.Scope{Kind: "project", Name: pr.Name})
 	}
 	for _, agent := range agents {
-		scopes = append(scopes, operations.Scope{Kind: "agent", Name: legacy.BuiltinAgent(agent)})
+		name, err := p.currentAgent(tenant, agent)
+		if err != nil {
+			p.log.Error("platform: whose action policy applies could not be read; the action is denied", "agent", agent, "error", err)
+			return operations.Never
+		}
+		scopes = append(scopes, operations.Scope{Kind: "agent", Name: name})
 	}
 	if person != "" {
 		scopes = append(scopes, operations.Scope{Kind: "personal", Name: person})
@@ -54,7 +59,11 @@ func (p *Platform) actionDecision(tenant, project string, agents []string, perso
 
 // AgentControl reads an agent's control ("" is the workspace's).
 func (p *Platform) AgentControl(tenant, agent string) (operations.Control, error) {
-	return p.Operations.Control(tenant, legacy.BuiltinAgent(agent))
+	name, err := p.currentAgent(tenant, agent)
+	if err != nil {
+		return operations.Control{}, err
+	}
+	return p.Operations.Control(tenant, name)
 }
 func (p *Platform) SetAgentControl(who auth.Principal, agent string, c operations.Control, version int) (result operations.Control, resultErr error) {
 	if agent != "" {
@@ -98,7 +107,11 @@ func (p *Platform) SetAgentControl(who auth.Principal, agent string, c operation
 	defer func() { p.finishOperationsAudit(attempt, resultErr) }()
 	p.admission.Lock()
 	defer p.admission.Unlock()
-	out, err := p.Operations.SetControl(who.Tenant, legacy.BuiltinAgent(agent), c, version, who.Subject, p.now())
+	name, err := p.currentAgent(who.Tenant, agent)
+	if err != nil {
+		return operations.Control{}, err
+	}
+	out, err := p.Operations.SetControl(who.Tenant, name, c, version, who.Subject, p.now())
 	if err == nil && agent != "" && c.Manager != before.Manager {
 		// Who a suggestion about the agent is for, and whether it needs a
 		// manager, changed (workspace_maintenance_hygiene.go).
@@ -107,7 +120,11 @@ func (p *Platform) SetAgentControl(who auth.Principal, agent string, c operation
 	return out, err
 }
 func (p *Platform) operationAdmission(tenant, agent string) error {
-	if paused, err := p.Operations.Paused(tenant, legacy.BuiltinAgent(agent)); err != nil {
+	name, err := p.currentAgent(tenant, agent)
+	if err != nil {
+		return err
+	}
+	if paused, err := p.Operations.Paused(tenant, name); err != nil {
 		return err
 	} else if paused || !p.agentReady(tenant, agent) {
 		return operations.ErrPaused
@@ -508,7 +525,11 @@ func (p *Platform) SetActionPolicy(who auth.Principal, scope operations.Scope, r
 		if err := p.OwnsHome(who, scope.Name); err != nil {
 			return operations.Policy{}, err
 		}
-		scope.Name = legacy.BuiltinAgent(scope.Name)
+		name, err := p.currentAgent(who.Tenant, scope.Name)
+		if err != nil {
+			return operations.Policy{}, err
+		}
+		scope.Name = name
 	case "project":
 		if _, _, err := p.projectRole(p.Projects.Tree(who.Tenant), who, scope.Name, projects.Owner); err != nil {
 			return operations.Policy{}, err
@@ -857,7 +878,11 @@ func (p *Platform) AgentState(who auth.Principal, agent string) (AgentControlVie
 	view := AgentControlView{Control: c, State: "ready", EffectivePaused: workspace.Paused || c.Paused || !p.agentReady(who.Tenant, agent), ManagerName: p.NameOf(who.Tenant, c.Manager)}
 
 	if agent != "" && who.Can(auth.AgentsRead) && p.Seer(who).Agent(agent) {
-		binding, berr := p.AgentSkillDefaults.Get(who.Tenant, wire.NormalizeName(legacy.BuiltinAgent(agent)))
+		name, berr := p.currentAgent(who.Tenant, wire.NormalizeName(agent))
+		var binding AgentSkillDefaults
+		if berr == nil {
+			binding, berr = p.AgentSkillDefaults.Get(who.Tenant, name)
+		}
 		if berr != nil {
 			// Defaults that cannot be read are not known to fit.
 			view.NeedsSkillReview, view.State = true, "needs_review"

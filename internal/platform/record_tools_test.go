@@ -31,12 +31,15 @@ grant viewer to subject "other"
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := New(Config{Workspace: t.TempDir(), Policy: pol, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", AgentOptions: opts})
+	p, err := New(Config{Workspace: t.TempDir(), Policy: pol, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", AgentOptions: opts})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Close() })
 	ctx := t.Context()
+	if err := p.EnsureBuiltins(ctx, "acme"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := p.CreateProject(ctx, "acme", projects.Writer{By: "ada"}, ProjectInput{Name: "Field"}); err != nil {
 		t.Fatal(err)
 	}

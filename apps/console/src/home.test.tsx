@@ -190,7 +190,7 @@ test("while Home reads, its boxes say so without moving, and a read that failed 
   assert.equal([...loading.matchAll(/role="status"[^>]*>Loading</g)].length, 2);
   assert.doesNotMatch(loading, /Welcome|aui-skeleton|animate/);
   const failed = boxes({ notifications: { state: "failed" }, updates: ready([]) });
-  assert.match(failed, /could not be loaded. It is all in the inbox/);
+  assert.match(failed, /could not be loaded. It is all in Notifications/);
   assert.doesNotMatch(failed, /Welcome/);
 });
 

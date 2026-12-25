@@ -4,7 +4,7 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { stubFetch } from "./dom.ts";
-import { activeKey } from "./pane.ts";
+import { activeKey, openPane } from "./pane.ts";
 import type { ConversationView } from "./route.ts";
 import { Workspace } from "./Workspace.tsx";
 import type { Scratchpad } from "./workspace-files.ts";
@@ -89,6 +89,10 @@ function Harness({
     <>
       <button type="button" onClick={() => setOpen((v) => !v)}>
         Toggle Workspace
+      </button>
+      {/* As New Tab opens a section that is not always in the strip. */}
+      <button type="button" onClick={() => setView((v) => openPane(v, { kind: "scratchpads" }))}>
+        Open Scratchpads
       </button>
       <Workspace
         thread="thread-1"
@@ -205,15 +209,7 @@ test("a stale save keeps the draft and offers the latest", async () => {
 test("drafts survive closing the panel and switching sections, and guard navigation", async () => {
   const s = server();
   withPad(s, s.make("Plan", "# Plan"));
-  net = stubFetch({
-    ...files,
-    ...s.routes,
-    "GET /api/v1/sessions/thread-1/sandboxes": () => ({
-      session: { isolated: false, files: 0, bytes: 0, retention_days: 7, writable: true },
-      runs: [],
-      more: false,
-    }),
-  });
+  net = stubFetch({ ...files, ...s.routes });
   render(
     <Harness
       initial={{ panel: "workspace", workspaceSection: "scratchpads", scratchpad: "sp-1" }}
@@ -224,14 +220,12 @@ test("drafts survive closing the panel and switching sections, and guard navigat
   })) as HTMLTextAreaElement;
   fireEvent.change(editor, { target: { value: "# Pending" } });
   // Another section, then the drawer closed and opened again.
-  fireEvent.click(screen.getByRole("tab", { name: defaultCopy.workspace.pane.kind.sandboxes }));
-  await screen.findByText(defaultCopy.workspace.sessionSandbox);
+  fireEvent.click(screen.getByRole("tab", { name: defaultCopy.workspace.pane.kind.files }));
+  await waitFor(() => assert.equal(screen.queryByRole("textbox", { name: "Edit Plan.md" }), null));
   fireEvent.click(screen.getByRole("button", { name: "Toggle Workspace" }));
   fireEvent.click(screen.getByRole("button", { name: "Toggle Workspace" }));
   // Back in Scratchpads, the pad opens from its list with the draft still in it.
-  fireEvent.click(
-    await screen.findByRole("tab", { name: defaultCopy.workspace.pane.kind.scratchpads }),
-  );
+  fireEvent.click(screen.getByRole("button", { name: "Open Scratchpads" }));
   fireEvent.click(await screen.findByRole("button", { name: /^Plan/ }));
   await waitFor(() =>
     assert.equal(

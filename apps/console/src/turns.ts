@@ -18,11 +18,14 @@ const keyOf = (t: ThreadTurn) =>
  * Turns read at different times, as one list, oldest first. A turn is only
  * ever added after every turn before it, so what `older` holds that `newer`
  * does not comes before all of `newer`. A turn in both is `newer`'s, which was
- * read later.
+ * read later. What answered a message its author deleted is shown to nobody,
+ * so an answer read before the deletion is let go.
  */
 export function mergeTurns(older: ThreadTurn[], newer: ThreadTurn[]): ThreadTurn[] {
   const seen = new Set(newer.map(keyOf));
-  return [...older.filter((t) => !seen.has(keyOf(t))), ...newer];
+  const turns = [...older.filter((t) => !seen.has(keyOf(t))), ...newer];
+  const deleted = new Set(turns.flatMap((t) => (t.message?.deleted_at ? [t.message.id] : [])));
+  return deleted.size > 0 ? turns.filter((t) => !deleted.has(t.run?.message ?? "")) : turns;
 }
 
 /**

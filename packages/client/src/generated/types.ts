@@ -746,7 +746,7 @@ whose bytes are not text; its bytes are at
 /** Why a limit refused a run. Its code is `policy_limit` (429), `spend_limit` (402) or `room_limit` (429). */
 export type Refusal = Problem & { limit: RefusalLimit; remaining: number; policy?: { scope: PolicyScope; version: number; period: PolicyPeriod }; resets_at?: string };
 
-export type Permission = "agents:read" | "agents:write" | "runs:read" | "runs:write" | "a2a:use" | "schedules:read" | "schedules:write" | "alerts:read" | "alerts:write" | "knowledge:read" | "knowledge:write" | "knowledge:import" | "evals:read" | "evals:write" | "billing:read" | "billing:write" | "artifacts:read" | "artifacts:write" | "clients:read" | "clients:write" | "projects:read" | "projects:write" | "projects:govern" | "people:read" | "speech:write";
+export type Permission = "agents:read" | "agents:write" | "runs:read" | "runs:write" | "a2a:use" | "schedules:read" | "schedules:write" | "alerts:read" | "alerts:write" | "knowledge:read" | "knowledge:write" | "knowledge:import" | "evals:read" | "evals:write" | "billing:read" | "billing:write" | "artifacts:read" | "artifacts:write" | "clients:read" | "clients:write" | "projects:read" | "projects:write" | "projects:govern" | "people:read" | "people:write" | "speech:write";
 
 /** An authenticated caller. The tenant is the workspace everything they touch is confined to. */
 export interface Principal {
@@ -758,6 +758,29 @@ export interface Principal {
   roles?: ("viewer" | "operator" | "manager" | "admin")[];
   /** A machine's permissions, from its token. */
   scopes?: Permission[];
+}
+
+/** One way to sign in. */
+export interface SignInProvider {
+  /** What `/auth/login` takes as `provider`: `sso` is the server's own identity provider. */
+  id: string;
+  /** What a person reads, such as Okta or GitHub. */
+  name: string;
+}
+
+/** One way to sign in, as the caller has it. */
+export interface OwnSignIn {
+  id: string;
+  name: string;
+  /** The server's own identity provider, which is neither added nor removed here. */
+  main: boolean;
+  /** This browser is signed in with it. */
+  current: boolean;
+  /** It signs in the caller. */
+  added: boolean;
+  /** What the caller is called there, such as a GitHub login. */
+  account?: string;
+  added_at?: string;
 }
 
 /** Why the caller may or may not do one thing. */
@@ -823,25 +846,27 @@ the caller to keep as their display name. Absent otherwise.
 
 /** Whether the workspace's agents can answer now, said before anyone
 sends a message. Any signed-in caller reads it. It asks what a turn
-of the entry agent would find before its first model call, whether
+of the entry agent, or in a workspace without one the first of its
+agents that can run, would find before its first model call, whether
 a provider it would run on has a key that can be read, and the
 sandbox, and calls no provider.
  */
 export interface AgentReadiness {
   ok: boolean;
-  /** Why not, the first found of: `no_provider`, none of the entry
-agent's models runs on a provider that is set up and on;
+  /** Why not, the first found of: `no_provider`, none of its models
+runs on a provider that is set up and on; `no_agents`, a provider
+is set up and the workspace has no agent of any kind;
 `key_unreadable`, a provider is set up but no key it would run on
 can be read; `sandbox_down`, the sandbox cannot start the
 instances tools run in. Absent when `ok`.
  */
-  cause?: "no_provider" | "key_unreadable" | "sandbox_down";
+  cause?: "no_provider" | "no_agents" | "key_unreadable" | "sandbox_down";
 }
 
 /** What telling the admins came to. */
 export interface AdminsTold {
   /** Why agents cannot answer, as `ready` says it. */
-  cause: "no_provider" | "key_unreadable" | "sandbox_down";
+  cause: "no_provider" | "no_agents" | "key_unreadable" | "sandbox_down";
   /** When the caller told the admins, now or earlier within the day. */
   at: string;
 }
@@ -936,7 +961,7 @@ export interface AgentPackage {
   latest: string;
 }
 
-/** One of the agent store's packages, as the workspace has it. */
+/** The platform's own agents as a package, as the workspace has it. */
 export interface StorePackage {
   /** The package's name, the one its agents record in `package.name`. */
   name: string;
@@ -951,19 +976,21 @@ export interface StorePackage {
   missing: string[];
 }
 
-/** One agent of a store package, as the workspace has it. */
+/** One built-in agent, as the workspace has it. */
 export interface StoreAgent {
   name: string;
   description: string;
+  /** What it is for in a workspace: the coordinator, which answers when nobody is named and is the one agent a workspace needs, one recommended with it, or optional. */
+  part: "coordinator" | "recommended" | "optional";
   /** The workspace has it, from this package. */
   installed: boolean;
   /** Someone in the workspace changed it since the platform last wrote it. */
   customized: boolean;
   /** It is customized and based on an older version than the package's current one. */
   update_available: boolean;
-  /** One of the workspace's own agents, not based on this package, holds the name. Installing is refused until it is renamed. */
+  /** One of the workspace's own agents, not based on this package, or a person's handle holds the name. It stays theirs, and this agent is not installed until it is free. */
   taken: boolean;
-  /** Why no configured model meets this package agent's requirements. Installation of a missing agent stops before any writes. */
+  /** Why no configured model meets this agent's requirements. It is not installed until one does. */
   model_issue?: string;
   /** The provider selected for this workspace at install time.
 Provider and model are empty when model_issue is present.
@@ -983,14 +1010,14 @@ An installed agent someone customized may differ.
   tool_servers: string[];
 }
 
-/** What installing a package added. */
+/** What installing added. */
 export interface StoreInstall {
   package: StorePackage;
-  /** The agents created or restored. Empty when the package was installed already. */
+  /** The agents created or restored. Empty when the workspace had them already. */
   added: string[];
 }
 
-/** What removing a package retired. */
+/** What removing retired. */
 export interface StoreRemoval {
   package: StorePackage;
   /** The agents retired. Their history and pinned revisions stay readable. */
@@ -2413,6 +2440,8 @@ not selected. Absent when none is selected.
   who_answers?: WhoAnswersMode;
   /** How often a session was handed to another agent (POST /api/v1/sessions/{id}/handoff). Once it was, `default` and `agents` name the agent that answers it now, `session.agent` stays the agent it was started for, and every agent answering it is sent the conversation. */
   handoffs?: number;
+  /** The messages whose authors deleted them on its surface. What answered them is shown to nobody, and every agent answering the conversation is sent it as it stands now. */
+  retracted?: string[];
   surface?: ThreadSurface;
   /** The thread on its surface began with a message addressed to the app, a mention in a Slack channel thread's first message. It is listened to once the app has answered there. Absent for a thread a later mention started, where each mention is answered once, and for a direct message. */
   addressed?: boolean;
@@ -2749,8 +2778,14 @@ export interface ThreadMessage {
   spoken?: boolean;
   /** A message on a surface that addressed nobody, read because the thread listens to its poster, such as a Slack reply with no mention of the app. Unless it tags an agent its answer does not change the thread's `listener`. */
   heard?: boolean;
-  /** When its author last corrected a spoken message's words. */
+  /** When its author last changed its words, by correcting a spoken message or editing it on its surface. */
   edited_at?: string;
+  /** The surface's own id for its last edit there, such as a Slack edit's ts. */
+  edit_id?: string;
+  /** How many times an edit had it answered again. Absent is none. */
+  revision?: number;
+  /** When its author deleted it on its surface. It keeps its place and says nothing, and the runs that answered it are not shown. */
+  deleted_at?: string;
   command?: ThreadCommand;
   handoff?: ThreadHandoff;
   /** The message records a change of who answers the conversation's untagged messages, by its author (PUT /api/v1/sessions/{id}/who-answers). It started no run, and its text says the same. */
@@ -3234,7 +3269,9 @@ channel, the thread's ts and the message's own. Only the credential
 the client names as its `slack.machine` sends one, with `act_as` of
 that client. The thread is found by its surface, or started and filed
 where the platform says: the channel the Slack channel is bound to,
-shared, or else the client's home; and for a direct message or the
+or the project a link names; else the project made for the Slack
+channel by the first message there (`made_for`), and the client's
+home once that one is archived; and for a direct message or the
 assistant pane, the sender's Personal project, private to them. The text is Slack's own: the app's mention is
 dropped, a mapped bot or person is their tag, and anyone else is
 plain and refused. A thread under an announcement the client posted
@@ -3249,13 +3286,40 @@ export interface SurfaceRef {
   ts: string;
   /** The message's own ts, which makes a second post of it change nothing. Absent is `ts`. */
   message?: string;
-  /** Public Slack context verified by the embedded app. Under primary sign-in the server replies without creating a session. */
+  /** The ts of an edit, when its author changed the message after it was
+posted: `text` replaces what the message says. It is answered again,
+and whatever is still answering the old words stops first; with
+`post_only` only its words change. A message still waiting to be
+answered is answered once, with the new words. The same edit, or an
+older one, changes nothing. 404 when the server never had the message.
+ */
+  edited?: string;
+  /** What people last said in the public channel around a message that
+starts a thread there. The runs that message starts read it as
+untrusted background. It is kept as nobody's message, and is
+read only with an `audience` of `public_channel`.
+ */
   public_context?: string;
+  /** What the channel is called on Slack, without its `#`. The project
+made for a channel nobody linked is named after it.
+ */
+  channel_name?: string;
   /** The app's own bot user id, whose mention is not a tag. */
   app_user?: string;
   audience?: SurfaceAudience;
   /** Slack's short-lived token for acting for the person in this turn. Accepted and never kept or passed on. */
   action_token?: string;
+}
+
+/** What deleting a message on a client's surface left here. */
+export interface SurfaceRetraction {
+  session: string;
+  /** The message's id in the conversation, where it keeps its place and says nothing (`deleted_at`). */
+  message: string;
+  /** The conversation is archived. */
+  archived: boolean;
+  /** The runs that answered the message, which nobody is shown any more. */
+  runs: string[];
 }
 
 /** Who is in the Slack conversation a message was asked in. A root
@@ -3270,6 +3334,11 @@ export interface SurfaceAudience {
   type: "public_channel" | "private_channel" | "mpim" | "im";
   /** The conversation's members by Slack user id, for a private channel or a group direct message. */
   members?: string[];
+  /** `members` are only the ones the app knows of, such as the person
+asking, because Slack would not list them or there are too many.
+Those named join, and nobody is taken out for not being named.
+ */
+  partial?: boolean;
 }
 
 /** What one message posted to a session did, as a chat surface's root session or the console posts it. */
@@ -3282,8 +3351,6 @@ export interface SessionPosted {
   rule: string;
   reason?: string;
   origin_delivery?: "pending" | "sent" | "blocked" | "unconfirmed" | "connect";
-  /** A tool-free reply for the public Slack thread. No session or run was created. */
-  public_reply?: string;
   /** The message was already posted; nothing started again. */
   repeated?: boolean;
 }
@@ -3477,6 +3544,25 @@ export interface ProjectKindSpec {
   like: "team" | "account";
 }
 
+/** The Slack channel or GitHub repository a project was made for, by the
+first message someone sent there while nobody had linked it to a
+project. What starts there is filed in this project until someone
+links the place elsewhere, or archives the project.
+ */
+export interface ProjectMadeFor {
+  provider: "slack" | "github";
+  /** The place as its provider names it: a Slack team and channel
+(`T0TEAM/C0TEAM`), or a repository in lower case (`acme/app`). A
+Slack team alone, or none on GitHub, is the project the others
+are kept under.
+ */
+  id?: string;
+  /** What it is called there, such as `#releases` or `acme/app`. */
+  name?: string;
+  /** Not everyone in the workspace can open it there, so the project is read by its members alone. */
+  private?: boolean;
+}
+
 /** What an account project records about its customer. */
 export interface ProjectAccount {
   customer?: string;
@@ -3498,6 +3584,7 @@ export interface Project {
   fork?: ProjectFork;
   /** Immutable human subject for a server-provisioned personal project. */
   personal_owner?: string;
+  made_for?: ProjectMadeFor;
   name: string;
   /** What people see. Shown instead of the name when set. */
   title?: string;
@@ -4089,6 +4176,38 @@ export interface VoiceTranscript {
   language?: string;
 }
 
+/** An open invite, as an admin sees it. */
+export interface Invite {
+  id: string;
+  address: string;
+  role: string;
+  /** When its link was last sent. */
+  invited_at: string;
+  expires_at: string;
+}
+
+/** An invite just made or sent again. */
+export interface SentInvite {
+  invite: Invite;
+  emailed: boolean;
+  /** The invite's link, for the admin to pass on, when it was not emailed. It is answered this once. */
+  link?: string;
+}
+
+/** An invite, as whoever opened its link sees it. */
+export interface OwnInvite {
+  role: string;
+  /** The invited address with its name cut to one letter. */
+  address: string;
+  /** How the caller shows the address is theirs. `sign_in`: their
+sign-in carries it already. `code`: a code this server emails
+there. `none`: they cannot here, and an admin gives them a role
+instead.
+ */
+  proof: "sign_in" | "code" | "none";
+  expires_at: string;
+}
+
 /** One person in the directory. No email address is shown: a subject
 that holds one, as a Tailscale login does, is left out.
  */
@@ -4102,8 +4221,19 @@ Rules may name a person by @handle when written.
   name?: string;
   /** How they are tagged, unique in the workspace across people and agents. */
   handle: string;
-  /** The workspace roles they held when last seen. */
+  /** The workspace roles they hold. For someone known by no person ID,
+as under Tailscale sign-in, those they held when last seen.
+ */
   roles: string[];
+  /** The one of `roles` an admin gave them, which an admin may change.
+Only an admin is sent it. Absent when they were given none.
+ */
+  given_role?: string;
+  /** Those of `roles` the server's policy grants them, which are not
+changed here. Only an admin is sent them. Absent when there are
+none.
+ */
+  policy_roles?: string[];
   /** Where their own photo is served, or null without one. */
   picture: string | null;
   /** When they last signed in. Absent for someone who never has. */
@@ -6437,7 +6567,8 @@ caller may not read.
   default_agent?: string;
   /** Who answers what the client raises that names no agent: its own
 default (`from: client`), else the workspace's (`project:~`), else
-the entry agent (`entry`). An inherited default is held to
+the entry agent (`entry`), or for a chat app allowed any agent in
+a workspace without one, the first of its agents. An inherited default is held to
 `agents` as the client's own is. Absent when nobody answers, and
 when it is an agent the caller may not read.
  */
@@ -8624,11 +8755,62 @@ export interface ListReadAuditResponse {
   records: ListReadAuditResponseRecordsItem[];
 }
 
+export interface SendSignInCodeBody {
+  address: string;
+}
+
+export interface FinishEmailSignInBody {
+  code: string;
+}
+
+export interface ListSignInProvidersResponse {
+  providers: SignInProvider[];
+}
+
+export interface AskCommandSignInResponse {
+  sign_in: "browser";
+}
+
+export interface ApproveCommandSignInBody {
+  provider?: string;
+}
+
+export interface TradeCommandCodeResponse {
+  token: string;
+  expires_at: string;
+}
+
+export interface TradeCommandCodeBody {
+  code: string;
+  code_verifier: string;
+}
+
 export interface CallA2aBody {
   jsonrpc: "2.0";
   id: string | number;
   method: string;
   params: unknown;
+}
+
+export interface ShowOwnInviteBody {
+  token: string;
+}
+
+export interface SendInviteCodeBody {
+  token: string;
+}
+
+export interface JoinByInviteBody {
+  token: string;
+  code?: string;
+}
+
+export interface ListOwnSignInsResponse {
+  sign_ins: OwnSignIn[];
+}
+
+export interface AddOwnSignInResponse {
+  url: string;
 }
 
 export interface SetCommandLifetimeBody {
@@ -8766,6 +8948,29 @@ export interface SearchMemoryResponse {
 
 export interface PreviewJoinResponse {
   decisions: JoinDecision[];
+}
+
+export interface GiveRoleBody {
+  role: string;
+}
+
+export interface ListInvitesResponse {
+  invites: Invite[];
+  emails: boolean;
+}
+
+export interface CreateInviteBody {
+  address: string;
+  role: string;
+}
+
+export interface CheckInviteAddressResponse {
+  blocked: boolean;
+  domain?: string;
+}
+
+export interface CheckInviteAddressBody {
+  address: string;
 }
 
 export interface DraftSkillFromOutcomeBody {
@@ -9190,6 +9395,7 @@ export interface ListPeopleResponse {
   waiting?: WaitingPerson[];
   total?: number;
   grants?: RoleGrant[];
+  roles_to_give?: string[];
 }
 
 export interface SetVoiceEnabledBody {

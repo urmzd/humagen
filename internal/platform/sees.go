@@ -767,14 +767,32 @@ func (s *Seer) Session(id string) bool {
 	return false
 }
 
-// Run reports whether the reader sees a run: where its conversation lives.
-func (s *Seer) Run(r runs.Run) bool { return s.Place(placeOfRun(r)) }
+// Run reports whether the reader sees a run: where its conversation lives,
+// unless its asker deleted the message it answered (threads.Thread.Retracted),
+// which hides it from everyone, as deleting a conversation hides its runs.
+func (s *Seer) Run(r runs.Run) bool { return !s.retracted(r) && s.Place(placeOfRun(r)) }
+
+// retracted reports whether a run answered a message its author deleted.
+func (s *Seer) retracted(r runs.Run) bool {
+	if r.Thread == "" || r.Message == "" {
+		return false
+	}
+	th, err := s.record(r.Thread)
+	return err == nil && retractedRun(th, r)
+}
 
 // RunID reports whether the reader sees the run an id names, one being
 // admitted included. One that does not exist is not seen.
 func (s *Seer) RunID(id string) bool {
 	at, ok := s.placeOfRunID(id)
-	return ok && s.Place(at)
+	if !ok || !s.Place(at) {
+		return false
+	}
+	if th, err := s.record(at.Thread); err == nil && len(th.Retracted) > 0 {
+		r, err := s.run(id)
+		return err != nil || !s.retracted(r)
+	}
+	return true
 }
 
 // Message reports whether the reader sees what an inbox message is about: its

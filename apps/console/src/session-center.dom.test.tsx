@@ -219,6 +219,31 @@ test("Alerts opens the decision for review", async () => {
   );
 });
 
+test("a failed run's button says that it opens the failed answer, and retries nothing", async () => {
+  net = stubFetch({
+    "GET /api/v1/alerts": () => ({
+      alerts: [{ ...alert("al-7"), kind: "failure", action: "retry" }],
+    }),
+  });
+  const went: unknown[] = [];
+  render(
+    <AlertsPage
+      route={{ page: "alerts" }}
+      go={(route) => went.push(route)}
+      canWrite
+      onChanged={() => {}}
+      tick={0}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Review Failed Answer" }));
+  assert.equal(screen.queryByRole("button", { name: "Retry" }), null);
+  assert.deepEqual(went, [{ page: "conversation", id: "s_root", message: "msg1" }]);
+  assert.equal(
+    net.seen.some(({ method }) => method !== "GET"),
+    false,
+  );
+});
+
 test("an alert's suggested triage opens under its row from the chevron, at an address", async () => {
   const triage: Alert["triage"] = {
     source: "agent",
@@ -230,7 +255,15 @@ test("an alert's suggested triage opens under its row from the chevron, at an ad
     at: now,
   };
   net = stubFetch({
-    "GET /api/v1/alerts": () => ({ alerts: [{ ...alert("al-2"), triage }, alert("al-3")] }),
+    // The related alert is done, so only a read of every state has it.
+    "GET /api/v1/alerts": (_body, query) => ({
+      alerts: [
+        { ...alert("al-2"), triage },
+        alert("al-3"),
+        ...(query.get("state") ? [] : [{ ...alert("al-1", "normal", "resolved"), session: "s_1" }]),
+      ],
+    }),
+    "GET /api/v1/sessions": () => ({ sessions: [session("s_root"), session("s_1")], next: "" }),
   });
   const went: unknown[] = [];
   const { rerender } = render(
@@ -243,6 +276,8 @@ test("an alert's suggested triage opens under its row from the chevron, at an ad
     />,
   );
   const line = await screen.findByRole("button", { name: "More about Alert al-2" });
+  // The row says where, in its link while it is closed, so rows with one title are told apart.
+  await screen.findByRole("link", { name: /^Alert al-2\s*Work s_root$/ });
   // The row is its title: the cause and the severity are said in the panel its chevron opens.
   assert.equal(screen.queryByText("Critical"), null);
   assert.equal(screen.queryByText(/context window was exceeded/), null);
@@ -263,13 +298,18 @@ test("an alert's suggested triage opens under its row from the chevron, at an ad
       tick={0}
     />,
   );
-  const panel = await screen.findByRole("region", { name: "Suggested triage" });
+  const panel = await screen.findByRole("region", { name: "Alert details" });
   within(panel).getByText("Suggested by triager");
   within(panel).getByText(/context window was exceeded/);
   within(panel).getByText("Urgent");
   within(panel).getByText("Shorten the history the agent is sent.");
-  const related = within(panel).getByRole("link", { name: "lead failed" });
-  assert.equal(related.getAttribute("href"), "/alerts?alert=al-1");
+  // Open, the session is a fact of its own, with a link.
+  assert.ok(within(panel).getByRole("link", { name: "Work s_root" }));
+  // It opens in the list that holds it, not in this one, which does not.
+  const related = await within(panel).findByRole("link", { name: "Alert al-1, Work s_1" });
+  const to = new URL(related.getAttribute("href") ?? "", "http://localhost");
+  assert.equal(to.searchParams.get("alert"), "al-1");
+  assert.equal(to.searchParams.get("state"), "resolved");
   // Opening the triage changes nothing on the alert.
   assert.equal(
     net.seen.some(({ method }) => method !== "GET"),
@@ -284,7 +324,7 @@ test("an alert title takes one line, and opens whole with its row or on keyboard
     <AlertsPage route={{ page: "alerts" }} go={() => {}} canWrite onChanged={() => {}} tick={0} />,
   );
   const link = await screen.findByRole("link", { name: title });
-  const classes = link.firstElementChild?.className.split(/\s+/) ?? [];
+  const classes = document.getElementById("alert-long")?.className.split(/\s+/) ?? [];
   assert.ok(classes.includes("line-clamp-1"), `one line: ${classes.join(" ")}`);
   // A tooltip does not show on keyboard focus, so the one line opens while its link has it.
   assert.ok(
@@ -413,7 +453,7 @@ test("Sessions fetches personal and shared roots, one card each, with nothing li
   );
   assert.ok(!net.seen.some((r) => r.path.includes("parent=")));
 });
-test("the main navigation is New and four places, with one count on Inbox", async () => {
+test("the main navigation is New and three places, with one count on the bell", async () => {
   net = stubFetch({
     "GET /api/v1/sessions": () => ({ sessions: [], next: "" }),
     "GET /api/v1/marks": () => ({ archived: [], read: {}, tips: [] }),
@@ -442,15 +482,11 @@ test("the main navigation is New and four places, with one count on Inbox", asyn
   const links = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
   assert.deepEqual(
     links.map((a) => a.getAttribute("href")),
-    ["/", "/alerts", "/projects", "/files", "/agents"],
+    ["/", "/projects", "/files", "/agents"],
   );
-  // The open sidebar names the link by the label and count it shows.
-  assert.equal(
-    within(screen.getByRole("navigation", { name: "Sections" })).getByRole("link", {
-      name: "Inbox 2 need you",
-    }),
-    links[1],
-  );
+  const bell = screen.getByRole("link", { name: defaultCopy.sidebar.needYou("Notifications", 2) });
+  assert.equal(bell.getAttribute("href"), "/alerts");
+  assert.ok(bell.compareDocumentPosition(links[0] as Node) & Node.DOCUMENT_POSITION_FOLLOWING);
 });
 
 test("session card links preserve native modified clicks and intercept only ordinary navigation", () => {

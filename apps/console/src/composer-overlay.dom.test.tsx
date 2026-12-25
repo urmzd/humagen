@@ -327,6 +327,34 @@ test("while anything runs, Send is Stop in the same place, and the microphone st
   }
 });
 
+test("with words in the box Send stands after Stop while others work, and queues", () => {
+  const seen: Seen = { sent: [], now: [], stops: 0 };
+  render(<Bar busy seen={seen} />);
+  const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+  fireEvent.change(box, { target: { value: "and refunds?" } });
+  const row = box.closest(".humagen-composer-row") as HTMLElement;
+  const order = [...row.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+  // Send keeps the end of the row, where it is once the work has ended.
+  assert.deepEqual(order.slice(-2), [dock.stopAllLabel, "Send message"]);
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+  assert.deepEqual(seen.sent, ["and refunds?"]);
+  assert.equal(seen.stops, 0);
+  assert.equal(screen.queryByRole("button", { name: "Send message" }), null);
+});
+
+test("Stop says who it stops, and still that it stops everything", () => {
+  assert.equal(dock.stopAllOf([], 0), dock.stopAllLabel);
+  assert.equal(dock.stopAllOf(["Scout"], 0), `${dock.stopAllLabel}: Scout`);
+  assert.equal(
+    dock.stopAllOf(["Scout", "Reviewer"], 1),
+    `${dock.stopAllLabel}: Scout, Reviewer and 1 background task`,
+  );
+  assert.equal(
+    dock.stopAllOf(["Scout", "Reviewer", "Scribe", "Forge"], 0),
+    `${dock.stopAllLabel}: Scout, Reviewer and 2 more agents`,
+  );
+});
+
 test("the session's Stop stops active work and Escape leaves it running", () => {
   const seen: Seen = { sent: [], now: [], stops: 0 };
   const { rerender } = render(<Bar busy={false} seen={seen} />);

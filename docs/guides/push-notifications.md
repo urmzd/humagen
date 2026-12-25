@@ -30,7 +30,7 @@ on, it is theirs and gets nothing more for the person before.
 
 ## The number on the icon
 
-It is the number beside Inbox: open Urgent and Normal alerts on sessions, or
+It is the number on the bell: open Urgent and Normal alerts on sessions, or
 held calls waiting for an answer, whichever is more. An open console keeps it
 current. While it is closed, each notification brings the new number. The
 number does not go down by itself when something is handled on another device:

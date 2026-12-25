@@ -1,6 +1,6 @@
 {
   "name": "@humagen/renderweb",
-  "version": "0.334.0",
+  "version": "0.339.0",
   "private": true,
   "type": "module",
   "description": "DOM implementations of the humagen primitives, plus theme tokens.",
@@ -27,6 +27,7 @@
     "react-day-picker": "^10.0.2",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "shiki": "4.8.2",
     "sonner": "2.0.7",
     "tailwind-merge": "^3.4.0"
   },

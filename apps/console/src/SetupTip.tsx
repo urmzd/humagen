@@ -47,7 +47,7 @@ export function SetupTip({
 
   const left = steps.filter((s) => !s.done);
   // While nothing can answer, that is what is next, whatever else is left.
-  const next = (blocked && left.find((s) => s.key === "provider")) || left[0];
+  const next = (blocked && left.find((s) => s.key === "provider" || s.key === "agents")) || left[0];
   // A step whose read failed is not in the list, and may well be left.
   const finished = !reading && !unsure && !next;
   const hide = useRef(onHide);

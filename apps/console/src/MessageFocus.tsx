@@ -8,7 +8,7 @@ import { ActivityLanes, responseChips, summaryOf, useResponse } from "./Response
 import { Chips } from "./refChips.tsx";
 import { type TraceLoader, traceSource } from "./responseSource.ts";
 import { href, type Route } from "./route.ts";
-import { OriginButton, usePlace } from "./SessionPlace.tsx";
+import { SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { AgentMark, Page, Problem, SkeletonRows } from "./ui.tsx";
 
 const words = defaultCopy.trace;
@@ -111,7 +111,7 @@ export function MessageFocus({
       title={self ? words.messageBy(self.agent) : words.message}
       actions={
         <>
-          <OriginButton place={place} />
+          <SessionPlace place={place} />
           {meta && (
             <span
               title={meta}

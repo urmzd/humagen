@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urmzd/humagen/pkg/notice"
 	"github.com/urmzd/humagen/pkg/state"
 )
 
@@ -43,6 +44,7 @@ type Store struct {
 	st     state.Store
 	taken  func(tenant, handle string) bool
 	limits func(tenant string) Limits
+	roles  *notice.Hub[RoleNotice]
 }
 
 // Limits are how many people a workspace records and keeps waiting. A zero
@@ -95,7 +97,7 @@ func Open(st state.Store, opts ...Option) (*Store, error) {
 	if st == nil {
 		st = state.NewMemory()
 	}
-	s := &Store{st: st}
+	s := &Store{st: st, roles: notice.New[RoleNotice](roleTopic)}
 	for _, o := range opts {
 		o(s)
 	}
@@ -251,7 +253,7 @@ func (s *Store) Seen(tenantName string, at Sighting, when time.Time) (Person, er
 		return Person{}, fmt.Errorf("%w: a subject is one line of at most %d characters", ErrInvalid, MaxSubject)
 	}
 	if !validSource(at.Source) {
-		return Person{}, fmt.Errorf("%w: a person is seen at sign-in, through a client's people or in the policy", ErrInvalid)
+		return Person{}, fmt.Errorf("%w: a person is seen at sign-in, through a client's people, in the policy or by being given a role", ErrInvalid)
 	}
 	name := nameOf(at.Name)
 	roles, err := rolesOf(at.Roles)
@@ -286,7 +288,7 @@ func (s *Store) Seen(tenantName string, at Sighting, when time.Time) (Person, er
 			}
 			next.Name = name
 		}
-		if roles != nil && (at.Source == SignIn || (at.Source == Policy && !slices.Contains(cur.Sources, SignIn))) {
+		if roles != nil && (at.Source == SignIn || at.Source == Given || (at.Source == Policy && !slices.Contains(cur.Sources, SignIn))) {
 			next.Roles = roles
 		}
 		if !slices.Contains(next.Sources, at.Source) {

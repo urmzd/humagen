@@ -151,6 +151,30 @@ func TestAuthorizationCodeFlowThroughTheVerifier(t *testing.T) {
 	}
 }
 
+func TestAFreshSignInSaysWhenItWas(t *testing.T) {
+	v := verifier(t, start(t, nil))
+	oc := oauthConfig(v)
+	for _, tt := range []struct {
+		name  string
+		opts  []oauth2.AuthCodeOption
+		fresh bool
+	}{
+		{"asked", []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("max_age", "0")}, true},
+		{"not asked", nil, false},
+	} {
+		started, pkce := time.Now(), oauth2.GenerateVerifier()
+		code := pick(t, oc.AuthCodeURL("state-1", append(tt.opts, oauth2.SetAuthURLParam("nonce", "n"), oauth2.S256ChallengeOption(pkce))...), "mock-operator")
+		tok, err := oc.Exchange(t.Context(), code, oauth2.VerifierOption(pkce))
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := tok.Extra("id_token").(string)
+		if _, err := v.FreshIDToken(t.Context(), raw, "n", started, time.Now()); (err == nil) != tt.fresh {
+			t.Errorf("%s: a fresh sign-in is %v", tt.name, err)
+		}
+	}
+}
+
 func TestDefaultPersonasUnderTheDefaultPolicy(t *testing.T) {
 	s := start(t, nil)
 	v := verifier(t, s)

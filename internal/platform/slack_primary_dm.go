@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -18,7 +19,7 @@ import (
 
 type slackDMKey struct{}
 
-// Only the embedded Slack app can relay a personal request. Its authenticated
+// Only the embedded Slack app can relay a request for a person. Its authenticated
 // Socket Mode event supplies the sender, and the account store supplies the
 // Humagen identity. A configured people map never supplies this authority.
 func (p *Platform) primarySlackAccount(c clients.Client, user string) (accounts.Account, bool) {
@@ -55,6 +56,24 @@ func (p *Platform) primarySlackDM(who auth.Principal, c clients.Client, ref Surf
 	return &scoped, project, nil
 }
 
+// primarySlackChannel is primarySlackDM for a message in a shared channel or a
+// group direct message. The person who linked the account asks there as
+// themselves, in the channel's project and never in their personal one. Who
+// else is in the channel is told by the conversation's audience, which keeps
+// personal tools out of its runs (aloneWith).
+func (p *Platform) primarySlackChannel(who auth.Principal, c clients.Client, ref SurfaceRef, as *ActAs) (*ActAs, error) {
+	link, ok := p.primarySlackAccount(c, as.User)
+	if !ok {
+		return nil, fmt.Errorf("%w: link this Slack account in Humagen Connections before asking in Slack", ErrForbidden)
+	}
+	if directMessage(ref.Channel) || !principalOf(who, p.mapped(who, link.Subject)).Can(auth.RunsWrite) {
+		return nil, fmt.Errorf("%w: this account cannot start a run", ErrForbidden)
+	}
+	scoped := *as
+	scoped.slackDM = &runctx.SlackDM{Client: c.ID, Team: c.Identity.Team, User: as.User, Channel: ref.Channel, LinkedAt: link.At}
+	return &scoped, nil
+}
+
 func (p *Platform) slackDMReader(who auth.Principal, c clients.Client, as *ActAs) (inbox.Reader, error) {
 	link, ok := p.primarySlackAccount(c, as.User)
 	if !ok || as.User != as.slackDM.User || c.ID != as.slackDM.Client || c.Identity.Team != as.slackDM.Team || !link.At.Equal(as.slackDM.LinkedAt) {
@@ -85,10 +104,51 @@ func (p *Platform) checkSlackDMRun(tenant, person, project, client string, grant
 		return ErrForbidden
 	}
 	home, err := p.Projects.Get(tenant, project)
-	if err != nil || home.PersonalOwner != person || home.Archived {
+	switch {
+	case err != nil || home.Archived:
+		return ErrForbidden
+	case grant.Channel == "":
+		if home.PersonalOwner != person {
+			return ErrForbidden
+		}
+		return nil
+	case home.PersonalOwner != "":
 		return ErrForbidden
 	}
-	return nil
+	return p.MayFileIn(p.byPolicy(tenant, person), project)
+}
+
+// withPosterGrant gives a message that waited its turn its own poster's grant,
+// read again from the account they have linked now: the work that let it go is
+// another message's, and may be another person's. One whose account is no
+// longer linked starts nothing.
+func (p *Platform) withPosterGrant(ctx context.Context, th threads.Thread, via string, poster auth.Principal) (context.Context, error) {
+	if !p.cfg.RequirePrimaryPerson || via == "" || th.Surface == nil || th.Surface.Client != via {
+		return ctx, nil
+	}
+	c, err := p.Clients.Get(poster.Tenant, via)
+	if errors.Is(err, clients.ErrNotFound) {
+		return ctx, fmt.Errorf("%w: the client this was posted through is gone", ErrForbidden)
+	}
+	if err != nil {
+		return ctx, err
+	}
+	linked, err := p.Accounts.Mine(poster.Tenant, accounts.Slack, poster.Subject)
+	if err != nil {
+		return ctx, err
+	}
+	for _, a := range linked {
+		link, ok := p.primarySlackAccount(c, a.ID)
+		if !ok || a.Team != c.Identity.Team || link.Subject != poster.Subject {
+			continue
+		}
+		grant := runctx.SlackDM{Client: c.ID, Team: c.Identity.Team, User: a.ID, LinkedAt: link.At}
+		if !directMessage(th.Surface.Channel) {
+			grant.Channel = th.Surface.Channel
+		}
+		return context.WithValue(ctx, slackDMKey{}, &grant), nil
+	}
+	return ctx, fmt.Errorf("%w: this account is no longer linked to Slack", ErrForbidden)
 }
 
 func withSlackDM(ctx context.Context, as *ActAs) context.Context {
@@ -99,7 +159,8 @@ func withSlackDM(ctx context.Context, as *ActAs) context.Context {
 }
 
 // MayDeliverSlackDM authorizes only observation of the run the embedded app
-// started in this DM. The app receives no project, session, or mutation access.
+// started in this DM or shared channel. The app receives no project, session,
+// or mutation access.
 func (p *Platform) MayDeliverSlackDM(who auth.Principal, run runs.Run) bool {
 	if who.Kind != auth.Machine || run.Tenant != who.Tenant {
 		return false
@@ -118,8 +179,13 @@ func (p *Platform) linkedSlackDMRun(run runs.Run) bool {
 		return false
 	}
 	th, err := p.Threads.Get(run.Tenant, run.Thread)
-	return err == nil && th.Surface != nil && th.Surface.Client == run.Client &&
-		directMessage(th.Surface.Channel) && privateSlackDMThread(th, run.Project, pinned.Person)
+	if err != nil || th.Surface == nil || th.Surface.Client != run.Client {
+		return false
+	}
+	if channel := pinned.SlackDM.Channel; channel != "" {
+		return th.Surface.Channel == channel && th.Project == run.Project && th.Archive == nil
+	}
+	return directMessage(th.Surface.Channel) && privateSlackDMThread(th, run.Project, pinned.Person)
 }
 
 // SlackDMAction binds one interactive reply to the original run and link.

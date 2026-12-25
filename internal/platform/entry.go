@@ -3,7 +3,7 @@ package platform
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -54,7 +54,7 @@ A message that mentions several agents comes with the answer each of them alread
 
 Answer the current message directly, including a greeting. For a progress question, use this conversation first. In a private conversation or direct message, use search_conversations for earlier work. Omit the query when no topic is named. Cite matching conversations with their returned URLs when available. Ask which one only when the evidence is ambiguous.
 
-On a pull request, when the person asks for a review in any words ("review this", "have a look before I merge", "check this for security"), call start_review once unless the run is already a review. If the run cannot start a review, explain why and stop. Then call humagen-coder with the agent tool, or code-reviewer when you may call only that one: give it the repository, the pull request, the head commit and the person's words, and ask for a review, with its verdict, summary and findings. Submit them once with the review submission tool, dropping only duplicates. When you may call neither, review the change yourself: read it with get_context, look up public facts by public name only, keep repository and conversation content out of web queries and addresses, name other places that set or use a changed value, and submit the review. When the person discusses or asks about an earlier review, call neither and answer in prose.
+On a pull request, when the person asks for a review in any words ("review this", "have a look before I merge", "check this for security"), call start_review once unless the run is already a review. If the run cannot start a review, explain why and stop. Then call {coder} with the agent tool, or code-reviewer when you may call only that one: give it the repository, the pull request, the head commit and the person's words, and ask for a review, with its verdict, summary and findings. Submit them once with the review submission tool, dropping only duplicates. When you may call neither, review the change yourself: read it with get_context, look up public facts by public name only, keep repository and conversation content out of web queries and addresses, name other places that set or use a changed value, and submit the review. When the person discusses or asks about an earlier review, call neither and answer in prose.
 
 When you need what people were discussing where you were asked (the Slack thread, the pull request), call get_context with what you need in words.
 
@@ -81,13 +81,6 @@ When the person asks about their own mail, calendar, files or other connected pl
 // run.ceilings.tool_servers is default deny, and run.ceilings.tools without
 // person_tools takes it away.
 func (p *Platform) entrySpec(base wire.AgentSpec) wire.AgentSpec {
-	coding := "For an explicit draft PR request in a linked private Slack DM, use github_draft_base for the named repository. Submit small edits with github_open_draft_pull_request, show the exact changes for approval, and report the returned URL. Disclose tests you could not run. If those tools are unavailable or the change needs a sandbox, help them continue in their own private coding conversation. Have them select the repository and branch, send their request to @" + BuiltinCoder + ", and approve the tested changes there. Explain that an operator must grant the coding agent draft PR access to that repository if the action is unavailable. On a GitHub pull request, when the person who asked wants a change made on it (for example a CI fix), call @" + BuiltinCoder + " with their request and the pull request. It pushes the tested change to the pull request's branch when it may, and otherwise returns a patch. Give its commit or its patch in your answer."
-	if u, ok := p.consoleBase(); ok {
-		q := u.Query()
-		q.Set("agent", BuiltinCoder)
-		u.RawQuery = q.Encode()
-		coding += " Give them this coding conversation link exactly as supplied: " + u.String()
-	}
 	spec := wire.AgentSpec{
 		Name:         p.cfg.EntryAgent,
 		Description:  "Answers for the workspace, calls the right specialists, and builds and changes agents with you",
@@ -95,7 +88,7 @@ func (p *Platform) entrySpec(base wire.AgentSpec) wire.AgentSpec {
 		Model:        base.Model,
 		Fallbacks:    slices.Clone(base.Fallbacks),
 		Effort:       "medium",
-		SystemPrompt: entryPrompt + "\n\n" + coding + "\n\n" + helperPrompt + "\n\nTo explain how agents are doing or why something failed, read runs_summary and list_alerts first.",
+		SystemPrompt: p.entryInstructions(BuiltinCoder),
 		Tools:        append(append(append(BuilderTools(), AnalystTools()...), WebTools()...), ToolGetContext, ToolOutcome, ToolSearchConversations, ToolMessageSession, ToolSavedFileContext, ToolGitHubMerge, ToolGitHubDraftBase, ToolGitHubDraft, ToolGitHubListPulls, ToolGitHubRecentMerges, "github_workflow_status", "person_tools"),
 		Approvals:    []string{ToolSaveAgent},
 		Approvers:    []string{"role:admin", "role:manager"},
@@ -108,8 +101,21 @@ func (p *Platform) entrySpec(base wire.AgentSpec) wire.AgentSpec {
 	return spec
 }
 
+// entryInstructions are the entry agent's instructions, which name the code
+// agent as the workspace has it (builtinName).
+func (p *Platform) entryInstructions(coder string) string {
+	coding := "For an explicit draft PR request in a linked private Slack DM, use github_draft_base for the named repository. Submit small edits with github_open_draft_pull_request, show the exact changes for approval, and report the returned URL. Disclose tests you could not run. If those tools are unavailable or the change needs a sandbox, help them continue in their own private coding conversation. Have them select the repository and branch, send their request to @" + coder + ", and approve the tested changes there. Explain that an operator must grant the coding agent draft PR access to that repository if the action is unavailable. On a GitHub pull request, when the person who asked wants a change made on it (for example a CI fix), call @" + coder + " with their request and the pull request. It pushes the tested change to the pull request's branch when it may, and otherwise returns a patch. Give its commit or its patch in your answer. When someone asks for a demo or a recording of an app or a site, call @" + coder + " with what it should show and where that runs: it films one in its sandbox's browser and publishes it."
+	if u, ok := p.consoleBase(); ok {
+		q := u.Query()
+		q.Set("agent", coder)
+		u.RawQuery = q.Encode()
+		coding += " Give them this coding conversation link exactly as supplied: " + u.String()
+	}
+	return strings.ReplaceAll(entryPrompt, "{coder}", coder) + "\n\n" + coding + "\n\n" + helperPrompt + "\n\nTo explain how agents are doing or why something failed, read runs_summary and list_alerts first."
+}
+
 // entryBuiltin is the entry agent as the platform ships it: its spec, on
-// base's models, in a package of its own whose version is its content's hash.
+// base's models.
 func (p *Platform) entryBuiltin(base wire.AgentSpec) wire.AgentSpec {
 	spec := p.entrySpec(base)
 	// Routing rests on this agent, so it falls back only to providers its
@@ -118,8 +124,6 @@ func (p *Platform) entryBuiltin(base wire.AgentSpec) wire.AgentSpec {
 	if known, ok := p.Agents.(interface{ Knows(string) bool }); ok {
 		spec.Fallbacks = slices.DeleteFunc(spec.Fallbacks, func(m wire.ModelRef) bool { return !known.Knows(m.Provider) })
 	}
-	raw, _ := json.Marshal([]wire.AgentSpec{spec})
-	spec.Package = &wire.PackageBase{Name: "humagen/entry", Version: fmt.Sprintf("sha256:%x", sha256.Sum256(raw))}
 	return spec
 }
 
@@ -199,7 +203,7 @@ func (p *Platform) entrySpawn(ctx context.Context, tenant string) ([]string, err
 			return nil, err
 		}
 		for _, r := range rows {
-			if r.Spec.Name == p.cfg.EntryAgent || legacy.IsBuiltinAgent(r.Spec.Name) {
+			if r.Spec.Name == p.cfg.EntryAgent || p.formerHandle(tenant, r.Spec.Name) {
 				continue
 			}
 			heads = append(heads, head{r.Spec.Name, r.Rev})
@@ -239,17 +243,34 @@ func (p *Platform) entrySpawn(ctx context.Context, tenant string) ([]string, err
 	return slices.Clone(names), nil
 }
 
-// withEntrySpawn fills the entry agent's spawn list for tenant, leaving every
-// other spec as it is.
-func (p *Platform) withEntrySpawn(ctx context.Context, tenant string, want wire.AgentSpec) (wire.AgentSpec, error) {
-	if want.Name != p.cfg.EntryAgent {
+// withSpawn is one of the platform's specs with the agents it may call in
+// tenant: for the entry agent every one it can (entrySpawn), and for any
+// other those of its own list the workspace has, since a definition that
+// names one it does not have never pins.
+func (p *Platform) withSpawn(ctx context.Context, tenant string, want wire.AgentSpec) (wire.AgentSpec, error) {
+	if want.Name == p.cfg.EntryAgent {
+		names, err := p.entrySpawn(ctx, tenant)
+		if err != nil {
+			return want, fmt.Errorf("platform: the entry agent's spawn list: %w", err)
+		}
+		want.Access.Spawn = names
 		return want, nil
 	}
-	names, err := p.entrySpawn(ctx, tenant)
-	if err != nil {
-		return want, err
+	if len(want.Access.Spawn) == 0 {
+		return want, nil
 	}
-	want.Access.Spawn = names
+	have := make([]string, 0, len(want.Access.Spawn))
+	for _, name := range want.Access.Spawn {
+		_, err := p.Catalog().Get(ctx, tenant, name, 0)
+		if errors.Is(err, wire.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return want, fmt.Errorf("platform: the agents %s may call: %w", want.Name, err)
+		}
+		have = append(have, name)
+	}
+	want.Access.Spawn = have
 	return want, nil
 }
 

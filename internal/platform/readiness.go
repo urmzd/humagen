@@ -18,16 +18,20 @@ import (
 // Readiness says before anyone sends a message whether a workspace's agents
 // can answer now, and if not, the first thing in the way (RFC 0019, slice 2).
 // It asks what a turn of the entry agent would find before its first model
-// call, the key of each provider it would run on, and the sandbox. It spends
-// no tokens and calls no provider.
+// call, or of the first of the workspace's own agents that could run where it
+// has no entry agent; then the key of each provider it would run on, and the
+// sandbox. It spends no tokens and calls no provider.
 
 // Why a workspace's agents cannot answer, in the order they are looked for.
 const (
-	// ReadyNoProvider: none of the models the entry agent names runs on a
+	// ReadyNoProvider: none of the models the agent asked names runs on a
 	// provider the deployment declares or the workspace set up and left on.
 	ReadyNoProvider = "no_provider"
-	// ReadyKeyUnreadable: a provider is set up, but no provider the entry
-	// agent would run on has a key that can be read.
+	// ReadyNoAgents: the workspace has a provider and no agent to run on it.
+	// Someone installs the built-in agents or makes one.
+	ReadyNoAgents = "no_agents"
+	// ReadyKeyUnreadable: a provider is set up, but no provider the agent
+	// would run on has a key that can be read.
 	ReadyKeyUnreadable = "key_unreadable"
 	// ReadySandboxDown: the deployment's sandbox cannot start the instances
 	// an agent's tools run in.
@@ -37,8 +41,8 @@ const (
 // Readiness is whether a workspace's agents can answer now.
 type Readiness struct {
 	OK bool `json:"ok"`
-	// Cause is why not: ReadyNoProvider, ReadyKeyUnreadable or
-	// ReadySandboxDown. Empty when OK.
+	// Cause is why not: ReadyNoProvider, ReadyNoAgents, ReadyKeyUnreadable
+	// or ReadySandboxDown. Empty when OK.
 	Cause string `json:"cause,omitempty"`
 }
 
@@ -56,21 +60,22 @@ type checkedAt struct {
 	err error
 }
 
-// Readiness is whether tenant's agents can answer now. A workspace asked
-// before anything else read its agents is given its built-in ones first, as
-// a read of the agents would.
+// Readiness is whether tenant's agents can answer now.
 func (p *Platform) Readiness(ctx context.Context, tenant string) Readiness {
 	if err := p.EnsureBuiltinsOnRead(ctx, tenant); err != nil {
 		p.log.Warn("platform: the built-in agents could not be brought up to date", "tenant", tenant, "error", err)
 	}
-	chain, err := p.entryChain(ctx, tenant)
-	var unread errEntryUnread
+	chain, err := p.answerChain(ctx, tenant)
+	var unread errAgentsUnread
 	if errors.As(err, &unread) {
 		// The store could not be read: that says nothing about providers, so
 		// the person is not sent to set one up. Their first turn says what
 		// failed, and no alert is resolved on a guess.
-		p.log.Warn("platform: readiness could not read the entry agent", "tenant", tenant, "error", err)
+		p.log.Warn("platform: readiness could not read the workspace's agents", "tenant", tenant, "error", err)
 		return Readiness{OK: true}
+	}
+	if errors.Is(err, errNoAgents) {
+		return Readiness{Cause: ReadyNoAgents}
 	}
 	if err != nil {
 		return Readiness{Cause: ReadyNoProvider}
@@ -85,18 +90,63 @@ func (p *Platform) Readiness(ctx context.Context, tenant string) Readiness {
 	return Readiness{OK: true}
 }
 
+// errNoAgents reports a workspace with a provider and no agent of any kind.
+var errNoAgents = errors.New("platform: the workspace has no agents")
+
+// answerChain is the providers whoever answers in tenant would run on: the
+// entry agent's (entryChain), or in a workspace without one the first of its
+// own agents that can run. With no agent at all it is errNoAgents, once some
+// provider is there for one to run on.
+func (p *Platform) answerChain(ctx context.Context, tenant string) ([]string, error) {
+	chain, why := p.entryChain(ctx, tenant)
+	if !errors.Is(why, wire.ErrNotFound) {
+		return chain, why
+	}
+	found := false
+	page := wire.Page{Size: 100}
+	for {
+		revs, next, err := p.Catalog().List(ctx, tenant, page)
+		if err != nil {
+			return nil, errAgentsUnread{err}
+		}
+		for _, r := range revs {
+			if slices.Contains(platformRoles, r.Spec.Name) {
+				continue
+			}
+			found = true
+			if chain, why = p.agentChain(tenant, r); why == nil {
+				return chain, nil
+			}
+		}
+		if next == "" {
+			break
+		}
+		page.Token = next
+	}
+	if !found && len(p.availableModels(p.Settings(tenant).ModelProviders, BuiltinChain)) > 0 {
+		return nil, errNoAgents
+	}
+	return nil, why
+}
+
 // entryChain is the providers a turn of the entry agent would run on in
-// tenant now, by the names its runtime knows them by, the first one first,
-// or why it cannot run on any: its models name no provider the workspace has
-// enabled, or a model policy it no longer has (resolveModel).
+// tenant now (agentChain), or wire.ErrNotFound where it has none.
 func (p *Platform) entryChain(ctx context.Context, tenant string) ([]string, error) {
 	r, err := p.Catalog().Get(ctx, tenant, p.cfg.EntryAgent, 0)
 	if err != nil && !errors.Is(err, wire.ErrNotFound) {
-		return nil, errEntryUnread{err}
+		return nil, errAgentsUnread{err}
 	}
 	if err != nil {
 		return nil, err
 	}
+	return p.agentChain(tenant, r)
+}
+
+// agentChain is the providers a turn of an agent would run on in tenant now,
+// by the names its runtime knows them by, the first one first, or why it
+// cannot run on any: its models name no provider the workspace has enabled,
+// or a model policy it no longer has (resolveModel).
+func (p *Platform) agentChain(tenant string, r wire.Revision) ([]string, error) {
 	def, err := wire.EvaluationDefinition(r.Spec)
 	if err != nil {
 		return nil, err
@@ -113,12 +163,12 @@ func (p *Platform) entryChain(ctx context.Context, tenant string) ([]string, err
 	return out, nil
 }
 
-// errEntryUnread is a failure to read the entry agent from its store, as
-// opposed to an entry agent that names no usable provider.
-type errEntryUnread struct{ err error }
+// errAgentsUnread is a failure to read an agent from its store, as opposed
+// to an agent that names no usable provider.
+type errAgentsUnread struct{ err error }
 
-func (e errEntryUnread) Error() string { return "platform: reading the entry agent: " + e.err.Error() }
-func (e errEntryUnread) Unwrap() error { return e.err }
+func (e errAgentsUnread) Error() string { return "platform: reading the agents: " + e.err.Error() }
+func (e errAgentsUnread) Unwrap() error { return e.err }
 
 // keyReadable reports whether the provider a turn's runtime knows by name
 // has a key that can be read, or needs none: a workspace's own provider
@@ -263,6 +313,8 @@ func (p *Platform) TellAdmins(ctx context.Context, who auth.Principal) (AdminsTo
 func notReadyWords(cause string) (title, body, action string) {
 	title = "Agents cannot answer yet"
 	switch cause {
+	case ReadyNoAgents:
+		return title, "This workspace has no agents. Install the built-in ones or make one in Get Started.", "/get-started/agents"
 	case ReadyKeyUnreadable:
 		return title, "The model provider's key cannot be read. Check it in Get Started.", "/get-started/provider"
 	case ReadySandboxDown:

@@ -560,9 +560,6 @@ func (p *Platform) ModelEgressScope(ctx context.Context) egressscope.Scope {
 	if p == nil {
 		return egressscope.Scope{}
 	}
-	if ctx.Value(publicSlackKey{}) == true {
-		return egressscope.For(ctx)
-	}
 	if s, ok := ctx.Value(sessionModelKey{}).(sessionModel); ok {
 		return p.sessionModelScope(ctx, s.tenant, s.thread)
 	}
@@ -597,7 +594,7 @@ func (p *Platform) ModelEgressScope(ctx context.Context) egressscope.Scope {
 			return egressscope.Scope{}
 		}
 	}
-	return egressscope.Scope{Tenant: tenant, Project: r.Project}
+	return egressscope.Scope{Tenant: tenant, Project: p.guardProject(tenant, r.Project)}
 }
 
 // modelOwnerActive reports whether the root of a run tree may still send
@@ -640,7 +637,7 @@ func (p *Platform) sessionModelScope(ctx context.Context, tenant, thread string)
 	if p.cfg.RequirePrimaryPerson && (th.CreatedBy == "" || p.People == nil || p.People.RequireActive(ctx, tenant, th.CreatedBy) != nil) {
 		return egressscope.Scope{}
 	}
-	return egressscope.Scope{Tenant: tenant, Project: th.Project}
+	return egressscope.Scope{Tenant: tenant, Project: p.guardProject(tenant, th.Project)}
 }
 
 func (p *Platform) modelQueryContext(ctx context.Context) context.Context {

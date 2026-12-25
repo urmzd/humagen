@@ -44,7 +44,7 @@ func checkPrimarySlackDM(t *testing.T, specDoc *apiSpec, seen map[string]bool) {
 	p, err := platform.New(platform.Config{
 		Workspace:            t.TempDir(),
 		RequirePrimaryPerson: true, Backends: platform.Backends{Shared: st}, Policy: pol,
-		TestBuiltinProvider: "slack-fixture", TestBuiltinModel: "gpt-4o-mini",
+		PreinstallBuiltins: true, TestBuiltinProvider: "slack-fixture", TestBuiltinModel: "gpt-4o-mini",
 		ProtectedChat: chat,
 	})
 	if err != nil {

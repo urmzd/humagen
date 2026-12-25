@@ -31,11 +31,11 @@ create the default client, `default-github`:
 | `HUMAGEN_GITHUB_PEOPLE` | `github.people`: `login=subject` pairs, comma separated, such as `urmzd=tailscale:urmzd@github`. The subject is the person's console sign-in subject. A malformed or repeated entry stops the server. Optional, and read only for a GitHub user nobody linked: people [link their own accounts](#who-may-ask) instead |
 | `HUMAGEN_GITHUB_AUTO_REVIEW` | `github.auto_review.enabled`: `true` switches automatic review on, `false` off. Unset, it is off. A repository's [settings](#repository-settings) override it |
 | `HUMAGEN_GITHUB_AUTO_REVIEW_REPOSITORIES` | `github.auto_review.repositories`, as `owner/repo=on` or `owner/repo=off` pairs, comma separated |
-| `HUMAGEN_GITHUB_HOME` | `home`: the project the client files its conversations in, as `project` or `project/channel`, or `~` for the workspace root. Unset, it is `github`, a project the server creates at start if the workspace has none of that name. A project the variable names must exist, and a malformed value stops the server |
+| `HUMAGEN_GITHUB_HOME` | `home`: the project under which each repository [gets its own](../architecture/projects.md#channels-and-repositories-with-a-project-of-their-own), as `project` or `project/channel`, or `~` for the workspace root. Unset, it is `github`, a project the server creates at start if the workspace has none of that name. A project the variable names must exist, and a malformed value stops the server |
 
 Under a [model data guard](../guides/model-data-guard.md#github-conversations),
-a GitHub run reaches a model only from a project. A client homed at the root
-(`~`) sends no model request.
+a GitHub run reaches a model only from a project the policy lists: the
+client's home, or `github-repositories` for a client homed at the root (`~`).
 
 `HUMAGEN_GITHUB_AUTO_LABELS` is retired: labels start nothing, and the server
 refuses to start while it is set. Use [Automatic review](#automatic-review).
@@ -292,7 +292,8 @@ mention asks, and can go.
 
 A review, a review comment and a new issue or pull request are read the same
 way. Every run is filed where the client files it: the project its repository
-is linked to, else the client's [home](clients.md#the-record). It acts for the
+is linked to, else [the repository's own](../architecture/projects.md#channels-and-repositories-with-a-project-of-their-own),
+made under the client's [home](clients.md#the-record) with the first mention there. It acts for the
 person [the asker is](#whom-a-comment-acts-for): the person who linked their
 GitHub account, else the one `github.people` names, else nobody. A comment addressed to the app on a
 pull request posts no guide, since the guide names the agent that answers; the
@@ -308,7 +309,7 @@ the pull request's head commit is then:
 |-------|-------|
 | Key | `github://<owner>/<repo>/pull/<n>` or `github://<owner>/<repo>/issues/<n>`, and the agent that answered first |
 | Owner | The agent that answered first. Another agent asked there answers in the same session, with a conversation of its own |
-| Filed in | The project and channel the run is filed in: the repository's linked project, else the client's home |
+| Filed in | The project and channel the run is filed in: the repository's linked project, else its own. An issue or pull request whose session began in the client's home stays there |
 | Title | The pull request's or issue's title, else `<owner>/<repo>#<n>` |
 | People | Each person an asker there [acts for](#whom-a-comment-acts-for), added when they ask |
 | Visibility | Private to those people |
@@ -362,11 +363,9 @@ When it is on, a pull request is reviewed automatically when it opens or
 reopens ready for review, leaves draft, or gets a push. The repository's own
 agent reviews it, on the pull request, else the client's default, its own or
 the one it [inherits](clients.md#the-default-a-client-inherits). With none the
-client may route to, nothing is reviewed. A default agent from the agent store that the workspace has not
-installed, such as `humagen-coder` before the Core pack is installed,
-reviews nothing either: the delivery is taken, and the server logs
-`automatic review skipped` saying to install the Core pack from the
-Store. It is off unless switched on, and labels start nothing:
+client may route to, nothing is reviewed. A default agent that is a built-in one the workspace has not
+added, such as `coder`, reviews nothing either: the delivery is taken, and
+the server logs `automatic review skipped` saying to add it from Built-in. It is off unless switched on, and labels start nothing:
 
 ```json
 {"github":{"auto_review":{"enabled":true,"repositories":{"acme/handbook":false}}}}
@@ -559,7 +558,7 @@ between.
 
 A person often asks for a review in their own words: `have a look before I
 merge`, `can you review this?`, `check this for security`. Such a run starts
-as a reply, and the agent reads what was meant. The built-in `humagen-coder`
+as a reply, and the agent reads what was meant. The built-in `coder`
 has one tool for this, `start_review`, which turns its run into a review.
 After it the agent returns the report, and the host checks, renders and posts
 it as it does for any review.
@@ -575,17 +574,17 @@ only when all of these hold, and refuses it with a reason otherwise:
 - The run is not a review yet. A run becomes a review once; a second call
   is refused and changes nothing.
 
-Of the built-in agents, `humagen-coder` and the entry agent have the tool.
+Of the built-in agents, `coder` and the entry agent have the tool.
 The entry agent answers a pull request comment that tags nobody, so a
 person's "review this" reaches it first. It calls `start_review` on its own
-run, asks `humagen-coder` for the verdict, the summary and the findings with
-the agent tool, and submits them with `submit_review`. `humagen-coder`,
+run, asks `coder` for the verdict, the summary and the findings with
+the agent tool, and submits them with `submit_review`. `coder`,
 called that way, answers in text and submits nothing. Where the workspace
-has no `humagen-coder` or `code-reviewer`, the entry agent reviews the change itself. An admin
+has no `coder` or `code-reviewer`, the entry agent reviews the change itself. An admin
 may grant the tool to any agent in its `tools`, and the same conditions hold
 for it there; an agent without it answers a reply run in prose.
 
-`humagen-coder` also writes code, and a review never does. In a run that is a
+`coder` also writes code, and a review never does. In a run that is a
 review, automatic or asked for, and in one a review called, the host offers
 it no shell, no file writes, no publishing, no draft pull request and no push.
 A person's reply that becomes a review part way is held to this from its next
@@ -595,7 +594,7 @@ Every reviewer checks before it writes. It settles what its tools can
 settle, such as another file that sets a changed value or a public model
 name or version, and says where it found it. It asks the person only for
 what no tool can reach. A finding outside the diff goes in the summary,
-because a line comment can only sit on a line of the diff. `humagen-coder`
+because a line comment can only sit on a line of the diff. `coder`
 has `web_search` and `web_fetch` for public facts, and searches for the
 public name only, never with repository content.
 
@@ -608,7 +607,7 @@ stays a reply. A later attempt of the same run reads `answer_shape: review`
 in its trigger context, so the agent returns the report without calling the
 tool again.
 
-A run from before the host chose has no shape. The built-in `humagen-coder`
+A run from before the host chose has no shape. The built-in `coder`
 returns a report there only when it was asked to review a change.
 
 The model never writes the reviewed commit. The host scopes the report to the
@@ -1060,8 +1059,8 @@ branch as one commit. Anyone else gets the change as a patch in the reply.
 
 ```
 @humagen comment on a pull request
-  └─ run filed in the connection's project (its home)
-       ├─ the entry agent calls humagen-coder, or the agent named answers
+  └─ run filed in the repository's project
+       ├─ the entry agent calls coder, or the agent named answers
        ├─ sandbox lease: the pull request's head at /project/repos/<owner>/<name>, ref pull/<n>
        ├─ the agent edits copies in its working directory and runs the tests
        └─ github_push_pr_branch
@@ -1082,7 +1081,7 @@ Turn it on:
 1. Give the GitHub App the repository permissions below, then accept them on the installation.
 2. Set `github.push_pull_requests` to `true` (`HUMAGEN_GITHUB_PUSH_PULL_REQUESTS=true` for the default client).
 3. Allow the `github_push_pr_branch` action on the connection, if its actions are listed.
-4. Route the connection to `humagen-coder`, or to the agent that pushes, and run an isolated sandbox (`sandbox.kind: docker`). An unisolated deployment checks nothing out, so it only gives patches.
+4. Route the connection to `coder`, or to the agent that pushes, and run an isolated sandbox (`sandbox.kind: docker`). An unisolated deployment checks nothing out, so it only gives patches.
 
 | GitHub App permission | Access | Used for |
 |-----------------------|--------|----------|

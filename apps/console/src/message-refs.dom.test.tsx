@@ -29,7 +29,7 @@ import {
   type TraceLoader,
   traceEvents,
 } from "./responseSource.ts";
-import { OriginButton, SessionPlace, usePlace } from "./SessionPlace.tsx";
+import { SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { placeOf, referenceOf } from "./trace.ts";
 import { galleryResponse } from "./transcript.fixtures.ts";
 
@@ -629,31 +629,14 @@ test("the header points back to where the session started, and says nothing for 
     { surface: { client: "acme", channel: "C1", ts: "1.2" }, visibility: "shared" },
     "T1",
   );
-  render(
-    <>
-      <OriginButton place={slack} />
-      <SessionPlace place={slack} sender="Ana" />
-    </>,
-  );
-  assert.equal(
-    screen.getByRole("link", { name: words.place.openIn("Slack") }).getAttribute("href"),
-    "https://app.slack.com/client/T1/C1/thread/C1-1.2",
-  );
-  assert.match(
-    screen.getByTestId("session-place").textContent ?? "",
-    /Slack thread.*Slack channel.*from Ana/,
-  );
-  // Said once, with no Item link: the place's own page is reached from its icon.
-  assert.equal(screen.getAllByRole("link").length, 1);
+  render(<SessionPlace place={slack} sender="Ana" />);
+  // One mark, which opens the place and says what it is, who began it and who reads it.
+  const mark = screen.getByRole("link", { name: new RegExp(`^${words.place.openIn("Slack")}`) });
+  assert.equal(mark.getAttribute("href"), "https://app.slack.com/client/T1/C1/thread/C1-1.2");
+  assert.match(mark.getAttribute("aria-label") ?? "", /Slack thread from Ana.*Slack channel/);
   cleanup();
   const web = placeOf({ visibility: "private" });
-  render(
-    <>
-      <OriginButton place={web} />
-      <SessionPlace place={web} sender="Ana" />
-    </>,
-  );
-  assert.equal(screen.queryByTestId("origin-button"), null);
+  render(<SessionPlace place={web} sender="Ana" />);
   assert.equal(screen.queryByTestId("session-place"), null);
 });
 
@@ -679,7 +662,10 @@ test("the header names the audience the place reported: which kind of Slack chan
   }
   render(<Header />);
   await waitFor(() =>
-    assert.match(screen.getByTestId("session-place").textContent ?? "", /Private channel/),
+    assert.match(
+      screen.getByTestId("session-place").getAttribute("aria-label") ?? "",
+      /Private channel/,
+    ),
   );
   assert.ok(net.seen.some((r) => r.path === "/api/v1/messages/s_private?depth=0"));
 });
@@ -726,7 +712,9 @@ test("a nested message opens at its own address under a breadcrumb, with its own
     screen.getAllByTestId("activity-lane").map((l) => l.getAttribute("data-agent")),
     ["ops", "analyst"],
   );
-  await waitFor(() => assert.ok(screen.getByRole("link", { name: words.place.openIn("Slack") })));
+  await waitFor(() =>
+    assert.ok(screen.getByRole("link", { name: new RegExp(`^${words.place.openIn("Slack")}`) })),
+  );
 });
 
 test("the session menu is a compact list: plain rows, Delete last after a rule", async () => {
@@ -755,7 +743,7 @@ test("the session menu is a compact list: plain rows, Delete last after a rule",
   fireEvent.click(screen.getByRole("button", { name: "Session actions" }));
   const menu = await screen.findByRole("menu", { name: "Session actions" });
   const kids = [...menu.children].map((el) => (el.tagName === "HR" ? "—" : el.textContent));
-  assert.deepEqual(kids, ["Rename", "Archive", "—", "Delete"]);
+  assert.deepEqual(kids, ["Rename", "Copy Session ID", "—", "Archive", "—", "Delete"]);
   for (const item of within(menu).getAllByRole("menuitem"))
     assert.doesNotMatch(item.className, /\bborder\b/, `${item.textContent} has no border`);
   assert.match(within(menu).getByRole("menuitem", { name: "Delete" }).className, /text-aui-bad/);

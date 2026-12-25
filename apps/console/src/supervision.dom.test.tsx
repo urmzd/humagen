@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { answerOfAction } from "@humagen/adapter/question";
 import { failureOf } from "@humagen/adapter/run";
-import { ApprovalCard, FailureAlert } from "@humagen/components";
+import { ApprovalCard, defaultCopy, FailureAlert } from "@humagen/components";
 import type { Approval, UiAction } from "@humagen/core";
 import { ActionsExtraContext, WebSurface } from "@humagen/renderweb";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -717,7 +717,7 @@ test("nothing new, the reader's own words, and a first look draw no rule", async
   assert.equal(document.querySelector("[data-new-since]"), null);
 });
 
-test("the session's title menu stops work that waits on a person, Stopping until its runs end", async () => {
+test("the session's menu stops work that waits on a person, Stopping until its runs end", async () => {
   const waiting: ThreadPage = {
     ...history,
     turns: [
@@ -737,12 +737,10 @@ test("the session's title menu stops work that waits on a person, Stopping until
       [`POST /api/v1/sessions/${room}/stop`]: () => undefined,
       "GET /api/v1/runs/r3/events": () => ({ events: [] }),
     });
-    const title = await waitFor(() => {
-      const el = document.querySelector<HTMLElement>('h1 button[aria-haspopup="menu"]');
-      assert.ok(el, "the title is the session's menu");
-      return el;
+    const more = await screen.findByRole("button", {
+      name: defaultCopy.sessionPanel.actions.label,
     });
-    fireEvent.click(title);
+    fireEvent.click(more);
     fireEvent.click(await screen.findByRole("menuitem", { name: "Stop" }));
     await waitFor(() =>
       assert.ok(
@@ -750,7 +748,7 @@ test("the session's title menu stops work that waits on a person, Stopping until
       ),
     );
     // Asked, not ended: the menu says so until the session's runs end.
-    fireEvent.click(title);
+    fireEvent.click(more);
     const again = await screen.findByRole("menuitem", { name: "Stopping" });
     assert.equal((again as HTMLButtonElement).disabled, true);
   } finally {
@@ -759,14 +757,11 @@ test("the session's title menu stops work that waits on a person, Stopping until
   }
 });
 
-test("a session with nothing going has no Stop in its title menu", async () => {
+test("a session with nothing going has no Stop in its menu", async () => {
   openRoom("2026-10-01T11:00:00Z");
-  const title = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('h1 button[aria-haspopup="menu"]');
-    assert.ok(el);
-    return el;
-  });
-  fireEvent.click(title);
+  fireEvent.click(
+    await screen.findByRole("button", { name: defaultCopy.sessionPanel.actions.label }),
+  );
   await screen.findAllByRole("menuitem");
   assert.equal(screen.queryByRole("menuitem", { name: /^Stop/ }), null);
 });

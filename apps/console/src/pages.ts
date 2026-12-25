@@ -50,9 +50,9 @@ export const AgentOperations = lazyPage(
   (m) => m.AgentOperations,
   { frame: "rows" },
 );
-export const AgentStore = lazyPage(
-  () => import("./AgentStore.tsx"),
-  (m) => m.AgentStore,
+export const BuiltinAgents = lazyPage(
+  () => import("./BuiltinAgents.tsx"),
+  (m) => m.BuiltinAgents,
   { title: () => defaultCopy.agentStore.title },
 );
 export const Agents = lazyPage(
@@ -197,6 +197,12 @@ export const NotificationsPage = lazyPage(
   (m) => m.NotificationsPage,
   { title: () => defaultCopy.notifications.title },
 );
+/** The notifications beside the sessions, read when the bell first opens them. */
+export const NotificationsPanel = lazyPage(
+  () => import("./NotificationsPanel.tsx"),
+  (m) => m.NotificationsPanel,
+  { frame: "none" },
+);
 export const PersonalPreferences = lazyPage(
   () => import("./PersonalPreferences.tsx"),
   (m) => m.PersonalPreferences,
@@ -247,6 +253,12 @@ export const Splash = lazyPage(
   () => import("./Splash.tsx"),
   (m) => m.Splash,
   { frame: "rows" },
+);
+/** The sign-in card: read with what it offers, before it is drawn. */
+export const SignedOut = lazyPage(
+  () => import("./SignedOut.tsx"),
+  (m) => m.SignedOut,
+  { frame: "none" },
 );
 /** The friendly intro on the signed-out card: the act and the name, read when that card shows. */
 export const TitleIntro = lazyPage(
@@ -321,7 +333,7 @@ function viewsOf(route: Route): Preloads {
     case "agents":
       return [Agents];
     case "agent-store":
-      return [AgentStore];
+      return [BuiltinAgents];
     case "agent":
       return [AgentDetail, AgentOperations];
     case "agent-setup":

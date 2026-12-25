@@ -168,6 +168,8 @@ export function suggestionButton(a: Pick<Alert, "kind" | "rule">): string {
 /** What an alert's action button says: the page it opens, or the action's own name. */
 export function alertActionLabel(a: Alert): string {
   if (a.action === "approve") return defaultCopy.attention.reviewApproval;
+  // It opens the failed answer, where Retry is: it does not ask again itself.
+  if (a.action === "retry") return defaultCopy.attention.open.retry;
   // A suggestion's button names the job its page does.
   if (isSuggestion(a)) return suggestionButton(a);
   const page = alertPage(a);

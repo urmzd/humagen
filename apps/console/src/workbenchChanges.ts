@@ -15,7 +15,7 @@
  * whole, as added.
  */
 import type { ResponseState, ResponseTool } from "@humagen/core";
-import { compareText, type ReviewLine } from "@humagen/web";
+import { compareText, type ReviewFile } from "@humagen/web";
 import type {
   ConversationSandboxes,
   WorkspaceFileList,
@@ -70,10 +70,6 @@ export interface SessionChanges {
 
 /** A file's text is read on request above this size, never on opening it. */
 export const LARGE_FILE_BYTES = 256 * 1024;
-/** Unchanged lines kept on each side of a change; longer runs are folded. */
-export const CONTEXT_LINES = 3;
-/** The rows of a comparison drawn at once. More are drawn on request. */
-export const DIFF_PAGE = 300;
 
 /** A path as the server keeps it: no leading "./" or "/". */
 export function cleanPath(path: string): string {
@@ -253,11 +249,9 @@ export function previousText(
   return last && last.text !== current ? last : versions[versions.length - 2];
 }
 
-/** A row of a drawn comparison: a line, or a run of unchanged lines folded away. */
-export type DiffRow = ReviewLine | { kind: "fold"; count: number };
-
 export interface FileDiff {
-  rows: DiffRow[];
+  /** The comparison, for `DiffTable` to draw. Absent when no line differs, or on `error`. */
+  file?: ReviewFile;
   added: number;
   removed: number;
   /** The comparison was cut at the renderer's bound. */
@@ -267,41 +261,20 @@ export interface FileDiff {
 }
 
 /**
- * Two texts as rows to draw: added and removed lines with their numbers, a
- * few unchanged lines around each change, and longer unchanged runs folded
- * into one row that says how many. Bounded by `compareText`. Whether a file
+ * Two texts compared line by line. Bounded by `compareText`. Whether a file
  * ends with a line break is not compared.
  */
 export function fileDiff(before: string, after: string, path: string): FileDiff {
   // A file's last line break ends its last line; it is not a line of its own.
   const whole = (s: string) => (s.endsWith("\n") ? s.slice(0, -1) : s);
   const diff = compareText(whole(before), whole(after), path);
-  if (diff.error) return { rows: [], added: 0, removed: 0, truncated: false, error: diff.error };
   const file = diff.files[0];
-  if (!file) return { rows: [], added: 0, removed: 0, truncated: false };
-  const lines = file.lines;
-  const keep = new Uint8Array(lines.length);
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i]?.kind === "context") continue;
-    const from = Math.max(0, i - CONTEXT_LINES);
-    const to = Math.min(lines.length - 1, i + CONTEXT_LINES);
-    for (let j = from; j <= to; j++) keep[j] = 1;
-  }
-  const rows: DiffRow[] = [];
-  let folded = 0;
-  for (let i = 0; i < lines.length; i++) {
-    if (keep[i]) {
-      if (folded) rows.push({ kind: "fold", count: folded });
-      folded = 0;
-      rows.push(lines[i] as ReviewLine);
-    } else folded++;
-  }
-  if (folded) rows.push({ kind: "fold", count: folded });
   return {
-    rows,
-    added: file.additions,
-    removed: file.deletions,
+    ...(file ? { file } : {}),
+    added: file?.additions ?? 0,
+    removed: file?.deletions ?? 0,
     truncated: !!diff.truncated,
+    ...(diff.error ? { error: diff.error } : {}),
   };
 }
 
@@ -314,7 +287,7 @@ export function diffText(diff: FileDiff, max = 560): string {
   const out: string[] = [];
   let size = 0;
   let left = 0;
-  for (const row of diff.rows) {
+  for (const row of diff.file?.lines ?? []) {
     if (row.kind !== "add" && row.kind !== "remove") continue;
     const n = row.kind === "add" ? row.newLine : row.oldLine;
     const line = `${row.kind === "add" ? "+" : "-"}${n ?? ""}: ${row.text}`;

@@ -353,9 +353,9 @@ test("suggestions are the Alerts list under the source suggestion, with no tab o
     mine: false,
   });
   // A suggestion's button opens the page that does the job, such as Agent > Evals.
-  assert.deepEqual(at("/agents/humagen-writer/evals"), {
+  assert.deepEqual(at("/agents/writer/evals"), {
     page: "agent",
-    name: "humagen-writer",
+    name: "writer",
     tab: "evals",
   });
 });
@@ -481,7 +481,7 @@ test("old hubs resolve to the current information architecture", () => {
   for (const [url, route] of links) assert.deepEqual(at(url), route, url);
   assert.equal(href({ page: "directory", tab: "people" }), "/settings/people");
   assert.equal(documentTitle({ page: "sessions" }), "Sessions - Humagen");
-  assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Inbox - Humagen");
+  assert.equal(documentTitle({ page: "alerts" }, 2), "(2) Notifications - Humagen");
 });
 
 test("an old integrations address opens the app's own page, or the source's", () => {
@@ -529,8 +529,8 @@ test("Assignments is a place of its own, and the network opens at one agent's ha
   assert.equal(href({ page: "assignments" }), "/assignments");
   // The network, everyone's or one agent's, as that agent's page opens it.
   assert.deepEqual(at("/agent-network"), { page: "agent-network" });
-  const theirs = { page: "agent-network", agent: "humagen-writer" } as const;
-  assert.equal(href(theirs), "/agent-network?agent=humagen-writer");
+  const theirs = { page: "agent-network", agent: "writer" } as const;
+  assert.equal(href(theirs), "/agent-network?agent=writer");
   assert.deepEqual(at(href(theirs)), theirs);
   assert.deepEqual(at(`/agent-network?agent=${"a".repeat(201)}`), { page: "agent-network" });
   assert.equal(documentTitle({ page: "assignments" }), "Work Items - Humagen");
@@ -559,7 +559,11 @@ test("Settings opens on Profile, and each section of You and Workspace keeps its
   // You: what is the person's own.
   for (const [url, route, title] of [
     ["/settings/profile", profile, "Profile"],
-    ["/settings/notifications", { page: "settings", section: "notifications" }, "Notifications"],
+    [
+      "/settings/notifications",
+      { page: "settings", section: "notifications" },
+      "Notification Settings",
+    ],
     ["/settings/appearance", { page: "settings", section: "appearance" }, "Appearance"],
     ["/settings/memory", { page: "settings", section: "memory" }, "Memory"],
     ["/settings/plugins", { page: "connections" }, "Plugins"],
@@ -672,21 +676,17 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle(at("/settings/people")), "People - Humagen");
   assert.equal(documentTitle(at("/settings/apps")), "Apps - Humagen");
   assert.equal(documentTitle(at("/settings/plugins")), "Plugins - Humagen");
-  assert.equal(documentTitle(at("/settings/notifications")), "Notifications - Humagen");
+  assert.equal(documentTitle(at("/settings/notifications")), "Notification Settings - Humagen");
   assert.equal(documentTitle(at("/settings/images")), "Environments - Humagen");
   assert.equal(documentTitle({ page: "files" }), "Library - Humagen");
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");
 });
 
-test("the store and each of its packages has an address", () => {
+test("Built-in has one address, and a link to a package's former page opens it", () => {
   assert.equal(href({ page: "agent-store" }), "/agent-store");
   assert.deepEqual(at("/agent-store"), { page: "agent-store" });
-  // A package's name keeps its slash in the path.
-  const review = { page: "agent-store", package: "humagen/review" } as const;
-  assert.equal(href(review), "/agent-store/humagen/review");
-  assert.deepEqual(at(href(review)), review);
-  assert.deepEqual(at(`/agent-store/${"a".repeat(201)}`), { page: "agent-store" });
-  assert.equal(documentTitle(review), "Store - Humagen");
+  assert.deepEqual(at("/agent-store/humagen/review"), { page: "agent-store" });
+  assert.equal(documentTitle({ page: "agent-store" }), "Built-in - Humagen");
 });
 
 test("models are chosen per agent: old shared-chain addresses land on the agents", () => {

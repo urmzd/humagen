@@ -19,6 +19,7 @@ Each guide does one task from start to finish. To install Humagen first, see
 | Guide | Do this |
 |-------|---------|
 | [Connect a browser](browser.md) | Let an agent read and use web pages through a headless browser |
+| [Ask for a demo](demos.md) | Have an agent film an app or a site and publish the GIF |
 | [Connect a Mac desktop](desktop.md) | Let an agent work in apps on a Mac, with your permission |
 | [Read selected mail and approve a calendar change](mail-calendar.md) | Connect Gmail and Google Calendar; approve each write |
 | [Read a cloud document and approve an edit](cloud-documents.md) | Connect Google Docs and Drive; approve each edit |

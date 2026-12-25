@@ -2,6 +2,7 @@ package spec
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -29,7 +30,19 @@ const maxAgentList = 64
 // BuiltinAgents are the platform's own agents, which a file may name without
 // declaring and which live in no project. A test holds them to the
 // platform's.
-var BuiltinAgents = []string{"humagen-writer", "humagen-analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "skill-runner", "approver", "housekeeper", "humagen-coder"}
+var BuiltinAgents = []string{"writer", "analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "skill-runner", "approver", "housekeeper", "coder"}
+
+// platformAgents are those of them the platform does its own work through,
+// whose names no agent of the file's may take. A file may declare an agent
+// of its own by any other built-in agent's name.
+var platformAgents = []string{"skill-runner", "approver", "housekeeper"}
+
+// formerAgents are the names the platform's agents had before, which a file
+// written then still names.
+func formerAgents() []string {
+	out := slices.Collect(maps.Keys(legacy.BuiltinAgents()))
+	return slices.Sorted(slices.Values(slices.AppendSeq(out, maps.Keys(legacy.RenamedAgents()))))
+}
 
 // level is one place an agent list is set: the workspace or a project.
 type level struct {
@@ -61,7 +74,7 @@ func checkAgents(sp PlatformSpec) error {
 	for _, b := range BuiltinAgents {
 		known[b] = true
 	}
-	for old := range legacy.BuiltinAgents() {
+	for _, old := range formerAgents() {
 		known[old] = true
 	}
 	blind := false
@@ -87,7 +100,7 @@ func checkAgents(sp PlatformSpec) error {
 			return fmt.Errorf("%s.project: %q is not a project in this file; an agent lives in a project the file declares", at, a.Project)
 		case name == "":
 			return fmt.Errorf("%s.project: an agent read from a file lives in a project only when written inline, with spec", at)
-		case slices.Contains(BuiltinAgents, name) || legacy.IsBuiltinAgent(name):
+		case slices.Contains(platformAgents, name) || slices.Contains(formerAgents(), name):
 			return fmt.Errorf("%s.project: %s is one of the platform's own agents, which live nowhere", at, name)
 		}
 		if other, twice := homes[name]; twice && other != a.Project {

@@ -57,7 +57,7 @@ func firstRun(t *testing.T, p *platform.Platform, v platform.SessionView) runs.R
 }
 
 func TestAHealthAlertSitsOnTheAnswerThatFailed(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
 	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})
@@ -93,7 +93,7 @@ func TestAHealthAlertSitsOnTheAnswerThatFailed(t *testing.T) {
 }
 
 func TestReviewingAnAlertStartsWithItsDocument(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
 	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})
@@ -176,7 +176,7 @@ func TestReviewingAnAlertStartsWithItsDocument(t *testing.T) {
 
 // Two Review clicks at once open one session and start one recap.
 func TestConcurrentReviewsOfAnAlertStartOneRecap(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
 	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})
@@ -235,7 +235,7 @@ func TestConcurrentReviewsOfAnAlertStartOneRecap(t *testing.T) {
 // A review session's label is reserved: no request opens one with words of
 // its own, so the document and recap are never skipped.
 func TestAReviewSessionIsOpenedOnlyByReview(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, p)
 	p.SeePerson(admin)
 	root, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "Field", Agent: platform.BuiltinEntry, Text: "Find the quarterly report"})

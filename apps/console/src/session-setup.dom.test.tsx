@@ -9,8 +9,9 @@ import { coworking } from "./api.ts";
 import { Composer } from "./Composer.tsx";
 import { stubFetch } from "./dom.ts";
 import { useHumanActivity } from "./humanActivity.tsx";
+import { PaneStrip, sectionTab } from "./PaneStrip.tsx";
+import type { ConversationView } from "./route.ts";
 import { EnvironmentSection } from "./SessionSections.tsx";
-import { SessionViews } from "./SessionViews.tsx";
 import { SettingsMenu } from "./SettingsMenu.tsx";
 import {
   DEFAULT_SETUP,
@@ -421,14 +422,16 @@ test("the panel's Environment names the session's image, pinned, and where it ru
     </ul>,
   );
   const runtime = /ghcr\.io\/acme\/agent@0f0f0f0f0f0f · docker\/runsc/;
-  const image = screen.getByTestId("panel-image");
-  // One line: the name, with what it is pinned to on hover and under Sandbox.
-  await waitFor(() => assert.equal(image.textContent, "Agent tools"));
-  assert.match(image.querySelector("[title]")?.getAttribute("title") ?? "", runtime);
+  const image = screen.getByTestId("panel-environment");
+  // One line: the image and that it is a sandbox. It opens to what it is pinned to.
+  await waitFor(() => assert.equal(image.textContent, "SandboxAgent tools"));
   assert.equal(screen.queryByText(runtime), null);
-  fireEvent.click(screen.getByTestId("panel-sandbox"));
+  fireEvent.click(image);
   assert.ok(screen.getByText(runtime));
-  assert.equal(screen.getByTestId("panel-image").getAttribute("href"), "/settings/images");
+  assert.equal(
+    screen.getByRole("link", { name: defaultCopy.sessionPanel.manageImages }).getAttribute("href"),
+    "/settings/images",
+  );
   assert.equal(
     screen.getByTestId("panel-repo").getAttribute("href"),
     "https://github.com/acme/billing",
@@ -436,15 +439,23 @@ test("the panel's Environment names the session's image, pinned, and where it ru
   net.restore();
 });
 
-test("Computers replaces the legacy session controls and respects access", () => {
-  const opened: string[] = [];
-  const props = { onOpen: (v: string) => opened.push(v), onClose: () => {} };
-  const { rerender } = render(<SessionViews {...props} />);
-  fireEvent.click(screen.getByRole("button", { name: panel.view.computers }));
-  assert.deepEqual(opened, ["computers"]);
-  assert.equal(screen.queryByRole("button", { name: /^(Terminal|Browser)$/ }), null);
-  rerender(<SessionViews {...props} hidden={["computers"]} />);
-  assert.equal(screen.queryByRole("button", { name: panel.view.computers }), null);
+test("the computer is one tab of the pane, and no tab where the reader has none", () => {
+  const opened: ConversationView[] = [];
+  const strip = (computer?: string) => (
+    <PaneStrip
+      current={sectionTab("files")}
+      computer={computer}
+      view={{ panel: "workspace" }}
+      onView={(view) => opened.push(view)}
+      panel="pane"
+    />
+  );
+  const { rerender } = render(strip("My Computer"));
+  fireEvent.click(screen.getByRole("tab", { name: "My Computer" }));
+  assert.equal(opened[0]?.bench, "computers");
+  assert.equal(screen.queryByRole("tab", { name: /^(Terminal|Browser)$/ }), null);
+  rerender(strip());
+  assert.equal(screen.queryByRole("tab", { name: "My Computer" }), null);
 });
 
 function Term({ api, thread }: { api: TerminalApi; thread: string }) {

@@ -82,11 +82,13 @@ function sidebar(over: Partial<Parameters<typeof Sidebar>[0]> = {}) {
   );
 }
 
-test("the sidebar is New and four places, Inbox, Projects, Library and Customize, with Settings and Connections in the account menu, with distinct icons and current-section state", () => {
+test("the sidebar is New and three places, Projects, Library and Customize, under the bell, with Settings and Connections in the account menu, with distinct icons and current-section state", () => {
   const out = sidebar();
   assert.match(out, /aria-label="Sections"/);
   const nav = out.slice(out.indexOf('aria-label="Sections"'), out.indexOf("</nav>"));
-  const routes = ["/", "/alerts", "/projects", "/files", "/agents"];
+  const routes = ["/", "/projects", "/files", "/agents"];
+  const head = out.slice(0, out.indexOf('aria-label="Sections"'));
+  assert.match(head, /<a href="\/alerts" aria-label="Notifications/, "the bell heads the sidebar");
   for (const route of routes) assert.ok(nav.includes(`href="${route}"`), route);
   assert.ok(!nav.includes('href="/settings/profile"'), "Settings opens from the account row");
   assert.equal([...nav.matchAll(/<a /g)].length, routes.length);
@@ -2242,7 +2244,7 @@ test("what floats above the page is opaque, so nothing under a menu shows throug
 });
 
 test("agents shown together are told apart by color: humagen's own and the seeded agents each take a hue of their own", () => {
-  const builtin = ["humagen-analyst", "humagen", "humagen-writer"];
+  const builtin = ["analyst", "humagen", "writer"];
   const seeded = ["helper", "lead", "intake", "triage"];
   const hues = [...builtin, ...seeded].map(hueOf);
   assert.equal(new Set(hues).size, hues.length, JSON.stringify(hues));

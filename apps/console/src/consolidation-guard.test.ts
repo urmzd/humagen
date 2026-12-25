@@ -143,7 +143,6 @@ test("a form's choice from a list is NativeSelect", () => {
     "Assignments.tsx": { n: 4, why: followUp },
     "FilesPage.tsx": { n: 1, why: followUp },
     "Governance.tsx": { n: 1, why: followUp },
-    "GitHubTab.tsx": { n: 1, why: "inline after its label text, for the same reason" },
   });
 });
 
@@ -198,6 +197,11 @@ test("yes or no to something proposed is one pair", () => {
       ) || file === "DecisionPair.tsx",
       `${file} says no by itself. Use DecisionPair from @humagen/web (DES-177).`,
     );
+    // A check and a cross say it too, by their names.
+    assert.ok(
+      !/label=\{`(?:Keep|Discard|Approve|Decline|Deny): /.test(text),
+      `${file} draws yes or no as icons. Use DecisionPair from @humagen/web (DES-177).`,
+    );
   }
 });
 
@@ -221,13 +225,13 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "lines that set facts apart with a dot",
     /^.*(?:content-\['·'\]|"·"|>·<| · ).*$/gm,
-    24,
+    22,
     "Use a gap (DES-002, DES-176).",
   );
   atMost(
     "buttons with a shape of their own",
     /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
-    148,
+    147,
     "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
   );
 });

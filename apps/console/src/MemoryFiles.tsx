@@ -752,7 +752,7 @@ export function MemoryFiles({
           <ul className="divide-y divide-border">
             {tree.proposals.map((p) => (
               <li key={p.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
-                <div className="min-w-0 flex-1 text-sm">
+                <div className="min-w-0 flex-1 basis-80 text-sm">
                   {p.message && <p className="break-words">{p.message}</p>}
                   <ul className="mt-1 flex flex-col gap-0.5 text-muted-foreground">
                     {p.changes.map((c) => (
@@ -768,20 +768,22 @@ export function MemoryFiles({
                   </p>
                 </div>
                 {tree.can_write && (
-                  <DecisionPair
-                    about={p.message || p.changes.map((c) => c.path).join(", ")}
-                    busy={busy}
-                    onDecline={() =>
-                      void change(() =>
-                        api.decideMemoryProposal({ scope, project, agent }, p.id, "discard"),
-                      )
-                    }
-                    onApprove={() =>
-                      void change(() =>
-                        api.decideMemoryProposal({ scope, project, agent }, p.id, "approve"),
-                      )
-                    }
-                  />
+                  <span className="ml-auto">
+                    <DecisionPair
+                      about={p.message || p.changes.map((c) => c.path).join(", ")}
+                      busy={busy}
+                      onDecline={() =>
+                        void change(() =>
+                          api.decideMemoryProposal({ scope, project, agent }, p.id, "discard"),
+                        )
+                      }
+                      onApprove={() =>
+                        void change(() =>
+                          api.decideMemoryProposal({ scope, project, agent }, p.id, "approve"),
+                        )
+                      }
+                    />
+                  </span>
                 )}
               </li>
             ))}

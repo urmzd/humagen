@@ -372,6 +372,13 @@ export const PanelLeftCloseIcon = icon(
   </>,
   "PanelLeftCloseIcon",
 );
+export const PanelRightIcon = icon(
+  <>
+    <rect x="3" y="3" width="18" height="18" rx="2" />
+    <path d="M15 3v18" />
+  </>,
+  "PanelRightIcon",
+);
 export const SettingsIcon = icon(
   <>
     <path d="m9 3-.6 2.4-2.1 1.2L4 6l-2 3 1.8 1.8v2.4L2 15l2 3 2.3-.6 2.1 1.2L9 21h6l.6-2.4 2.1-1.2L20 18l2-3-1.8-1.8v-2.4L22 9l-2-3-2.3.6-2.1-1.2L15 3Z" />
@@ -468,6 +475,14 @@ export const BringBackIcon = icon(
   "BringBackIcon",
 );
 export const RedirectIcon = icon(<path d="m15 4 5 5-5 5M20 9H9a5 5 0 0 0-5 5v6" />, "RedirectIcon");
+export const LightbulbIcon = icon(
+  <>
+    <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+    <path d="M9 18h6" />
+    <path d="M10 22h4" />
+  </>,
+  "LightbulbIcon",
+);
 export const WrenchIcon = icon(
   <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8l-3.8 3.8Z" />,
   "WrenchIcon",
@@ -486,6 +501,13 @@ export const DatabaseIcon = icon(
 export const PlugIcon = icon(
   <path d="M12 22v-5M8 3v5M16 3v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8" />,
   "PlugIcon",
+);
+export const MailIcon = icon(
+  <>
+    <rect x="2" y="4" width="20" height="16" rx="2" />
+    <path d="m22 7-10 6L2 7" />
+  </>,
+  "MailIcon",
 );
 export const NetworkIcon = icon(
   <>

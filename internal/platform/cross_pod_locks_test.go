@@ -217,7 +217,7 @@ func TestCallsThroughTwoReplicasKeepToTheFanOutAndTheBudget(t *testing.T) {
 // Review clicks on one alert through two replicas at once open one session
 // and start one recap.
 func TestReviewsOfOneAlertThroughTwoReplicasStartOneRecap(t *testing.T) {
-	a, b := replicaPair(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	a, b := replicaPair(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	field(t, a)
 	a.SeePerson(admin)
 	b.SeePerson(admin)

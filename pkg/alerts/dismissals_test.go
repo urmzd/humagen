@@ -20,7 +20,7 @@ func TestADismissalIsKeptPerKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		writer, analyst := "suggestion/agent.flagged/humagen-writer", "suggestion/agent.flagged/humagen-analyst"
+		writer, analyst := "suggestion/agent.flagged/writer", "suggestion/agent.flagged/analyst"
 		if err := e.KeepDismissal("acme", Dismissal{Key: writer, By: "ana", At: t0}); err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +117,7 @@ func TestDismissalsAreBoundedAndExpire(t *testing.T) {
 // dismissed it. Forgetting one that is not kept is no error.
 func TestForgettingADismissal(t *testing.T) {
 	e := NewEngine()
-	key := "suggestion/agent.flagged/humagen-writer"
+	key := "suggestion/agent.flagged/writer"
 	if err := e.KeepDismissal("acme", Dismissal{Key: key, By: "ana", At: t0}); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestForgettingADismissal(t *testing.T) {
 // is not dismissed, and forgetting there forgets nothing here.
 func TestDismissalsAreTheirTenantsAlone(t *testing.T) {
 	e := NewEngine()
-	key := "suggestion/agent.flagged/humagen-writer"
+	key := "suggestion/agent.flagged/writer"
 	if err := e.KeepDismissal("acme", Dismissal{Key: key, By: "ana", At: t0}); err != nil {
 		t.Fatal(err)
 	}
@@ -176,8 +176,8 @@ func TestDismissalsAreTheirTenantsAlone(t *testing.T) {
 // alert no longer open stays as it was resolved.
 func TestRestateChangesOnlyAnOpenAlert(t *testing.T) {
 	e := NewEngine()
-	key := "suggestion/agent.flagged/humagen-writer"
-	a, _, err := e.Raise("acme", key, Alert{Kind: Suggestion, Severity: Warning, Priority: Low, Title: "Humagen Writer: 1 flagged answer", Body: "Wrong 1", Who: []string{"ana"}, Action: "/agents/humagen-writer/evals", At: t0})
+	key := "suggestion/agent.flagged/writer"
+	a, _, err := e.Raise("acme", key, Alert{Kind: Suggestion, Severity: Warning, Priority: Low, Title: "Humagen Writer: 1 flagged answer", Body: "Wrong 1", Who: []string{"ana"}, Action: "/agents/writer/evals", At: t0})
 	if err != nil {
 		t.Fatal(err)
 	}

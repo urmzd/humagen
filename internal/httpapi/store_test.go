@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,10 +12,10 @@ import (
 	"github.com/urmzd/humagen/internal/platform"
 )
 
-// The store over HTTP: anyone who reads agents reads the store; installing
-// and removing take agents:write. A new workspace lists only the entry and
-// approval agents, an installed package's agents join the directory, and a
-// removed one's leave it while its history still reads.
+// Built-in over HTTP: anyone who reads agents reads what it holds; installing
+// and removing take agents:write. A new workspace lists no agents, the
+// installed ones join the directory, and removed ones leave it while their
+// history still reads.
 func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	admin := f.machine(t, "acme", everything...)
@@ -26,38 +27,38 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 		}
 		return out
 	}
-	if got := names(); len(got) != 3 || !got[platform.BuiltinEntry] || !got[platform.BuiltinApprover] || !got[platform.BuiltinHousekeeper] {
+	if got := names(); len(got) != 0 {
 		t.Fatalf("a new workspace lists %v", got)
 	}
 	store := want(t, f, reader, "GET", "/api/store/packages", "", http.StatusOK)["packages"].([]any)
-	if len(store) != 1 || store[0].(map[string]any)["installed"] != false || store[0].(map[string]any)["title"] != "Core" {
+	if len(store) != 1 || store[0].(map[string]any)["installed"] != false || store[0].(map[string]any)["title"] != "Built-in" {
 		t.Fatalf("store = %v", store)
 	}
 	// A reader sees what the code agent would be granted, before anyone installs it.
-	lead := store[0].(map[string]any)["agents"].([]any)[2].(map[string]any)
+	lead := store[0].(map[string]any)["agents"].([]any)[3].(map[string]any)
 	if lead["name"] != platform.BuiltinCoder || lead["model"] != "offline" || len(lead["tools"].([]any)) != 13+len(platform.WebTools()) ||
 		len(lead["connectors"].([]any)) != 1 || lead["connectors"].([]any)[0] != "github" || len(lead["tool_servers"].([]any)) != 0 ||
 		len(lead["access"].(map[string]any)["spawn"].([]any)) != 3 {
 		t.Fatalf("the code agent's listing = %v", lead)
 	}
 
-	want(t, f, reader, "POST", "/api/store/packages/core/install", "", http.StatusForbidden)
-	added := want(t, f, admin, "POST", "/api/store/packages/core/install", "", http.StatusOK)
-	if pkg := added["package"].(map[string]any); pkg["installed"] != true || len(added["added"].([]any)) != 7 {
+	want(t, f, reader, "POST", "/api/store/packages/built-in/install", "", http.StatusForbidden)
+	added := want(t, f, admin, "POST", "/api/store/packages/built-in/install", "", http.StatusOK)
+	if pkg := added["package"].(map[string]any); pkg["installed"] != true || len(added["added"].([]any)) != 10 {
 		t.Fatalf("install = %v", added)
 	}
 	if got := names(); !got[platform.BuiltinWriter] || !got[platform.BuiltinAnalyst] || len(got) != 10 {
 		t.Fatalf("after install the directory lists %v", got)
 	}
-	want(t, f, reader, "DELETE", "/api/store/packages/core", "", http.StatusForbidden)
-	removed := want(t, f, admin, "DELETE", "/api/store/packages/core", "", http.StatusOK)
-	if len(removed["retired"].([]any)) != 7 || removed["package"].(map[string]any)["installed"] != false {
+	want(t, f, reader, "DELETE", "/api/store/packages/built-in", "", http.StatusForbidden)
+	removed := want(t, f, admin, "DELETE", "/api/store/packages/built-in", "", http.StatusOK)
+	if len(removed["retired"].([]any)) != 10 || removed["package"].(map[string]any)["installed"] != false {
 		t.Fatalf("remove = %v", removed)
 	}
-	if got := names(); got[platform.BuiltinWriter] || len(got) != 3 {
+	if got := names(); len(got) != 0 {
 		t.Fatalf("after removal the directory lists %v", got)
 	}
-	want(t, f, admin, "POST", "/api/agents/humagen-writer/reset", `{"expected_rev":0}`, http.StatusNotFound)
+	want(t, f, admin, "POST", "/api/agents/writer/reset", `{"expected_rev":0}`, http.StatusNotFound)
 	if history, err := f.p.Agents.History(t.Context(), "acme", platform.BuiltinWriter); err != nil || len(history) == 0 {
 		t.Fatalf("history after removal: %v, %v", history, err)
 	}
@@ -84,14 +85,20 @@ func TestStoreReportsModelIssueBeforeInstall(t *testing.T) {
 	if !strings.Contains(issue, "structured output") {
 		t.Fatalf("issue %q", issue)
 	}
-	want(t, f, who, "POST", "/api/store/packages/core/install", "", http.StatusConflict)
+	const install = "/api/store/packages/built-in/install"
+	want(t, f, who, "POST", install+"?agent="+platform.BuiltinSkillRunner, "", http.StatusConflict)
+	// The rest go in without it.
+	added := want(t, f, who, "POST", install, "", http.StatusOK)["added"].([]any)
+	if len(added) == 0 || slices.Contains(added, any(platform.BuiltinSkillRunner)) {
+		t.Fatalf("installed %v", added)
+	}
 }
 
 func TestPrivateModelCapabilitiesBeforeStoreInstall(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true})
 	who := f.machine(t, "acme", everything...)
 	const provider = "/api/v1/model-providers/private"
-	const install = "/api/v1/store/packages/core/install"
+	const install = "/api/v1/store/packages/built-in/install?agent=skill-runner"
 	const setup = `{"kind":"openai","base_url":"http://localhost:8000/v1","model":"gpt-4.1-private"`
 	put := func(extra string, status int) map[string]any {
 		t.Helper()

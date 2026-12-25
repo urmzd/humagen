@@ -393,9 +393,17 @@ type Config struct {
 	ModelKinds ModelKinds
 	// ProtectedChat accepts the trusted chat registry for this deployment.
 	ProtectedChat *ProtectedChat
-	// ShipBuiltins gives every workspace the platform's agents, each on the
-	// model chain it ships with (BuiltinChain). The server sets it.
+	// ShipBuiltins offers every workspace the platform's agents, each on the
+	// model chain it ships with (BuiltinChain), to install as one package,
+	// Built-in (agent_store.go). The server sets it.
 	ShipBuiltins bool
+	// PreinstallBuiltins starts every workspace with the coordinator and the
+	// agents recommended with it (PartRecommended). Off, a workspace starts
+	// with no agents at all, and the person setting it up chooses its
+	// coordinator: the platform's, with the helpers they want, or an agent of
+	// their own. Either way a workspace keeps what it has, and one it removes
+	// stays removed.
+	PreinstallBuiltins bool
 	// TestBuiltinProvider and TestBuiltinModel ship the platform's agents on
 	// one model instead, such as the offline one a test scripts. For tests
 	// only: nothing in the server sets them.
@@ -465,6 +473,9 @@ type Platform struct {
 	// builtinsRead is when a read of each workspace's agents last made sure
 	// of its built-in agents (EnsureBuiltinsOnRead).
 	builtinsRead builtinChecks
+	// namesRead is which names each workspace has its renamed built-in
+	// agents under (builtin_names.go).
+	namesRead agentNamesRead
 	// systemTools is the registry's own tools and how its API operations
 	// reach the routes (systemtools.go).
 	systemTools systemRegistry
@@ -525,11 +536,12 @@ type Platform struct {
 	// each of its picks came to (entry.go).
 	entry entrySpawns
 	picks *state.Table[pickRecord]
-	// storeMu holds one store install or removal at a time, and storeNames
-	// is each store agent's package, worked out once (agent_store.go).
-	storeMu    sync.Mutex
-	storeOnce  sync.Once
-	storeNames map[string]storeListing
+	// storeMu holds one install or removal of the built-in agents at a time,
+	// and shipped is the names of those this server has, worked out once
+	// (agent_store.go).
+	storeMu   sync.Mutex
+	shipsOnce sync.Once
+	shipped   map[string]bool
 	// audiences is the latest audience of each surface root (surface_sessions.go).
 	audiences *state.Table[SessionAudience]
 	// contexts are get_context's resolvers by place scheme (context.go).
@@ -1538,8 +1550,8 @@ func (p *Platform) call(ctx context.Context, tenant, runID string, req call.Requ
 	if err != nil {
 		return runs.Run{}, fmt.Errorf("platform: caller's spec: %w", err)
 	}
-	// One of the store's agents the workspace has not installed is refused
-	// saying which package to install.
+	// One of the platform's agents the workspace has not installed is refused
+	// saying so.
 	if why := p.NotInstalled(ctx, tenant, req.Agent); why != "" {
 		return runs.Run{}, fmt.Errorf("%w: %s", ErrNotAvailable, why)
 	}
@@ -2098,7 +2110,7 @@ func (p *Platform) Run(ctx context.Context) error {
 			}
 		}
 	})
-	// A change to the inbox or the threads made on another process reaches
+	// A change to the inbox, the threads or a person's role made on another process reaches
 	// this process's watchers, and this process's reach theirs.
 	if r := p.cfg.Backends.Notices; r != nil {
 		report := func(what string) func(error) {
@@ -2108,6 +2120,7 @@ func (p *Platform) Run(ctx context.Context) error {
 		}
 		loop("inbox notices", func() error { return p.Inbox.Relay(ctx, r, report("inbox")) })
 		loop("threads notices", func() error { return p.Threads.Relay(ctx, r, report("threads")) })
+		loop("roles notices", func() error { return p.People.Relay(ctx, r, report("roles")) })
 	}
 	// A process's own share: what it holds in memory or on its own disk.
 	// Sandboxes are directories on this host.
@@ -2232,6 +2245,9 @@ func (p *Platform) Run(ctx context.Context) error {
 				}
 			}
 		},
+	}
+	if p.cfg.RequirePrimaryPerson {
+		singletons["invites"] = p.sweepInvites
 	}
 	if p.cfg.RequirePrimaryPerson && p.ConnectionAuth != nil {
 		singletons["credential offboarding"] = p.runCredentialOffboarding

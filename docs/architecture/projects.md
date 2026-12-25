@@ -264,6 +264,47 @@ project, channel and private-thread access. Later support for restricted
 Slack bindings requires its own audience and delivery design; it is outside
 this proposal.
 
+#### Channels and repositories with a project of their own
+
+Nothing asked outside Humagen is answered and forgotten. A message in a Slack
+channel or on a GitHub repository is always a session in a project, by this
+order (`filedOutside` in `internal/platform/places.go`):
+
+1. The project someone linked the place to, by a binding or a link rule.
+2. The project made for the place. The first message there makes it, under
+   the client's `home`, and every later one finds it.
+3. The client's `home`, once the project made for the place is archived.
+
+A client with no `home` gets a project of its own to hold them, so a
+workspace's top level does not fill with channels.
+
+`made_for` on the project names the place: `slack` with the team and channel,
+or `github` with the repository. One place has one such project, however many
+messages arrive at once (`EnsurePlace` in `pkg/projects/places.go`). Only the
+platform sets it, and a copy of the project does not carry it.
+
+| Place | Who is in its project |
+|---|---|
+| A public Slack channel | As open as a new team project, and never more open than the project above it |
+| A private channel, a group DM, or a channel shared with another company | The people Slack reports in it, kept to that list as it changes. Where Slack will not list them, whoever asks there |
+| A GitHub repository | As open as the project above it. Each session stays with the people who ask in it |
+
+What people change by hand stays: a title, a member they added, a role they
+raised or lowered, someone they took out. A channel that turns private closes
+its project. One that opens again opens it only while nobody changed its
+members. The project belongs to nobody who asked: the owners of the project
+above own it.
+
+A person who may not file in the client's `home` is refused before anything
+is made. Linking the place to another project takes effect with the next
+message that starts a session there. Sessions already started stay where they
+are, and so does the project made for the place. Moving a client's `home`
+does not move the projects already made under the old one.
+
+A [data guard](../guides/model-data-guard.md) policy cannot name a project
+that does not exist yet, so a made project is asked about under the project
+it was made in (`guardProject`).
+
 #### Inbox and mentions
 
 Thread-backed messages keep their thread identity, so both inbox pages and
@@ -665,9 +706,9 @@ drive tree `thread/<id>`. A thread that is not a session keeps none: nothing
 could list or remove them. They are
 read by whoever reads the conversation and kept, approved or removed by
 whoever may post in it, as a person (`GET`, `POST /api/v1/sessions/{id}/memory`,
-`POST /api/v1/sessions/{id}/memory/approve`, `DELETE
-/api/v1/sessions/{id}/memory/{note}`; the console's Details shows them in a
-Memory section). Every agent answering in the conversation is sent them,
+`POST /api/v1/sessions/{id}/memory/approve`, `PUT` and `DELETE
+/api/v1/sessions/{id}/memory/{note}`; the console's Memory window, opened from
+Details, decides on them and edits them, and adds none). Every agent answering in the conversation is sent them,
 the session's own and one a message mentions alike. When the workspace has a
 memory agent, it proposes what each turn settled, in a private session as in
 a shared one, unless the turn, or one before it on its branch, acted with a
@@ -1092,11 +1133,11 @@ agents.
 An agent's home controls who sees it. The following access rules also apply to agents without an execution scope.
 
 - **Workspace**: no home, or the root. Everyone sees it, and it answers
-  anywhere it is allowed. The built-ins are the workspace's: `humagen` (the
-  entry agent, which also builds agents) and `approver` in every workspace,
-  and, once a workspace installs them from the agent store, `humagen-writer`,
-  `humagen-analyst`, `humagen-coder`, `security-reviewer`,
-  `architect-reviewer`, `qa-reviewer` and `skill-runner` (Core).
+  anywhere it is allowed. The built-in agents a workspace adds are the
+  workspace's: `humagen` (the entry agent, which also builds agents),
+  `approver`, `housekeeper`, `writer`, `analyst`, `coder`,
+  `security-reviewer`, `architect-reviewer`, `qa-reviewer` and
+  `skill-runner`.
 - **Members of a project**: homed in a project. Its readers see it. Homed in
   a project everyone reads, it answers anywhere; homed in one kept to its
   members, it answers only where its readers alone read (that project and
@@ -1143,9 +1184,10 @@ change back. The spec says the same on Humagen's wrapper:
 
 ### The entry agent
 
-Every workspace has one entry agent, `humagen` unless the spec names another
-(`branding.entry_agent`), shipped with the platform's own agents on the same
-models (package `humagen/entry`). It is the agent people talk to the workspace
+A workspace's entry agent, the coordinator, is `humagen` unless the spec names
+another (`branding.entry_agent`). It is a built-in agent on the same models as
+the others, which setup adds; in a workspace without it, the first agent
+offered answers. It is the agent people talk to the workspace
 through: a console session started with no mention, where no named default
 answers, belongs to it. It answers each message there in one run, the
 response's root: it answers simple asks itself and brings specialists in with
@@ -1260,7 +1302,9 @@ on a server that ships no agents of its own, by the client's default). The
 chat service (`apps/chat`) posts each person's message to `POST /api/v1/sessions`
 with `surface` and `act_as`; only the client's own machine may, for a person
 of the client. The first message starts the root (201), filed where the
-Slack channel is bound, else in the client's home, and for a direct message in
+Slack channel is bound, else in
+[the channel's own project](#channels-and-repositories-with-a-project-of-their-own),
+and for a direct message in
 its sender's Personal project, private to them (`filedAt`); every later message
 in the thread lands in it (200), once however often it is sent. The coordinator answers in the root and calls the specialists a
 message mentions, subject to the client’s routing permissions.
@@ -1511,14 +1555,14 @@ the reader cannot see never reaches their stream.
 ### A recap is a scheduled agent
 
 Nothing recap-specific is stored. "Add Weekly Recap" on a project creates a
-schedule: a jittered Monday morning, `humagen-analyst` (installed with the
-Core package from the agent store, or any agent available there), the text "What changed in {title} since the last recap?",
+schedule: a jittered Monday morning, `analyst` (a built-in agent, or any agent
+available there), the text "What changed in {title} since the last recap?",
 `deliver: project`. It is a `cron` run: admitted, counted under every limit on
 the chain, never housekeeping. Its grounding:
 
 - the project's instructions and memory, through the context layers;
 - `project_changes(days <= 31)`, a built-in read tool granted to
-  `humagen-analyst` and to any agent an admin grants it. It reads only the run's
+  `analyst` and to any agent an admin grants it. It reads only the run's
   own project subtree:
   - runs (a `Summarize` filtered by project);
   - threads started and finished;
@@ -1919,7 +1963,7 @@ spec:
       - {name: summarize, description: Summarize a thread in five bullets., instructions: "Summarize the conversation so far in five bullets, newest last."}
     mention_kinds:                          # besides the built-in sme and skill
       - {kind: oncall, title: On call, resolves: role}
-    agents: {enable: [humagen-writer, humagen-analyst], default: "*"}  # the root's (phase 3); replaces baseline
+    agents: {enable: [writer, analyst], default: "*"}  # the root's (phase 3); replaces baseline
     members: [{who: "*", role: member}, {who: "role:comms", role: owner}]  # phase 2
     experts: [{who: "role:security", topics: [security]}]                # phase 2
     project_kinds: [{name: partner, title: Partner, like: account}]      # phase 2
@@ -1938,14 +1982,14 @@ spec:
         members: [{who: "*", role: viewer}, {who: "role:field-eng", role: member}, {who: "role:field-leads", role: owner}]
         agents: {enable: [field-helper], default: field-helper}  # phase 3: adds to what the root enables
         schedules:                         # phase 5: file-managed, filed here
-          - {name: field-recap, cron: "41 8 * * 1", agent: humagen-analyst, text: What changed in Field this week?, deliver: project}
+          - {name: field-recap, cron: "41 8 * * 1", agent: analyst, text: What changed in Field this week?, deliver: project}
       - name: Globex
         parent: Field                      # phase 1: a project in this file, or omitted for the root
         kind: account
         account: {customer: Globex Inc, external_id: "sf:0015g00000ABC"}
         members: [{who: "*", role: viewer}, {who: "okta|00u1ana", role: owner}]  # "*" required until phase 7
         experts: [{who: "okta|00u1ana", topics: [billing, renewals]}]
-        agents: {allow: [globex-helper, humagen-writer], default: globex-helper}  # narrows: field-helper stops here
+        agents: {allow: [globex-helper, writer], default: globex-helper}  # narrows: field-helper stops here
         channels:                          # phase 6
           - {name: renewals, purpose: Renewal work, default: globex-helper}
           - {name: general, slack: {client: file-slack, channel: C0123GLOBEX}}  # phase 8

@@ -1087,6 +1087,11 @@ func (s *Store) HandleFollowup(tenantName, id, mid string) (Message, error) {
 		if err != nil {
 			return err
 		}
+		if was.DeletedAt != nil {
+			// Its author deleted it while it was being carried out.
+			out, changed = was, false
+			return nil
+		}
 		if was.Followup == nil {
 			return fmt.Errorf("%w: message %s of %q is no follow-up", ErrInvalid, mid, id)
 		}

@@ -11,9 +11,11 @@ import (
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
+	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/drive"
 	"github.com/urmzd/humagen/pkg/memory"
+	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -62,7 +64,7 @@ func (p *Platform) MemoryActor(who auth.Principal) drive.Actor {
 			if !seer.MemoryOwner(memory.ConversationOwner(t.Thread)) {
 				return drive.Grant{}
 			}
-			change := p.mayChangeConversationNotes(who, t.Thread) == nil
+			change := p.MayChangeConversationNotes(who, t.Thread) == nil
 			return drive.Grant{Read: true, Propose: who.Can(auth.RunsWrite), Write: change, Approve: change}
 		}
 		return drive.Grant{}
@@ -157,7 +159,8 @@ func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 	// The agent's notes where the run is filed are its own to change (read
 	// only from a confined conversation); what it keeps across the workspace
 	// is read beside them.
-	own := drive.Agent(project, run.Agent)
+	notes := p.NotesAgent(run.Tenant, run.Agent)
+	own := drive.Agent(project, notes)
 	var mounts []drive.Mount
 	// An agent whose memory is turned off is given none of its own.
 	off := p.agentMemoryOff(run.Tenant, run.Agent)
@@ -165,8 +168,8 @@ func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 		mounts = append(mounts, drive.Mount{Tree: own, Dir: own.Mount(), ReadOnly: confined})
 	}
 	if project != "" && !off {
-		wide := drive.Agent("", run.Agent)
-		mounts = append(mounts, drive.Mount{Tree: wide, Dir: "project/memory/@workspace-agent/" + run.Agent, ReadOnly: true})
+		wide := drive.Agent("", notes)
+		mounts = append(mounts, drive.Mount{Tree: wide, Dir: "project/memory/@workspace-agent/" + notes, ReadOnly: true})
 	}
 	chain := tree.Chain(project)
 	for i, pr := range chain {
@@ -182,26 +185,46 @@ func (p *Platform) MemoryMounts(run runs.Run) []drive.Mount {
 		}
 		mounts = append(mounts, drive.Mount{Tree: tree, Dir: dir, ReadOnly: readOnly})
 	}
-	if person := personOf(run.Actor); scope != "session" && person != "" && p.personalMemoryReaches(run.Tenant, project, person) {
+	if person := personOf(run.Actor); scope != "session" && person != "" && p.personalMemoryReaches(run, project, person) {
 		mounts = append(mounts, drive.Mount{Tree: drive.Person(person), Dir: drive.Person(person).Mount()})
 	}
 	return mounts
 }
 
-// personalMemoryReaches is personalLayers' rule: a person's memory reaches
-// a run in their own project, or anywhere they chose.
-func (p *Platform) personalMemoryReaches(tenant, project, person string) bool {
-	pr, ok := p.Projects.Tree(tenant).Get(project)
-	return ok && pr.PersonalOwner == person || p.PreferencesOf(tenant, person).Personal.UsePersonalMemoryInProjects
+// personalMemoryReaches is the rule a turn's context follows: a person's
+// memory reaches a run in their own project, or anywhere they chose
+// (personalLayers), and only where they alone read the answer
+// (personalReaches). It is read when asked, so a conversation shared since
+// the run began no longer gives it.
+func (p *Platform) personalMemoryReaches(run runs.Run, project, person string) bool {
+	pr, ok := p.Projects.Tree(run.Tenant).Get(project)
+	if (!ok || pr.PersonalOwner != person) && !p.PreferencesOf(run.Tenant, person).Personal.UsePersonalMemoryInProjects {
+		return false
+	}
+	return p.personalReaches(run.Tenant, project, placeOfRun(run).Thread, person)
+}
+
+// memoryReadWithheld reports whether the read policy keeps memory out of a
+// run unless a person approves (turnContext's rule). Files cannot ask, so Ask
+// withholds them as Never does; memory_search is the way to ask.
+func (p *Platform) memoryReadWithheld(run runs.Run) bool {
+	level := p.actionDecision(run.Tenant, p.RunPlace(run.Tenant, run).Project, p.actingAgents(run.Tenant, run.ID, run.Agent), p.operationPerson(run), operations.ReadContext)
+	return level == operations.Ask || level == operations.Never || wire.Meta(run.Tag())[operations.MetaForceAsk] == "true"
 }
 
 // InstallMemory installs a run's memory into its instance's files. Content
-// comes from cache when it holds it.
+// comes from cache when it holds it. A note past its expiry is withheld, and
+// where the read policy withholds notes from the turn's context every file is:
+// the run may still write new ones, but sees and changes none it was not given.
 func (p *Platform) InstallMemory(ctx context.Context, run runs.Run, target drive.Target, cache drive.HostCache) ([]drive.Installed, error) {
 	who := p.runActor(run)
+	withheld, now := p.memoryReadWithheld(run), p.now()
+	keep := func(path string, data []byte) bool {
+		return !withheld && !memory.ExpiredFile(path, string(data), now)
+	}
 	var out []drive.Installed
 	for _, m := range p.MemoryMounts(run) {
-		in, err := p.Drive.Install(ctx, run.Tenant, who, m, target, cache)
+		in, err := p.Drive.InstallKept(ctx, run.Tenant, who, m, target, cache, keep)
 		if errors.Is(err, drive.ErrNotFound) {
 			continue
 		}
@@ -270,7 +293,11 @@ func (p *Platform) memorySearchTool(req runtime.Request) sdktypes.Tool {
 				dirs[m.Tree.Key()] = m.Dir
 				trees = append(trees, m.Tree)
 			}
-			hits, err := p.Drive.Search(ctx, run.Tenant, p.runActor(run), trees, arg(args, "query"), maxMemorySearchHits)
+			// A note past its expiry is not sent with a turn, nor found.
+			now := p.now()
+			hits, err := p.Drive.SearchKept(ctx, run.Tenant, p.runActor(run), trees, arg(args, "query"), maxMemorySearchHits, func(_ drive.Tree, path, text string) bool {
+				return !memory.ExpiredFile(path, text, now)
+			})
 			if err != nil {
 				return "", err
 			}

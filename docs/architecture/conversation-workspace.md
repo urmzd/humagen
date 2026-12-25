@@ -276,8 +276,9 @@ creator. A review the run submitted (`submit_review`) is kept as its JSON,
 addressable by file and line. A stored answer in the old review format is
 kept as its JSON too.
 
-Diffs use one component, `ChangeReview`: side by side on a wide screen and one
-column on a phone, with line comments that prepare a message. A file's
+Diffs use one component, `ChangeReview`: side by side where it has 760 pixels and
+one column in a pane or on a phone, with line comments that prepare a message
+(DES-193). A file's
 **Changes** compares its saved and edited state. An artifact's **Versions**
 offers **Compare** on each other text version, at
 `?artifact_tab=versions&compare=<id>`, older on the left. `ChangeReview` takes

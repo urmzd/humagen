@@ -29,13 +29,14 @@ import { globex, tree } from "./projects.fixtures.ts";
 import { ChannelPage, ChannelsTab, postedLine, ThreadRoom } from "./Room.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import type { ConversationView } from "./route.ts";
-import { HEADER_FOLD_PX } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { useThreadSelection } from "./selection.ts";
 
-/** The session's menu: its title, a button in the header's heading. */
+/** The session's menu, the header's last control. */
 function sessionMenu(): HTMLElement {
-  const el = document.querySelector<HTMLElement>('h1 button[aria-haspopup="menu"]');
+  const el = document.querySelector<HTMLElement>(
+    `header button[aria-label="${defaultCopy.sessionPanel.actions.label}"]`,
+  );
   if (!el) throw new Error("no session menu in the header");
   return el;
 }
@@ -327,101 +328,122 @@ test("My Computer turns the reader's computer on when it is opened", async () =>
   );
 });
 
-/** Draws the window this wide and, given a width, the session header that wide inside its padding. */
-function sized(width: number, header?: number) {
-  Object.defineProperty(globalThis.window, "innerWidth", {
-    value: width,
-    configurable: true,
-    writable: true,
-  });
-  const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
-    configurable: true,
-    get(this: HTMLElement) {
-      return header !== undefined && this.classList.contains("humagen-conversation-header")
-        ? header
-        : real?.get?.call(this);
-    },
-  });
-  return () => {
-    if (real) Object.defineProperty(HTMLElement.prototype, "clientWidth", real);
+/** Draws the window this wide, until the returned function puts it back. */
+function sized(width: number) {
+  const set = (value: number) =>
     Object.defineProperty(globalThis.window, "innerWidth", {
-      value: 1024,
+      value,
       configurable: true,
       writable: true,
     });
-  };
+  set(width);
+  return () => set(1024);
 }
 
-test("More Views holds the Workspace's Artifacts as the room opens them: folded, wide, and in the session's menu on a phone", async () => {
-  const panel = defaultCopy.sessionPanel;
-  const workspace = (tabs: string[], active: string): ConversationView => ({
-    panel: "workspace",
-    tabs,
-    active,
-  });
-  const onArtifacts = workspace(["files", "artifacts"], "artifacts");
-  const shown: ConversationView[] = [];
+test("the header is a title and two controls: Details opens and closes the pane, and the menu holds the rest", async () => {
+  const words = defaultCopy.sessionPanel.actions;
   const routes = { "GET /api/v1/marks": () => ({ archived: [], read: {}, tips: [] }) };
-  const views = () => screen.getByRole("group", { name: panel.views });
-  // 1024 wide with the sidebar open beside the pane: the header is narrower than it folds at.
-  let restore = sized(1024, HEADER_FOLD_PX - 40);
-  try {
-    for (const [view, held] of [
-      [onArtifacts, "artifacts"],
-      // One artifact opened from the list is still the Artifacts.
-      [workspace(["artifact:a1"], "artifact:a1"), "artifacts"],
-      // Any other tab of the Workspace is its Files.
-      [workspace(["artifacts", "files"], "files"), "files"],
-      [workspace(["scratchpads"], "scratchpads"), "files"],
-    ] as const) {
-      room(routes, page, { view, onView: (next) => shown.push(next) });
-      await waitFor(() => assert.equal(views().getAttribute("data-session-switcher"), "folded"));
-      const more = within(views()).getByRole("button", {
-        name: `${panel.more}: ${panel.view[held]}`,
-      });
-      fireEvent.click(more);
-      const menu = await screen.findByRole("menu", { name: panel.more });
-      const marked = within(menu)
-        .getAllByRole("menuitem")
-        .filter((row) => row.getAttribute("aria-current") === "true")
-        .map((row) => row.getAttribute("data-session-view"));
-      assert.deepEqual(marked, [held], String(view.active));
+  const shown: ConversationView[] = [];
+  const header = () => {
+    const el = document.querySelector<HTMLElement>("header.humagen-conversation-header");
+    assert.ok(el, "the session's header");
+    return within(el);
+  };
+  const details = () => header().getByRole("button", { name: defaultCopy.details.open(0) });
+  for (const width of [1280, 390]) {
+    const restore = sized(width);
+    try {
+      room(routes, page, { view: {}, onView: (next) => shown.push(next) });
+      await screen.findByRole("article", { name: "Message from Ana" });
+      const icons = header()
+        .getAllByRole("button")
+        .filter((button) => !button.closest("h1") && !button.textContent?.trim());
+      assert.deepEqual(
+        icons.map((button) => button.getAttribute("aria-label")),
+        [defaultCopy.details.open(0), words.label],
+        `${width} wide`,
+      );
+      assert.equal(details().getAttribute("aria-pressed"), "false");
+      fireEvent.click(details());
+      assert.equal(shown.at(-1)?.panel, "details");
+      fireEvent.click(sessionMenu());
+      const menu = await screen.findByRole("menu", { name: words.label });
+      const people = within(menu).getByRole("menuitem", { name: defaultCopy.conversation.people });
+      fireEvent.click(people);
+      assert.equal(shown.at(-1)?.panel, "people");
+      // What the pane can show is one press away too, first in the menu and in the strip's order.
+      const tab = defaultCopy.workbench.tab;
+      const kind = defaultCopy.workspace.pane.kind;
+      for (const [index, name, panel, bench] of [
+        [0, kind.files, "workspace", undefined],
+        [1, tab.changes, "details", "changes"],
+        [2, kind.artifacts, "workspace", undefined],
+      ] as const) {
+        fireEvent.click(sessionMenu());
+        const rows = within(await screen.findByRole("menu", { name: words.label })).queryAllByRole(
+          "menuitem",
+        );
+        const from = rows.findIndex((row) => row.textContent === kind.files);
+        assert.ok(from === (width === 390 ? 1 : 0), "only New comes before them, on a phone");
+        assert.equal(rows[from + index]?.textContent, name);
+        fireEvent.click(rows[from + index] as HTMLElement);
+        assert.equal(shown.at(-1)?.panel, panel, name);
+        assert.equal(shown.at(-1)?.bench, bench, name);
+      }
+    } finally {
       cleanup();
       net?.restore();
+      restore();
     }
-    restore();
-    // Wide, Files has a control of its own: not pressed on the Artifacts, which More Views
-    // holds, and pressing it turns the Workspace to its files.
-    restore = sized(1024);
-    room(routes, page, { view: onArtifacts, onView: (next) => shown.push(next) });
-    await waitFor(() => assert.equal(views().getAttribute("data-session-switcher"), "wide"));
-    const files = within(views()).getByRole("button", { name: panel.view.files });
-    assert.equal(files.getAttribute("aria-pressed"), "false");
-    assert.ok(
-      within(views()).getByRole("button", { name: `${panel.more}: ${panel.view.artifacts}` }),
-    );
-    shown.length = 0;
-    fireEvent.click(files);
-    assert.equal(shown.at(-1)?.panel, "workspace");
-    assert.equal(shown.at(-1)?.active, "files");
+  }
+});
+
+test("Details stands for the whole pane: pressed on any of its tabs, whichever part draws it, and pressing it closes", async () => {
+  const shown: ConversationView[] = [];
+  for (const view of [
+    { panel: "details" },
+    { panel: "details", bench: "changes" },
+    { panel: "workspace", tabs: ["artifacts"], active: "artifacts" },
+  ] satisfies ConversationView[]) {
+    room({}, page, { view, onView: (next) => shown.push(next) });
+    const details = await screen.findByRole("button", { name: defaultCopy.details.open(0) });
+    assert.equal(details.getAttribute("aria-pressed"), "true", view.bench ?? view.panel);
+    fireEvent.click(details);
+    assert.equal(shown.at(-1)?.panel, undefined, view.bench ?? view.panel);
     cleanup();
     net?.restore();
-    restore();
-    // On a phone the views are rows of the session's menu, and the Artifacts' row is marked.
-    restore = sized(390);
-    room(routes, page, { view: onArtifacts, onView: (next) => shown.push(next) });
-    fireEvent.click(await screen.findByRole("button", { name: panel.actions.label }));
-    const menu = await screen.findByRole("menu", { name: panel.actions.label });
-    const artifacts = within(menu).getByRole("menuitem", { name: panel.view.artifacts });
-    assert.equal(artifacts.getAttribute("aria-current"), "true");
-    assert.equal(
-      within(menu).getByRole("menuitem", { name: panel.view.files }).getAttribute("aria-current"),
-      null,
-    );
-  } finally {
-    restore();
   }
+});
+
+test("one strip crosses the pane's two parts: Artifacts is a step from Changes, and Details a step back", async () => {
+  const shown: ConversationView[] = [];
+  const tabs = () => screen.findByRole("tablist", { name: defaultCopy.workbench.tabs });
+  const labels = async () =>
+    within(await tabs())
+      .getAllByRole("tab")
+      .map((tab) => tab.getAttribute("data-pane-tab"));
+  room({}, page, {
+    view: { panel: "details", bench: "changes" },
+    onView: (next) => shown.push(next),
+  });
+  const before = await labels();
+  assert.deepEqual(before.slice(0, 4), ["details", "files", "changes", "artifacts"]);
+  fireEvent.click(
+    within(await tabs()).getByRole("tab", { name: defaultCopy.workspace.pane.kind.artifacts }),
+  );
+  const artifacts = shown.at(-1);
+  assert.equal(artifacts?.panel, "workspace");
+  assert.equal(artifacts?.active, "artifacts");
+  cleanup();
+  net?.restore();
+  room({}, page, { view: artifacts, onView: (next) => shown.push(next) });
+  // The same tabs in the same order, so nothing moves under the pointer.
+  assert.deepEqual(await labels(), before);
+  fireEvent.click(
+    within(await tabs()).getByRole("tab", { name: defaultCopy.workbench.tab.details }),
+  );
+  assert.equal(shown.at(-1)?.panel, "details");
+  assert.equal(shown.at(-1)?.bench, undefined);
 });
 
 test("a shared thread shows people by name and agents by theirs and where it is shared, with no line saying who answers and no Share", async () => {
@@ -671,6 +693,38 @@ test("a message posted while an agent worked says quietly what it did to that wo
     "",
   ]);
   assert.equal(words.followup.stopped("wrong repository"), "Stopped: wrong repository");
+});
+
+test("a message edited in Slack says so, and one deleted there leaves a line and no words", async () => {
+  const message = (id: string, by: string, more: Partial<ThreadTurn["message"]>): ThreadTurn => ({
+    kind: "message",
+    message: {
+      ...{ id, thread: page.thread.id, by, name: by === "ana" ? "Ana" : "Dana Scully" },
+      ...{ text: "", mentions: [], via: "app", at, ...more },
+    },
+  });
+  room(
+    {},
+    {
+      ...page,
+      turns: [
+        message("m-1", "ana", { deleted_at: at }),
+        message("m-2", "dana", { deleted_at: at }),
+        message("m-3", "dana", { text: "What is on my plate?" }),
+        message("m-4", "dana", { text: "Only this week", edited_at: at }),
+      ],
+    },
+  );
+  assert.ok(await screen.findByText(words.deletedByYou));
+  const gone = document.getElementById("message-m-2") as HTMLElement;
+  assert.ok(within(gone).getByText(words.deletedBy("Dana Scully")));
+  assert.equal(
+    within(gone).queryByRole("button", { name: defaultCopy.conversation.copyMessage }),
+    null,
+  );
+  // Said on a message that follows another of theirs too.
+  assert.equal(document.querySelectorAll("[data-edited]").length, 1);
+  assert.ok(within(document.getElementById("message-m-4") as HTMLElement).getByText(words.edited));
 });
 
 test("message dates reveal the exact local date, time and timezone on hover, focus and tap", async () => {
@@ -2171,10 +2225,11 @@ test("a thread started in Slack says so, and so does each message posted there; 
         onChanged={() => {}}
       />,
     );
-    // The header's first icon links back to the Slack thread it started in; its meta line names it.
-    const back = await screen.findByRole("link", { name: defaultCopy.trace.place.openIn("Slack") });
+    // One mark after the title links back to the Slack thread it started in, and names it.
+    const back = await screen.findByRole("link", {
+      name: new RegExp(`^${defaultCopy.trace.place.openIn("Slack")}: Slack thread`),
+    });
     assert.match(back.getAttribute("href") ?? "", /C0123GLOBEX/);
-    assert.match(screen.getByTestId("session-place").textContent ?? "", /Slack thread/);
     assert.equal(
       screen.getAllByText(words.fromSlack).length,
       1,
@@ -2320,19 +2375,17 @@ test("a session from a GitHub pull request or issue says so with GitHub's mark, 
         />,
       );
       const back = await screen.findByRole("link", {
-        name: defaultCopy.trace.place.openIn("GitHub"),
+        name: new RegExp(`^${defaultCopy.trace.place.openIn("GitHub")}: ${c.label}`),
       });
       assert.equal(back.getAttribute("href"), c.url);
-      assert.equal(brandOf(back), "github", "the header's first icon is GitHub's mark");
+      assert.equal(brandOf(back), "github", "the mark after the title is GitHub's");
       assert.equal(
-        screen.queryByRole("link", { name: defaultCopy.trace.place.openIn("Slack") }),
+        screen.queryByRole("link", {
+          name: new RegExp(defaultCopy.trace.place.openIn("Slack")),
+        }),
         null,
         "a GitHub session offers no way to open it in Slack",
       );
-      const place = screen.getByTestId("session-place");
-      assert.match(place.textContent ?? "", new RegExp(c.label));
-      assert.doesNotMatch(place.textContent ?? "", /Slack/);
-      assert.equal(brandOf(place), "github", "the meta line names it by GitHub's mark");
       cleanup();
       net.restore();
       net = undefined;
@@ -3809,7 +3862,7 @@ test("Share says who the platform did not add, and why, beside who was told", as
   );
   assert.equal(
     note.textContent,
-    "Shared. @dana was told in their inbox. @eve can't see this project, so wasn't added.",
+    "Shared. @dana was notified. @eve can't see this project, so wasn't added.",
   );
   assert.ok(!screen.queryByText(/they were not added/), "the server's words are not shown");
 });

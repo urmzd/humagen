@@ -263,6 +263,9 @@ type Project struct {
 	Initiative bool   `json:"initiative,omitempty"`
 	// Fork records lineage and gates unpublished multi-store copies.
 	Fork *ForkOrigin `json:"fork,omitempty"`
+	// MadeFor is the outside place the project was made for, when it was
+	// made for one (EnsurePlace). Only the server sets it.
+	MadeFor *MadeFor `json:"made_for,omitempty"`
 	// Managed is ManagedFile when the platform file declares the project.
 	Managed string `json:"managed,omitempty"`
 	// FileOwns is the fields the platform file sets.
@@ -283,6 +286,10 @@ func (p Project) clone() Project {
 	if p.Fork != nil {
 		cp := *p.Fork
 		p.Fork = &cp
+	}
+	if p.MadeFor != nil {
+		m := p.MadeFor.clone()
+		p.MadeFor = &m
 	}
 	if p.Account != nil {
 		a := *p.Account
@@ -394,6 +401,14 @@ func (p Project) validate() error {
 	}
 	if p.Fork != nil && (p.Fork.Operation == "" || p.Fork.By == "" || p.Fork.At.IsZero() || p.Fork.Source == p.Name || !ValidName(p.Fork.Source)) {
 		return fmt.Errorf("%w: invalid project fork lineage", ErrInvalid)
+	}
+	if p.MadeFor != nil {
+		if p.IsRoot() || p.PersonalOwner != "" {
+			return fmt.Errorf("%w: neither the workspace nor a personal project is made for a place", ErrInvalid)
+		}
+		if err := p.MadeFor.validate(); err != nil {
+			return err
+		}
 	}
 	chars := utf8.RuneCountInString
 	switch {

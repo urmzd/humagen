@@ -89,7 +89,7 @@ func TestSlackSessionUsesLinkOnFirstMessage(t *testing.T) {
 	input := func(channel string) platform.SessionInput {
 		return withAudience(slackSession(channel, "1700000000.000100", "", "<@UAPP> what changed?"), platform.ChannelPublic)
 	}
-	for channel, project := range map[string]string{"C01TEAM": "Field", "C01RENEW": "Field", "C01OTHER": "Initech"} {
+	for channel, project := range map[string]string{"C01TEAM": "Field", "C01RENEW": "Field", "C01OTHER": "slack-c01other"} {
 		got, started, err := p.StartSurfaceSession(t.Context(), machine, input(channel))
 		if err != nil || !started || got.Project != project {
 			t.Fatalf("%s: project %q, want %q: %v", channel, got.Project, project, err)

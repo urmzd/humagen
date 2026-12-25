@@ -7,11 +7,11 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 )
 
-// The housekeeper ships beside the approval agent, in humagen/system, on
-// the small models sessions are named with, at low effort, with no tools,
+// The housekeeper ships beside the approval agent, in the one
+// package, on the small models sessions are named with, at low effort, with no tools,
 // and takes no messages of its own.
 func TestTheHousekeeperShipsBesideTheApprovalAgent(t *testing.T) {
-	p, err := New(Config{Workspace: t.TempDir(), ShipBuiltins: true})
+	p, err := New(Config{Workspace: t.TempDir(), PreinstallBuiltins: true, ShipBuiltins: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestTheHousekeeperShipsBesideTheApprovalAgent(t *testing.T) {
 		t.Fatalf("housekeeper at %d, approver at %d", i, j)
 	}
 	h, a := specs[i], specs[j]
-	if h.Package == nil || a.Package == nil || h.Package.Name != "humagen/system" || *h.Package != *a.Package {
+	if h.Package == nil || a.Package == nil || h.Package.Name != BuiltinPackage || a.Package.Name != BuiltinPackage {
 		t.Fatalf("housekeeper's package %+v, approver's %+v", h.Package, a.Package)
 	}
 	chain := append([]wire.ModelRef{{Provider: h.Provider, Model: h.Model}}, h.Fallbacks...)
@@ -34,21 +34,18 @@ func TestTheHousekeeperShipsBesideTheApprovalAgent(t *testing.T) {
 	if len(h.Tools) != 0 || len(h.Access.Spawn) != 0 || !h.TaggedOnly || h.Effort != "low" || h.SystemPrompt == "" {
 		t.Fatalf("housekeeper = %+v", h)
 	}
-	if optional(h) {
-		t.Fatal("the housekeeper is offered in the store; every workspace has it")
-	}
 }
 
-// Adding the housekeeper leaves the entry agent's package as it was: its
-// version is its own spec's hash, so no workspace's entry agent is revised
-// for it. A deliberate change to the entry agent's spec changes these.
+// Each agent's version is its own spec's hash, so a release that changes
+// another agent revises no workspace's entry agent. A deliberate change to
+// the entry agent's spec changes these.
 func TestTheEntryAgentsPackageIsUnchanged(t *testing.T) {
 	for _, c := range []struct {
 		cfg  Config
 		want string
 	}{
-		{Config{Workspace: t.TempDir(), ShipBuiltins: true}, "sha256:539b4d6a08fc8b440a99876e1f592483d241df2a8361ff5923101186680bf767"},
-		{Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"}, "sha256:41050ad379a7c61128efc06a580f64f5b980e7f084e038a5a6eac4901b410878"},
+		{Config{Workspace: t.TempDir(), PreinstallBuiltins: true, ShipBuiltins: true}, "sha256:8c07711192b7fdb89d3b788cf2e8789d004f8d6809878939a8294401a39912ef"},
+		{Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"}, "sha256:c8c3f0dd5aca418d4f132e161c61fdb53ffcfb5ccd5a117b1f4b953e0130d6dc"},
 	} {
 		p, err := New(c.cfg)
 		if err != nil {
@@ -57,8 +54,8 @@ func TestTheEntryAgentsPackageIsUnchanged(t *testing.T) {
 		specs := p.builtinSpecs()
 		_ = p.Close()
 		entry := specs[len(specs)-1]
-		if entry.Name != BuiltinEntry || entry.Package == nil || entry.Package.Name != "humagen/entry" || entry.Package.Version != c.want {
-			t.Fatalf("the entry agent's package = %+v, want version %s", entry.Package, c.want)
+		if entry.Name != BuiltinEntry || entry.Package == nil || entry.Package.Name != BuiltinPackage || entry.Package.Version != c.want {
+			t.Errorf("the entry agent's package = %+v, want version %s", entry.Package, c.want)
 		}
 	}
 }
@@ -73,7 +70,7 @@ func TestAWorkspacesOwnHousekeeperKeepsItsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := New(Config{Backends: Backends{Agents: store}, Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := New(Config{Backends: Backends{Agents: store}, Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}

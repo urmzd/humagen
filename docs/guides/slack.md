@@ -55,6 +55,11 @@ In Slack, open a direct message with the app, or invite it to a channel with
 to open a question form or `/agent <question>` to ask directly. Both start
 a thread in that channel.
 
+Every thread is a session you can open in Humagen. The first message in a
+channel makes a project for that channel. To keep a channel's sessions in a
+project you already have, open the project and add the channel under
+**External references**.
+
 ## Say who is who
 
 Out of the box the app answers nobody: anyone who can message it (a new

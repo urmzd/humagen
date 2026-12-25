@@ -136,7 +136,7 @@ func TestBuiltinColorsSurviveRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		old, err := before.Assign("a", []string{"humagen-analyst", "humagen-writer", "humagen", "helper"})
+		old, err := before.Assign("a", []string{"analyst", "writer", "humagen", "helper"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,11 +145,11 @@ func TestBuiltinColorsSurviveRestart(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Reopening the store preserves the reserved colors.
-		current, err := after.Assign("a", []string{"humagen-analyst", "humagen-writer", "humagen", "helper"})
+		current, err := after.Assign("a", []string{"analyst", "writer", "humagen", "helper"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for now, was := range map[string]string{"humagen-analyst": "humagen-analyst", "humagen-writer": "humagen-writer", "humagen": "humagen"} {
+		for now, was := range map[string]string{"analyst": "analyst", "writer": "writer", "humagen": "humagen"} {
 			if current[now] != old[was] {
 				t.Fatalf("%s changed color", now)
 			}

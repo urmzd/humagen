@@ -162,6 +162,28 @@ async function startFixtureSession(
   throw new Error(`Fixture ${first.id} did not reach ${status}`);
 }
 
+/** Run the two legacy tool journals as their writer, without a coordinator replaying its calls. */
+export async function seedWriterSessions(call: Call) {
+  const agent = "native-writer";
+  return withSpecialists(call, [agent], async () => {
+    const briefing = await startFixtureSession(
+      call,
+      { agent, project: "Launch", text: "Create the native launch briefing." },
+      "done",
+    );
+    // Keep the scratchpad exercise independent of Launch's indexed supplier documents.
+    const timeline = await startFixtureSession(
+      call,
+      {
+        agent,
+        text: "Write the multi-step plan in the scratchpad. Keep the November 12 launch date. Read the draft back, check who owns the briefing and add the missing owner before Monday's review.",
+      },
+      "done",
+    );
+    return { nativeThread: briefing.thread.id, timelineThread: timeline.id };
+  });
+}
+
 /** Real session, run, approval, alert and file APIs, backed by the existing local model. */
 export async function seedSessionFixtures(call: Call): Promise<SessionFixtures> {
   const specialists = [

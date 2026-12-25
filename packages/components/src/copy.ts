@@ -140,10 +140,10 @@ export const defaultCopy = {
     },
     follow: (what: string) => `App default (${what})`,
     noAgent: "No agent",
-    /** Automatic review is on, and the store agent that reviews is not installed. */
-    notInstalled: (agent: string) => `@${agent} not installed`,
-    /** Opens its package in the Store, where Install adds it. */
-    install: (pkg: string) => `Open ${pkg} in the Store`,
+    /** Automatic review is on, and the agent that reviews is not in the workspace. */
+    notInstalled: (agent: string) => `@${agent} not added`,
+    /** Opens Built-in, where Add adds it. */
+    install: "Open Built-in",
     readable: "Readable",
     ownRuns: "Own runs only",
     preview: {
@@ -247,8 +247,7 @@ export const defaultCopy = {
     sections: "Review sections",
     changes: "Changes",
     findings: "Findings",
-    files: "Changed files",
-    noPatch: "GitHub did not provide a text patch for this file.",
+    noFiles: "This pull request changes no files.",
     ci: "CI status",
     noCI: "No workflow runs reported for this head.",
     noFindings: "No findings pinned to this pull request.",
@@ -282,7 +281,7 @@ export const defaultCopy = {
     thisWeek: "This week",
     untitled: "Untitled conversation",
     empty: "Nothing matches these filters.",
-    emptyHint: "Start a conversation, or add agents from the Store, under Agents.",
+    emptyHint: "Start a conversation, or add agents from Built-in, under Agents.",
     loading: "Loading…",
     more: "Show More",
   },
@@ -697,59 +696,56 @@ export const defaultCopy = {
       failed: "Needs Attention",
     },
   },
+  /** The Built-in page: the platform's own agents, each added and removed by itself. */
   agentStore: {
-    title: "Store",
-    search: "Search the Store",
-    searchAmong: (n: number) => `Find among ${n} ${n === 1 ? "item" : "items"}`,
-    /** What an item is: one agent, or a team of agents installed together. */
-    kindFilter: "Kind",
-    kinds: { all: "All", agent: "Agents", team: "Teams" },
-    kindTag: (agents: number) => (agents === 1 ? "Agent" : `Team of ${agents} agents`),
-    noMatch: (query: string) =>
-      query ? `Nothing in the Store matches “${query}”` : "Nothing in the Store of this kind",
-    showAll: "Show All",
-    /** A system by its name alone, in "Connect GitHub". */
-    surface: (surface: string) =>
-      ({ github: "GitHub", slack: "Slack" })[surface] ??
-      surface.charAt(0).toUpperCase() + surface.slice(1),
-    installed: "Installed",
-    install: "Install",
-    restore: "Add Missing",
-    installing: "Installing…",
+    title: "Built-in",
+    lede: "Agents that come with the platform. The workspace has only the ones you add.",
+    /** The list's groups, in their order: what each agent is for in a workspace. */
+    parts: {
+      coordinator: {
+        title: "Coordinator",
+        hint: "The one to start with. It answers when nobody is named and brings in the others.",
+      },
+      recommended: {
+        title: "Recommended",
+        hint: "They keep the workspace healthy: approvals, upkeep and fixing what breaks.",
+      },
+      optional: { title: "Optional", hint: "Add these when there is work for them." },
+    },
+    count: (have: number, all: number) => `${have} of ${all} added`,
+    added: "Added",
+    add: "Add",
+    addAll: "Add All",
+    adding: "Adding…",
     remove: "Remove",
     removing: "Removing…",
-    failed: "The store could not be read. Reload to try again.",
-    empty: "Nothing in the Store yet",
-    version: (version: string) => `Version ${version.replace(/^sha256:/, "").slice(0, 7)}`,
-    missing: (names: string[]) => `Missing: ${names.join(", ")}.`,
-    taken: (names: string[]) =>
-      `${names.join(", ")} ${names.length === 1 ? "is the name of one of your agents" : "are names of your agents"}. Rename ${names.length === 1 ? "it" : "them"} to install.`,
-    customized: (names: string[]) =>
-      `${names.join(", ")} ${names.length === 1 ? "has" : "have"} changes made in this workspace.`,
-    removeQuestion: (title: string, customized: string[]) =>
-      `Remove ${title}? Its agents are retired; their history stays.${customized.length ? ` Changes to ${customized.join(", ")} stay in ${customized.length === 1 ? "its" : "their"} history too.` : ""}`,
-    installedNote: (names: string[]) => `Added ${names.join(", ")}.`,
-    removedNote: (names: string[]) => `Retired ${names.join(", ")}. Their history stays.`,
-    uses: "What each agent is granted",
+    /** What the buttons do, for one who hears them: "Add Writer". */
+    addNamed: (agent: string) => `Add ${agent}`,
+    removeNamed: (agent: string) => `Remove ${agent}`,
+    failed: "The built-in agents could not be read. Reload to try again.",
+    empty: "This server has no built-in agents",
+    taken: "One of your agents or people has this name. Rename it to add this one.",
+    changed: "Changed Here",
+    nameTaken: "Name Taken",
+    noModel: "Needs a Model",
+    removeQuestion: (agent: string, customized: boolean) =>
+      `Remove ${agent}? ${customized ? "Its history and your changes stay" : "Its history stays"}, and you can add it again.`,
+    addedNote: (names: string[]) => `Added ${names.join(", ")}.`,
+    removedNote: (names: string[]) => `Removed ${names.join(", ")}. Their history stays.`,
+    /** The agents one agent calls, which are added with it. */
+    brings: (names: string[]) => `Comes with ${names.join(", ")}`,
+    details: "Model and tools",
+    runsOn: "Runs on",
+    tools: "May use",
+    noTools: "No tools",
     needs: "Needs",
     modelName: (provider: string, model: string) => `${provider} / ${model}`,
+    /** A model and the ones tried after it, in order. */
+    modelChain: (names: string[]) => names.join(", then "),
     connector: (surface: string) =>
       ({ github: "GitHub connection", slack: "Slack connection" })[surface] ??
       `${surface} connection`,
     toolServer: (name: string) => `${name} tool server`,
-    // The catalog and a package's own page.
-    notFound: (name: string) => `The store has no package named ${name}.`,
-    /** A package some of whose agents the workspace has, by choice or from before it held them. */
-    some: (have: number, all: number) => `${have} of ${all} agents`,
-    changed: "Changed Here",
-    nameTaken: "Name Taken",
-    agentCount: (n: number) => `${n} ${n === 1 ? "agent" : "agents"}`,
-    agents: "Agents",
-    runsOn: "Runs on",
-    // One line for a model and the ones tried after it, in order.
-    modelChain: (names: string[]) => names.join(", then "),
-    everyAgentTools: "Every agent may use",
-    callsNamed: (names: string[]) => `Hands work to ${names.map((n) => `@${n}`).join(", ")}`,
   },
   agentSetup: {
     title: "New Agent",
@@ -884,9 +880,9 @@ export const defaultCopy = {
       specialist: "Specialist",
       roles: {
         approver: "Approval",
-        "humagen-writer": "Writing",
-        "humagen-analyst": "Analysis",
-        "humagen-coder": "Code",
+        writer: "Writing",
+        analyst: "Analysis",
+        coder: "Code",
         "code-reviewer": "Code review",
         "security-reviewer": "Security review",
         "architect-reviewer": "Architecture review",
@@ -934,7 +930,7 @@ export const defaultCopy = {
   /** The reader's own views of their notifications, and what they do to one or many. */
   inboxViews: {
     label: "Views",
-    inbox: "Inbox",
+    inbox: "Current",
     unread: "Unread",
     hidden: "Hidden",
     done: "Done",
@@ -1402,7 +1398,7 @@ export const defaultCopy = {
     artifacts: "Artifacts",
     skills: "Skills",
     knowledge: "Knowledge",
-    store: "Store",
+    store: "Built-in",
     memory: "Memory",
     needsYou: "Needs You",
     agents: "Agents",
@@ -1418,7 +1414,8 @@ export const defaultCopy = {
     audit: "Audit",
     connections: "Connected Accounts",
     profile: "Profile",
-    notifications: "Notifications",
+    /** Their settings; the place itself is `inbox`, below. */
+    notifications: "Notification Settings",
     privacy: "Privacy",
     personalAgents: "Personal Agents",
     search: "Search",
@@ -1430,7 +1427,7 @@ export const defaultCopy = {
      */
     sessions: "Sessions",
     /** What waits on the reader: alerts, approvals and updates, as its tabs. */
-    inbox: "Inbox",
+    inbox: "Notifications",
     alerts: "Alerts",
     /** The phone's tab bar, and a place in it with something waiting. */
     places: "Places",
@@ -2909,7 +2906,7 @@ export const defaultCopy = {
       follows: (agent: string) => `Follows the workspace, whose default is ${agent}.`,
       followsEntry: (agent: string) => `The workspace names no default, so ${agent} answers.`,
       nobody:
-        "Nobody answers a message that names no agent: the workspace's default is not one this app may reach.",
+        "Nobody answers a message that names no agent: the workspace has no default this app may reach.",
       /** The entry agent takes a chat first wherever the app may reach it. */
       entryFirst: (entry: string, agent: string) =>
         `${entry} takes each chat first and calls ${agent} when it fits. To have ${agent} answer directly, limit this app to it.`,
@@ -3041,6 +3038,24 @@ export const defaultCopy = {
     dismiss: "Dismiss Notification",
     settings: "Notification Settings",
     alertRules: "Alert Rules",
+    /** The panel beside the sessions, for a look between two things. */
+    panel: {
+      show: "Show",
+      all: "All",
+      unread: (n: number) => `Unread ${n > 99 ? "99+" : n}`,
+      more: "More notification actions",
+      openAll: "See All Notifications",
+      close: "Close Notifications",
+      earlier: "Show Earlier",
+      failedHint: "They are tried again when something changes.",
+      /** What a notification asks for, or came to, in a word. */
+      approve: "Needs approval",
+      answer: "Needs an answer",
+      review: "Needs review",
+      failed: "Failed",
+      answered: "Answered",
+      done: "Done",
+    },
     openSource: {
       thread: "Open Conversation",
       artifact: "Open Artifact",
@@ -3339,7 +3354,7 @@ export const defaultCopy = {
       "Email uses your event preferences, digest schedule and quiet hours. Open Humagen to read the updates.",
     email: "Email",
     deliveryUnavailable:
-      "Email delivery is not configured. Console notifications use the choices below; your inbox history stays available.",
+      "Email delivery is not configured. Console notifications use the choices below; your notification history stays available.",
     lastAgentUse: "Last Agent Access",
     grantedScopes: "Granted Scopes",
     scopesUnknown: "Not Reported by This Connection",
@@ -3570,7 +3585,7 @@ export const defaultCopy = {
         `On, ${agent} is sent these notes in each conversation, and new ones are proposed after a turn.`,
       offHint: "Off, the notes are kept but not sent, and nothing new is proposed.",
       writer: "Written by",
-      writerHint: "Proposes notes after each turn. Each one waits for a person to keep it.",
+      writerHint: "Proposes notes after each turn. Each one waits for a person to approve it.",
       noWriter: "No agent",
       changeWriter: "Change",
       deleteAll: "Delete all memory",
@@ -3579,7 +3594,7 @@ export const defaultCopy = {
     personal: {
       remember: "Remember things about you",
       rememberHint:
-        "Humagen proposes notes from your private conversations. Each one waits for you to keep it.",
+        "Humagen proposes notes from your private conversations. Each one waits for you to approve it.",
       summary: "What Humagen remembers",
       summaryHint: (n: number, updated: string) =>
         n === 0 ? "Nothing yet." : `${n} ${n === 1 ? "note" : "notes"}, updated ${updated}`,
@@ -3605,6 +3620,111 @@ export const defaultCopy = {
     },
     close: "Close",
     deleted: "Memory deleted.",
+  },
+  /** A window that lists what is kept beside the chosen one, whole (DES-187). */
+  listWindow: {
+    close: "Close",
+    /** A phone's way back to the list, by the window's title. */
+    back: (title: string) => `Back to ${title}`,
+    edit: "Edit",
+    remove: "Delete",
+    save: "Save",
+    saving: "Saving",
+    cancel: "Cancel",
+    count: (n: number, limit: number) => `${n.toLocaleString()} / ${limit.toLocaleString()}`,
+    saveFailed: "That could not be saved. Try again.",
+    removeFailed: "That could not be deleted. Try again.",
+  },
+  /** Memory in that window, from a session's Details and a project's page. */
+  memoryWindow: {
+    title: "Memory",
+    sessionHint: "What is kept for this session, its project, its agents and you.",
+    projectHint: "What is kept for the sessions in this project.",
+    workspaceHint: "What is kept for every session in the workspace.",
+    /** The groups of the list, a place each. */
+    session: "This session",
+    /** What an agent keeps for one project alone: "Writer in Launch". */
+    inProject: (agent: string, project: string) => `${agent} in ${project}`,
+    personal: "You",
+    personalOnly: "Only you see this",
+    used: "Used in this session",
+    empty: "Nothing kept yet.",
+    failed: (places: string) => `Memory could not be read for ${places}.`,
+    retry: "Try Again",
+    add: "Add Memory",
+    /** The one being written. */
+    fresh: "New memory",
+    waits: (where: string) => `${where} reviews it before it is used`,
+    field: "Memory",
+    /** What a memory is, over its words. */
+    kind: {
+      decision: "Decision",
+      fact: "Fact",
+      preference: "Preference",
+      person: "Person",
+      risk: "Risk",
+    },
+    /** Over a proposal to change or to forget a kept one. */
+    change: "Change a memory",
+    wouldForget: "Forget a memory",
+    /** Read out before the two sides of a change; red and green say it to the eye. */
+    was: "Was",
+    now: "Now",
+    review: "Review",
+    proposed: "Proposed",
+    proposedAt: (ago: string) => `Proposed ${ago}`,
+    savedAt: (ago: string, by?: string) => (by ? `Saved ${ago} by ${by}` : `Saved ${ago}`),
+    from: "From",
+    expires: (when: string) => `Expires ${when}`,
+    /** Which agents are sent a memory, by the place that keeps it. */
+    reach: {
+      session: "Every agent in this session",
+      project: (title: string) => `Every session in ${title}`,
+      workspace: "Every session in the workspace",
+      agent: (agent: string) => `${agent}, in every session`,
+      agentIn: (agent: string, project: string) => `${agent}, in ${project}`,
+      agentOff: (agent: string) => `Not sent while ${agent}’s memory is off`,
+      you: "Agents answering you, where nobody else reads the answer",
+      youNotHere: "Agents answering you outside projects",
+    },
+    history: "History",
+    event: { added: "Added", proposed: "Proposed", approved: "Approved", changed: "Changed" },
+    by: (name: string) => `by ${name}`,
+    deleteAsk: "Delete this memory?",
+    changeFailed: "That change was not kept. Try again.",
+    read: "Read in this session",
+    wrote: "Written in this session",
+    usedOnly: "Only its name is recorded here.",
+    settings: "Memory Settings",
+  },
+  /** Instructions in the same window. */
+  instructionsWindow: {
+    title: "Instructions",
+    sessionHint: "What agents in this session are told before they start.",
+    projectHint: "What agents in this project are told before they start.",
+    workspaceHint: "What every agent in the workspace is told before it starts.",
+    /** The groups of the list. */
+    projects: "Workspace and project",
+    agents: "Agents",
+    /** How the reader asked agents to brief them (Settings, Profile). */
+    personal: "Personal",
+    you: "You",
+    toYou: "Agents answering you, where nobody else reads the answer",
+    repository: "From the repository",
+    none: "None",
+    noneYet: "No instructions yet.",
+    add: "Add Instructions",
+    field: "Instructions",
+    everywhere: "Every session in the workspace",
+    inProject: (project: string) => `Every session in ${project}`,
+    byAgent: (agent: string) => `Wherever ${agent} answers`,
+    revision: (n: number) => `Revision ${n}`,
+    builtin: "Built in",
+    /** For an agent whose page asks something more before a change is used. */
+    editOnPage: "Edit on Its Page",
+    fromFile: "Set in a file",
+    readBy: (agent: string) => `Read by ${agent}`,
+    empty: "No instructions yet.",
   },
   memoryLibrary: {
     chains: "Memory Chains",
@@ -4226,7 +4346,7 @@ export const defaultCopy = {
   decline: "Decline",
   approveAll: (n: number) => `Approve All (${n})`,
   moreOptions: "More options",
-  inbox: "Inbox",
+  inbox: "Notifications",
   /** A page's menu of its other actions, beside its one primary action. */
   more: "More",
   /** The second step of an action that cannot be undone. */
@@ -4300,8 +4420,8 @@ export const defaultCopy = {
   budgetBody: (used: string, limit: string, period?: string, needs?: string) =>
     `${used} of ${limit} used${period ? ` this ${period}` : ""}.${needs ? ` This run needs ${needs} more.` : ""}`,
   noPermission: "You can read this, but you don't have permission to act on it.",
-  inboxActionUnavailable: "This inbox item is unavailable in Slack. Open your Humagen inbox.",
-  inboxActionFailed: "The inbox item could not be updated. Try again.",
+  inboxActionUnavailable: "This item is unavailable in Slack. Open Notifications in Humagen.",
+  inboxActionFailed: "The item could not be updated. Try again.",
   openConnections: "Open Connections",
   openAlerts: "Open Alerts",
   connectionSettingsHint: "Open Settings → Connections in Humagen.",
@@ -4319,6 +4439,21 @@ export const defaultCopy = {
     soon: "You’re signed in. A workspace admin needs to grant you access.",
     signOut: "Sign Out",
     signIn: "Sign In",
+    /** After Sign Out, on the sign-in card. */
+    signedOut: "You’re signed out.",
+    /** The same, for someone who may still be signed in to the provider that let them in. */
+    signedOutHere: (provider = "your identity provider") =>
+      `You’re signed out. On a shared computer, sign out of ${provider} too.`,
+    /** The browser is signed out, and the server still holds the session. */
+    sessionKept:
+      "This browser is signed out, but the server could not end the session. It ends within 24 hours.",
+    /** Sign Out did not reach the server. */
+    signOutFailed:
+      "Sign-out did not finish, so you may still be signed in here. Check your connection, then try again.",
+    /** Beside the way to sign in this browser chose last. */
+    lastUsed: "Last used",
+    /** Each way to sign in, when the server offers several. */
+    continueWith: (provider: string) => `Continue with ${provider}`,
     /** In place of the console when the server cannot be reached, with a way to try again. */
     unreachable: "The platform is not reachable. Check your connection, then try again.",
     tryAgain: "Try Again",
@@ -4328,10 +4463,60 @@ export const defaultCopy = {
       expired: "This sign-in took too long and expired. Sign in again.",
       refused: "Your identity provider did not sign you in.",
       unverified: "This sign-in could not be verified. Sign in again.",
+      outsider: "That account may not sign in here. Use another, or ask an admin.",
       tailnet: "Open this page from your own device on the tailnet.",
       iap: "Open this page at its own address, where Google signs you in.",
       unavailable: "Sign-in is unavailable right now. Try again in a moment.",
       unknown: "This sign-in did not finish. Sign in again.",
+    },
+  },
+  /** The page an invite's link opens, in place of the console (DES-195). */
+  join: {
+    /** The one line: the workspace and the role. */
+    offer: (workspace: string, role: string) => `Join ${workspace} with the ${role} role.`,
+    action: "Join",
+    /** The step that proves the invited address, when the sign-in does not carry it. */
+    sent: (address: string) => `Enter the code we sent to ${address}.`,
+    code: "Code",
+    again: "Send Another Code",
+    /** The invite cannot be used: used, cancelled, replaced or expired, which is not said. */
+    over: "This invite no longer works. Ask an admin for a new one.",
+    /** They hold a role already. */
+    held: "You already have a role here.",
+    open: "Open Workspace",
+    /** They cannot prove the address, or had a role taken away. */
+    waiting:
+      "We could not confirm this invite is yours. A workspace admin needs to grant you access.",
+    /** The page was opened without the rest of its link, as after a proxy's own sign-in page. */
+    lost: "Open the link in your invite again.",
+    failed: "The invite could not be read. Try again.",
+    joinFailed: "You could not join. Try again.",
+  },
+  /** Settings > Profile: the ways a person signs in, when the server offers several. */
+  signInMethods: {
+    title: "Sign-in methods",
+    current: "You are signed in with it now",
+    add: "Add",
+    addNamed: (provider: string) => `Add ${provider}`,
+    remove: "Remove",
+    removeNamed: (provider: string) => `Remove ${provider}`,
+    /** Why Add is off, for a person who came in another way. */
+    needsMain: (main: string) => `Sign in with ${main} to add it`,
+    unread: "Your sign-in methods could not be read.",
+    addFailed: "That sign-in could not be added.",
+    removeFailed: "That sign-in could not be removed.",
+    /** Why one was not added, by the reason the server gives. */
+    problems: {
+      refused: "The provider did not sign you in, so nothing was added.",
+      unverified: "That sign-in could not be verified, so nothing was added.",
+      stale:
+        "Google did not verify a fresh sign-in. Sign out of Google in this browser. Then choose Add and sign in to the same Google account.",
+      outsider: "That account may not sign in here. Use another, or ask an admin.",
+      taken: "That account signs in somebody else here, or you added another one.",
+      elsewhere: "Your session ended before the sign-in was added. Add it again.",
+      account: "You signed in as somebody else, so nothing was added.",
+      unavailable: "Sign-in is unavailable right now. Try again in a moment.",
+      unknown: "That sign-in was not added. Try again.",
     },
   },
   /** A page of the console whose code could not be read, as after an update or without a network. */
@@ -4389,7 +4574,7 @@ export const defaultCopy = {
      * files and mentions (its unread count stays on its tab), and the rules.
      */
     tabs: {
-      label: "Inbox sections",
+      label: "Notification sections",
       open: "Alerts",
       approvals: "Approvals",
       updates: "Updates",
@@ -4460,7 +4645,8 @@ export const defaultCopy = {
      * shown on its row and opened under it. A suggestion only; it settles nothing.
      */
     triage: {
-      label: "Suggested triage",
+      /** The panel a row opens: the facts, then the suggestion. */
+      label: "Alert details",
       /** An alert's chevron: its suggested triage, and on a phone its actions. */
       more: (title: string) => `More about ${title}`,
       severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
@@ -4471,8 +4657,10 @@ export const defaultCopy = {
       pending: (agent: string) =>
         `${agent} is looking at it. The rules' suggestion shows until then.`,
       cause: "Probable cause",
-      next: "Next step",
+      next: "Suggested next step",
       related: "Related alerts",
+      /** Why these are listed: how the rules find them, and what a triage agent picks from. */
+      relatedWhy: "Same agent, 7 days before",
       /** The workspace setting that chooses the triage agent. */
       setting: "Triage agent",
       settingDescription:
@@ -4480,11 +4668,62 @@ export const defaultCopy = {
       none: "None, the rules suggest",
       /** Sets the alert's priority to the one the triage's severity suggests. */
       usePriority: "Use This Priority",
-      /** Says the triage is wrong; an agent's waits in its Evals review. */
-      notRight: "Not Right",
+      /** Says the triage is wrong; an agent's waits in its Evals review. It names what it is about, since the alert's own actions are near. */
+      notRight: "Mark Suggestion Wrong",
+      /** Describes that button: what it leaves alone. */
+      notRightHint: "Rates the suggestion only. The alert stays as it is.",
       applied: (priority: string) => `Its priority is in use: ${priority}.`,
-      wrong: "Marked not right.",
+      wrong: "Marked wrong",
       judgeFailed: "That could not be saved. Try again.",
+    },
+    /**
+     * What an alert's row opens, as a card: what happened in a few words, one
+     * thing to do about it, and its facts. What is not known is said, never
+     * guessed.
+     */
+    detail: {
+      where: "Details",
+      session: "Session",
+      /** The session's link where its name could not be read. */
+      openSession: "Open session",
+      run: "Run",
+      copyRun: "Copy run ID",
+      project: "Project",
+      id: "Alert",
+      /** The last tool the run called, which is as near to a stage as its record comes. */
+      lastStep: "Last step",
+      stepFailed: "Failed",
+      noStep: "None",
+      stepsGone: "Not recorded",
+      tries: (n: number) => `${n} tries`,
+      reading: "Reading the run",
+      runUnread: "The run could not be read.",
+      runNone: "No run recorded.",
+      /** Why a run failed, as a headline. The error's own words go under it only where they say more. */
+      causes: {
+        no_model_provider: "No model provider",
+        credential: "Key refused",
+        provider_credential: "Model key refused",
+        budget: "Spending limit reached",
+        rate_limited: "Service busy",
+        provider_rate_limited: "Model provider busy",
+        permission_denied: "Permission denied",
+        timeout: "Ran out of time",
+        unavailable: "Service did not answer",
+        failed_steps: "Several steps failed",
+        max_iterations: "Ran out of steps",
+        output_limit: "Answer too long",
+        undeliverable: "Answer not delivered",
+        max_attempts: "Failed on every try",
+        unknown: "Stopped on an error",
+        data_guard: "Held by the data guard",
+        provider_error: "Model provider error",
+        provider_timeout: "Model did not answer",
+        sandbox: "Sandbox failed",
+        checkout: "Repository checkout failed",
+        refused_tool: "Tool call refused",
+        missing_connection: "Connection missing",
+      },
     },
   },
   /** A text file attached to a message, shown as a card that opens it. */
@@ -4640,7 +4879,7 @@ export const defaultCopy = {
     withdrawnBy: (who: string) => `Withdrawn by ${who}`,
     mute: "Mute Project",
     unmute: "Unmute Project",
-    muted: "Muted. Its announcements stay out of your inbox and stay in the project's.",
+    muted: "Muted. Its announcements stay out of your notifications and stay in the project.",
     /** Beside Mute Project, when the change could not be saved, or the preferences it is saved with could not be read. */
     muteFailed: "Could not mute. Try again.",
     unmuteFailed: "Could not unmute. Try again.",
@@ -4961,7 +5200,8 @@ export const defaultCopy = {
       "Sent to every agent answering here and below, after the instructions of the projects above.",
     noInstructions: "No instructions of its own.",
     saveInstructions: "Save Instructions",
-    proposeHint: "Your note is a proposal. The project's owners keep or discard it in their inbox.",
+    proposeHint:
+      "Your note is a proposal. The project's owners keep or discard it in their notifications.",
     members: "Members",
     ownersAbove: "Owners from above",
     /** The project above that an owner entry is on, when it is the workspace. */
@@ -5428,20 +5668,22 @@ export const defaultCopy = {
       failed: "The provider could not be saved. Try again.",
     },
     agents: {
-      title: "Core pack",
-      hint: "Agents anyone here can ask to write, analyze, code and review.",
-      installed: "Installed",
-      install: "Install Core",
-      /** An older workspace, or one that retired some, has part of Core. */
-      addMissing: "Add Missing Agents",
-      notAdded: "Not added",
-      installing: "Installing…",
-      /** The agents one of Core's agents calls, on its row. */
-      brings: (names: string[]) => `With ${names.join(", ")}`,
-      /** What each of Core's agents is granted, folded under the list. */
-      grants: "Tools each agent is granted",
-      tools: (tools: string[]) => (tools.length ? tools.join(", ") : "No tools"),
-      failed: "Core could not be installed. Try again.",
+      title: "Coordinator",
+      hint: "One agent answers, and helps you set up everything else.",
+      /** The built-in coordinator, with the helpers chosen beside it. */
+      recommended: "Recommended",
+      recommendedHint: "They keep the workspace healthy and fix what breaks.",
+      optional: "Optional",
+      optionalHint: "The coordinator can add these later, when there is work for them.",
+      setUp: "Set Up Coordinator",
+      settingUp: "Setting Up…",
+      /** Starts from a blank agent in place of the built-in one. */
+      own: "Make My Own Instead",
+      /** What answers once the step is done. */
+      coordinates: (name: string) => `${name} coordinates`,
+      ownAnswers: "Your own agents answer",
+      more: "Open Built-in",
+      failed: "The agents could not be added. Try again.",
     },
     spend: {
       title: "Spend limit",
@@ -5854,9 +6096,9 @@ export const defaultCopy = {
     /** Home's suggestions, as a list. */
     suggestions: "Suggested prompts",
     /**
-     * The + menu's starters into the entry agent, which every workspace has:
-     * each writes its words in the chat bar (RFC 0019). Core's and Review's
-     * starters follow once the Store package is installed.
+     * The + menu's starters into the coordinator, where the workspace has it:
+     * each writes its words in the chat bar (RFC 0019). The other built-in
+     * agents' starters follow once each is added.
      */
     starters: {
       build: { label: "Build an Agent", text: "Build an agent that " },
@@ -5943,8 +6185,62 @@ export const defaultCopy = {
       roles.length
         ? roles.map((r) => r.charAt(0).toUpperCase() + r.slice(1)).join(", ")
         : "No role",
-    /** Under the list: why no role can be changed here. */
+    /** Under the list, for an admin of a server that keeps no roles of its own: why none can be changed here. */
     rolesSet: "The server's configuration sets each role.",
+    /** Giving a role, changing it and taking it away, on a person's row (DES-194). */
+    give: {
+      /** The picker's name, and what it says while the person has no role. */
+      label: (name: string) => `Role for ${name}`,
+      none: "Give Role",
+      /** The choice that takes the role away. */
+      remove: "No role",
+      /** Beside a role the server's configuration gives, which nobody changes here. */
+      fixed: "Set by the server",
+      /** What just happened, with Undo beside it. */
+      done: (name: string, role?: string) =>
+        role ? `${name} now has the ${role} role.` : `${name}'s role was removed.`,
+      failed: "The role could not be changed. Try again.",
+      /** Asked before an admin changes the role they were given themselves. */
+      own: "Change your own role? Only another admin can give it back.",
+      ownAction: "Change",
+    },
+    /** Inviting someone by email address, and the invites nobody has used yet (DES-195). */
+    invite: {
+      action: "Invite",
+      title: "Invite someone",
+      address: "Email address",
+      role: "Role",
+      send: "Send Invite",
+      /** The same, where the server sends no email. */
+      create: "Create Link",
+      cancel: "Cancel",
+      done: "Done",
+      /** Under the fields, before it is sent. */
+      terms: "The link works once, for 7 days.",
+      /** The server's own sign-in settings keep the address out. */
+      blocked: (domain: string) =>
+        `This server signs in ${domain} accounts only, so this person may be refused.`,
+      failed: "The invite could not be sent. Try again.",
+      sent: (address: string) => `Invite sent to ${address}.`,
+      /** The link, for the admin to pass on when it was not emailed. */
+      link: "Invite link",
+      copy: "Copy Link",
+      copied: "Copied",
+      copyFailed: "Could not copy. Select the link and copy it.",
+      linkFor: (address: string) =>
+        `This link was not emailed. Send it to ${address} yourself. It is shown only now.`,
+      /** The list, and what a row says and does. */
+      open: "Open invites",
+      expires: (when: string) => `Expires ${when}`,
+      unread: "The open invites could not be read.",
+      resend: "Send Again",
+      renew: "New Link",
+      withdraw: "Cancel Invite",
+      /** Asked first: the link cannot be made to work again. */
+      ask: "Cancel this invite? Its link stops working.",
+      cancelled: (address: string) => `The invite to ${address} was cancelled.`,
+      changeFailed: "The invite could not be changed. Try again.",
+    },
     /** The reader's own name, changed in place on their row. */
     editName: "Edit Your Name",
     yourName: "Your name",
@@ -6140,6 +6436,8 @@ export const defaultCopy = {
       failed: "Failed",
     } as Record<string, string>,
     working: "Working",
+    /** Its run waits on the person it works for. */
+    needsYou: "Needs you",
     every: (every: string) => `Every ${every}`,
     checks: (runs: number) => (runs === 1 ? "1 check" : `${runs} checks`),
     turns: (runs: number, limit: number) => `Turn ${runs} of ${limit}`,
@@ -6187,7 +6485,7 @@ export const defaultCopy = {
               : "",
     deliverNone: "Keep in the conversation",
     /** A new schedule is the reader's own; an existing one goes to whoever created it. */
-    deliverInbox: (mine: boolean) => (mine ? "Send to my inbox" : "Send to its creator's inbox"),
+    deliverInbox: (mine: boolean) => (mine ? "Notify me" : "Notify its creator"),
     deliverProject: "Post to the project",
     addWeeklyRecap: "Add Weekly Recap",
     recapText: (title: string) => `What changed in ${title} since the last recap?`,
@@ -6242,7 +6540,7 @@ export const defaultCopy = {
       postsHere: "In this Slack channel, only when something fires",
       postsSlack: (channel: string) => `In Slack channel ${channel}, only when something fires`,
       postsGitHub: (issue: string) => `On ${issue}, only when something fires`,
-      postsInbox: "To your inbox, only when something fires",
+      postsInbox: "To your notifications, only when something fires",
       postsNowhere: "Nowhere: each answer stays in its own session",
     },
   },
@@ -6327,7 +6625,7 @@ export const defaultCopy = {
             ? "Warning alert"
             : "Alert"
         : "Inbox",
-    moreWaiting: (n: number) => `${n} more in the inbox`,
+    moreWaiting: (n: number) => `${n} more in Notifications`,
     /** An inbox item above normal, said in words before when it came. A normal one says nothing. */
     urgency: { critical: "Urgent", warning: "Warning" } as Partial<Record<string, string>>,
     whatsNew: "What's new",
@@ -6339,8 +6637,8 @@ export const defaultCopy = {
     seeAll: "See All",
     /** A box on Home before what it lists has been read. */
     loading: "Loading",
-    needsFailed: "What needs you could not be loaded. It is all in the inbox.",
-    newsFailed: "What's new could not be loaded. It is all in the inbox.",
+    needsFailed: "What needs you could not be loaded. It is all in Notifications.",
+    newsFailed: "What's new could not be loaded. It is all in Notifications.",
     /** Home for a person with nothing waiting and nothing new: what Home is for. */
     banner: {
       failed: "The announcement could not be updated. Try again.",
@@ -6681,9 +6979,6 @@ export const defaultCopy = {
         addLabel: "Add Instructions",
         editLabel: "Edit Instructions",
         viewLabel: "View Instructions",
-        /** Under the editor: "120 / 4,000". */
-        count: (n: number) => `${n.toLocaleString()} / 4,000`,
-        failed: "The instructions could not be saved. Try again.",
       },
       context: {
         title: "Context",
@@ -6708,25 +7003,14 @@ export const defaultCopy = {
       },
       memory: {
         title: "Memory",
-        /** The card: "3 notes, 1 waiting". */
-        summary: (notes: number, waiting: number) =>
-          [
-            `${notes} ${notes === 1 ? "note" : "notes"}`,
-            ...(waiting > 0 ? [`${waiting} waiting`] : []),
-          ].join(", "),
+        /** The row: "3 kept, 1 waiting". */
+        summary: (kept: number, waiting: number) =>
+          [`${kept} kept`, ...(waiting > 0 ? [`${waiting} waiting`] : [])].join(", "),
         view: "View",
         viewLabel: "View Memory",
-        /** The row's action while there are no notes yet. */
+        /** The row's action while nothing is kept yet. */
         addRow: "Add",
         addLabel: "Add Memory",
-        none: "No notes",
-        waiting: "Waiting for approval",
-        kept: "Notes",
-        forget: "Forget",
-        forgetLabel: (text: string) => `Forget note: ${text}`,
-        note: "New note",
-        add: "Add Note",
-        failed: "The notes could not be changed. Try again.",
       },
       scheduled: {
         title: "Scheduled",
@@ -6776,6 +7060,12 @@ export const defaultCopy = {
         /** One link on the card: "#C0123 via Acme Slack". */
         via: (channel: string, client: string) => `#${channel} via ${client}`,
         removeLabel: (channel: string) => `Remove #${channel}`,
+        /** The place a project was made for, by the first message there: "#releases in Slack". */
+        madeFor: (name: string, provider: "slack" | "github") =>
+          `${name} ${provider === "github" ? "on GitHub" : "in Slack"}`,
+        /** Under it: how it got here, and how it leaves. */
+        madeHint:
+          "Linked automatically. To keep its new sessions somewhere else, link it to another project.",
         failed: "The Slack channel could not be linked. Try again.",
         removeFailed: "The Slack channel could not be removed. Try again.",
       },
@@ -6995,40 +7285,36 @@ export const defaultCopy = {
     },
   },
   sessionPanel: {
-    /** The header's view controls. */
-    views: "Session views",
-    more: "More Views",
+    /** The session's one menu, in its header (DES-188). */
     actions: {
       label: "Session actions",
+      name: "Session name",
       start: "New Session",
       pin: "Pin",
       unpin: "Unpin",
+      rename: "Rename",
+      move: "Move to Project…",
+      archive: "Archive",
+      unarchive: "Unarchive",
+      remove: "Delete",
+      failed: "The session could not be updated.",
       copyId: "Copy Session ID",
       copiedId: "Session ID copied",
       copyFailed: "Could not copy the session ID",
       manageEnvironments: "Manage Environments",
     },
-    view: {
-      details: "Details",
-      computers: "My Computer",
-      changes: "Changes",
-      files: "Files",
-      artifacts: "Artifacts",
-      background: "Background Tasks",
-    },
-    /** Environment. */
-    sandbox: "Sandbox",
+    /** Environment: the row that says where the session runs, and whether that is a sandbox. */
     sandboxState: {
-      isolated: "Isolated",
-      host: "On this server",
-      none: "Not started",
+      isolated: "Sandbox",
+      host: "Not sandboxed",
+      none: "Sandbox",
       unreachable: "Unreachable",
       loading: "Checking",
     },
-    sandboxHint: {
-      none: "Starts when a tool needs it",
-      unreachable: "Could not be reached",
-    },
+    /** What the row is named where there is no sandbox, and so no image. */
+    thisServer: "This server",
+    /** In the row, opened: no run has started the sandbox yet. */
+    sandboxStarts: "It starts when a tool needs it.",
     retry: "Try Again",
     openTerminal: "Open Session Commands",
     files: "Files",
@@ -7042,9 +7328,7 @@ export const defaultCopy = {
     context: "Context",
     contextPercent: (percent: number) => `${percent}% used`,
     contextOf: (used: string, window: string) => `${used} / ${window}`,
-    contextNone: "Not reported",
     repositoryGuidance: {
-      title: "Repository guidance",
       ref: (repository: string, ref: string) => `${repository} @ ${ref}`,
       source: "Repository file",
       cut: "Cut",
@@ -7081,7 +7365,7 @@ export const defaultCopy = {
     /** The working files shared by the session, and their size. */
     workingFiles: "Working files",
     bytes: (bytes: string) => `${bytes} bytes`,
-    /** The Sandbox row opened: how this session's tools are isolated. */
+    /** The Environment row opened: how this session's tools are isolated. */
     isolation: {
       isolated:
         "Each run gets its own sandbox instance. Session files can carry over between runs.",
@@ -7091,14 +7375,8 @@ export const defaultCopy = {
     },
     /** Memory: what this session keeps for every agent answering in it. */
     memory: "Memory",
-    memoryEmpty: "Nothing kept yet",
-    memoryPlaceholder: "Add a note",
-    memoryAdd: "Add",
-    memoryProposed: "Proposed",
+    memoryToReview: (n: number) => `${n} to review`,
     memoryRemove: "Remove",
-    memoryFailed: "Memory could not be read.",
-    memorySaveFailed: "That change was not kept. Try again.",
-    memoryCount: (n: number) => `${n} kept`,
     /** Over the usage each agent reported for itself. */
     contextByAgent: "Each agent’s own calls",
     /** Connectors. */
@@ -7275,6 +7553,11 @@ export const defaultCopy = {
     reconnecting: "Connection lost. Reconnecting…",
     ended: "This session ended.",
     elsewhere: "Open in another window.",
+    /** Its image has a terminal and no display (computers_image). */
+    noDisplay: "This computer has no browser or desktop",
+    noDisplayHint:
+      "Its terminal and files work. An admin can choose an environment with a browser.",
+    openTerminal: "Open Terminal",
     reconnect: "Reconnect",
     reopen: "Open Again",
     here: "Use Here",
@@ -7292,9 +7575,8 @@ export const defaultCopy = {
    * (docs/architecture/workbench.md).
    */
   workbench: {
-    tabs: "Workbench",
+    tabs: "Session pane",
     coordination: {
-      title: "Who coordinates",
       default: "Workspace default",
       hint: "Gathers context for untagged requests and calls the specialists it needs.",
       specialists: "Specialist threads",
@@ -7314,6 +7596,19 @@ export const defaultCopy = {
       computers: "My Computer",
       terminal: "Session Commands",
       changes: "Changes",
+      new: "New Tab",
+    },
+    /** New Tab: a search over what the session has, over a list of what the pane can show. */
+    newTab: {
+      search: "Search files, artifacts and tools",
+      open: "Open",
+      artifacts: "Artifacts",
+      pulls: "Pull requests",
+      files: "Files",
+      pull: (repo: string, number: number) => `${repo} #${number}`,
+      more: (count: number) => `${count} more. Type to narrow the list.`,
+      none: (query: string) => `Nothing here matches “${query}”.`,
+      filesFailed: "The session's files could not be read. Everything else is listed.",
     },
     expand: "Expand Workbench",
     collapse: "Show Conversation",
@@ -7501,8 +7796,6 @@ export const defaultCopy = {
     list: "Files this session changed",
     state: { added: "Added", changed: "Changed", removed: "Removed" },
     by: (agent: string) => `by ${agent}`,
-    linesAdded: (count: number) => `${count} ${count === 1 ? "line" : "lines"} added`,
-    linesRemoved: (count: number) => `${count} ${count === 1 ? "line" : "lines"} removed`,
     conflict: "A run's change to this file was not copied back.",
     partial: "Older runs are not listed.",
     compare: "Compare",
@@ -7516,14 +7809,6 @@ export const defaultCopy = {
     compareAnyway: "Compare Anyway",
     unreadable: "This file could not be read.",
     diffFor: (path: string) => `Changes to ${path}`,
-    oldLine: "Old line",
-    newLine: "New line",
-    change: "Change",
-    text: "Text",
-    lineAdded: "Added",
-    lineRemoved: "Removed",
-    fold: (count: number) => `${count} unchanged ${count === 1 ? "line" : "lines"}`,
-    more: "Show More Lines",
     truncated: "The comparison is cut here.",
     edit: "Edit File",
     /** A file with no text to compare: its preview in the Workspace pane, and the file itself. */
@@ -7563,6 +7848,19 @@ export const defaultCopy = {
     stopAll: "Stop",
     stopAllLabel: "Stop everything running in this session",
     stopAllHint: "Stop everything running in this session",
+    /** The same Stop where it is known what runs: who, then how much background work. */
+    stopAllOf: (agents: readonly string[], tasks: number) => {
+      const named = agents.length > 3 ? agents.slice(0, 2) : agents;
+      const parts = [
+        ...named,
+        ...(agents.length > named.length ? [`${agents.length - named.length} more agents`] : []),
+        ...(tasks > 0 ? [tasks === 1 ? "1 background task" : `${tasks} background tasks`] : []),
+      ];
+      const what =
+        parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+      const all = "Stop everything running in this session";
+      return what ? `${all}: ${what}` : all;
+    },
     stoppingAll: "Stopping everything in this session",
     stopAllFailed: "Some of the work could not be stopped. Try Stop again.",
     /** One running item's own Stop: an agent, a call to another agent, a step or background work. */
@@ -7631,6 +7929,15 @@ export const defaultCopy = {
     working: "Jump to latest, answer in progress",
     /** Something arrived out of view and has not been seen. */
     unseen: "Jump to latest, new content",
+    /** What several agents and people said out of view: who, what, and which way. */
+    from: (who: string) => `New from ${who}`,
+    failed: (who: string) => `${who} failed`,
+    needs: (who: string, more: number) =>
+      more > 0 ? `${who} needs you, ${more} more new` : `${who} needs you`,
+    many: (n: number, failed: number) =>
+      failed > 0 ? `${n} new messages, ${failed} failed` : `${n} new messages`,
+    above: "Go up to it",
+    below: "Go down to it",
   },
   /**
    * Supervising work from where it is listed: Stop on a session's row and on
@@ -7829,7 +8136,7 @@ export const defaultCopy = {
     noThreads: "No threads here yet. Start one below.",
     /** Under a room or a channel, for a viewer of its project. */
     viewerOnly:
-      "You can view this project. Its members post here; you answer what you're asked from your inbox.",
+      "You can view this project. Its members post here; you answer what you're asked from Notifications.",
     moreThreads: "See More",
     /** Where a thread is, in its meta line: "Shared in Globex › #renewals". */
     sharedIn: (project: string, channel: string) => `Shared in ${project} › #${channel}`,
@@ -7882,6 +8189,11 @@ export const defaultCopy = {
     inSlack: "Also in Slack",
     /** A message posted in Slack, beside when it was posted. */
     fromSlack: "From Slack",
+    /** Beside a message its author edited in Slack after posting it. */
+    edited: "Edited",
+    /** In place of a message its author deleted in Slack. What answered it is gone too. */
+    deletedBy: (who: string) => `${who} deleted a message in Slack`,
+    deletedByYou: "You deleted a message in Slack",
     /** A message that came from a GitHub comment, beside when it was posted. */
     fromGitHub: "From GitHub",
     /** Under a message the console could not post to the channel it mirrors: each line ends with a link to that channel. */
@@ -7945,7 +8257,7 @@ export const defaultCopy = {
     placementChanged:
       "The conversation or destination changed. Review the updated audience before publishing.",
     shareLede:
-      "Everyone who can see the project reads it in the channel. Each person you add is told in their inbox; someone who can't see the project isn't added. Selected agents that can't answer there are taken off.",
+      "Everyone who can see the project reads it in the channel. Each person you add is notified; someone who can't see the project isn't added. Selected agents that can't answer there are taken off.",
     shareProject: "Project",
     /** Under the project, once an agent has run in the conversation. */
     shareProjectFixed: "The project can't change once an agent has answered here.",
@@ -7953,14 +8265,14 @@ export const defaultCopy = {
     /** A channel restricted to its members, as the Share dialog names it, and what sharing into one means in place of shareLede. */
     membersOnly: (channel: string) => `${channel} (members only)`,
     shareLedeMembers:
-      "Only the channel's members read it there. Each person you add is told in their inbox; someone who isn't a member of the channel isn't added. Selected agents that can't answer there are taken off.",
+      "Only the channel's members read it there. Each person you add is notified; someone who isn't a member of the channel isn't added. Selected agents that can't answer there are taken off.",
     shareAdd: "People to add",
     shareAddHint: "Type a name or a handle",
     /** Once shared: who was told, and who the share named but did not add, each with the platform's reason. */
     sharedTold: (handles: string[]) =>
       handles.length === 0
         ? "Shared."
-        : `Shared. ${handles.map((h) => `@${h}`).join(", ")} ${handles.length === 1 ? "was" : "were"} told in their inbox.`,
+        : `Shared. ${handles.map((h) => `@${h}`).join(", ")} ${handles.length === 1 ? "was" : "were"} notified.`,
     /** People a share named but did not add, by why: they can't read the project, or for another reason. */
     notAdded: (cannotRead: string[], other: string[]) =>
       [
@@ -8036,18 +8348,27 @@ export const defaultCopy = {
     keyboardHelp: "Tab indents. Escape then Tab moves focus.",
     review: "Change review",
     fileCount: (count: number) => `${count} ${count === 1 ? "file" : "files"}`,
-    additions: (count: number) => `${count} additions`,
-    deletions: (count: number) => `${count} deletions`,
+    additions: (count: number) => `${count} ${count === 1 ? "addition" : "additions"}`,
+    deletions: (count: number) => `${count} ${count === 1 ? "deletion" : "deletions"}`,
     noChanges: "No changes from the saved file.",
     openDiff: "Open a unified diff to review changes.",
     changedFiles: "Changed files",
-    binary: "Binary content changed. Open the original files to inspect it.",
+    binary: "This file has no text changes to show. Open the original to inspect it.",
+    copyPath: (path: string) => `Copy the path ${path}`,
+    renamedFrom: (path: string) => `Renamed from ${path}`,
     diffFor: (path: string) => `Diff for ${path}`,
     oldLine: "Old line",
     newLine: "New line",
+    /** The number column where the two sides share one: the old number of a removed line, else the new. */
+    line: "Line",
     change: "Change",
     code: "Code",
-    reviewColumn: "Review",
+    /** A run of unchanged lines folded to one row, and the ways to open it. */
+    unchanged: (count: number) => `${count} unchanged ${count === 1 ? "line" : "lines"}`,
+    showAll: (count: number) => (count === 1 ? "Show 1 Line" : `Show All ${count} Lines`),
+    showBelow: (count: number) => `Show ${count} more lines after the change above`,
+    showAbove: (count: number) => `Show ${count} more lines before the change below`,
+    moreLines: "Show More Lines",
     added: "Added",
     removed: "Removed",
     comment: (path: string, side: "old" | "new", line: number) =>

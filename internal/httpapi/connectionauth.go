@@ -66,6 +66,11 @@ func (s *Server) authorizeConnection(w http.ResponseWriter, r *http.Request, who
 		fail(w, http.StatusForbidden, "Adding a credential requires a fresh primary sign-in.")
 		return
 	}
+	// The other ways to sign in cannot say how fresh a sign-in is.
+	if primary && !s.Authn.signedInWithMain(r) {
+		failCode(w, http.StatusForbidden, "main_sign_in_required", "Sign in with "+s.Authn.mainSignInName()+" to add a credential.")
+		return
+	}
 	var input platform.ConnectionAuthorizationInput
 	if r.ContentLength != 0 {
 		if !decode(w, r, &input) {

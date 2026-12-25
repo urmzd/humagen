@@ -119,6 +119,8 @@ export class Presenter {
   /** Native streaming until Slack refuses it, then post and update. */
   private native: boolean;
   private closed = false;
+  /** The message this answers was deleted or edited: nothing more is shown for it. */
+  private withdrawn = false;
   /** A write failed mid-turn. Nothing more is written until the turn ends. */
   private degraded = false;
   /** Words already in the open stream were retracted; finish replaces the message. */
@@ -178,6 +180,8 @@ export class Presenter {
       onCodeChannel?: () => void;
       /** What this app can act on. A bridged outcome offers none of it. */
       capabilities?: TurnCapabilities;
+      /** Told of each message as it is posted, so what answered a message can go with it. */
+      onMessage?: (ts: string) => void;
       /** The clock a streamed message's age is read from. */
       now?: () => number;
       /** How long one streamed message stays open before the turn goes on in a new one. */
@@ -275,6 +279,47 @@ export class Presenter {
   /** Whether native streaming was still in use, so the caller can remember a refusal. */
   get streaming(): boolean {
     return this.native;
+  }
+
+  /** Whether anything may be shown for this turn now. */
+  private async mayShow(): Promise<boolean> {
+    if (this.withdrawn) return false;
+    return !this.opts.canDeliver || ((await this.opts.canDeliver()) && !this.withdrawn);
+  }
+
+  /** The status the message that asked shows as a reaction. */
+  get reacted(): TurnStatus | null {
+    return this.shown;
+  }
+
+  /**
+   * The message this answers was deleted, or edited and asked again: from now
+   * on nothing is written. Whoever withdraws it calls `clear` once the turn
+   * has let go.
+   */
+  withdraw(): void {
+    this.withdrawn = true;
+  }
+
+  /**
+   * Close what a withdrawn turn left open. Its session is set active, unless
+   * it is asked again there at once. Its messages are the caller's to delete.
+   */
+  async clear(again: boolean): Promise<void> {
+    this.withdrawn = true;
+    if (this.native && this.ts && !this.landed) {
+      await this.stopStream(again ? "processing" : "active").catch(() => {});
+      this.ts = "";
+    }
+    if (again || !this.session || this.session === "active") return;
+    const args = { channel_id: this.target.channel, status: "active" };
+    await this.slack
+      .call(
+        "agents.sessions.setStatus",
+        this.threadless ? args : { ...args, thread_ts: this.target.threadTs },
+      )
+      .catch((e: Error) => this.log(`session status skipped: ${e.message}`));
+    this.session = "active";
   }
 
   private async react(next: TurnStatus) {
@@ -376,6 +421,7 @@ export class Presenter {
     this.ts = started.ts;
     this.rewritten = false;
     this.messages.push(this.ts);
+    this.opts.onMessage?.(this.ts);
     this.openedAt = this.now();
     // Slack sets the session processing when a stream opens in it.
     this.session = "processing";
@@ -537,6 +583,7 @@ export class Presenter {
     });
     this.ts = posted.ts;
     this.messages.push(this.ts);
+    this.opts.onMessage?.(this.ts);
   }
 
   private async edit(blocks: Block[], text: string) {
@@ -565,7 +612,7 @@ export class Presenter {
   async update(turn: Turn): Promise<void> {
     this.by(turn);
     if (this.opts.outcomesOnly) return;
-    if (this.opts.canDeliver && !(await this.opts.canDeliver())) return;
+    if (!(await this.mayShow())) return;
     if (this.closed || this.degraded) return;
     await this.sync(turn);
     this.begun = true;
@@ -626,7 +673,7 @@ export class Presenter {
    */
   async pause(turn: Turn): Promise<void> {
     this.by(turn);
-    if (this.opts.canDeliver && !(await this.opts.canDeliver())) return;
+    if (!(await this.mayShow())) return;
     if (this.opts.quietThread) turn = threadReply(turn);
     if (this.opts.outcomesOnly) turn = bridgeOutcome(turn);
     if (this.closed || this.degraded || this.paused) return;
@@ -689,7 +736,7 @@ export class Presenter {
   /** Settle a question's card where it was shown, with how it was answered. */
   async settleQuestion(turn: Turn): Promise<void> {
     this.by(turn);
-    if (this.opts.canDeliver && !(await this.opts.canDeliver())) return;
+    if (!(await this.mayShow())) return;
     if (this.opts.outcomesOnly) turn = bridgeOutcome(turn);
     const paused = this.paused;
     if (!paused) return;
@@ -708,7 +755,7 @@ export class Presenter {
    * its buttons while it waits, and the judgement stays once it settles.
    */
   async judge(question: string, judgement: Judgement): Promise<void> {
-    if (this.opts.canDeliver && !(await this.opts.canDeliver())) return;
+    if (!(await this.mayShow())) return;
     const paused = this.paused;
     if (!paused) return;
     const shown: Turn = {
@@ -757,7 +804,7 @@ export class Presenter {
    */
   async finish(turn: Turn): Promise<Presented> {
     this.by(turn);
-    if (this.opts.canDeliver && !(await this.opts.canDeliver())) return { ts: "", messages: [] };
+    if (!(await this.mayShow())) return { ts: "", messages: [] };
     if (this.opts.quietThread) {
       if (turn.status === "working" || turn.status === "queued") return { ts: "", messages: [] };
       turn = threadReply(turn);
@@ -925,7 +972,7 @@ export class Presenter {
    */
   async conclude(turn: Turn): Promise<void> {
     this.by(turn);
-    if (this.opts.canDeliver && !(await this.opts.canDeliver())) return;
+    if (!(await this.mayShow())) return;
     if (this.opts.quietThread) turn = threadReply(turn);
     if (this.opts.outcomesOnly) turn = bridgeOutcome(turn);
     const final = renderToSlack(

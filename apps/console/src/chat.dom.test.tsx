@@ -374,11 +374,11 @@ test("a link or suggestion @mentions the agent without submitting, and suggestio
   await waitFor(() => assert.equal(box().value, "@helper Help with the launch."));
   assert.deepEqual(chips(), [], "no agent shows where the project is");
   close();
-  const writer = [...agents, agent("humagen-writer", "Writes reports.")];
+  const writer = [...agents, agent("writer", "Writes reports.")];
   openChat(workspace("lead"), { agents: writer });
   const suggestions = await openPrompts();
   fireEvent.click(within(suggestions).getByRole("button", { name: /Write a report/ }));
-  await waitFor(() => assert.equal(box().value, "@humagen-writer Write a one-page report on "));
+  await waitFor(() => assert.equal(box().value, "@writer Write a one-page report on "));
   assert.deepEqual(chips(), []);
   assert.equal(screen.queryByRole("list", { name: chat.suggestions }), null);
   assert.equal(document.activeElement, box());
@@ -1044,7 +1044,7 @@ test("the settings control closes the menu it opened, and a press outside closes
 });
 
 test("Home shows each available starter as a row in the labelled list", async () => {
-  const builtin = [...agents, agent("humagen-analyst"), agent("humagen"), agent("humagen-writer")];
+  const builtin = [...agents, agent("analyst"), agent("humagen"), agent("writer")];
   openChat(workspace("lead"), { agents: builtin });
   const list = await openPrompts();
   // The entry agent's three, then the analyst's and the writer's.
@@ -1083,7 +1083,7 @@ test("a suggestion @mentions its agent, and the settings menu mentions as many a
     agent("a3"),
     agent("a4"),
     agent("a5"),
-    agent("humagen-writer"),
+    agent("writer"),
   ];
   openChat(
     { ...workspace(), available: { all: true, names: [] } },
@@ -1092,9 +1092,9 @@ test("a suggestion @mentions its agent, and the settings menu mentions as many a
   await waitFor(() => assert.equal(box().value, "@a1 "));
   const menu = await settings();
   pane(menu, "agents");
-  for (const n of ["a2", "a3", "a4", "a5", "humagen-writer"])
+  for (const n of ["a2", "a3", "a4", "a5", "writer"])
     fireEvent.click(await within(menu).findByRole("checkbox", { name: new RegExp(`@${n}\\b`) }));
-  assert.equal(box().value, "@a1 @a2 @a3 @a4 @a5 @humagen-writer ", "no cap on mentions");
+  assert.equal(box().value, "@a1 @a2 @a3 @a4 @a5 @writer ", "no cap on mentions");
   assert.equal(
     within(menu)
       .getAllByRole("checkbox")
@@ -1111,7 +1111,7 @@ test("a suggestion @mentions its agent, and the settings menu mentions as many a
       name: /Write a report/,
     }),
   );
-  await waitFor(() => assert.equal(box().value, "@humagen-writer Write a one-page report on "));
+  await waitFor(() => assert.equal(box().value, "@writer Write a one-page report on "));
 });
 
 test("Home's first message says what it did in the conversation it opens", async () => {
@@ -1434,7 +1434,7 @@ test("Escape returns from discovery to its picker trigger before closing the pic
 });
 
 test("a starter suggestion keeps the project the session starts in and waits for explicit submission", async () => {
-  const builtin = [...agents, agent("humagen-writer")];
+  const builtin = [...agents, agent("writer")];
   const { opened } = openChat(workspace("lead"), {
     startIn: "Globex",
     projects: [globex] as never,
@@ -1442,14 +1442,14 @@ test("a starter suggestion keeps the project the session starts in and waits for
   });
   const list = await openPrompts();
   fireEvent.click(within(list).getByRole("button", { name: /Write a report/ }));
-  await waitFor(() => assert.equal(box().value, "@humagen-writer Write a one-page report on "));
+  await waitFor(() => assert.equal(box().value, "@writer Write a one-page report on "));
   assert.ok(!net?.seen.some((request) => request.method === "POST"));
   fireEvent.click(screen.getByRole("button", { name: "Send message" }));
   await waitFor(() => assert.deepEqual(opened, ["th-00000000000000ab"]));
   assert.deepEqual(net?.seen.find((request) => request.method === "POST")?.body, {
     project: "Globex",
     approval_mode: "auto",
-    text: "@humagen-writer Write a one-page report on",
+    text: "@writer Write a one-page report on",
   });
 });
 
@@ -1640,8 +1640,10 @@ test("a review's pinned evidence opens the cited lines in place, read through th
   const excerpt = document.getElementById(chip.getAttribute("aria-controls") ?? "") as HTMLElement;
   await waitFor(() => assert.equal(excerpt.querySelectorAll("tr").length, 13));
   const rows = excerpt.querySelectorAll("tr");
-  // Highlighted: the comment and the number are their own spans.
-  assert.ok(rows[0]?.querySelector("span.italic")?.textContent?.startsWith("// note"));
+  // Highlighted once the language is read: the comment is a span of its own colour.
+  await waitFor(() =>
+    assert.equal(rows[0]?.querySelector('span[style*="token-comment"]')?.textContent, "// note"),
+  );
   assert.equal(excerpt.querySelectorAll("tr[data-cited]").length, 7);
   assert.equal(rows[0]?.querySelector("td")?.textContent, "295");
   assert.equal(rows[3]?.textContent, "298\tline(298) // note");

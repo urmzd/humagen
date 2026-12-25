@@ -238,7 +238,7 @@ func TestTheRouterKeepsAskingAtARunLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	// One run fills both limits.
-	if _, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@writer draft the memo"}); err != nil {
+	if _, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@drafter draft the memo"}); err != nil {
 		t.Fatal(err)
 	}
 	before := stub.Calls()

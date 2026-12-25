@@ -29,14 +29,14 @@ const day = 24 * 60 * 60 * 1000;
 const flagged: Alert = {
   id: "sg1",
   kind: "suggestion",
-  rule: "suggestion/agent.flagged/humagen-writer",
+  rule: "suggestion/agent.flagged/writer",
   priority: "low",
   severity: "warning",
   state: "open",
-  agent: "humagen-writer",
-  title: "Humagen Writer: 2 flagged answers",
+  agent: "writer",
+  title: "Writer: 2 flagged answers",
   body: "Incomplete 1, Wrong 1",
-  action: "/agents/humagen-writer/evals",
+  action: "/agents/writer/evals",
   who: ["ada"],
   at: now,
   // Triage skips suggestions. Were one written, the row would still show none.
@@ -80,10 +80,10 @@ test("a suggestion's row says Low and Suggestion, offers its kind's button and D
   // The title opens the page that does the job, and so does the button named by its kind.
   assert.equal(
     row.getByRole("link", { name: flagged.title }).getAttribute("href"),
-    "/agents/humagen-writer/evals",
+    "/agents/writer/evals",
   );
   fireEvent.click(row.getByRole("button", { name: "Review Feedback" }));
-  assert.deepEqual(went, [{ page: "agent", name: "humagen-writer", tab: "evals" }]);
+  assert.deepEqual(went, [{ page: "agent", name: "writer", tab: "evals" }]);
 
   // The check mark is Dismiss, written beside it where nothing hovers (a phone) as well.
   const dismiss = row.getByRole("button", { name: "Dismiss" });
@@ -273,7 +273,7 @@ test("a suggestion's button is named by its kind, and an unknown kind's reads Op
 const writer: Revision = {
   rev: 2,
   spec: {
-    name: "humagen-writer",
+    name: "writer",
     description: "Writes a document.",
     provider: "offline",
     model: "offline",
@@ -287,7 +287,7 @@ const writer: Revision = {
 const candidate: EvalCandidate = {
   id: "c1",
   run: "r-c1",
-  agent: "humagen-writer",
+  agent: "writer",
   project: "",
   input: "Write a one-page launch plan as a document",
   reason: "incomplete",
@@ -306,16 +306,16 @@ function evalsTab(
 ) {
   net = stubFetch({
     "GET /api/v1/eval-candidates": () => ({ candidates: [candidate], next: "" }),
-    "GET /api/v1/agents/humagen-writer/history": () => ({ revisions: [writer] }),
-    "GET /api/v1/agents/humagen-writer/memory": () => ({ notes: [] }),
-    "GET /api/v1/agents/humagen-writer/health": () => ({
+    "GET /api/v1/agents/writer/history": () => ({ revisions: [writer] }),
+    "GET /api/v1/agents/writer/memory": () => ({ notes: [] }),
+    "GET /api/v1/agents/writer/health": () => ({
       status: "needs_review",
       samples: 1,
       passed: 0,
       pass_rate: 0,
       results: [],
     }),
-    "GET /api/v1/agents/humagen-writer/changes": () => [],
+    "GET /api/v1/agents/writer/changes": () => [],
     ...routes,
   });
   const noop = () => {};
@@ -377,7 +377,7 @@ test("Draft a Fix posts the person's brief in the agent's existing manage sessio
       "GET /api/v1/sessions": (_body, query) => {
         assert.equal(query.get("agent"), "humagen");
         assert.equal(query.get("mine"), "true");
-        return { sessions: [{ id: "s_manage", label: "manage-humagen-writer" }] };
+        return { sessions: [{ id: "s_manage", label: "manage-writer" }] };
       },
       "POST /api/v1/sessions/s_manage/messages": (body) => {
         posted.push(body);
@@ -388,7 +388,7 @@ test("Draft a Fix posts the person's brief in the agent's existing manage sessio
   );
   fireEvent.click((await feedback()).getByRole("button", { name: "Draft a Fix" }));
   await waitFor(() => assert.deepEqual(opened, ["s_manage"]));
-  const brief = defaultCopy.evalCandidates.brief("humagen-writer");
+  const brief = defaultCopy.evalCandidates.brief("writer");
   // The person's own message: the brief alone, posted as them, to no other agent.
   assert.deepEqual(posted, [{ text: brief }]);
   assert.equal(
@@ -404,7 +404,7 @@ test("Draft a Fix posts the person's brief in the agent's existing manage sessio
     /^4\. Apply it only after approval/m,
   ])
     assert.match(brief, step);
-  assert.match(brief, /`humagen-writer`/);
+  assert.match(brief, /`writer`/);
   assert.doesNotMatch(brief, /@/);
 });
 
@@ -426,8 +426,8 @@ test("Draft a Fix starts the agent's manage session with the brief when there is
   assert.deepEqual(started, [
     {
       agent: "humagen",
-      label: "manage-humagen-writer",
-      text: defaultCopy.evalCandidates.brief("humagen-writer"),
+      label: "manage-writer",
+      text: defaultCopy.evalCandidates.brief("writer"),
     },
   ]);
 });
@@ -437,7 +437,7 @@ test("a Draft a Fix that cannot be posted says so, and opens nothing", async () 
   evalsTab(
     {
       "GET /api/v1/sessions": () => ({
-        sessions: [{ id: "s_manage", label: "manage-humagen-writer" }],
+        sessions: [{ id: "s_manage", label: "manage-writer" }],
       }),
       "POST /api/v1/sessions/s_manage/messages": () =>
         new Response(JSON.stringify({ error: "The session is busy." }), { status: 409 }),

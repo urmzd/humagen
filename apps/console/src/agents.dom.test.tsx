@@ -10,7 +10,7 @@ import { stubFetch } from "./dom.ts";
 const writer: Revision = {
   rev: 2,
   spec: {
-    name: "humagen-writer",
+    name: "writer",
     description: "Writes a document.",
     provider: "offline",
     model: "offline",
@@ -84,20 +84,20 @@ function open(
   home?: string,
 ) {
   net = stubFetch({
-    "PUT /api/v1/agents/humagen-writer": (body) => ({
+    "PUT /api/v1/agents/writer": (body) => ({
       ...revision,
       rev: revision.rev + 1,
       spec: (body as { spec: Revision["spec"] }).spec,
     }),
-    "PUT /api/v1/agents/humagen-writer/home": (body) => ({
-      agent: "humagen-writer",
+    "PUT /api/v1/agents/writer/home": (body) => ({
+      agent: "writer",
       home: (body as { project: string }).project,
       enabled_in: [],
     }),
-    "GET /api/v1/agents/humagen-writer/history": () => ({ revisions: [writer, older] }),
-    "GET /api/v1/agents/humagen-writer/memory": () => ({ notes }),
-    "POST /api/v1/agents/humagen-writer/memory": () => ({ id: "n2" }),
-    "DELETE /api/v1/agents/humagen-writer/memory/n1": () => undefined,
+    "GET /api/v1/agents/writer/history": () => ({ revisions: [writer, older] }),
+    "GET /api/v1/agents/writer/memory": () => ({ notes }),
+    "POST /api/v1/agents/writer/memory": () => ({ id: "n2" }),
+    "DELETE /api/v1/agents/writer/memory/n1": () => undefined,
   });
   const noop = () => {};
   render(
@@ -176,17 +176,13 @@ test("a built-in agent: the spec cannot be changed or saved, nor its access; its
   fireEvent.keyDown(add, { key: "Enter" });
   await waitFor(() =>
     assert.ok(
-      net!.seen.some(
-        (r) => r.method === "POST" && r.path === "/api/v1/agents/humagen-writer/memory",
-      ),
+      net!.seen.some((r) => r.method === "POST" && r.path === "/api/v1/agents/writer/memory"),
     ),
   );
   fireEvent.click(screen.getByRole("button", { name: "Forget: Releases go out on Tuesdays." }));
   await waitFor(() =>
     assert.ok(
-      net!.seen.some(
-        (r) => r.method === "DELETE" && r.path === "/api/v1/agents/humagen-writer/memory/n1",
-      ),
+      net!.seen.some((r) => r.method === "DELETE" && r.path === "/api/v1/agents/writer/memory/n1"),
     ),
   );
   assert.ok(!net!.seen.some((r) => r.method === "PUT"), "nothing revised the agent");
@@ -283,7 +279,7 @@ test("choosing Private sends the Personal project, Workspace sends ~, and no mov
   fireEvent.click(screen.getByRole("option", { name: /^Private/ }));
   const homes = () =>
     net!.seen
-      .filter((r) => r.method === "PUT" && r.path === "/api/v1/agents/humagen-writer/home")
+      .filter((r) => r.method === "PUT" && r.path === "/api/v1/agents/writer/home")
       .map((r) => r.body);
   await waitFor(() => assert.deepEqual(homes(), [{ project: "personal-ada" }]));
   await waitFor(() => assert.equal(homed, 1));
@@ -310,11 +306,11 @@ test("the agent directory shows health on every row, no agent state, and offers 
   const { defaultCopy } = await import("@humagen/components");
   net = stubFetch({
     "GET /api/v1/agent-roster": () => ({
-      controls: { "humagen-writer": { paused: false, version: 3, state: "watching" } },
+      controls: { writer: { paused: false, version: 3, state: "watching" } },
       window_days: 31,
     }),
-    "GET /api/v1/agents/humagen-writer/health": () => ({
-      agent: "humagen-writer",
+    "GET /api/v1/agents/writer/health": () => ({
+      agent: "writer",
       status: "untested",
       samples: 0,
       passed: 0,
@@ -337,7 +333,7 @@ test("the agent directory shows health on every row, no agent state, and offers 
     />,
   );
   // Health always shows: an agent with no checked runs says so, never Healthy.
-  assert.ok(await screen.findByRole("link", { name: /Humagen Writer/ }));
+  assert.ok(await screen.findByRole("link", { name: /Writer/ }));
   assert.ok(await screen.findByText(defaultCopy.agentHealth.status.untested));
   assert.equal(screen.queryByText(defaultCopy.agentHealth.status.healthy), null);
   // An agent has no state: the roster's "watching" is not shown and cannot be filtered on.
@@ -363,7 +359,7 @@ test("an agent's row counts its working and waiting sessions, each opening them,
   };
   net = stubFetch({
     "GET /api/v1/agent-roster": () => ({
-      controls: { "humagen-writer": { ...state, state: "needs_review", effective_paused: false } },
+      controls: { writer: { ...state, state: "needs_review", effective_paused: false } },
       window_days: 31,
     }),
   });
@@ -372,7 +368,7 @@ test("an agent's row counts its working and waiting sessions, each opening them,
     id,
     tag_id: id,
     tenant: "test",
-    agent: "humagen-writer",
+    agent: "writer",
     rev: 1,
     origin: "api",
     text: id,
@@ -403,7 +399,7 @@ test("an agent's row counts its working and waiting sessions, each opening them,
       onNew={() => {}}
     />,
   );
-  const row = (await screen.findByRole("link", { name: /Humagen Writer/ })).closest("article");
+  const row = (await screen.findByRole("link", { name: /Writer/ })).closest("article");
   await waitFor(() => assert.ok(net?.seen.some((r) => r.path.includes("agent-roster"))));
   assert.doesNotMatch(row?.textContent ?? "", /Needs review/);
   const links = [...(row?.querySelectorAll("a") ?? [])].map((a) => [
@@ -412,9 +408,9 @@ test("an agent's row counts its working and waiting sessions, each opening them,
   ]);
   // The card opens the agent's home; each count, under its label, opens those sessions.
   assert.deepEqual(links, [
-    ["Humagen Writer", "/agents/humagen-writer"],
-    ["1", "/sessions?status=working&agent=humagen-writer"],
-    ["2", "/sessions?status=waiting&agent=humagen-writer"],
+    ["Writer", "/agents/writer"],
+    ["1", "/sessions?status=working&agent=writer"],
+    ["2", "/sessions?status=waiting&agent=writer"],
   ]);
   const figure = (label: string) =>
     [...(row?.querySelectorAll("dt") ?? [])].find((dt) => dt.textContent === label)
@@ -428,7 +424,7 @@ test("an agent's Overview sends a skill review to its Skills, even with the curr
   net = stubFetch({
     "GET /api/v1/agent-roster": () => ({
       controls: {
-        "humagen-writer": {
+        writer: {
           paused: false,
           version: 1,
           state: "needs_review",
@@ -438,20 +434,18 @@ test("an agent's Overview sends a skill review to its Skills, even with the curr
       },
       window_days: 31,
     }),
-    "GET /api/v1/agents/humagen-writer/skills": () => ({
-      agent: "humagen-writer",
+    "GET /api/v1/agents/writer/skills": () => ({
+      agent: "writer",
       agent_revision: 2,
       version: 1,
       skills: [{ id: "published-exact", version: 1 }],
     }),
-    "GET /api/v1/agent-setups/humagen-writer": () => new Response(null, { status: 404 }),
+    "GET /api/v1/agent-setups/writer": () => new Response(null, { status: 404 }),
   });
-  render(
-    <AgentOperations name="humagen-writer" revision={2} canReadRuns canWrite onRun={() => {}} />,
-  );
+  render(<AgentOperations name="writer" revision={2} canReadRuns canWrite onRun={() => {}} />);
   const review = await screen.findByRole("link", { name: "Review Default Skills" });
   // The Always skills are on Skills; Context holds only the sources it reads.
-  assert.equal(review.getAttribute("href"), "/agents/humagen-writer/skills");
+  assert.equal(review.getAttribute("href"), "/agents/writer/skills");
   assert.ok(screen.getByText("Needs Review"));
 });
 

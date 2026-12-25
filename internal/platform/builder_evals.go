@@ -18,6 +18,7 @@ import (
 const (
 	ToolPauseAgent  = "pause_agent"
 	ToolRetireAgent = "retire_agent"
+	ToolAddBuiltin  = "add_builtin_agent"
 	ToolWriteEval   = "write_eval_suite"
 	ToolRunEval     = "run_eval_suite"
 	ToolReadEvals   = "read_agent_evals"
@@ -35,7 +36,7 @@ func (p *Platform) builderTarget(ctx context.Context, req runtime.Request, name 
 	if !p.isHelper(req.Agent()) {
 		return wire.Revision{}, fmt.Errorf("%w: only the builder changes agents", ErrBuilder)
 	}
-	if p.helperProtected(name) {
+	if p.helperProtected(req.Tenant, name) {
 		return wire.Revision{}, fmt.Errorf("%w: privileged platform agents cannot be changed by the builder", ErrBuilder)
 	}
 	if home, ok := p.ProjectTree(req.Tenant).Home(name); ok && home != projects.Root {
@@ -51,12 +52,14 @@ func (p *Platform) builderLifecycleTool(req runtime.Request, retire bool) types.
 	}
 	return &types.ToolFunc{Def: types.ToolDef{Name: name, Description: description, Parameters: schema([]string{"name"}, map[string]string{"name": "Agent name", "paused": "true (default) or false to resume"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
 		name := strings.TrimSpace(arg(args, "name"))
-		if IsBuiltin(name) {
-			return "", fmt.Errorf("%w: built-in agents cannot be paused or retired by the builder", ErrBuilder)
-		}
 		rev, err := p.builderTarget(ctx, req, name)
 		if err != nil {
 			return "", err
+		}
+		if owns, err := p.ownsBuiltin(ctx, req.Tenant, rev); err != nil {
+			return "", err
+		} else if owns {
+			return "", fmt.Errorf("%w: built-in agents cannot be paused or retired by the builder", ErrBuilder)
 		}
 		if retire {
 			if err := p.retirable(ctx, req.Tenant, rev); err != nil {
@@ -83,6 +86,29 @@ func (p *Platform) builderLifecycleTool(req runtime.Request, retire bool) types.
 			return "Paused " + name + ".", nil
 		}
 		return "Resumed " + name + ".", nil
+	}}
+}
+
+// addBuiltinTool lets the coordinator add one of the platform's agents the
+// workspace does not have, once a manager or an admin approves: a workspace
+// starts with the coordinator and grows as its work asks.
+func (p *Platform) addBuiltinTool(req runtime.Request) types.Tool {
+	return &types.ToolFunc{Def: types.ToolDef{Name: ToolAddBuiltin, Description: "Add a built-in agent this workspace does not have, after approval. list_agents says which there are.", Parameters: schema([]string{"name"}, map[string]string{"name": "The built-in agent's name"})}, Fn: func(ctx context.Context, args map[string]any) (string, error) {
+		if !p.isHelper(req.Agent()) {
+			return "", fmt.Errorf("%w: only the builder adds agents", ErrBuilder)
+		}
+		name := strings.TrimSpace(arg(args, "name"))
+		if name == "" {
+			return "", fmt.Errorf("%w: name is required", ErrBuilder)
+		}
+		out, err := p.installPackage(ctx, auth.Principal{Tenant: req.Tenant, Subject: "agent:" + p.cfg.EntryAgent, Kind: auth.Machine}, BuiltinPackage, []string{name})
+		if err != nil {
+			return "", err
+		}
+		if len(out.Added) == 0 {
+			return "The workspace already has " + name + ".", nil
+		}
+		return "Added " + strings.Join(out.Added, ", ") + ". You can call it from the next message on.", nil
 	}}
 }
 

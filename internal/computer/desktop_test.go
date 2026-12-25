@@ -23,10 +23,17 @@ type desktopFixture struct {
 	frame   []byte
 	content string
 	command isolation.Command
+	// ends is how a helper that shows nothing exits, and says what it says.
+	ends isolation.ExitStatus
+	says string
 }
 
 func (f *desktopFixture) Exec(_ context.Context, command isolation.Command, stdio isolation.Stdio) (isolation.ExitStatus, error) {
 	f.command = command
+	if f.ends.Code != 0 {
+		_, err := io.WriteString(stdio.Stderr, f.says)
+		return f.ends, err
+	}
 	if _, err := stdio.Stdout.Write(f.frame); err != nil {
 		return isolation.ExitStatus{}, err
 	}
@@ -78,8 +85,44 @@ func TestDesktopStreamsOnePrivateTab(t *testing.T) {
 	if err = <-exited; !errors.Is(err, errDisplay) {
 		t.Fatal(err)
 	}
-	if f.content != "{\"type\":\"keydown\",\"key\":\"a\"}\n" || strings.Join(f.command.Argv, " ") != "/usr/local/bin/computer-desktop browser work_1" {
+	if f.content != "{\"type\":\"keydown\",\"key\":\"a\"}\n" || strings.Join(f.command.Argv[3:], " ") != "/usr/local/bin/computer-desktop browser work_1" {
 		t.Fatalf("wrong input or target: %q, %v", f.content, f.command.Argv)
+	}
+}
+
+// An image without the helper is told apart from a display that broke, whose
+// last words reach the server's log.
+func TestDesktopSaysWhyNothingShows(t *testing.T) {
+	open := func(f *desktopFixture) error {
+		ctx, done := context.WithTimeout(t.Context(), 5*time.Second)
+		defer done()
+		exited := make(chan error, 1)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			conn, err := websocket.Accept(w, r, nil)
+			if err == nil {
+				err = Desktop(ctx, ctx, conn, f, "browser", "browser1")
+				_ = conn.CloseNow()
+			}
+			exited <- err
+		}))
+		defer srv.Close()
+		conn, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.CloseNow() }()
+		return <-exited
+	}
+	if err := open(&desktopFixture{ends: isolation.ExitStatus{Code: 127}}); !errors.Is(err, ErrNoDisplay) {
+		t.Errorf("an image without the helper: %v", err)
+	}
+	says := strings.Repeat("x", 4096) + "\nRuntimeError: Display or browser startup failed\n"
+	err := open(&desktopFixture{ends: isolation.ExitStatus{Code: 1}, says: says})
+	if !errors.Is(err, errDisplay) || errors.Is(err, ErrNoDisplay) || !strings.HasSuffix(err.Error(), "exit code 1: RuntimeError: Display or browser startup failed") {
+		t.Errorf("a display that broke: %.300v", err)
+	}
+	if len(err.Error()) > 700 {
+		t.Errorf("the guest filled the log: %d bytes", len(err.Error()))
 	}
 }
 

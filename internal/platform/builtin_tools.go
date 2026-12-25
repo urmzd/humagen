@@ -44,7 +44,7 @@ func AnalystTools() []string { return []string{ToolRunsSummary, ToolListAlerts, 
 
 // BuilderTools are the tools for reading and changing agents.
 func BuilderTools() []string {
-	return []string{ToolListAgents, ToolReadAgent, ToolSaveAgent, ToolPauseAgent, ToolRetireAgent, ToolWriteEval, ToolRunEval, ToolReadEvals, ToolPreviewChange, ToolApplyChange, ToolRecordEval, ToolConnections, ToolConnect, ToolWorkspacePrompt, ToolPreviewWorkspacePrompt, ToolApplyWorkspacePrompt}
+	return []string{ToolListAgents, ToolReadAgent, ToolSaveAgent, ToolAddBuiltin, ToolPauseAgent, ToolRetireAgent, ToolWriteEval, ToolRunEval, ToolReadEvals, ToolPreviewChange, ToolApplyChange, ToolRecordEval, ToolConnections, ToolConnect, ToolWorkspacePrompt, ToolPreviewWorkspacePrompt, ToolApplyWorkspacePrompt}
 }
 
 // toolAskPerson is the runtime's tool for asking a person something.
@@ -69,10 +69,19 @@ func (p *Platform) isHelper(agent string) bool {
 }
 
 // helperProtected reports whether the helper may not change name: itself,
-// the analyst, and the approval agent, which decide what others may do.
-func (p *Platform) helperProtected(name string) bool {
-	name = legacy.BuiltinAgent(wire.NormalizeName(name))
-	return name == p.cfg.EntryAgent || name == BuiltinAnalyst || name == BuiltinApprover
+// the platform's analyst, and the approval agent, which decide what others
+// may do. An analyst the workspace made is an agent like any other; one that
+// cannot be told apart is protected.
+func (p *Platform) helperProtected(tenant, name string) bool {
+	name = wire.NormalizeName(name)
+	switch builtinOf(name) {
+	case p.cfg.EntryAgent, BuiltinApprover:
+		return true
+	case BuiltinAnalyst:
+		held, err := p.holdsBuiltin(context.Background(), tenant, name)
+		return err != nil || held
+	}
+	return false
 }
 
 // MaxSummaryHours bounds how far back runs_summary looks.
@@ -120,7 +129,7 @@ func (p *Platform) builtinTool(name string, req runtime.Request) sdktypes.Tool {
 			})
 	case ToolListAgents:
 		return tool(ToolListAgents,
-			"List the workspace's agents: name, description, model, tools and revision.",
+			"List the workspace's agents: name, description, model, tools and revision. The built-in agents it does not have follow, marked not_installed.",
 			schema(nil, nil),
 			func(ctx context.Context, _ map[string]any) (string, error) {
 				return p.agentsReport(ctx, req.Tenant, p.ownProject(req.Tenant, req.RunID))
@@ -345,10 +354,13 @@ func (p *Platform) agentsReport(ctx context.Context, tenant, own string) (string
 	type agent struct {
 		Name        string   `json:"name"`
 		Description string   `json:"description,omitempty"`
-		Model       string   `json:"model"`
+		Model       string   `json:"model,omitempty"`
 		Tools       []string `json:"tools,omitempty"`
-		Rev         int      `json:"rev"`
+		Rev         int      `json:"rev,omitempty"`
 		Builtin     bool     `json:"builtin,omitempty"`
+		// NotInstalled: a built-in agent the workspace does not have, which
+		// add_builtin_agent adds.
+		NotInstalled bool `json:"not_installed,omitempty"`
 	}
 	out := []agent{}
 	open := p.agentOpenFor(tenant, own)
@@ -358,16 +370,28 @@ func (p *Platform) agentsReport(ctx context.Context, tenant, own string) (string
 		if err != nil {
 			return "", err
 		}
+		mine := p.PlatformAgents(ctx, tenant, revs)
 		for _, r := range revs {
 			if !open(r.Spec.Name) || len(out) >= 200 {
 				continue
 			}
-			out = append(out, agent{r.Spec.Name, r.Spec.Description, r.Spec.Provider + "/" + r.Spec.Model, r.Spec.Tools, r.Rev, IsBuiltin(r.Spec.Name)})
+			out = append(out, agent{Name: r.Spec.Name, Description: r.Spec.Description, Model: r.Spec.Provider + "/" + r.Spec.Model, Tools: r.Spec.Tools, Rev: r.Rev, Builtin: slices.Contains(mine, r.Spec.Name)})
 		}
 		if next == "" {
 			break
 		}
 		page.Token = next
+	}
+	packages, err := p.StorePackages(ctx, tenant)
+	if err != nil {
+		return "", err
+	}
+	for _, pkg := range packages {
+		for _, a := range pkg.Agents {
+			if slices.Contains(pkg.Missing, a.Name) {
+				out = append(out, agent{Name: a.Name, Description: a.Description, Builtin: true, NotInstalled: true})
+			}
+		}
 	}
 	b, err := json.Marshal(out)
 	return string(b), err
@@ -382,7 +406,7 @@ func (p *Platform) agentsReport(ctx context.Context, tenant, own string) (string
 // agent's name is held to what the agents route holds it to.
 func (p *Platform) prepareBuilderAgent(ctx context.Context, tenant string, args map[string]any) (wire.AgentSpec, wire.Revision, bool, error) {
 	name := strings.TrimSpace(arg(args, "name"))
-	if p.helperProtected(name) {
+	if p.helperProtected(tenant, name) {
 		return wire.AgentSpec{}, wire.Revision{}, false, ErrBuilder
 	}
 	if home, homed := p.ProjectTree(tenant).Home(wire.NormalizeName(name)); homed && home != projects.Root {

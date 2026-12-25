@@ -13,7 +13,7 @@ import (
 // the chat bar's / menu has commands before anyone writes a skill. It follows the shipped
 // text until a person revises it, and a platform that ships nothing adds none.
 func TestBuiltinSkillsShipOnceAndYieldToAPersonsRevision(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	ctx := t.Context()
 	scope := library.Scope{Kind: "workspace"}
 	for range 2 {
@@ -63,7 +63,7 @@ func TestBuiltinSkillsShipOnceAndYieldToAPersonsRevision(t *testing.T) {
 }
 
 func TestBuiltinSkillsKeepAFullWorkspaceUsable(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	scope := library.Scope{Kind: "workspace"}
 	for i := range library.MaxSkills {
 		skill := library.Definition{Skill: projects.Skill{
@@ -90,7 +90,7 @@ func TestBuiltinSkillsKeepAFullWorkspaceUsable(t *testing.T) {
 }
 
 func TestBuiltinSkillsKeepASkillAtItsRevisionLimit(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	const tenant = "acme"
 	scope := library.Scope{Kind: "workspace"}
 	previous := library.Definition{Skill: projects.Skill{
@@ -120,7 +120,7 @@ func TestBuiltinSkillsKeepASkillAtItsRevisionLimit(t *testing.T) {
 }
 
 func TestTeamSkillsPinOnlyReadTools(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	if err := p.EnsureBuiltins(t.Context(), "acme"); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestTeamSkillsPinOnlyReadTools(t *testing.T) {
 }
 
 func TestBuiltinSkillUpgradeAppliesOnlyToolLimitChange(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	scope := library.Scope{Kind: "workspace"}
 	for _, def := range builtinSkills() {
 		if def.Name != "write-handoff" {

@@ -80,8 +80,8 @@ func (a githubAdmission) stampOn(tag *event.Envelope, surface clients.Surface) {
 
 // githubClientOwns reports whether a root run that a GitHub client raised
 // for nobody is still that client's work, read now: the client is seated
-// and enabled, it still files its conversations in the run's project, and
-// the reason it took the run still holds. An asker must still be one the
+// and enabled, it still files what the run's repository starts in the run's
+// project, and the reason it took the run still holds. An asker must still be one the
 // client's askers allow, an automation must still be there and running,
 // and the repository must still be reviewed automatically.
 func (p *Platform) githubClientOwns(owner runs.Run) bool {
@@ -94,11 +94,14 @@ func (p *Platform) githubClientOwns(owner runs.Run) bool {
 		return false
 	}
 	c, enabled := p.currentInstallation(st.client)
-	if !enabled || c.Tenant != owner.Tenant || c.Surface != clients.GitHub || c.GitHub == nil || owner.Project == "" || c.HomeOf().Project != owner.Project {
+	if !enabled || c.Tenant != owner.Tenant || c.Surface != clients.GitHub || c.GitHub == nil || owner.Project == "" {
 		return false
 	}
 	meta := wire.Meta(owner.Tag())
 	by, repo := meta[metaGitHubAdmittedBy], meta[metaGitHubAdmittedIn]
+	if !p.filesRepository(c, repo, owner.Project) {
+		return false
+	}
 	switch meta[metaGitHubAdmitted] {
 	case admittedAsker:
 		id, _ := strconv.ParseInt(meta[metaGitHubAuthorID], 10, 64)

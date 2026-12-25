@@ -2,14 +2,13 @@
 # See https://redocly.com/docs/cli/ for more information.
 # Each entry says why the API breaks the rule there. Add one only with a reason.
 openapi.yaml:
-  # The health probe and sign-out have no failure a caller causes.
+  # The health probe, sign-out and the ways to sign in have no failure a caller causes.
   operation-4xx-response:
     - '#/paths/~1healthz/get/responses'
+    - '#/paths/~1auth~1providers/get/responses'
     - '#/paths/~1auth~1logout/post/responses'
   # These routes answer with a redirect, never a 2xx.
   operation-2xx-response:
-    - '#/paths/~1auth~1login/get/responses'
-    - '#/paths/~1auth~1callback/get/responses'
     - '#/paths/~1go~1session~1{token}/get/responses'
     - '#/paths/~1go~1alert~1{token}/get/responses'
   rule/path-kebab-case:

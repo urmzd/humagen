@@ -91,7 +91,7 @@ func TestAReplyInTheSameThreadPicksTheRootUpAndPostsOnce(t *testing.T) {
 func TestAMentionedAgentAnswersInThePlacesRootAndActivitySaysWhy(t *testing.T) {
 	p, ana := slackWorkspace(t)
 	out, err := p.SendSurfaceMessages(t.Context(), ana, platform.MessagesInput{Ref: slackRef("C01ANY", "1700000000.000100", ""), Messages: []platform.Message{{Role: "user", Content: platform.Content{
-		{Type: "mention", Agent: "analyst"},
+		{Type: "mention", Agent: "costs"},
 		{Type: "text", Text: "what did it cost?"},
 	}}}})
 	if err != nil {
@@ -113,7 +113,7 @@ func TestAMentionedAgentAnswersInThePlacesRootAndActivitySaysWhy(t *testing.T) {
 		}
 	}
 	trace, err := p.MessageTrace(t.Context(), ana, out.ID)
-	if err != nil || len(trace.Nodes) != 1 || trace.Nodes[0].Agent != platform.BuiltinEntry || trace.Nodes[0].Pick == nil || !slices.Equal(trace.Nodes[0].Pick.Agents, []string{"analyst"}) {
+	if err != nil || len(trace.Nodes) != 1 || trace.Nodes[0].Agent != platform.BuiltinEntry || trace.Nodes[0].Pick == nil || !slices.Equal(trace.Nodes[0].Pick.Agents, []string{"costs"}) {
 		t.Fatalf("trace = %+v, %v", trace, err)
 	}
 }
@@ -200,9 +200,11 @@ func TestAMessagesRequestIsPeoplesMessagesFromAPlaceThatExists(t *testing.T) {
 
 func TestAPlaceNobodyAnswersIsRefusedSayingWhy(t *testing.T) {
 	p := start(t, call.Limits{})
-	_, err := p.SendMessages(t.Context(), admin, sayIn("summarise this page", &platform.ExternalRef{Type: platform.RefURL, URL: "https://example.com/page"}))
+	empty := admin
+	empty.Tenant = "initech"
+	_, err := p.SendMessages(t.Context(), empty, sayIn("summarise this page", &platform.ExternalRef{Type: platform.RefURL, URL: "https://example.com/page"}))
 	if !errors.Is(err, platform.ErrNoDefault) {
-		t.Fatalf("a place with nobody to answer = %v", err)
+		t.Fatalf("a place in a workspace with no agents = %v", err)
 	}
 	out, err := p.SendMessages(t.Context(), admin, sayIn("@helper summarise this page", &platform.ExternalRef{Type: platform.RefURL, URL: "https://example.com/page"}))
 	if err != nil || len(out.Posted.Runs) != 1 || out.Posted.Runs[0].Agent != "helper" {
@@ -353,7 +355,7 @@ func TestTheAPIPostsIntoAPullRequestsSessionInItsClientsHome(t *testing.T) {
 		p, r := githubSessionRoom(t)
 		r.raise(t, mentionAt("gh-pr-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat"))
 		_, th := filedRun(t, p, r, mentionAt("gh-pr-1", "docs", pull+"?head_sha="+strings.Repeat("a", 40), "octocat"))
-		if th.Session.Label != "home:Launch" {
+		if th.Session.Label != "home:github-acme-handbook" {
 			t.Fatalf("the mention's session is labelled %q", th.Session.Label)
 		}
 		out, err := p.SendMessages(t.Context(), ana, sayIn("@docs and the follow-up?", ref))

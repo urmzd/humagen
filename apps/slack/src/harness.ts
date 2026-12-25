@@ -90,6 +90,8 @@ export interface SessionChange {
  */
 export class FakeSlack implements SlackApi {
   readonly channels = new Map<string, Record<string, unknown>>();
+  /** Who is in each channel, for `conversations.members`. */
+  readonly members = new Map<string, string[]>();
   readonly calls: Call[] = [];
   readonly responses: { url: string; body: Record<string, unknown> }[] = [];
   /** Methods that fail, by error code. A function decides per call. */
@@ -205,6 +207,8 @@ export class FakeSlack implements SlackApi {
       return { ok: true, messages: this.replies.get(String(args.channel)) ?? [] } as T;
     if (method === "conversations.info")
       return { ok: true, channel: this.channels.get(String(args.channel)) } as T;
+    if (method === "conversations.members")
+      return { ok: true, members: this.members.get(String(args.channel)) ?? [] } as T;
     if (method === "conversations.replies") {
       return { ok: true, messages: this.replies.get(`${args.channel}/${args.ts}`) ?? [] } as T;
     }
@@ -625,6 +629,7 @@ export class FakeHumagen implements Humagen {
     const s = body.surface;
     const once = `${s.client}/${s.channel}/${s.ts}/${s.message ?? s.ts}`;
     const before = this.postedOnce.get(once);
+    if (s.edited) return this.revise(once, body, before);
     if (before) return { ...before, repeated: true };
     const where = `${s.client}/${s.channel}/${s.ts}`;
     const bound = (this.bound.get(s.client) ?? []).find((b) => b.slack_channel === s.channel);
@@ -702,6 +707,81 @@ export class FakeHumagen implements Humagen {
     this.postedOnce.set(once, posted);
     return posted;
   }
+
+  /** The last edit of each message, by its key in `postedOnce`: its Slack ts. */
+  private readonly editsOf = new Map<string, string>();
+
+  /**
+   * As the platform does: an edit replaces what a message its author posted
+   * says, once, and starts what it now asks for unless it is posted only. An
+   * edit of a message nobody posted starts nothing.
+   */
+  private async revise(
+    once: string,
+    body: ThreadPostRequest,
+    before: ThreadPosted | undefined,
+  ): Promise<ThreadPosted> {
+    const edited = body.surface.edited ?? "";
+    if (!before) throw new HumagenError(404, "nobody posted that message");
+    const last = this.editsOf.get(once);
+    if (last && !olderTs(last, edited)) return { ...before, repeated: true };
+    this.editsOf.set(once, edited);
+    const text = body.text.replaceAll(`<@${body.surface.app_user}>`, "").trim();
+    const posted = { ...before, message: { ...before.message, text }, runs: [], rule: "post_only" };
+    if (!body.post_only) {
+      const run = await this.createRun(
+        { agent: "lead", text, act_as: body.act_as },
+        `thread-${before.thread.id}-${before.message.id}-${edited}-lead`,
+      );
+      this.set(run.id, { thread: before.thread.id, message: before.message.id });
+      posted.runs = [this.runs.get(run.id) as Run] as never[];
+    }
+    this.postedOnce.set(once, posted);
+    return posted;
+  }
+
+  /** Every deletion passed on, by "channel/ts", in order. */
+  readonly retracted: string[] = [];
+  /** Set to fail the next deletions, as while humagen restarts. */
+  failRetractions = 0;
+
+  /**
+   * As the platform does: the message and the runs that answered it are gone
+   * for everyone, and a conversation that began with it, where nobody else
+   * wrote, is archived.
+   */
+  async retractMessage(client: string, at: { channel: string; ts: string; threadTs: string }) {
+    if (this.failRetractions > 0) {
+      this.failRetractions--;
+      throw new HumagenError(503, "humagen is restarting");
+    }
+    this.retracted.push(`${at.channel}/${at.ts}`);
+    const where = `${client}/${at.channel}/${at.threadTs}`;
+    const once = `${where}/${at.ts}`;
+    const posted = this.postedOnce.get(once);
+    if (!posted) return null;
+    const { thread, message } = posted;
+    const mine = [...this.runs.values()].filter(
+      (r) => r.thread === thread.id && r.message === message.id,
+    );
+    for (const r of mine) {
+      this.runs.delete(r.id);
+      this.hidden.set(r.id, r);
+    }
+    const others = this.posts.some(
+      (p) =>
+        `${p.surface.client}/${p.surface.channel}/${p.surface.ts}` === where &&
+        p.act_as.user !== this.posts.find((q) => q.surface.message === at.ts)?.act_as.user,
+    );
+    return {
+      session: thread.id,
+      message: message.id,
+      archived: at.ts === at.threadTs && !others,
+      runs: mine.map((r) => r.id),
+    };
+  }
+  /** Runs that answered a deleted message: read as not found. */
+  readonly hidden = new Map<string, Run>();
 
   /** Every approval mode set, in order, and for whom. */
   readonly modes: { thread: string; mode: "ask" | "auto"; run: string; as: ActAs }[] = [];
@@ -1272,6 +1352,74 @@ export const said = (text: string, ts: string, over: Record<string, unknown> = {
     },
   });
 
+/** A person deleted a message: `message_deleted`, as Slack sends it. */
+export const deleted = (ts: string, over: Record<string, unknown> = {}): Envelope => {
+  const { previous, ...rest } = over;
+  return envelope("events_api", {
+    team_id: TEAM,
+    event: {
+      type: "message",
+      subtype: "message_deleted",
+      hidden: true,
+      channel: CHANNEL,
+      deleted_ts: ts,
+      previous_message: { type: "message", user: USER, ts, ...(previous as object) },
+      ...rest,
+    },
+  });
+};
+
+/**
+ * A person deleted a message others replied to: Slack keeps its place as a
+ * tombstone, in a `message_changed`.
+ */
+export const tombstone = (ts: string, over: Record<string, unknown> = {}): Envelope => {
+  const { previous, ...rest } = over;
+  return envelope("events_api", {
+    team_id: TEAM,
+    event: {
+      type: "message",
+      subtype: "message_changed",
+      hidden: true,
+      channel: CHANNEL,
+      message: {
+        type: "message",
+        subtype: "tombstone",
+        user: "USLACKBOT",
+        text: "This message was deleted.",
+        ts,
+        thread_ts: ts,
+      },
+      previous_message: { type: "message", user: USER, ts, thread_ts: ts, ...(previous as object) },
+      ...rest,
+    },
+  });
+};
+
+/** A person edited a message from `was` to `text` at `at`, as Slack sends it. */
+export const edited = (
+  ts: string,
+  was: string,
+  text: string,
+  at: string,
+  over: Record<string, unknown> = {},
+): Envelope => {
+  const { user = USER, thread_ts, ...rest } = over;
+  const base = { type: "message", user, team: TEAM, ts, ...(thread_ts ? { thread_ts } : {}) };
+  return envelope("events_api", {
+    team_id: TEAM,
+    event: {
+      type: "message",
+      subtype: "message_changed",
+      hidden: true,
+      channel: CHANNEL,
+      message: { ...base, text, edited: { user, ts: at } },
+      previous_message: { ...base, text: was },
+      ...rest,
+    },
+  });
+};
+
 export const stopPressed = (threadTs: string, channel = CHANNEL): Envelope =>
   envelope("events_api", {
     team_id: TEAM,
@@ -1705,13 +1853,13 @@ export function draftMail(over: Record<string, unknown> = {}): Record<string, un
     id: "m-draft",
     kind: "announcement",
     subject: "Field shipped two fixes",
-    from: { kind: "agent", name: "humagen-analyst" },
+    from: { kind: "agent", name: "analyst" },
     at: "2026-10-09T00:45:00Z",
     updated_at: "2026-10-09T00:45:00Z",
     severity: "info",
     state: "open",
     unread: true,
-    source: { project: "Field", run: "r-recap", agent: "humagen-analyst" },
+    source: { project: "Field", run: "r-recap", agent: "analyst" },
     parts: [
       {
         id: "p1",
@@ -1720,7 +1868,7 @@ export function draftMail(over: Record<string, unknown> = {}): Record<string, un
         actions: ["publish", "discard"],
         draft: {
           project: "Field",
-          agent: "humagen-analyst",
+          agent: "analyst",
           run: "r-recap",
           subject: "Field shipped two fixes",
           text: "The export is faster.",

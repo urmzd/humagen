@@ -15,9 +15,10 @@ import {
   DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,
-  ListChecksIcon,
+  PanelRightIcon,
   ReplyIcon,
   WebSurface,
+  ZapIcon,
 } from "@humagen/renderweb";
 import {
   AgentMessage,
@@ -28,6 +29,7 @@ import {
   MessageActionRow,
   MessageFacts,
   NameTime,
+  type NewLine,
   type RetryCall,
   RetryCallContext,
   type RetryCalls,
@@ -69,6 +71,7 @@ import {
   type ThreadSummary,
   type ThreadTurn,
 } from "./api.ts";
+import { arrivalsOf } from "./arrivals.tsx";
 import { askedOf, asksOf, copyFor, type Refusal, stillAsks } from "./asks.ts";
 import { answersLine } from "./availability.ts";
 import {
@@ -104,10 +107,11 @@ import { type MessageHost, useMessageOffers } from "./messageOffers.tsx";
 import { type MyWork, MyWorkContext, useMyComputer, useSideThreads } from "./myWork.tsx";
 import { NewSinceRule, useNewSince } from "./newSince.tsx";
 import { PaneRadioRow } from "./PaneMenu.tsx";
+import { openStripTab, stripTabs } from "./PaneStrip.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { mentionPicks, PlusMenu } from "./Plus.tsx";
 import { LiveVoiceView } from "./pages.ts";
-import { activeKey, openPane, parseTab } from "./pane.ts";
+import { openPane } from "./pane.ts";
 import { ConversationActivity, ResponseActivityPanel } from "./ResponseActivity.tsx";
 import { RunFeedbackHost } from "./RunFeedback.tsx";
 import { useRunStop } from "./RunStop.tsx";
@@ -121,7 +125,7 @@ import {
   href,
   type WorkbenchTabId,
 } from "./route.ts";
-import { SessionActions } from "./SessionActions.tsx";
+import { SessionActions, SessionTitle } from "./SessionActions.tsx";
 import {
   duplicatesInlineDecision,
   foldsIntoFailure,
@@ -136,16 +140,16 @@ import { CompactionMark } from "./SessionCompact.tsx";
 import { SessionDetailsProvider } from "./SessionDetails.tsx";
 import { useSessionHint } from "./SessionHint.tsx";
 import { sessionFiles } from "./SessionPanel.tsx";
-import { OriginButton, referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
+import { referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
-import { type SessionView, SessionViews } from "./SessionViews.tsx";
+import { DetailsButton, type HeaderRow, headerIcon } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
 import { availableConnections, type SessionHints, sessionHints } from "./sessionHints.ts";
 import { useSessionOptions } from "./sessionOptions.ts";
 import { useSessionStops } from "./sessionStops.tsx";
-import { useItemStops, useSessionBackground, useSessionStop } from "./stops.tsx";
+import { useItemStops, useSessionBackground, useSessionStop, workGoing } from "./stops.tsx";
 import { topicsOf } from "./topics.ts";
 import { mergeTurns, repliesOutOfPlace, saidTogether } from "./turns.ts";
 import {
@@ -190,6 +194,20 @@ const words = defaultCopy.threads;
  * starting runs, and a project whose role is not known here is the
  * server's to decide.
  */
+/** The workspace, then each project down to `name`, each by what people see for it. */
+function placesOf(
+  projects: ProjectView[],
+  name: string,
+  workspace: string,
+  personalProject?: string,
+): { name: string; title: string }[] {
+  const steps = projects.find((p) => p.name === name)?.path.map((step) => step.name) ?? [name];
+  return ["", ...steps.filter(Boolean)].map((step) => ({
+    name: step,
+    title: projectTitle(projects, step, workspace, personalProject),
+  }));
+}
+
 /**
  * The wave down a thread's left edge: a tick per message and per answer, as
  * long as what it says. A message previews its own words; an answer, its
@@ -295,6 +313,7 @@ function RoomComposer({
   sessionRuns = [],
   background = [],
   onBackgroundChanged,
+  working = [],
   footer,
   sessionAgents,
   hints,
@@ -313,6 +332,8 @@ function RoomComposer({
   /** The reader's background work started from this session, which Stop also ends. */
   background?: BackgroundTask[];
   onBackgroundChanged?: () => void;
+  /** The agents that have not finished, by name: what Stop says it stops. */
+  working?: readonly string[];
   /** The row under the box. */
   footer?: ReactNode;
   sessionAgents?: string[];
@@ -342,12 +363,12 @@ function RoomComposer({
   type Failure = { room: string; mid: string; copy: Copy; status: string };
   const [failures, setFailures] = useState<Failure[]>([]);
   const track = async (room: string, mid: string, copy: Copy, initial?: string, retry = false) => {
-    const path = "/api/v1/sessions/" + encodeURIComponent(room);
+    const path = `/api/v1/sessions/${encodeURIComponent(room)}`;
     let status = initial;
     try {
       if (retry)
         status = (
-          await call<{ delivery?: string }>("POST", path + "/messages", {
+          await call<{ delivery?: string }>("POST", `${path}/messages`, {
             text: copy.text,
             relay: { ...copy, retry: mid },
           })
@@ -357,7 +378,7 @@ function RoomComposer({
         status = (
           await call<{ delivery?: string }>(
             "GET",
-            path + "?summary=true&delivery=" + encodeURIComponent(mid),
+            `${path}?summary=true&delivery=${encodeURIComponent(mid)}`,
           )
         ).delivery;
       }
@@ -539,7 +560,12 @@ function RoomComposer({
         hold={(text, files) => commandHold(text, files, commands)}
         stopAll={
           thread
-            ? { busy: session.busy, pending: session.pending, onStop: () => void stopAll() }
+            ? {
+                busy: session.busy,
+                pending: session.pending,
+                onStop: () => void stopAll(),
+                label: defaultCopy.dock.stopAllOf(working, background.filter(workGoing).length),
+              }
             : undefined
         }
       />
@@ -611,8 +637,25 @@ export function MessageView({
         to={m.who_answers.to}
       />
     );
-  const unanswered = unansweredLine(m);
   const who = m.name || m.by;
+  if (m.deleted_at)
+    return (
+      <article
+        id={`message-${m.id}`}
+        data-turn-id={m.id}
+        data-deleted=""
+        data-side={mine ? "mine" : "theirs"}
+        aria-label={`Message from ${who}`}
+        tabIndex={-1}
+        className={`flex flex-wrap items-baseline gap-x-2 rounded-aui text-aui-muted text-aui-sm ${mine ? "justify-end" : "pl-9"} ${focused ? "outline-2 outline-offset-4 outline-aui-accent" : ""}`}
+      >
+        <span>{mine ? words.deletedByYou : words.deletedBy(who)}</span>
+        <span className="text-aui-xs">
+          <MessageTime at={m.at} under={mine} />
+        </span>
+      </article>
+    );
+  const unanswered = unansweredLine(m);
   const followup = followupNote(m);
   // What the person did by hand before sending is drawn closed, apart from their words.
   const { text: said, activity } = splitHumanActivity(m.text);
@@ -666,6 +709,11 @@ export function MessageView({
         </a>
       )}
       {m.answers && <span>{words.answered}</span>}
+      {m.edited_at && (
+        <span data-edited="" title={new Date(m.edited_at).toLocaleString()}>
+          {words.edited}
+        </span>
+      )}
       {followup && <span data-followup={m.followup?.outcome}>{followup}</span>}
       {unanswered && <span data-unanswered="">{unanswered}</span>}
     </>
@@ -734,7 +782,7 @@ export function MessageView({
             </NameTime>
           </p>
         ) : (
-          (followup || unanswered || m.from_session) && (
+          (followup || unanswered || m.from_session || m.edited_at) && (
             <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
               {notes}
             </p>
@@ -1288,15 +1336,6 @@ export function ThreadRoom({
   useEffect(() => {
     if (forkPoint) openSide(forkPoint);
   }, [forkPoint]);
-  // The header's views: the panel, a workbench tab, the Workspace pane, the progress.
-  const openView = (v: SessionView) => {
-    if (v === "details") return openPanel("details", openBench(shownView, "details"));
-    if (v === "files" || v === "artifacts")
-      return openPanel("workspace", openPane(shownView, { kind: v }));
-    // A session carries its own background work: it is a section of its Details.
-    if (v === "background") return openPanel("details", openBench(shownView, "details"));
-    openWorkbench(v);
-  };
   // A file named in the thread opens at its changes in the workbench beside it,
   // so a changed file can be opened without leaving the session.
   const fileLinks: FileLinks = {
@@ -1393,7 +1432,7 @@ export function ThreadRoom({
     return () => {
       live = false;
     };
-  }, [id, focus]);
+  }, [id, focus, turns.some]);
 
   const [approvalSaving, setApprovalSaving] = useState<ApprovalMode>();
   const approvalSaved = (approval: ThreadPage["thread"]["approval"]) =>
@@ -1411,7 +1450,7 @@ export function ThreadRoom({
           destination: th.surface,
           url: place.url,
           label:
-            place.kind === "slack" ? "Slack · " + th.surface.channel : "GitHub · " + place.label,
+            place.kind === "slack" ? `Slack · ${th.surface.channel}` : `GitHub · ${place.label}`,
         }
       : undefined;
   // The next message is posted only: chosen under the composer, cleared once sent.
@@ -1435,7 +1474,7 @@ export function ThreadRoom({
   const shareable =
     posts && th.visibility === "private" && !th.surface && !!onSharing && (started || owner);
   const hasRuns = turns.some((t) => t.run);
-  const fixedWhy = hasRuns
+  const _fixedWhy = hasRuns
     ? defaultCopy.threads.shareProjectFixed
     : th.surface
       ? place?.kind === "github"
@@ -1446,7 +1485,7 @@ export function ThreadRoom({
         : !started && !owner
           ? defaultCopy.chat.projectStarter
           : undefined;
-  const shareButton = useRef<HTMLButtonElement>(null);
+  const shareButton = useRef<HTMLButtonElement | null>(null);
   // What sharing did: who was told, and who was not added and why.
   const [shareNote, setShareNote] = useState("");
   // The Share address of a conversation that can't be shared is the conversation's.
@@ -1475,6 +1514,19 @@ export function ThreadRoom({
     asks: new Map(turns.flatMap((turn) => (turn.run ? [[turn.run.id, asksOf(turn)]] : []))),
     retryLabels,
   });
+  // What each turn holds that the reader may not have seen, and the line over it.
+  const arrivals = useMemo(
+    () =>
+      arrivalsOf({
+        turns,
+        hidden: chains.hidden,
+        mine: (by) => by === me || (!!handle && by === handle),
+        waiting: active.rows,
+      }),
+    [turns, chains.hidden, me, handle, active.rows],
+  );
+  const [newLine, setNewLine] = useState<NewLine>();
+  const line = newLine ?? (newSince === undefined ? undefined : { id: newSince });
   // A delegated call that failed is asked again as the next message, tagging
   // its own agent alone: other agents its brief names are words, not tags, so
   // Retry wakes nobody the call did not. A refusal is said under the
@@ -1574,18 +1626,8 @@ export function ThreadRoom({
     );
   };
 
-  // The Workspace's Artifacts, or one of them, is a view of its own; Files stands for the rest.
-  const workspaceKind = parseTab(activeKey(shownView))?.kind;
-  const activeView: SessionView | undefined =
-    shownView.panel === "details"
-      ? shownView.bench === "terminal"
-        ? "details"
-        : (shownView.bench ?? "details")
-      : shownView.panel === "workspace"
-        ? workspaceKind === "artifacts" || workspaceKind === "artifact"
-          ? "artifacts"
-          : "files"
-        : undefined;
+  // Details and the Workspace are one pane to the reader, with one strip of tabs.
+  const paneOpen = shownView.panel === "details" || shownView.panel === "workspace";
   const runs = turns.flatMap((turn) => (turn.run ? [turn.run] : []));
   const [connections, setConnections] = useState<{ subject: string; names: string[] }>();
   useEffect(() => {
@@ -1665,9 +1707,26 @@ export function ThreadRoom({
         ]
       : []),
   ];
-  const hiddenViews: SessionView[] = [];
-  if (!background.items.length) hiddenViews.push("background");
-  if (!posts || !th.session) hiddenViews.push("computers");
+  // What the pane can show, as rows of the session's menu. Details is the header's own control.
+  const views: HeaderRow[] = stripTabs(works ? defaultCopy.workbench.tab.computers : undefined)
+    .filter((tab) => tab.id !== "details")
+    .map(({ id: tab, label, icon }) => ({
+      id: tab,
+      label,
+      icon,
+      onSelect: () => {
+        const next = openStripTab(shownView, tab);
+        openPanel(next.panel, next);
+      },
+    }));
+  // A session's background work is a section of its Details.
+  if (background.items.length)
+    views.push({
+      id: "background",
+      label: defaultCopy.background.title,
+      icon: ZapIcon,
+      onSelect: () => openPanel("details", openBench(shownView, "details")),
+    });
   const sessionActions = {
     thread: th,
     canManage:
@@ -1679,7 +1738,14 @@ export function ThreadRoom({
         )),
     onChanged,
     onUpdated: (thread: Thread) => setPage((p) => ({ ...p, thread })),
-    onShare: shareable ? () => onSharing?.(!sharing) : undefined,
+    onShare: shareable
+      ? () => {
+          // The menu has given focus back to its button, where closing Share returns it.
+          if (document.activeElement instanceof HTMLButtonElement)
+            shareButton.current = document.activeElement;
+          onSharing?.(!sharing);
+        }
+      : undefined,
     projects,
     personalProject,
     stop:
@@ -1769,6 +1835,8 @@ export function ThreadRoom({
           focus={focus ?? (initialApproval ? undefined : newSince)}
           initialApproval={initialApproval}
           directDecisions={posts}
+          arrivals={arrivals}
+          onNewLine={setNewLine}
           footer={
             <div ref={dock} className="mx-auto flex w-full max-w-4xl flex-col gap-2 px-4 pb-3">
               <Problem message={problem} />
@@ -1812,6 +1880,7 @@ export function ThreadRoom({
                   sessionRuns={sessionRuns}
                   background={background.items}
                   onBackgroundChanged={background.refresh}
+                  working={[...new Set(active.rows.map((row) => agentShown(row.agent)))]}
                   runs={turns.flatMap((turn) =>
                     turn.run && actedFor(turn.run) === me ? [turn.run] : [],
                   )}
@@ -1921,7 +1990,7 @@ export function ThreadRoom({
           />
           {turns.map((t, i) => (
             <Fragment key={t.announcement?.id ?? t.message?.id ?? t.run?.id}>
-              {newSince !== undefined && newSince === turnKey(t) && <NewSinceRule />}
+              {line?.id === turnKey(t) && <NewSinceRule by={line.by} />}
               {t.announcement ? (
                 <AnnouncementView key={`a:${t.announcement.id}`} a={t.announcement} />
               ) : t.message ? (
@@ -2041,13 +2110,13 @@ export function ThreadRoom({
           >
             <section className="flex min-h-0 min-w-0 flex-1">
               <ConversationPage
-                views={
-                  <SessionViews
-                    active={activeView}
+                details={
+                  <DetailsButton
                     progress={active.progress}
-                    onOpen={openView}
-                    onClose={() => openPanel()}
-                    hidden={hiddenViews}
+                    aria-pressed={paneOpen}
+                    onClick={() =>
+                      paneOpen ? openPanel() : openPanel("details", openBench(shownView, "details"))
+                    }
                     mark={
                       phone ? (
                         <SessionUsageRing
@@ -2055,50 +2124,37 @@ export function ThreadRoom({
                           project={th.project}
                           agents={answering}
                           version={usageVersion}
-                          fallback={<ListChecksIcon size={18} />}
+                          fallback={<PanelRightIcon size={18} />}
                         />
                       ) : undefined
                     }
-                    phoneMenu={
-                      phone
-                        ? (views) => (
-                            <SessionActions
-                              {...sessionActions}
-                              phone={{
-                                canStart: canRun,
-                                manageEnvironments,
-                                pin: sessionPin,
-                                views,
-                              }}
-                            />
-                          )
-                        : undefined
-                    }
                   />
                 }
+                menu={(rows) => (
+                  <SessionActions
+                    {...sessionActions}
+                    pin={sessionPin}
+                    canStart={phone && canRun}
+                    manageEnvironments={phone && manageEnvironments}
+                    views={views}
+                    rows={rows}
+                  />
+                )}
                 titleControl={
-                  phone ? undefined : <SessionActions {...sessionActions} shownTitle={title} />
+                  <SessionTitle
+                    thread={th}
+                    title={title}
+                    canManage={sessionActions.canManage}
+                    onUpdated={sessionActions.onUpdated}
+                  />
                 }
                 title={title}
-                phoneActions={
-                  waiting > 0
-                    ? [
-                        {
-                          id: "open-alert",
-                          label: defaultCopy.attention.jump(waiting),
-                          icon: BellIcon,
-                          onSelect: () => jumpToOpenAlert(),
-                          phoneOnly: true,
-                        },
-                      ]
-                    : undefined
-                }
                 actions={
                   waiting > 0 ? (
                     <button
                       type="button"
                       data-alert-jump=""
-                      className="max-md:hidden inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                      className={`${headerIcon} gap-0.5`}
                       aria-label={defaultCopy.attention.jump(waiting)}
                       title={defaultCopy.attention.jump(waiting)}
                       onClick={() => jumpToOpenAlert()}
@@ -2119,8 +2175,6 @@ export function ThreadRoom({
                 private={th.visibility === "private"}
                 agents={answering}
                 people={th.participants.filter((p) => p.kind === "person").map((p) => p.name)}
-                origin={<OriginButton place={place} />}
-                progress={active.progress}
                 location={
                   <>
                     {th.visibility !== "private" && !id.startsWith("s_") && (
@@ -2131,14 +2185,12 @@ export function ThreadRoom({
                           th.channel,
                         )}
                         onClick={() => onOpenChannel(th.project, th.channel)}
-                        className="min-h-6 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+                        className="min-h-6 min-w-0 truncate rounded-aui max-md:hidden hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
                       >
                         {words.channel(th.channel)}
                       </button>
                     )}
-                    {place && (
-                      <SessionPlace place={place} sender={rootMessage?.name || rootMessage?.by} />
-                    )}
+                    <SessionPlace place={place} sender={rootMessage?.name || rootMessage?.by} />
                   </>
                 }
                 projectRef={shareButton}
@@ -2254,7 +2306,8 @@ export function ThreadRoom({
                 thread={id}
                 open={shownView.panel === "workspace"}
                 view={shownView}
-                onView={(next) => openPanel("workspace", next)}
+                onView={(next) => openPanel(next.panel ?? "workspace", next)}
+                computer={works ? defaultCopy.workbench.tab.computers : undefined}
                 onClose={() => openPanel()}
                 onRequest={
                   posts
@@ -2323,7 +2376,7 @@ export function ThreadRoom({
                     origin={referenceOfPlace(place)}
                     canPost={posts}
                     view={shownView}
-                    onView={(next) => openPanel("details", next)}
+                    onView={(next) => openPanel(next.panel ?? "details", next)}
                     files={sessionFiles}
                     leaving={leaving}
                     onClose={() => openPanel()}
@@ -2334,6 +2387,7 @@ export function ThreadRoom({
                     chosen={th.session}
                     specialists={page.specialists}
                     coordinator={page.coordinator}
+                    places={placesOf(projects, th.project, workspaceName, personalProject)}
                     active={
                       active.rows.length > 0 && (
                         <ActiveRuns active={active} canStop={posts} onLeave={() => openPanel()} />

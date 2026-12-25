@@ -541,6 +541,23 @@ test("a tab opened in another window is not taken back", () =>
     },
   ));
 
+test("a computer with no browser says so once, and leads to its terminal", () =>
+  connected(
+    "browser1",
+    () => assert.fail("asked to connect again"),
+    async ({ socket, shell }) => {
+      const first = await socket(1);
+      first.opens();
+      first.closes(4002);
+      assert.ok(await screen.findByText(words.noDisplay));
+      await new Promise((done) => setTimeout(done, 700));
+      assert.equal(Socket.all.length, 1);
+      fireEvent.click(screen.getByRole("button", { name: words.openTerminal }));
+      (await socket(2)).opens();
+      await waitFor(() => assert.ok(shell(), "the terminal opens in its place"));
+    },
+  ));
+
 test("a computer that stopped is not asked for again, and leaves the list", () =>
   connected(
     "browser1",

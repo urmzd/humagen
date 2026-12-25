@@ -261,7 +261,7 @@ func TestTheEntryAgentUsesThePersonsPluginsAndEachWriteWaitsForThem(t *testing.T
 		say("Saved."),
 	}, nil)
 	p := stage(t, c, platform.Config{
-		TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
+		PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
 		Limits:         call.Limits{MaxDepth: 2, MaxFanOut: 4},
 		PersonalHTTP:   notes.Client(),
 		CredentialRefs: map[string][]string{tenant: {"env:HUMAGEN_PERSON_{subject}_"}},

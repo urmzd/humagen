@@ -118,6 +118,8 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	// there is a console to show it.
 	if s.Authn != nil {
 		s.Authn.console = s.WebDir != ""
+		s.Authn.record, s.Authn.log = s.recordAudit, s.Log
+		s.Authn.look = newSignInLook(s.Branding, s.WebDir)
 	}
 	mux := newRoutes(s)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
@@ -140,7 +142,15 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("GET /go/alert/{token}", s.authed(auth.AlertsRead, s.openLink(sessionlinks.Alert)))
 	mux.HandleFunc("GET /auth/login", s.Authn.handleLogin)
 	mux.HandleFunc("GET /auth/callback", s.Authn.handleCallback)
+	mux.HandleFunc("GET /auth/callback/{provider}", s.Authn.handleCallback)
+	mux.HandleFunc("GET /auth/providers", s.Authn.handleChoices)
+	mux.HandleFunc("GET /auth/email", s.Authn.handleEmail)
+	mux.HandleFunc("POST /auth/email", s.Authn.handleEmailAddress)
+	mux.HandleFunc("POST /auth/email/code", s.Authn.handleEmailCode)
 	mux.HandleFunc("POST /auth/logout", s.Authn.handleLogout)
+	mux.HandleFunc("GET /auth/cli", s.Authn.handleCLI)
+	mux.HandleFunc("POST /auth/cli", s.Authn.handleCLIApprove)
+	mux.HandleFunc("POST /auth/cli/token", s.cliToken)
 
 	mux.HandleFunc("GET /api/v1/agent-roster", s.authed(auth.AgentsRead, s.agentRoster))
 	mux.HandleFunc("GET /api/v1/agent-control", s.authed(auth.AgentsRead, s.getOperationControl))
@@ -179,6 +189,9 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	// Any signed-in caller may ask, and only about themselves: it takes a
 	// permission and no subject.
 	mux.HandleFunc("GET /api/v1/me/access", s.authed("", s.explainAccess))
+	mux.HandleFunc("GET /api/v1/me/sign-ins", s.authed("", s.ownSignIns))
+	mux.HandleFunc("POST /api/v1/me/sign-ins/{provider}", s.authed("", s.addSignIn))
+	mux.HandleFunc("DELETE /api/v1/me/sign-ins/{provider}", s.authed("", s.removeSignIn))
 	// The caller's own credentials for the tools that act as them: reading
 	// them needs what reading runs does, and changing them what starting one
 	// does. They take no subject, so nobody can name someone else.
@@ -345,7 +358,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("POST /api/v1/schedules/{name}/pause", s.authed(auth.SchedulesWrite, s.pauseSchedule(true)))
 	mux.HandleFunc("POST /api/v1/schedules/{name}/resume", s.authed(auth.SchedulesWrite, s.pauseSchedule(false)))
 	mux.HandleFunc("POST /api/v1/schedules/{name}/run", s.authed(auth.SchedulesWrite, s.runSchedule))
-	mux.HandleFunc("GET /api/v1/events", s.authed(auth.RunsRead, s.events))
+	mux.HandleFunc("GET /api/v1/events", s.authed(auth.RunsRead, s.followed(s.events)))
 	s.inboxRoutes(mux)
 	s.artifactRoutes(mux)
 	s.workspaceFileRoutes(mux)
@@ -358,6 +371,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	s.vitalRoutes(mux)
 	s.projectRoutes(mux)
 	s.peopleRoutes(mux)
+	s.inviteRoutes(mux)
 	s.voiceRoutes(mux)
 	s.threadRoutes(mux)
 	s.billingRoutes(mux)
@@ -417,6 +431,19 @@ func headers(next http.Handler, guarded bool) http.Handler {
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, who auth.Principal)
+
+// followed is for a route whose response stays open. The caller was decided
+// when it opened, so the request ends once what they hold is no longer that
+// (Platform.FollowAccess): the client connects again, and is answered as who
+// they are then.
+func (s *Server) followed(h handler) handler {
+	return func(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+		ctx, end := context.WithCancel(r.Context())
+		defer end()
+		go s.P.FollowAccess(ctx, who, end)
+		h(w, r.WithContext(ctx), who)
+	}
+}
 
 // agentNamed answers 404 for a path that names an agent other than by its
 // canonical name, in lower case with no spaces around it, as the registry and
@@ -711,7 +738,7 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Pri
 	// which Agent > Evals offers no Draft a Fix.
 	protected := []string{}
 	for _, n := range names {
-		if s.P.BuilderProtected(n) {
+		if s.P.BuilderProtected(who.Tenant, n) {
 			protected = append(protected, n)
 		}
 	}
@@ -726,7 +753,7 @@ func (s *Server) listAgents(w http.ResponseWriter, r *http.Request, who auth.Pri
 			actsOn[name] = events
 		}
 	}
-	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": platform.Builtins(), "homes": homes, "scopes": scopes, "scope_sessions": scopeSessions, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs, "acts_on": actsOn})
+	ok(w, http.StatusOK, map[string]any{"agents": s.viewRevisions(s.P.Names(who.Tenant), seer.Revisions(all)), "builtin": s.P.PlatformAgents(r.Context(), who.Tenant, all), "homes": homes, "scopes": scopes, "scope_sessions": scopeSessions, "enabled_in": enabled, "hues": hues, "looks": looks, "protected": protected, "jobs": jobs, "acts_on": actsOn})
 }
 
 // revisionView is an agent's revision and what the person who saved it is
@@ -879,7 +906,7 @@ func (s *Server) agentOwner(w http.ResponseWriter, r *http.Request, who auth.Pri
 		s.problem(w, fmt.Errorf("%w: %q", projects.ErrNotFound, project))
 		return "", false
 	}
-	return memory.AgentOwnerIn(project, name), true
+	return memory.AgentOwnerIn(project, s.P.NotesAgent(who.Tenant, name)), true
 }
 
 // agentToChange is agentOwner for a change to what the agent remembers. An
@@ -1594,6 +1621,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, who auth.Princip
 	tick := time.NewTicker(heartbeat)
 	defer tick.Stop()
 	for {
+		// A stream that has ended says nothing more, whatever else is ready.
+		if r.Context().Err() != nil {
+			return
+		}
 		select {
 		case <-r.Context().Done():
 			return
@@ -1889,6 +1920,28 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		failCode(w, http.StatusConflict, "name_taken", detail(err, platform.ErrNameTaken))
 	case errors.Is(err, people.ErrNotFound):
 		fail(w, http.StatusNotFound, "not found")
+	case errors.Is(err, people.ErrNotAdmin):
+		failCode(w, http.StatusForbidden, "admin_required", "Only a workspace admin changes roles.")
+	case errors.Is(err, people.ErrBeyondOwn):
+		failCode(w, http.StatusForbidden, "role_beyond_own", "That change would allow more than your own role does.")
+	case errors.Is(err, people.ErrLastAdmin):
+		failCode(w, http.StatusConflict, "last_admin", "The workspace needs an admin. Make someone else an admin first.")
+	case errors.Is(err, people.ErrDisabled):
+		failCode(w, http.StatusConflict, "person_disabled", "This person's sign-in is disabled, so they cannot be given a role.")
+	case errors.Is(err, people.ErrRoleChanged):
+		failCode(w, http.StatusConflict, codeVersionConflict, "Someone else changed this role just now. Reload to see it.")
+	case errors.Is(err, people.ErrInvited):
+		failCode(w, http.StatusConflict, "invite_open", "That address has an open invite. Send it again or cancel it.")
+	case errors.Is(err, people.ErrInviteOver):
+		failCode(w, http.StatusNotFound, "invite_over", "This invite no longer works.")
+	case errors.Is(err, people.ErrAddressUnproven):
+		failCode(w, http.StatusForbidden, "invite_address_unproven", "Your sign-in does not show the invited address.")
+	case errors.Is(err, people.ErrHoldsRole):
+		failCode(w, http.StatusConflict, "invite_role_held", "You have a role here already.")
+	case errors.Is(err, people.ErrRoleRemoved):
+		failCode(w, http.StatusForbidden, "invite_refused", "An admin has to give you a role.")
+	case errors.Is(err, people.ErrLimit):
+		failCode(w, http.StatusTooManyRequests, "people_limit", detail(err, people.ErrLimit))
 	case errors.Is(err, people.ErrInvalid):
 		failCode(w, http.StatusBadRequest, "person_invalid", detail(err, people.ErrInvalid))
 	case errors.Is(err, platform.ErrSettings):

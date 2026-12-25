@@ -407,7 +407,7 @@ export function Page({
   lede?: ReactNode;
   /** Drawn before the title: an agent's orb, a folder. */
   icon?: ReactNode;
-  /** A short line under the title: a revision, a status, who made it. */
+  /** A short line under the title: a revision, a status, who made it. A conversation's follows its title. */
   meta?: ReactNode;
   /** Where the page sits in a tree, as plain links from the top down, under the meta line. */
   crumbs?: ReactNode;
@@ -440,18 +440,18 @@ export function Page({
           <div className="flex min-w-0 items-center gap-2">
             {start}
             <h1
-              className="min-w-0 flex-1 truncate text-aui-base font-semibold leading-6 text-aui-fg"
+              className="min-w-0 truncate text-aui-base font-semibold leading-6 text-aui-fg"
               title={typeof title === "string" ? title : undefined}
             >
               {title}
             </h1>
+            {/* The header is one line: what follows the title is quiet, and never cuts it to nothing. */}
+            {meta && (
+              <div className="flex max-w-[40%] shrink-0 items-center gap-2 text-aui-muted text-aui-xs empty:hidden">
+                {meta}
+              </div>
+            )}
           </div>
-          {meta && (
-            // On a phone the header is one line; where it is and who is in it move to its menu.
-            <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-aui-xs text-aui-muted empty:hidden max-md:hidden">
-              {meta}
-            </div>
-          )}
         </div>
         <div className="humagen-conversation-actions flex min-w-0 items-center justify-end gap-1">
           {actions}
@@ -461,7 +461,7 @@ export function Page({
     return (
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <InBar phone={<header className={`@container/conversation ${barHeader}`}>{head}</header>}>
-          <header className="@container/conversation humagen-conversation-header relative z-10 grid shrink-0 items-center gap-x-4 gap-y-2 border-aui-border border-b px-4 py-3 md:px-6 lg:h-[var(--humagen-header-h,4.5rem)]">
+          <header className="@container/conversation humagen-conversation-header relative z-10 grid shrink-0 items-center gap-x-4 border-aui-border border-b px-4 py-2 md:px-6 lg:h-[var(--humagen-header-h,3.5rem)]">
             {head}
           </header>
         </InBar>
@@ -813,8 +813,10 @@ export function hueOf(name: string): number {
   if (assigned !== undefined) return assigned;
   // Use the same preferred colors as the server's agent color store.
   switch (name) {
+    case "writer":
     case "humagen-writer":
       return 120;
+    case "analyst":
     case "humagen-analyst":
       return 240;
     case "humagen":
@@ -1470,13 +1472,17 @@ export function MoreMenu({
   const list = useRef<HTMLDivElement>(null);
   const id = useId();
   const shift = useInsideGutter(list, root, open);
-  // At the foot of the screen, as in a phone's selection bar, it opens upwards.
+  // At the foot of the screen, as in a phone's selection bar or just over its
+  // tab bar, it opens upwards.
   const [up, setUp] = useState(false);
   useLayoutEffect(() => {
     if (!open) return setUp(false);
     const at = root.current?.getBoundingClientRect();
     const tall = (list.current?.offsetHeight ?? 0) + 16;
-    if (at) setUp(at.bottom + tall > window.innerHeight && at.top > tall);
+    // The tab bar covers the page's foot, and has no height where it is not shown.
+    const bar = document.querySelector("[data-phone-tabs]")?.getBoundingClientRect();
+    const foot = bar?.height ? bar.top : window.innerHeight;
+    if (at) setUp(at.bottom + tall > foot && at.top > tall);
   }, [open]);
   const everyday = items.filter((i) => !i.destructive);
   const destructive = items.filter((i) => i.destructive);

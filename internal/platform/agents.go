@@ -10,7 +10,6 @@ import (
 
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/alerts"
 	"github.com/urmzd/humagen/pkg/auth"
@@ -130,8 +129,8 @@ func (p *Platform) admitAgent(tag event.Envelope, project, sessionID string) err
 	if wire.Origin(tag) == runs.OriginSystem {
 		return nil
 	}
-	// One of the store's agents the workspace has not installed is refused
-	// saying which package to install, wherever the run came from.
+	// One of the platform's agents the workspace has not installed is refused
+	// saying so, wherever the run came from.
 	if why := p.NotInstalled(context.Background(), tag.Tenant, tag.Agent); why != "" {
 		err := fmt.Errorf("%w: %s", ErrNotAvailable, why)
 		p.log.Warn("platform: run refused: agent not installed", "tenant", tag.Tenant, "agent", tag.Agent, "project", project, "origin", wire.Origin(tag), "why", why)
@@ -201,7 +200,7 @@ func (p *Platform) sessionCandidates(ctx context.Context, tenant string, tree *p
 			// A handle from before a rename is the same agent under its old
 			// name: where the current one is offered too, only it is. Where
 			// only the old handle is allowed, it still answers.
-			if current := legacy.BuiltinAgent(r.Spec.Name); current != r.Spec.Name && answers(current) && (keep == nil || keep(current)) {
+			if current, err := p.currentAgent(tenant, r.Spec.Name); err == nil && current != r.Spec.Name && answers(current) && (keep == nil || keep(current)) {
 				continue
 			}
 			out = append(out, join.Candidate{Name: r.Spec.Name, Description: r.Spec.Description, Prompt: r.Spec.SystemPrompt, Asks: asks[r.Spec.Name]})
@@ -289,6 +288,20 @@ func (p *Platform) land(ctx context.Context, tenant, project, message string, ke
 		return []Answerer{{Agent: cs[0].Name, Picked: "No agent matched it, so the first agent available here answered."}}, nil
 	}
 	return nil, fmt.Errorf("%w: no agent may answer it in %s", ErrNoDefault, p.whereOf(tenant, tree, project))
+}
+
+// standIn is the agent that speaks for a project where nothing says which
+// should: the entry agent, else the workspace default, else the first agent
+// keep allows (land). It is "" in a workspace with none.
+func (p *Platform) standIn(ctx context.Context, tenant, project string, keep func(string) bool) (string, error) {
+	landed, err := p.land(ctx, tenant, project, "", keep)
+	if errors.Is(err, ErrNoDefault) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return landed[0].Agent, nil
 }
 
 // maxJoined bounds how many agents take one message.
@@ -545,9 +558,9 @@ func (p *Platform) ProjectAgentsOf(tenant, name string) (ProjectAgents, error) {
 	}
 	out := ProjectAgents{
 		Version: pr.Version, Enable: pr.Agents.Enable, Allow: pr.Agents.Allow, Default: pr.Agents.Default,
-		Available: tree.Available(name), Homes: CurrentAgentNames(tree.Homes(name)), Offers: []Offer{},
+		Available: tree.Available(name), Homes: p.CurrentAgentNames(tenant, tree.Homes(name)), Offers: []Offer{},
 	}
-	out.Available.Names = CurrentAgentNames(out.Available.Names)
+	out.Available.Names = p.CurrentAgentNames(tenant, out.Available.Names)
 	if out.Enable == nil {
 		out.Enable = []string{}
 	}
@@ -667,11 +680,16 @@ func (p *Platform) SetAgentScope(ctx context.Context, who auth.Principal, agent,
 func (p *Platform) setScopedHome(ctx context.Context, tenant, agent, project string, scope projects.AgentScope, approve bool, w projects.Writer) error {
 	p.skillDefaultsMu.Lock()
 	defer p.skillDefaultsMu.Unlock()
-	if (IsBuiltin(agent) || wire.NormalizeName(agent) == p.cfg.EntryAgent) && projects.NameOf(project) != projects.Root {
-		return fmt.Errorf("%w: built-in agents are seen by the whole workspace", projects.ErrInvalid)
-	}
-	if _, err := p.Catalog().Get(ctx, tenant, agent, 0); err != nil {
+	have, err := p.Catalog().Get(ctx, tenant, agent, 0)
+	if err != nil {
 		return err
+	}
+	if projects.NameOf(project) != projects.Root {
+		if owns, err := p.ownsBuiltin(ctx, tenant, have); err != nil {
+			return err
+		} else if owns {
+			return fmt.Errorf("%w: built-in agents are seen by the whole workspace", projects.ErrInvalid)
+		}
 	}
 	return p.Projects.SetScope(tenant, agent, projects.NameOf(project), scope, approve, w, p.now(), func(before, after *projects.Tree) []string {
 		return p.homeUsers(tenant, agent, before, after)

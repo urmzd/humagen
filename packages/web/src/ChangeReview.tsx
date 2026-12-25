@@ -1,13 +1,30 @@
 import { defaultCopy } from "@humagen/components/copy";
-import { DiffIcon, FileIcon, MessageSquareIcon, XIcon } from "@humagen/renderweb";
-import { Fragment, useEffect, useId, useMemo, useState } from "react";
+import {
+  ChevronRightIcon,
+  CopyButton,
+  FileIcon,
+  MessageSquareIcon,
+  XIcon,
+} from "@humagen/renderweb";
+import { Button } from "@humagen/renderweb/ui/button";
+import {
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   compareText,
+  type PatchFile,
   parseUnifiedDiff,
-  type ReviewLine,
+  type ReviewFile,
   type ReviewPin,
-  splitRows,
+  reviewFiles,
 } from "./code-diff";
+import { type DiffPlace, DiffTable } from "./DiffTable";
 import { useMedia } from "./useMedia";
 
 export interface ReviewComment {
@@ -18,393 +35,325 @@ export interface ReviewComment {
 }
 export interface ChangeReviewProps {
   patch?: string;
+  /** Files listed one by one, as a pull request's are, in place of one patch. */
+  files?: readonly PatchFile[];
   before?: string;
   after?: string;
   path?: string;
   onComment?: (comment: ReviewComment) => void;
   /**
-   * Side by side or one column. "auto", the default, is side by side on a
-   * wide screen and one column on a phone.
+   * Side by side or one column. "auto", the default, is side by side where
+   * the review itself is wide enough, and one column in a pane or on a phone.
    */
   layout?: "auto" | "split" | "unified";
   /** Notes pinned to new-side lines, such as review findings that cite a line. */
   pins?: ReviewPin[];
+  /** The place to open and bring into view. A new object asks again. */
+  focus?: { path: string; line: number };
 }
 
 const words = defaultCopy.editor;
-const control =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-aui-sm px-2 text-aui-xs hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-50 pointer-coarse:min-h-11";
+const none: ReviewPin[] = [];
+/** Files are open while the lines above and in them stay under this; the rest wait to be opened. */
+const OPEN_LINES = 1200;
+
+/** The narrowest review drawn side by side, in pixels: about 45 characters a side. */
+const SPLIT_WIDTH = 760;
+
+/** Whether an element has room for two sides, kept as its pane is resized. */
+function useRoom(ref: RefObject<HTMLElement | null>, asked: boolean): boolean {
+  const screen = useMedia("(min-width: 1024px)");
+  const [room, setRoom] = useState(true);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!asked || !el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      // Not laid out, as in a pane that is hidden: what was known still stands.
+      if (el.clientWidth) setRoom(el.clientWidth >= SPLIT_WIDTH);
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref, asked]);
+  return asked && screen && room;
+}
+
+/** Lines added and removed, as a sign and a number, and in words for a screen reader. */
+export function DiffCounts({ additions, deletions }: { additions: number; deletions: number }) {
+  return (
+    <span className="inline-flex shrink-0 gap-1.5 font-aui-mono text-aui-xs tabular-nums">
+      <span className="text-aui-ok">
+        <span aria-hidden>+{additions}</span>
+        <span className="sr-only">{words.additions(additions)}</span>
+      </span>
+      <span className="text-aui-bad">
+        <span aria-hidden>−{deletions}</span>
+        <span className="sr-only">{words.deletions(deletions)}</span>
+      </span>
+    </span>
+  );
+}
+
+/** A path read name first: the file in the ink, its folder after it and muted. */
+export function DiffPath({ path }: { path: string }) {
+  const cut = path.lastIndexOf("/");
+  return (
+    <span title={path} className="flex min-w-0 items-baseline gap-2">
+      <span className="min-w-0 shrink-0 truncate font-medium text-aui-fg text-aui-sm">
+        {path.slice(cut + 1)}
+      </span>
+      {cut > 0 && (
+        // The folder is cut from its start, so its nearest parts stay in view.
+        <span className="min-w-0 truncate text-left text-aui-muted text-aui-xs [direction:rtl]">
+          <bdi>{path.slice(0, cut)}</bdi>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The files open at first: all of a small change, and the first of a large one. */
+function openAtFirst(files: readonly ReviewFile[]): Set<string> {
+  let lines = 0;
+  return new Set(
+    files
+      .filter((file, index) => {
+        lines += file.lines.length;
+        return index === 0 || lines <= OPEN_LINES;
+      })
+      .map((file) => file.path),
+  );
+}
 
 /** File and line review emits a draft comment; sending belongs to the host. */
 export function ChangeReview({
   patch,
+  files: listed,
   before = "",
   after = "",
   path = "file",
   onComment,
   layout = "auto",
-  pins = [],
+  pins = none,
+  focus,
 }: ChangeReviewProps) {
-  const wide = useMedia("(min-width: 1024px)");
-  const split = layout === "split" || (layout === "auto" && wide);
+  const root = useRef<HTMLElement>(null);
+  const split = useRoom(root, layout === "auto") || layout === "split";
   const diff = useMemo(
-    () => (patch === undefined ? compareText(before, after, path) : parseUnifiedDiff(patch)),
-    [patch, before, after, path],
+    () =>
+      listed
+        ? reviewFiles(listed)
+        : patch === undefined
+          ? compareText(before, after, path)
+          : parseUnifiedDiff(patch),
+    [listed, patch, before, after, path],
   );
-  const [selected, setSelected] = useState("");
-  const [target, setTarget] = useState<Omit<ReviewComment, "text"> | null>(null);
-  const [text, setText] = useState("");
+  const [open, setOpen] = useState(() => openAtFirst(diff.files));
+  const [target, setTarget] = useState<(DiffPlace & { path: string }) | null>(null);
   const [notice, setNotice] = useState("");
+  const compared = useRef(diff);
   useEffect(() => {
+    if (compared.current === diff) return;
     // Comments belong to the precise version of the comparison they came from.
-    void diff;
+    compared.current = diff;
     setTarget(null);
-    setText("");
     setNotice("");
+    setOpen(openAtFirst(diff.files));
   }, [diff]);
-  const commentId = useId();
-  const file = diff.files.find((item) => item.path === selected) ?? diff.files[0];
-  const additions = diff.files.reduce((sum, item) => sum + item.additions, 0);
-  const deletions = diff.files.reduce((sum, item) => sum + item.deletions, 0);
-  const selectLine = (line: ReviewLine) => {
-    if (!file || (line.newLine === undefined && line.oldLine === undefined)) return;
-    setTarget({
-      path: file.path,
-      line: line.newLine ?? line.oldLine ?? 1,
-      side: line.newLine === undefined ? "old" : "new",
-    });
-    setNotice("");
+  useEffect(() => {
+    if (!focus) return;
+    setOpen((was) => new Set(was).add(focus.path));
+    // Once the file is open its line is drawn, then it can be brought into view.
+    const later = setTimeout(() => {
+      const file = [...(root.current?.querySelectorAll("[data-review-file]") ?? [])].find(
+        (el) => el.getAttribute("data-review-file") === focus.path,
+      );
+      const line = file?.querySelector(`[data-review-line="${focus.line}"]`);
+      (line ?? file)?.scrollIntoView?.({ block: "center" });
+    }, 0);
+    return () => clearTimeout(later);
+  }, [focus]);
+  const pinsOf = useMemo(() => {
+    const by = new Map<string, ReviewPin[]>();
+    for (const pin of pins) by.set(pin.path, [...(by.get(pin.path) ?? []), pin]);
+    return by;
+  }, [pins]);
+  const several = diff.files.length > 1;
+  const draw = (file: ReviewFile, index: number) => {
+    const shown = !several || open.has(file.path);
+    const renamed = file.oldPath !== file.path && file.oldPath !== "/dev/null";
+    return (
+      <section
+        // A patch may name one path twice.
+        key={`${index}:${file.path}`}
+        aria-label={words.diffFor(file.path)}
+        data-review-file={file.path}
+        className="min-w-0 border-aui-border border-b last:border-b-0"
+      >
+        {/* The name stays in view while its lines are read. */}
+        <header className="sticky top-0 z-[1] flex min-h-10 min-w-0 items-center gap-2 border-aui-border border-b bg-aui-surface px-2">
+          {several ? (
+            <button
+              type="button"
+              aria-expanded={shown}
+              onClick={() =>
+                setOpen((was) => {
+                  const next = new Set(was);
+                  if (!next.delete(file.path)) next.add(file.path);
+                  return next;
+                })
+              }
+              className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+            >
+              <ChevronRightIcon
+                size={14}
+                className={`shrink-0 text-aui-muted transition-transform motion-reduce:transition-none ${shown ? "rotate-90" : ""}`}
+              />
+              <DiffPath path={file.path} />
+            </button>
+          ) : (
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <FileIcon size={14} className="shrink-0 text-aui-muted" />
+              <DiffPath path={file.path} />
+            </span>
+          )}
+          <CopyButton text={file.path} label={words.copyPath(file.path)} />
+          {!file.binary && <DiffCounts additions={file.additions} deletions={file.deletions} />}
+        </header>
+        {shown && renamed && (
+          <p className="break-all border-aui-border border-b px-3 py-1.5 text-aui-muted text-aui-xs">
+            {words.renamedFrom(file.oldPath)}
+          </p>
+        )}
+        {!shown ? null : file.binary ? (
+          <p className="p-4 text-aui-muted text-aui-sm">{words.binary}</p>
+        ) : (
+          <DiffTable
+            file={file}
+            label={words.diffFor(file.path)}
+            split={split}
+            pins={pinsOf.get(file.path)}
+            reveal={focus?.path === file.path ? focus.line : undefined}
+            onPlace={
+              onComment
+                ? (place) => {
+                    setTarget({ ...place, path: file.path });
+                    setNotice("");
+                  }
+                : undefined
+            }
+            place={target?.path === file.path ? target : undefined}
+            under={
+              target &&
+              onComment && (
+                <CommentForm
+                  key={`${target.side}:${target.line}`}
+                  label={words.comment(target.path, target.side, target.line)}
+                  onCancel={() => setTarget(null)}
+                  onAdd={(text) => {
+                    onComment({ ...target, text });
+                    setTarget(null);
+                    setNotice(words.commentPrepared);
+                  }}
+                />
+              )
+            }
+          />
+        )}
+      </section>
+    );
   };
   return (
     <section
+      ref={root}
       data-slot="change-review"
       aria-label={words.review}
-      className="flex min-w-0 flex-col overflow-hidden rounded-aui border border-aui-border bg-aui-code text-aui-fg"
+      // Clipped, not hidden: a hidden overflow would hold the file names from staying in view.
+      className="flex min-w-0 flex-col overflow-clip rounded-aui border border-aui-border bg-aui-bg text-aui-fg"
     >
-      <header className="flex flex-wrap items-center gap-3 border-b border-aui-border px-3 py-2 text-aui-xs">
-        <DiffIcon size={16} />
-        <span>{words.review}</span>
-        <span>{words.fileCount(diff.files.length)}</span>
-        <span className="text-aui-good">
-          <span aria-hidden>+{additions}</span>
-          <span className="sr-only">{words.additions(additions)}</span>
-        </span>
-        <span className="text-aui-bad">
-          <span aria-hidden>−{deletions}</span>
-          <span className="sr-only">{words.deletions(deletions)}</span>
-        </span>
-      </header>
+      {several && (
+        <header className="flex min-h-10 items-center gap-3 border-aui-border border-b px-3 text-aui-sm">
+          <span>{words.fileCount(diff.files.length)}</span>
+          <DiffCounts
+            additions={diff.files.reduce((sum, file) => sum + file.additions, 0)}
+            deletions={diff.files.reduce((sum, file) => sum + file.deletions, 0)}
+          />
+        </header>
+      )}
       {diff.error ? (
         <p role="alert" className="p-4 text-aui-sm">
           {diff.error}
         </p>
-      ) : !file ? (
-        <p className="p-4 text-aui-sm text-aui-muted">
+      ) : diff.files.length ? (
+        diff.files.map(draw)
+      ) : (
+        <p className="p-4 text-aui-muted text-aui-sm">
           {patch === undefined ? words.noChanges : words.openDiff}
         </p>
-      ) : (
-        <>
-          {diff.files.length > 1 && (
-            <nav
-              aria-label={words.changedFiles}
-              className="flex max-h-44 min-w-0 flex-col overflow-y-auto border-b border-aui-border p-1"
-            >
-              {diff.files.map((item, index) => (
-                <button
-                  key={`${index}:${item.path}`}
-                  type="button"
-                  aria-current={file === item ? "true" : undefined}
-                  onClick={() => {
-                    setSelected(item.path);
-                    setTarget(null);
-                  }}
-                  className={`${control} min-w-0 justify-start aria-current:bg-aui-hover`}
-                >
-                  <FileIcon size={14} />
-                  <span className="min-w-0 flex-1 truncate text-left" title={item.path}>
-                    {item.path}
-                  </span>
-                  <span className="text-aui-good">+{item.additions}</span>
-                  <span className="text-aui-bad">−{item.deletions}</span>
-                </button>
-              ))}
-            </nav>
-          )}
-          <div className="flex min-w-0 items-center gap-2 border-b border-aui-border px-3 py-2 text-aui-xs">
-            <FileIcon size={14} />
-            <span className="min-w-0 break-all font-aui-mono">{file.path}</span>
-          </div>
-          {file.binary ? (
-            <p className="p-4 text-aui-sm text-aui-muted">{words.binary}</p>
-          ) : split ? (
-            <section
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll the review
-              tabIndex={0}
-              aria-label={words.diffFor(file.path)}
-              data-layout="split"
-              className="max-h-[55dvh] min-w-0 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-aui-accent"
-            >
-              <table className="w-full table-fixed border-collapse font-aui-mono text-aui-xs leading-6">
-                <colgroup>
-                  <col className="w-10" />
-                  <col />
-                  <col className="w-10" />
-                  <col />
-                </colgroup>
-                <thead className="sr-only">
-                  <tr>
-                    <th>{words.oldLine}</th>
-                    <th>{words.code}</th>
-                    <th>{words.newLine}</th>
-                    <th>{words.code}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {splitRows(file.lines).map((row, index) => {
-                    if (row.full)
-                      return (
-                        <tr
-                          key={`${index}:${row.full.text}`}
-                          className="bg-aui-accent/10 text-aui-muted"
-                        >
-                          <td colSpan={4} className="whitespace-pre px-3">
-                            {row.full.text}
-                          </td>
-                        </tr>
-                      );
-                    const side = (line: ReviewLine | undefined, number?: number, edge = false) => {
-                      const which = edge ? "new" : "old";
-                      // A context line is commented on from its new side only.
-                      const commentable =
-                        onComment &&
-                        line &&
-                        number !== undefined &&
-                        (edge || line.kind === "remove");
-                      const tone =
-                        line?.kind === "add"
-                          ? "bg-aui-good/10"
-                          : line?.kind === "remove"
-                            ? "bg-aui-bad/10"
-                            : line
-                              ? ""
-                              : "bg-aui-hover/40";
-                      return (
-                        <>
-                          <td
-                            className={`w-10 select-none px-2 text-right text-aui-muted ${tone} ${edge ? "border-l border-aui-border" : ""}`}
-                          >
-                            {number ?? ""}
-                          </td>
-                          <td className={`whitespace-pre-wrap break-all pr-3 ${tone}`}>
-                            {commentable && file && (
-                              <button
-                                type="button"
-                                className={`${control} float-right min-h-6`}
-                                aria-label={words.comment(file.path, which, number)}
-                                onClick={() => {
-                                  setTarget({ path: file.path, line: number, side: which });
-                                  setNotice("");
-                                }}
-                              >
-                                <MessageSquareIcon size={12} />
-                              </button>
-                            )}
-                            {line ? (
-                              <>
-                                <span className="sr-only">
-                                  {line.kind === "add"
-                                    ? words.added
-                                    : line.kind === "remove"
-                                      ? words.removed
-                                      : ""}
-                                </span>
-                                {line.text || " "}
-                              </>
-                            ) : (
-                              ""
-                            )}
-                          </td>
-                        </>
-                      );
-                    };
-                    const pinned = row.right?.newLine
-                      ? pins.filter(
-                          (pin) => pin.path === file.path && pin.line === row.right?.newLine,
-                        )
-                      : [];
-                    return (
-                      <Fragment key={`${index}:${row.left?.oldLine}:${row.right?.newLine}`}>
-                        <tr>
-                          {side(row.left, row.left?.oldLine)}
-                          {side(row.right, row.right?.newLine, true)}
-                        </tr>
-                        {pinned.map((pin) => (
-                          <PinRow key={`${pin.line}:${pin.text}`} pin={pin} span={4} />
-                        ))}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          ) : (
-            <section
-              // biome-ignore lint/a11y/noNoninteractiveTabindex: keyboard users must be able to scroll the review
-              tabIndex={0}
-              aria-label={words.diffFor(file.path)}
-              className="max-h-[55dvh] min-w-0 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-aui-accent"
-            >
-              <table className="w-full border-collapse font-aui-mono text-aui-xs leading-6">
-                <thead className="sr-only">
-                  <tr>
-                    <th>{words.oldLine}</th>
-                    <th>{words.newLine}</th>
-                    <th>{words.change}</th>
-                    <th>{words.code}</th>
-                    {onComment && <th>{words.reviewColumn}</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {file.lines.map((line, index) => {
-                    const commentable =
-                      onComment && (line.oldLine !== undefined || line.newLine !== undefined);
-                    const tone =
-                      line.kind === "add"
-                        ? "bg-aui-good/10"
-                        : line.kind === "remove"
-                          ? "bg-aui-bad/10"
-                          : line.kind === "hunk"
-                            ? "bg-aui-accent/10 text-aui-muted"
-                            : "";
-                    const pinned =
-                      line.newLine !== undefined
-                        ? pins.filter((pin) => pin.path === file.path && pin.line === line.newLine)
-                        : [];
-                    return (
-                      <Fragment key={`${index}:${line.oldLine}:${line.newLine}`}>
-                        <tr className={tone} data-review-line={line.newLine}>
-                          <td className="w-10 select-none px-2 text-right text-aui-muted">
-                            {line.oldLine ?? ""}
-                          </td>
-                          <td className="w-10 select-none border-r border-aui-border px-2 text-right text-aui-muted">
-                            {line.newLine ?? ""}
-                          </td>
-                          <td className="w-6 select-none px-2 text-aui-muted">
-                            <span aria-hidden>
-                              {line.kind === "add" ? "+" : line.kind === "remove" ? "−" : ""}
-                            </span>
-                            <span className="sr-only">
-                              {line.kind === "add"
-                                ? words.added
-                                : line.kind === "remove"
-                                  ? words.removed
-                                  : ""}
-                            </span>
-                          </td>
-                          <td className="whitespace-pre pr-3">{line.text || " "}</td>
-                          {onComment && (
-                            <td className="w-9 px-1">
-                              {commentable && (
-                                <button
-                                  type="button"
-                                  className={control}
-                                  aria-label={words.comment(
-                                    file.path,
-                                    line.newLine === undefined ? "old" : "new",
-                                    line.newLine ?? line.oldLine ?? 1,
-                                  )}
-                                  onClick={() => selectLine(line)}
-                                >
-                                  <MessageSquareIcon size={13} />
-                                </button>
-                              )}
-                            </td>
-                          )}
-                        </tr>
-                        {pinned.map((pin) => (
-                          <PinRow
-                            key={`${pin.line}:${pin.text}`}
-                            pin={pin}
-                            span={onComment ? 5 : 4}
-                          />
-                        ))}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </section>
-          )}
-        </>
       )}
       {diff.truncated && (
-        <output className="border-t border-aui-border px-3 py-2 text-aui-xs text-aui-muted">
+        <output className="border-aui-border border-t px-3 py-2 text-aui-muted text-aui-xs">
           {words.reviewTruncated}
         </output>
       )}
-      {target && onComment && (
-        <form
-          className="flex flex-col gap-2 border-t border-aui-border p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!text.trim()) return;
-            onComment({ ...target, text: text.trim() });
-            setTarget(null);
-            setText("");
-            setNotice(words.commentPrepared);
-          }}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <label htmlFor={commentId} className="min-w-0 break-all text-aui-xs">
-              {words.comment(target.path, target.side, target.line)}
-            </label>
-            <button
-              type="button"
-              className={control}
-              aria-label={words.cancelComment}
-              onClick={() => setTarget(null)}
-            >
-              <XIcon size={14} />
-            </button>
-          </div>
-          <textarea
-            id={commentId}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            maxLength={8000}
-            rows={3}
-            className="min-w-0 rounded-aui-sm border border-aui-border bg-aui-bg p-2 text-base outline-aui-accent sm:text-aui-xs"
-          />
-          <p className="text-aui-2xs text-aui-muted">{words.commentHint}</p>
-          <button type="submit" className={`${control} self-start`} disabled={!text.trim()}>
-            <MessageSquareIcon size={14} />
-            {words.addToDraft}
-          </button>
-        </form>
-      )}
-      <output className={notice ? "px-3 py-2 text-aui-xs text-aui-muted" : "sr-only"}>
+      <output className={notice ? "px-3 py-2 text-aui-muted text-aui-xs" : "sr-only"}>
         {notice}
       </output>
     </section>
   );
 }
 
-/** A note pinned under the line it cites. */
-function PinRow({ pin, span }: { pin: ReviewPin; span: number }) {
-  const tone =
-    pin.severity === "error"
-      ? "border-aui-bad"
-      : pin.severity === "warning"
-        ? "border-aui-warn"
-        : "border-aui-accent";
+/** A comment on a line, written under the line it is about. */
+function CommentForm({
+  label,
+  onAdd,
+  onCancel,
+}: {
+  label: string;
+  onAdd: (text: string) => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [text, setText] = useState("");
+  useEffect(() => field.current?.focus(), []);
   return (
-    <tr data-slot="review-pin">
-      <td colSpan={span} className="px-3 py-1.5 font-sans">
-        <p className={`whitespace-pre-wrap border-l-2 ${tone} pl-2 text-aui-xs`}>
-          {pin.severity && <span className="mr-1 font-medium">{pin.severity}</span>}
-          {pin.text}
-        </p>
-      </td>
-    </tr>
+    <form
+      className="flex flex-col gap-2 border-aui-border border-y bg-aui-surface p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (text.trim()) onAdd(text.trim());
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={id} className="min-w-0 break-all text-aui-xs">
+          {label}
+        </label>
+        <Button variant="ghost" size="icon-sm" aria-label={words.cancelComment} onClick={onCancel}>
+          <XIcon />
+        </Button>
+      </div>
+      <textarea
+        ref={field}
+        id={id}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        maxLength={8000}
+        rows={3}
+        className="min-w-0 rounded-aui-sm border border-aui-border bg-aui-bg p-2 text-base outline-aui-accent sm:text-aui-xs"
+      />
+      <p className="text-aui-2xs text-aui-muted">{words.commentHint}</p>
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        className="self-start"
+        disabled={!text.trim()}
+      >
+        <MessageSquareIcon />
+        {words.addToDraft}
+      </Button>
+    </form>
   );
 }

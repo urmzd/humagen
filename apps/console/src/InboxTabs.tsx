@@ -8,7 +8,7 @@ import { Tabs } from "./ui.tsx";
 export type InboxTab = "open" | "approvals" | "updates" | "watching";
 
 /**
- * Inbox's tabs, over the pages that ask for a person: alerts, held calls,
+ * Notifications' tabs, over the pages that ask for a person: alerts, held calls,
  * the mailbox of results and the rules that watch. A reader without alerts
  * has Approvals alone, whose page then keeps its own title.
  */

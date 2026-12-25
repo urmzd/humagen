@@ -187,7 +187,7 @@ func (p *Platform) sideSeedOf(ctx context.Context, who auth.Principal, parent th
 	}
 	seed := sideSeed{from: rec.ThreadKey()}
 	rest := history
-	if parent.Handoffs == 0 && !p.personalTranscriptShared(who.Tenant, parent, who.Subject) && !p.privateForOthers(who.Tenant, parent.ID, who.Subject, true) {
+	if !p.sentTheRoom(who.Tenant, parent, who.Subject) && !p.privateForOthers(who.Tenant, parent.ID, who.Subject, true) {
 		through, held, err := p.transcriptTo(ctx, who, parent, seed.from, history)
 		if err != nil {
 			return sideSeed{}, err
@@ -401,7 +401,7 @@ func (p *Platform) sideThrough(who auth.Principal, th threads.Thread) (string, b
 	turns := p.turnsOf(who.Tenant, th)
 	for i := len(turns) - 1; i >= 0; i-- {
 		switch t := turns[i]; {
-		case t.Message != nil && t.Message.Thread == th.ID:
+		case t.Message != nil && t.Message.Thread == th.ID && t.Message.DeletedAt == nil:
 			return t.Message.ID, true
 		case t.Run != nil && t.Run.Thread == th.ID && t.Run.Status.Terminal() && seer.Run(*t.Run):
 			return t.Run.ID, true

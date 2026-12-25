@@ -1,5 +1,89 @@
 # Changelog
 
+<!-- sr:release 0.339.0 -->
+## 0.339.0 (2026-12-25)
+
+### Features
+
+- invite people by email (#1028) ([d94c5a7](https://github.com/urmzd/humagen/commit/d94c5a7b37c9da2dd3d0ecdefe9264558b4ac141))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.338.0...v0.339.0)
+
+
+<!-- sr:release 0.338.0 -->
+## 0.338.0 (2026-12-25)
+
+### Breaking
+
+- **console**: manage Memory and Instructions in a window of their own (#1024) ([b23e03e](https://github.com/urmzd/humagen/commit/b23e03eab31b05f6b20210ab168a2c3d96cb7e5e))
+
+### Features
+
+- let admins give and change roles in the console (#1027) ([4206f4c](https://github.com/urmzd/humagen/commit/4206f4c858caea155cffdae50a5595ffd2d108a1))
+
+### Misc
+
+- **platform**: count only discovery's own reads (#1025) ([93584f5](https://github.com/urmzd/humagen/commit/93584f5509bb0e8cf187d7f8ce82d2f99467b8f4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.337.0...v0.338.0)
+
+
+<!-- sr:release 0.337.0 -->
+## 0.337.0 (2026-12-25)
+
+### Breaking
+
+- **agents**: built-in agents are one list each workspace chooses from (#1023) ([82b8857](https://github.com/urmzd/humagen/commit/82b88572e5b1c0aa29720923898fe5f05fb45c50))
+
+### Features
+
+- **console**: say who wrote what in a session of several agents, and keep Send beside Stop (#1021) ([3ee7801](https://github.com/urmzd/humagen/commit/3ee7801dc614d0520fea5dc779a4368ccee2c7cd))
+
+### Misc
+
+- **dataguard**: profile offline inspection and guarded chat round trips (#1022) ([97f5c59](https://github.com/urmzd/humagen/commit/97f5c5941a3e16ad20a9cd3827f8c066d28ff9c5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.336.1...v0.337.0)
+
+
+<!-- sr:release 0.336.1 -->
+## 0.336.1 (2026-12-24)
+
+### Bug Fixes
+
+- **deps**: update humagen-sdk to v0.90.1 (#1020) ([a0b3803](https://github.com/urmzd/humagen/commit/a0b38030387fc8e73cfb451895194e19d2e68069))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.336.0...v0.336.1)
+
+
+<!-- sr:release 0.336.0 -->
+## 0.336.0 (2026-12-24)
+
+### Features
+
+- **console**: a simpler session header and Details, and suggested memories read whole (#1012) ([f3a9c6b](https://github.com/urmzd/humagen/commit/f3a9c6b5bd5293b8e86e3db083c37c173d5ee2c8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.335.0...v0.336.0)
+
+
+<!-- sr:release 0.335.0 -->
+## 0.335.0 (2026-12-24)
+
+### Features
+
+- **ops**: inventory historical Slack DM placement and readership (#1017) ([a8d9632](https://github.com/urmzd/humagen/commit/a8d963205931f32dd6af83d1881be7a393fc66ae))
+- **console**: show what happened and where in an open alert (#1011) ([b0a7d51](https://github.com/urmzd/humagen/commit/b0a7d5153fe3634c14b57c7233a503bffa9dc99b))
+- **auth**: sign in with Google, GitHub, Slack or an email code, and from humagenctl (#1015) ([5504b6b](https://github.com/urmzd/humagen/commit/5504b6b8f8440a26ff9b8d60ba81caa7073fea13))
+
+### Misc
+
+- **console**: drop three exports nothing uses, so Home fits its budget (#1019) ([c24eebf](https://github.com/urmzd/humagen/commit/c24eebfabfae68e9655e83781141a2e2135cf7fe))
+- **platform**: keep parked review wrap-up approvals fail-closed (#1018) ([b94e0e7](https://github.com/urmzd/humagen/commit/b94e0e762f23a301fde3f6d52781102fa8d8cc78))
+- **screens**: publish a reviewed copy and exercise the legacy timeline (#1014) ([44115cc](https://github.com/urmzd/humagen/commit/44115ccf5f792c4f2c6eda2fc6679b2dafce53f2))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.334.1...v0.335.0)
+
+
 <!-- sr:release 0.334.0 -->
 ## 0.334.0 (2026-12-24)
 

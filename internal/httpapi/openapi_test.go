@@ -781,7 +781,8 @@ func TestSpecSchemasHaveTheFieldsTheGoTypesMarshal(t *testing.T) {
 		"ProjectAgentsInput": {typ: platform.AgentsInput{}, written: true}, "AgentPlace": {typ: platform.AgentPlace{}}, "AgentHome": {typ: agentHome{}},
 		"Person":        {typ: personView{}},
 		"PersonProject": {typ: personProject{}},
-		"ProjectEntry":  {typ: projects.Entry{}}, "ProjectKindSpec": {typ: projects.KindSpec{}}, "ProjectAccess": {typ: projects.Access{}},
+		"Invite":        {typ: inviteView{}}, "SentInvite": {typ: sentInvite{}}, "OwnInvite": {typ: ownInvite{}},
+		"ProjectEntry": {typ: projects.Entry{}}, "ProjectKindSpec": {typ: projects.KindSpec{}}, "ProjectAccess": {typ: projects.Access{}},
 		"ProjectInheritedOwner": {typ: inheritedOwner{}}, "ProjectMember": {typ: memberView{}}, "ProjectMembers": {typ: projectMembersView{}}, "ProjectOwner": {typ: ownerView{}},
 		"ProjectLimitInput": {typ: projectLimitBody{}, written: true}, "InboxCounts": {typ: inbox.Counts{}},
 		"AnnouncementInput": {typ: struct {
@@ -1141,7 +1142,7 @@ func (c *contract) sweep(tok string) {
 			c.call(tok, "GET", op.path, op.path, "", http.StatusNotFound)
 			continue
 		}
-		if op.path == "/api/v1/read-audit" || op.path == "/api/v1/audit" || op.path == "/api/v1/me/memory" || op.path == "/api/v1/me/notifications" || op.path == "/api/v1/me/context" || op.path == "/api/v1/catalog/connectors/bigquery/setup" {
+		if op.path == "/api/v1/read-audit" || op.path == "/api/v1/audit" || op.path == "/api/v1/me/memory" || op.path == "/api/v1/me/notifications" || op.path == "/api/v1/me/context" || op.path == "/api/v1/catalog/connectors/bigquery/setup" || op.path == "/api/v1/invites" {
 			c.call(tok, "GET", op.path, op.path, "", http.StatusForbidden)
 			continue
 		}
@@ -1202,7 +1203,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := newFixtureWith(t, platform.Config{ConnectionCheckHTTP: &http.Client{Transport: slackSays{team: "T0SERVED", bot: "xoxb-1", app: "xapp-1"}}, Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
+	f := newFixtureWith(t, platform.Config{ConnectionCheckHTTP: &http.Client{Transport: slackSays{team: "T0SERVED", bot: "xoxb-1", app: "xapp-1"}}, Bus: events, Policy: pushPolicy, Push: &platform.PushConfig{Contact: "https://humagen.example.test", Transport: pushServices}, SlackWebAPI: slackWeb.URL, Now: now, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", PersonalHTTP: notesServer.Client(), AgentOptions: []native.Option{
 		native.WithProvider(native.ProviderOpenAI, func(native.Spec) (sdktypes.Provider, error) {
 			return &agenttest.ScriptedProvider{Responses: [][]sdktypes.Delta{agenttest.TextResponse("Completed the configured setup check.")}}, nil
 		}),
@@ -1254,6 +1255,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	exerciseDataGuardContract(t, c)
 	exerciseMemoryAskContract(t, c)
 	exerciseReadinessContract(t, c)
+	exerciseSignInContract(t, c)
 	sessionContract := exerciseSessionContract(t, c)
 	exerciseBrowserContract(t, c, sessionContract["token"])
 	contractSource(t, f, c, sourceFake)
@@ -1573,13 +1575,20 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if err := f.p.EnsureBuiltins(t.Context(), "acme"); err != nil {
 		t.Fatal(err)
 	}
-	// The agent store: Core, installed, removed and refused.
+	// Built-in: installed whole and by name, removed and refused.
 	install, remove := "/api/store/packages/{name}/install", "/api/store/packages/{name}"
-	if store := c.call(acme, "GET", "/api/v1/store/packages", "/api/v1/store/packages", "", http.StatusOK); !strings.Contains(string(store.raw), `"missing":["humagen-writer","humagen-analyst","humagen-coder"`) {
-		t.Errorf("a new workspace's store = %s", store.raw)
+	if store := c.call(acme, "GET", "/api/v1/store/packages", "/api/v1/store/packages", "", http.StatusOK); !strings.Contains(string(store.raw), `"missing":["writer","analyst","coder"`) {
+		t.Errorf("a new workspace's built-in agents = %s", store.raw)
 	}
-	if added := c.call(acme, "POST", install, "/api/store/packages/humagen%2Fcore/install", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["humagen-writer","humagen-analyst","humagen-coder"`) {
-		t.Errorf("install core = %s", added.raw)
+	if added := c.call(acme, "POST", install, "/api/store/packages/built-in/install?agent=humagen&agent=writer", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["writer"]`) {
+		t.Errorf("install two = %s", added.raw)
+	}
+	if gone := c.call(acme, "DELETE", remove, "/api/store/packages/built-in?agent=writer", "", http.StatusOK); !strings.Contains(string(gone.raw), `"retired":["writer"]`) {
+		t.Errorf("remove one = %s", gone.raw)
+	}
+	c.call(acme, "POST", install, "/api/store/packages/built-in/install?agent=poet", "", http.StatusNotFound)
+	if added := c.call(acme, "POST", install, "/api/store/packages/humagen%2Fcore/install", "", http.StatusOK); !strings.Contains(string(added.raw), `"added":["writer","analyst","coder"`) {
+		t.Errorf("install the rest = %s", added.raw)
 	}
 	c.call(acme, "POST", install, "/api/store/packages/review/install", "", http.StatusOK)
 	c.call(acme, "POST", install, "/api/store/packages/system/install", "", http.StatusNotFound)
@@ -1593,18 +1602,18 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		}
 	}
 	c.call(acme, "DELETE", remove, "/api/store/packages/review?force=true", "", http.StatusConflict)
-	c.call(acme, "DELETE", remove, "/api/store/packages/core", "", http.StatusConflict)
-	c.call(acme, "DELETE", remove, "/api/store/packages/core?force=maybe", "", http.StatusBadRequest)
+	c.call(acme, "DELETE", remove, "/api/store/packages/built-in", "", http.StatusConflict)
+	c.call(acme, "DELETE", remove, "/api/store/packages/built-in?force=maybe", "", http.StatusBadRequest)
 	c.call(acme, "DELETE", remove, "/api/store/packages/nope", "", http.StatusNotFound)
-	if removed := c.call(acme, "DELETE", remove, "/api/store/packages/core?force=true", "", http.StatusOK); !strings.Contains(string(removed.raw), `"customized":["qa-reviewer"]`) {
+	if removed := c.call(acme, "DELETE", remove, "/api/store/packages/built-in?force=true", "", http.StatusOK); !strings.Contains(string(removed.raw), `"customized":["qa-reviewer"]`) {
 		t.Errorf("forced removal = %s", removed.raw)
 	}
-	c.call(globex, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"humagen-coder","provider":"offline","model":"offline","system_prompt":"Ours."}`, http.StatusCreated)
-	c.call(globex, "POST", install, "/api/store/packages/core/install", "", http.StatusConflict)
+	c.call(globex, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"coder","provider":"offline","model":"offline","system_prompt":"Ours."}`, http.StatusCreated)
+	c.call(globex, "POST", install, "/api/store/packages/built-in/install?agent=coder", "", http.StatusConflict)
 	c.call(acme, "POST", install, "/api/store/packages/core/install", "", http.StatusOK)
-	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":0}`, http.StatusOK)
-	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":999}`, http.StatusConflict)
-	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/humagen-writer/reset", `{"expected_rev":"bad"}`, http.StatusBadRequest)
+	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/writer/reset", `{"expected_rev":0}`, http.StatusOK)
+	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/writer/reset", `{"expected_rev":999}`, http.StatusConflict)
+	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/writer/reset", `{"expected_rev":"bad"}`, http.StatusBadRequest)
 	c.call(acme, "POST", "/api/v1/agents/{name}/reset", "/api/v1/agents/ghost/reset", `{"expected_rev":0}`, http.StatusNotFound)
 	c.call(acme, "GET", "/api/v1/agent-templates", "/api/v1/agent-templates", "", http.StatusOK)
 	c.call(acme, "POST", "/api/v1/agents", "/api/v1/agents", `{"name":"retiree","model":"offline","provider":"offline","system_prompt":"Leave."}`, http.StatusCreated)
@@ -2007,7 +2016,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// What uses an agent holds no change of its home back.
 	c.call(acme, "PUT", home, "/api/agents/helper/home", `{"project":"Launch"}`, http.StatusOK)
 	c.call(acme, "PUT", home, "/api/agents/helper/home", `{"project":"~"}`, http.StatusOK)
-	c.call(acme, "PUT", home, "/api/agents/humagen-writer/home", `{"project":"Field"}`, http.StatusBadRequest)
+	c.call(acme, "PUT", home, "/api/agents/writer/home", `{"project":"Field"}`, http.StatusBadRequest)
 	c.call(acme, "PUT", home, "/api/agents/ghost/home", `{"project":"Field"}`, http.StatusNotFound)
 	look := "/api/agents/{name}/look"
 	c.call(acme, "GET", look, "/api/agents/helper/look", "", http.StatusOK)
@@ -2852,6 +2861,20 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	// nothing, in a Slack channel bound to the announcement's project.
 	c.call(appMachine, "PUT", deliveries, "/api/inbox/"+news.str("id")+"/deliveries/app", `{"channel":"C01RENEW","ts":"1700000000.000300"}`, http.StatusNoContent)
 	c.call(appMachine, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"text":"<@UAPP> still on?","act_as":{"client":"app","user":"U01ANA"},"surface":{"client":"app","channel":"C01RENEW","ts":"1700000000.000300","message":"1700000000.000400","app_user":"UAPP"}}`, http.StatusGone)
+	// A person deletes their message in Slack, and the app says so here
+	// (TestAChatServiceEditsAndDeletesAPersonsMessage deletes one it has).
+	retract := "/api/v1/clients/{id}/messages/{ts}"
+	c.call(appMachine, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.007000", "", http.StatusBadRequest)
+	if _, _, err := f.p.Threads.Start("acme", threads.Thread{
+		Channel: "general", Visibility: threads.Shared, Surface: &threads.Surface{Client: "app", Channel: "C01RENEW", TS: "1700000000.008000"},
+	}, threads.Message{By: "00u-ana", Text: "never mind", SurfaceID: "1700000000.008000"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.call(appMachine, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.008000?channel=C01RENEW", "", http.StatusOK); got.field("archived") != true || got.field("message") != "m-1" {
+		t.Errorf("a deleted message's conversation = %s", got.raw)
+	}
+	c.call(appMachine, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.007000?channel=C01RENEW", "", http.StatusNotFound)
+	c.call(acme, "DELETE", retract, "/api/v1/clients/app/messages/1700000000.007000?channel=C01RENEW", "", http.StatusNotFound)
 	started := c.call(ana, "POST", "/api/v1/sessions", "/api/v1/sessions"+"?view=thread", `{"project":"Field","channel":"renewals","visibility":"shared","title":"Globex renewal","text":"@helper when does Globex renew? @vic @sme:billing"}`, http.StatusCreated)
 	tid, _ := obj(started.field("thread"))["id"].(string)
 	if started.str("rule") != "tagged" || len(sliceOf(started.field("runs"))) != 1 || len(sliceOf(started.field("notified"))) != 1 {
@@ -3353,6 +3376,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		"/api/sessions/{id}/memory":                                 {"id": sessionContract["id"]},
 		"/api/sessions/{id}/memory/approve":                         {"id": sessionContract["id"]},
 		"/api/sessions/{id}/memory/{note}":                          {"id": sessionContract["id"]},
+		"/api/v1/sessions/{id}/memory/{note}":                       {"id": sessionContract["id"], "note": sessionContract["note"]},
 		"/api/alerts/{id}":                                          {"id": sessionContract["alert"]},
 		"/api/alerts/{id}/review":                                   {"id": sessionContract["alert"]},
 		"/api/alerts/{id}/triage":                                   {"id": sessionContract["alert"]},
@@ -3505,6 +3529,10 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		if !strings.HasPrefix(op.path, "/api/") || len(params) == 0 {
 			continue
 		}
+		if op.path == "/api/v1/role-grants/{person}" || strings.HasPrefix(op.path, "/api/v1/invites/") {
+			// This server keeps no given roles. exerciseRoleGrants and exerciseInvites have one that does.
+			continue
+		}
 		path := op.path
 		for _, name := range params {
 			v := cmp.Or(ids[name], "x")
@@ -3526,7 +3554,7 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 		}
 		if refusesUnknownFields(op) {
 			caller := acme
-			if op.path == computersRoute || strings.HasPrefix(op.path, "/api/sessions/") || strings.HasPrefix(op.path, "/api/messages/") || op.path == "/api/alerts/{id}" || op.path == "/api/alerts/{id}/triage" {
+			if op.path == computersRoute || strings.HasPrefix(op.path, "/api/sessions/") || strings.HasPrefix(op.path, "/api/messages/") || op.path == "/api/v1/sessions/{id}/memory/{note}" || op.path == "/api/alerts/{id}" || op.path == "/api/alerts/{id}/triage" {
 				caller = sessionContract["token"]
 			}
 			if strings.HasPrefix(op.path, "/api/me/memory") || strings.HasPrefix(op.path, "/api/agent-setups/") || strings.HasSuffix(op.path, "/skill-draft") || strings.HasSuffix(op.path, "/decision-memory") {
@@ -3622,6 +3650,9 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	c.call(acme, "POST", "/api/v1/runs", "/api/v1/runs", `{"agent":"helper","text":"more","after":"`+inLaunch+`"}`, http.StatusConflict)
 	c.call(acme, "DELETE", "/api/v1/agents/{name}/memory/{id}", "/api/v1/agents/ghost/memory/m1", "", http.StatusNotFound)
 
+	exerciseRoleGrants(c)
+	exerciseInvites(c)
+
 	// Every status code the contract documents was answered at least once,
 	// or is listed in unexercised with the reason it is not.
 	for key, op := range c.spec.ops {
@@ -3673,9 +3704,14 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 // it is documented anyway. Keep it short: an entry is a code the server can
 // send that is hard to provoke in a test, never a guess.
 var unexercised = map[string]string{
+	"PUT /api/v1/role-grants/{person} 429":                            "a workspace gives at most 500 people the admin role, covered by TestGivenAdminsAreBounded in pkg/people",
+	"POST /api/v1/invites 429":                                        "a workspace has at most 200 open invites, covered by TestOpenInvitesAreBounded in pkg/people",
+	"POST /api/v1/invites/{invite}/resend 400":                        "the policy no longer declares the invite's role, covered by TestAnInviteIsHeldToThePolicyOfTheDay in pkg/people",
+	"POST /api/v1/me/invite/join 429":                                 "an invite to be one more than 500 admins, the limit role-grants has",
 	"PUT /api/v1/me/app-state 429":                                    "a new key in a group of 1000 records, covered by TestAProgramsAppStateIsBounded",
 	"POST /api/v1/library/skills/{id}/versions/{version}/propose 429": "a project holds at most 3 open proposals and a workspace 50; TestProposalsAreCappedPerProject in pkg/library fills the cap",
 	"POST /api/v1/files/shares 409":                                   "an opaque share ID collided during its atomic creation",
+	"POST /api/v1/me/sign-ins/{provider} 503":                         "the sign-in could not be recorded, the same loginURL failure /auth/login is tested with in session_test.go",
 	"DELETE /api/v1/files/shares/{id} 409":                            "concurrent revocation lost the write after reading the grant",
 	"PUT /api/v1/clients/{id}/repositories/{owner}/{repo} 429":        "a client's settings past its 1000th repository, covered by TestSettingsAreBounded in pkg/reposettings",
 	"POST /api/v1/agents/{name}/slack-app 404":                        "an agent that does not exist, the same seenAgent and catalog read the GET covers",

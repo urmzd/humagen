@@ -82,7 +82,7 @@ import {
   sidebarCap,
   storedSidebarWidth,
 } from "./sidebarState.ts";
-import { preloadSignOutIntro } from "./TitleCard.tsx";
+import { preloadSignOut } from "./TitleCard.tsx";
 import {
   AgentMark,
   dropPointerFocus,
@@ -154,6 +154,60 @@ export function SidebarItem({
     </a>
   );
   return open ? link : <Tooltip label={label}>{link}</Tooltip>;
+}
+
+const headButton =
+  "relative inline-flex size-8 shrink-0 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50";
+
+/**
+ * What waits on the reader, at the head of the sidebar (DES-189). It opens the
+ * notifications beside the page, or their own page where there is no room for
+ * both; a modified click opens that page in a new tab.
+ */
+function NotificationsBell({
+  count,
+  href,
+  active,
+  expanded,
+  onOpen,
+}: {
+  count: number;
+  href: string;
+  active: boolean;
+  expanded?: boolean;
+  onOpen: () => void;
+}) {
+  const name = defaultCopy.navigation.inbox;
+  const label = count > 0 ? defaultCopy.sidebar.needYou(name, count) : name;
+  return (
+    <a
+      href={href}
+      aria-label={label}
+      title={label}
+      aria-current={active ? "page" : undefined}
+      aria-expanded={expanded}
+      data-notifications-toggle
+      className={`${headButton} aria-expanded:bg-aui-hover aria-expanded:text-aui-fg aria-[current=page]:bg-aui-hover aria-[current=page]:text-aui-fg`}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        dropPointerFocus(event);
+        onOpen();
+      }}
+    >
+      <PLACE_ICONS.inbox size={18} />
+      {count > 0 && (
+        <span
+          aria-hidden
+          data-dot="count"
+          className="absolute top-0 right-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--humagen-unread)] px-1 font-semibold text-aui-2xs text-white leading-none tabular-nums"
+        >
+          {count > 99 ? "99+" : count}
+        </span>
+      )}
+    </a>
+  );
 }
 
 const SessionBulkControls = lazy(() =>
@@ -1010,6 +1064,8 @@ export function Sidebar({
   onPin,
   onPinProject,
   inboxCount,
+  onNotifications,
+  notifications,
   live,
   onSignOut,
   onSearch,
@@ -1044,6 +1100,10 @@ export function Sidebar({
   onPin: (id: string, pin: boolean) => Promise<void>;
   onPinProject?: (project: string, pin: boolean) => Promise<void>;
   inboxCount: number;
+  /** Opens or closes the notifications beside the sidebar; absent where they open as a page. */
+  onNotifications?: () => void;
+  /** Whether they are open. */
+  notifications?: boolean;
   /** Updates are arriving. When false, the sidebar says so. */
   live: boolean;
   onSignOut: () => void;
@@ -1202,16 +1262,15 @@ export function Sidebar({
   const nav = defaultCopy.navigation;
   // Each place by its one name (copy.ts) and its own glyph (placeIcons.tsx).
   const at = placeOf(route);
-  const entries = sidebarPlaces(can).map((place) => {
-    const Glyph = PLACE_ICONS[place.id];
-    return {
-      ...place,
-      to: place.route,
-      icon: <Glyph />,
-      active: at === place.id,
-      badge: place.id === "inbox" ? inboxCount : undefined,
-    };
-  });
+  const places = sidebarPlaces(can);
+  // What waits on the reader is the bell at the sidebar's head; the other places are rows.
+  const news = places.find((place) => place.id === "inbox");
+  const entries = places
+    .filter((place) => place !== news)
+    .map((place) => {
+      const Glyph = PLACE_ICONS[place.id];
+      return { ...place, to: place.route, icon: <Glyph />, active: at === place.id };
+    });
 
   // Archived here is the reader's own: the conversation leaves their lists
   // and stays for everyone else. Delete still asks an admin.
@@ -1540,14 +1599,23 @@ export function Sidebar({
       >
         {open && !drawer && <ResizeHandle />}
         <div
-          className={`flex h-12 shrink-0 items-center ${open ? "justify-between pr-2 pl-4.5" : "justify-center"}`}
+          className={`flex shrink-0 items-center ${open ? "h-12 gap-1 pr-2 pl-4.5" : "flex-col-reverse gap-1 py-2"}`}
         >
           {open && (
-            <span className="humagen-display humagen-sidebar-reveal flex min-w-0 items-center gap-2 truncate text-aui-base font-semibold text-aui-fg">
+            <span className="humagen-display humagen-sidebar-reveal flex min-w-0 flex-1 items-center gap-2 truncate text-aui-base font-semibold text-aui-fg">
               <CompanyMark branding={brand} />
               <BrandMark branding={brand} />
               {brand?.wordmark}
             </span>
+          )}
+          {news && (
+            <NotificationsBell
+              count={inboxCount}
+              href={href(news.route)}
+              active={at === news.id}
+              expanded={onNotifications ? !!notifications : undefined}
+              onOpen={() => (onNotifications ? onNotifications() : go(news.route))}
+            />
           )}
           <button
             type="button"
@@ -1555,7 +1623,7 @@ export function Sidebar({
             onClick={onToggle}
             aria-expanded={open}
             aria-label={open ? "Close sidebar" : "Open sidebar"}
-            className="inline-flex size-8 pointer-coarse:size-11 items-center justify-center rounded-aui text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
+            className={headButton}
           >
             {open ? (
               <PanelLeftCloseIcon size={18} strokeWidth={1.75} />
@@ -1612,7 +1680,6 @@ export function Sidebar({
                 href={href(entry.to)}
                 open={open}
                 active={entry.active}
-                badge={entry.badge}
                 onClick={() => go(entry.to)}
               />
             ))}
@@ -2032,7 +2099,7 @@ export function Sidebar({
               // Open, the button is named by the name it shows, then what it opens.
               label={open ? undefined : defaultCopy.preferences.openFor(name)}
               tooltip={open ? undefined : name}
-              onOpen={dev ? undefined : () => preloadSignOutIntro(branding)}
+              onOpen={dev ? undefined : () => preloadSignOut(branding)}
               className={`flex w-full min-w-0 items-center gap-2 rounded-aui p-1 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-expanded:bg-aui-hover ${
                 open ? "" : "size-9 justify-center"
               }`}
@@ -2097,7 +2164,9 @@ export function Sidebar({
                         className="flex h-8 items-center gap-2 rounded-aui px-2.5 text-left text-aui-sm text-aui-fg transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50"
                       >
                         <LogOutIcon size={14} />
-                        <span className="min-w-0 flex-1 truncate">Sign out</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {defaultCopy.splash.signOut}
+                        </span>
                       </button>
                     </>
                   )}

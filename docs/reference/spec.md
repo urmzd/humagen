@@ -115,6 +115,24 @@ spec:
       client_id: humagen
       client_secret: {ref: env:HUMAGEN_OIDC_CLIENT_SECRET}
       audience: humagen
+      name: ""                               # what the sign-in card calls the issuer when it offers others. Left out: Google, Okta or Microsoft by its address, else SSO
+    google:                                  # Sign in with Google beside another issuer; needs kind oidc and a fixed tenant
+      client_id: 1234567890-abc.apps.googleusercontent.com
+      client_secret: {ref: env:HUMAGEN_SIGNIN_GOOGLE_CLIENT_SECRET}
+      domains: [acme.com]                    # the Google Workspace domains whose accounts may sign in
+      addresses: [contractor@gmail.com]      # and these accounts. One of the two is required
+    github:                                  # Sign in with GitHub, on the same terms
+      client_id: Iv1.0123456789abcdef
+      client_secret: {ref: env:HUMAGEN_SIGNIN_GITHUB_CLIENT_SECRET}
+      organizations: [acme]                  # required: only their members may sign in
+      url: ""                                # a GitHub Enterprise Server. Left out: https://github.com
+    slack:                                   # Sign in with Slack, on the same terms
+      client_id: "1234567890.1234567890"
+      client_secret: {ref: env:HUMAGEN_SIGNIN_SLACK_CLIENT_SECRET}
+      teams: [T0123ABCD]                     # required: the IDs of the workspaces whose members may sign in
+    email:                                   # a code sent by email, on the same terms; needs notifications.email
+      domains: [acme.com]                    # whose mailboxes may sign in; never one like gmail.com
+      addresses: [contractor@example.net]    # and these. One of the two is required
     tenant: {fixed: default}                 # or {claim: org}
     groups: {claim: groups, roles: {admin: [platform-admins], operator: [staff]}}   # admin, manager, operator, viewer
     policy_file: ""                          # an authorization policy (docs/architecture/security.md)
@@ -209,9 +227,11 @@ spec:
       insecure_development_runtime: false   # true accepts runc; without it runc is refused
       image: python:3.13-alpine           # the shell and the file tools; needs sh and sleep
       connectors_image: node:22-alpine    # stdio MCP servers; empty is image
+      computers_image: ghcr.io/urmzd/humagen-computer:v0.335.0   # people's own computers, with a browser; empty is image, which has none
       image_registries: [ghcr.io]   # where a workspace may add images of its own; empty allows none
       computer_classes:    # optional sizes for interactive computers
         - {name: development, cpu_millis: 2000, memory_mib: 4096, disk_mib: 1024, pids: 512}
+      default_computer_class: development   # the size of a computer nobody chose a size for; empty is 512 MiB, too small for most sites
       work_root: ""         # empty is humagen/sandbox in the user cache directory
       host: ""              # a sandbox host's daemon: tcp://, ssh:// or unix://. Empty is the local daemon
       tls_dir: ""           # with a tcp:// host: ca.pem, cert.pem and key.pem
@@ -259,6 +279,7 @@ spec:
     default: ["env:HUMAGEN_PERSON_{subject}_"]   # how their references may start, {subject} being the person's; none listed is none
     # deploy local (this machine) may also list "op://People/{subject}/" and "keychain:humagen-people-{subject}/"
 
+  preinstall_builtins: false  # true starts every workspace with the coordinator, the approver and the housekeeper (Built-in agents)
   branding:                 # the console's look and name; see Branding below
     name: Acme              # the product's name. Left out: metadata.display_name
     entry_agent: humagen    # the default: the agent people talk to the deployment through, owning each root session that names nobody. System document only
@@ -276,7 +297,7 @@ spec:
     email: {subject: "{name} updates", multiple: "{count} updates wait for you in {name}."}
     terms_url: https://acme.example/terms   # the Terms link under the composer. Left out: no link
 
-  notifications:            # optional outbound delivery; people must also opt in
+  notifications:            # optional outbound delivery; people must also opt in. auth.email sends its codes through email here
     email:
       address: smtp.example.test:587
       from: Humagen <notifications@example.test>
@@ -400,8 +421,17 @@ credential, pinned to the digest it resolved to, and started once to prove it
 has `sh` and `sleep`. Sessions run the digest, so every sandbox host runs the
 same bytes, and the server pulls every ready image again when it starts.
 
+**People's own computers** run `computers_image` when the session chose no
+image. Browser and Desktop need the display helper in it, which `image` seldom
+has: without it those two tabs say that the computer has no display, and only
+Terminal and Files work. Every release publishes one,
+`ghcr.io/urmzd/humagen-computer`, under its own tag. Runs keep `image`. The
+Docker daemon pulls it when the first computer starts, so the daemon needs
+access to the registry.
+
 The Docker slot can offer up to 16 `computer_classes` to people who start
-another computer. The one a person has by joining a session uses the default. Choose a unique name of up to 32 lowercase ASCII letters,
+another computer. `default_computer_class` names the one a computer gets when
+nobody chose, as the one a person has by joining a session. Choose a unique name of up to 32 lowercase ASCII letters,
 digits and hyphens, starting with a letter. The name `default` is reserved.
 Each class sets `cpu_millis` (100 to 64000, where 1000 is one CPU),
 `memory_mib` (64 to 131072), `disk_mib` (16 to 65536 for temporary space
@@ -412,8 +442,11 @@ hold at most half of `max`, rounded down, and the rest stay free for runs.
 Past that a new computer waits its turn and starts by itself when one stops.
 A `max` of 1 leaves no room for computers, so they are refused (409). The
 `kubernetes` sandbox shares its `max` the same way. Omit `computer_classes` to offer only the SDK default.
-An omitted class uses the existing limits of one CPU, 512 MiB memory,
-256 MiB temporary space and 256 processes and threads. Ordinary runs
+With no class a computer has one CPU, 512 MiB memory, 256 MiB temporary space
+and 256 processes and threads. That is enough for a terminal and not for a
+browser: Chromium with one small page uses about 330 MiB, and a page that
+holds another 150 MB ends the computer. Give `default_computer_class` at least
+1536 MiB where people use Browser. Ordinary runs
 keep their existing limits. A class does not grant network or file access.
 
 Taking a registry out of `image_registries` stops every image from it, from
@@ -1311,7 +1344,7 @@ spec:
           ceilings: {tools: [file_read, file_list, "mcp:github"], call_depth: 1}
           preferences: {compaction_tokens: 120000}
         schedules:            # the file's: filed here, paused and run in the console, changed only here
-          - {name: field-recap, cron: "41 8 * * 1", agent: humagen-analyst, text: "What changed in Field this week?", deliver: project}
+          - {name: field-recap, cron: "41 8 * * 1", agent: analyst, text: "What changed in Field this week?", deliver: project}
       - name: Globex
         parent: Field       # a project in this file. Left out: the top level
         kind: account
@@ -1327,7 +1360,7 @@ spec:
     person_credentials: {values: false}   # true lets people store a tool credential's value with humagen
     release_notes: true     # each release's breaking changes and features, posted once in the workspace's inbox from humagen
     inbox_retention: 180d   # how long the inbox keeps what was settled for everyone. Left out: 90d. At least 7d
-    triage_agent: humagen-analyst   # labels each alert as it opens, a suggestion only. Empty: the rules label alerts alone
+    triage_agent: analyst   # labels each alert as it opens, a suggestion only. Empty: the rules label alerts alone
     suggestions: {enabled: true, off: []}   # Low alerts to the people who can act, such as agent.flagged; see Suggestions
     housekeeping: {daily_runs: 2000, daily_spend_micros: 5000000}   # a day's ceiling on naming, notes, summaries and approval decisions; see Housekeeping
     limits: {people: 5000, projects: 500, alerts: 1000, sessions: 10000, project_sessions: 2000}   # how much the workspace holds; each left out is its default, and none goes below it. See Workspace limits
@@ -1717,6 +1750,20 @@ write keeps it as it is.
 A program built on Humagen may pass its own asker as `platform.Config.Router`,
 which comes first.
 
+### Built-in agents
+
+A new workspace has no agents. After a model provider, Get Started asks for
+one: the built-in coordinator, `humagen`, or an agent of the workspace's own.
+The approver and the housekeeper are recommended with the coordinator and
+start ticked. The writer, the analyst, the coder and its reviewers, and the
+skill runner are optional. Each is added and removed by itself, during setup,
+under Agents, Built-in, with `humagenctl builtin`, or by asking the
+coordinator.
+
+`preinstall_builtins: true`, or `-preinstall-builtins` on `humagenctl serve`,
+starts every workspace with the coordinator, the approver and the housekeeper
+instead. An agent someone removes stays removed either way.
+
 ### Branding
 
 `branding` is how the console looks and what it calls itself. Everything left
@@ -1963,7 +2010,7 @@ least one skill is offered the tool, whether or not its `tools` name it, and
 the stored revision does not change. A run's tool ceiling that leaves
 `use_skill` out, a pinned skill's tool limit that leaves it out, and an action
 policy of `never` for calling agents still take it away. Each load runs the skill as a
-subagent, `skill-runner` from the Core pack, under the same depth,
+subagent, the built-in `skill-runner`, under the same depth,
 fan-out and budget limits as the agent tool. The host pins that one skill on
 it and narrows its tools as the skill says; the model only names the skill.
 Its place is its caller's, so it reads the caller's repository as its own. It
@@ -2077,7 +2124,7 @@ Humagen's environment reaches it.
 surface: its name (`app_name`, else the workspace's or deployment's
 `display_name`), `command`, `description`, `background_color`,
 `command_description` and `command_usage_hint`, each Humagen's when left out.
-The default bot uses `channels:read` to read the current public channel’s name, topic and purpose on a mention.
+The default bot uses `channels:read` to read the public channel’s name, topic and purpose when someone asks there.
 `code_channels: true` adds the code channels feature and the
 `code_channels:manage` and `groups:read` scopes to that
 manifest, and starts the app with `SLACK_CODE_CHANNELS=1`. It is off unless
@@ -2471,11 +2518,11 @@ project's instructions and notes:
 | `description` | none | what it is for, at most 500 characters; the agent is not shown it |
 | `deliver` | the run | `project` posts each answer in the project as an announcement from the agent, its first line the subject, or as a draft for the project's owners under `agent_posts: review`. An answer of NONE posts nothing. A file has nobody to send an answer to, so `inbox` is refused |
 
-A recap is such a schedule: `humagen-analyst`, a Monday morning, "What changed in
+A recap is such a schedule: `analyst`, a Monday morning, "What changed in
 Field this week?", `deliver: project`. A file may name the store's agents
 without declaring them; a schedule of one the workspace has not installed is
 refused when it fires, with an alert saying which package to install (Core for
-`humagen-analyst`). Its `project_changes` tool reads only
+`analyst`). Its `project_changes` tool reads only
 the project and the projects below it.
 
 The console makes two such schedules with one press, from presets the
@@ -2709,7 +2756,7 @@ resolves itself once its cause is gone. There is no cap.
 | A housekeeping job's last 3 runs failed, the latest in the last 7 days. | `role:admin` | `/settings/workspace` | It answers again, or nobody is assigned the job. |
 | The day's housekeeping ceiling held a job, or the day's tally could not be read. Raised as the first job is held, once each time the ceiling holds the day; while the tally cannot be written, once in each server process. | `role:admin` | `/settings/workspace` | The UTC day ends, or the ceiling changes and the day is under it. |
 | Automatic review paused on a pull request in the last 7 days. | `role:admin` | The repository's settings | Review resumes on every paused pull request, or a week passes. |
-| Automatic review is on while the agent that reviews is a Store agent the workspace has not installed. | `role:admin` | `/agent-store/<package>` | The agent is installed, or automatic review is off. |
+| Automatic review is on while the agent that reviews is a built-in agent the workspace has not added. | `role:admin` | `/agent-store` | The agent is added, or automatic review is off. |
 
 One a person resolves while its cause stays returns after a day. A pass reads
 at most 200 pull requests of each GitHub app.

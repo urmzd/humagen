@@ -23,7 +23,7 @@ func TestBuilderPersonalToolsRequireExplicitReviewedChange(t *testing.T) {
 		}
 		return flowturn.Result{Text: "safe"}, nil
 	})
-	p, err := New(Config{Workspace: t.TempDir(), Runtime: engine, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := New(Config{Workspace: t.TempDir(), Runtime: engine, PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}

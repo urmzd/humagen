@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { type AppStateApi, HumagenError } from "./humagen.ts";
 import { type Journal, keyOf, type OpenStream } from "./journal.ts";
 import type { PlanRecord, PlanStore } from "./plancanvas.ts";
+import { memoryReplies, type Replies, type Reply, readReply, repliesIn } from "./revisions.ts";
 
 /**
  * What the app needs to recover, kept on the server (`/api/v1/me/app-state`)
@@ -15,13 +16,14 @@ import type { PlanRecord, PlanStore } from "./plancanvas.ts";
  * write the server refuses is logged and costs no turn. A key changed again
  * before its write went is written once, as it stands.
  *
- * Three kinds are kept, each under the app's Slack team:
+ * Four kinds are kept, each under the app's Slack team:
  *
  * | Kind | Key | What |
  * |------|-----|------|
  * | `streams` | channel and message | the stream journal (`journal.ts`) |
  * | `runs` | run | the runs being followed, so the next process follows them on |
  * | `plans` | channel | each code channel's plan canvas (`plancanvas.ts`) |
+ * | `replies` | turn | what was posted for each message, to remove with it (`revisions.ts`) |
  *
  * A server older than the routes answers 404, and the app keeps its records
  * on this machine as it did before.
@@ -204,6 +206,7 @@ export interface Recovery {
   journal: Journal;
   plans: PlanStore;
   follows: Follows;
+  replies: Replies;
   /** Where it is kept, for the log. */
   where: "server" | "this machine";
   /** Resolves once every change made so far has been written. Tests and shutdown wait on it. */
@@ -221,24 +224,32 @@ export async function openRecovery(
   log: (line: string) => void = () => {},
 ): Promise<Recovery> {
   try {
-    const [streams, runs, plans] = await Promise.all([
+    const [streams, runs, plans, replies] = await Promise.all([
       keptOnServer(api, team, "streams", readStream, log),
       keptOnServer(api, team, "runs", readFollow, log),
       keptOnServer(api, team, "plans", readPlan, log),
+      keptOnServer<Reply>(api, team, "replies", readReply, log),
     ]);
     return {
       journal: journalOn(streams),
       plans: plansOn(plans),
       follows: followsOn(runs),
+      replies: repliesIn(replies),
       where: "server",
       settled: async () => {
-        await Promise.all([streams.settled(), runs.settled(), plans.settled()]);
+        await Promise.all([streams, runs, plans, replies].map((kind) => kind.settled()));
       },
     };
   } catch (e) {
     if (!(e instanceof NotKept)) throw e;
     log(`${e.message}; recovery state stays on this machine`);
-    return { ...local(), follows: memoryFollows(), where: "this machine", settled: async () => {} };
+    return {
+      ...local(),
+      follows: memoryFollows(),
+      replies: memoryReplies(),
+      where: "this machine",
+      settled: async () => {},
+    };
   }
 }
 

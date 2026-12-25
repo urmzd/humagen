@@ -17,8 +17,15 @@ test("every permission has words, the project ones included", () => {
   assert.equal(doing["people:read"], "see who is in the workspace");
   assert.equal(doing["speech:write"], "record voice notes");
   assert.deepEqual(
-    PERMISSIONS.slice(-5),
-    ["projects:read", "projects:write", "projects:govern", "people:read", "speech:write"],
+    PERMISSIONS.slice(-6),
+    [
+      "projects:read",
+      "projects:write",
+      "projects:govern",
+      "people:read",
+      "people:write",
+      "speech:write",
+    ],
     "in the order the platform lists them",
   );
 });
