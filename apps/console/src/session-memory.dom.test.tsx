@@ -430,6 +430,10 @@ test("a memory says who is not sent it: an agent whose memory is off, or the rea
 });
 
 test("a kept memory past its expiry is not listed; one with a date to come says when, and a proposal stays", async () => {
+  // Days are counted by the calendar, so noon keeps the count the same at any hour.
+  const soon = new Date();
+  soon.setDate(soon.getDate() + 3);
+  soon.setHours(12, 0, 0, 0);
   const { restore } = stubFetch({
     [`GET ${path}`]: () => ({
       notes: [
@@ -437,7 +441,7 @@ test("a kept memory past its expiry is not listed; one with a date to come says 
         note({
           id: "m_2",
           text: "Freeze until January.",
-          expires_at: new Date(Date.now() + 3 * 86_400_000 + 60_000).toISOString(),
+          expires_at: soon.toISOString(),
         }),
         note({
           id: "m_3",
