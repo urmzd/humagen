@@ -164,9 +164,10 @@ test("Join: too many codes is said, and a read that fails is tried again", async
 });
 
 test("the console opens an invite in place of the page, for someone with no role and at its own address", async () => {
+  // Humagen's own name: the console writes a brand's into the copy every test here shares.
   const routes = (me: unknown) => ({
     "GET /api/v1/me": () => me,
-    "GET /api/v1/branding": () => servedBranding("Acme"),
+    "GET /api/v1/branding": () => servedBranding("Humagen"),
     "POST /api/v1/me/invite": () => invite("sign_in"),
   });
   window.history.replaceState(null, "", `/join#${token}`);
@@ -175,7 +176,7 @@ test("the console opens an invite in place of the page, for someone with no role
   window.history.replaceState(null, "", "/");
   net = stubFetch(routes(nobody));
   render(<App />);
-  assert.ok(await screen.findByText(words.offer("Acme", "Operator")));
+  assert.ok(await screen.findByText(words.offer("Humagen", "Operator")));
   cleanup();
   net.restore();
   dropInvite();

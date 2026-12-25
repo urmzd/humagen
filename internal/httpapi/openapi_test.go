@@ -1142,7 +1142,7 @@ func (c *contract) sweep(tok string) {
 			c.call(tok, "GET", op.path, op.path, "", http.StatusNotFound)
 			continue
 		}
-		if op.path == "/api/v1/read-audit" || op.path == "/api/v1/audit" || op.path == "/api/v1/me/memory" || op.path == "/api/v1/me/notifications" || op.path == "/api/v1/me/context" || op.path == "/api/v1/catalog/connectors/bigquery/setup" {
+		if op.path == "/api/v1/read-audit" || op.path == "/api/v1/audit" || op.path == "/api/v1/me/memory" || op.path == "/api/v1/me/notifications" || op.path == "/api/v1/me/context" || op.path == "/api/v1/catalog/connectors/bigquery/setup" || op.path == "/api/v1/invites" {
 			c.call(tok, "GET", op.path, op.path, "", http.StatusForbidden)
 			continue
 		}

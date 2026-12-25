@@ -517,6 +517,7 @@ func exerciseInvites(c *contract) {
 		made := on.call(ada, "POST", invitesAt, invitesAt, posted("address", address, "role", "viewer"), http.StatusCreated)
 		return obj(made.field("invite"))["id"].(string), tokenOf(c.t, made.str("link"))
 	}
+	on.call(ada, "GET", invitesAt, invitesAt, "", http.StatusOK)
 	_, link := invite("bo@acme.com")
 	at := func(id string) string { return invitesAt + "/" + id }
 	on.call(ada, "GET", invitesAt, invitesAt, "", http.StatusOK)
