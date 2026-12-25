@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.339.0 -->
+## 0.339.0 (2026-12-25)
+
+### Features
+
+- invite people by email (#1028) ([d94c5a7](https://github.com/urmzd/humagen/commit/d94c5a7b37c9da2dd3d0ecdefe9264558b4ac141))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.338.0...v0.339.0)
+
+
 <!-- sr:release 0.338.0 -->
 ## 0.338.0 (2026-12-25)
 
