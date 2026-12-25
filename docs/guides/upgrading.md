@@ -11,8 +11,9 @@ New Agent, and is no longer a tab under Customize. Its address is still
   that matches the old words.
 - `StoreAgent` in the API has a new required field, `tool_effects`: `read`,
   `write` or `destructive` for each of `tools`.
-- `agentStore.details`, `agentStore.lede`, `agentStore.tools` and
-  `getStarted.lede` are gone from the console. The server still starts with
+- `agentStore.details`, `agentStore.lede`, `agentStore.tools`,
+  `getStarted.agents.optionalHint`, `getStarted.agents.recommendedHint`,
+  `getStarted.lede` and `getStarted.provider.choose` are gone from the console. The server still starts with
   them in `branding.copy`, and their words are not shown.
 
 ## Each Slack channel and GitHub repository gets a project

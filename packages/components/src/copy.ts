@@ -5677,7 +5677,8 @@ export const defaultCopy = {
       hint: "Agents answer with its models.",
       answers: (name: string) => `${name} answers`,
       unreadable: "Its key cannot be read. Set it up again.",
-      choose: "Choose a provider",
+      /** The label above each kind of provider: what it takes to use one. */
+      groups: { key: "API key", cloud: "Cloud account", server: "Other server" },
       compatible: "Compatible endpoint",
       compatibleHint:
         "Ollama, vLLM, OpenRouter or any server with an OpenAI, Anthropic or Google API",
@@ -5700,9 +5701,7 @@ export const defaultCopy = {
       hint: "One agent answers, and helps you set up everything else.",
       /** The built-in coordinator, with the helpers chosen beside it. */
       recommended: "Recommended",
-      recommendedHint: "They keep the workspace healthy and fix what breaks.",
       optional: "Optional",
-      optionalHint: "The coordinator can add these later, when there is work for them.",
       setUp: "Set Up Coordinator",
       settingUp: "Setting Up…",
       /** Starts from a blank agent in place of the built-in one. */

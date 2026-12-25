@@ -220,6 +220,10 @@ test("Get Started: a new workspace's steps on one page, in two parts, the first 
     "people:false",
   ]);
   assert.equal(shown().dataset.setup, "provider");
+  // A closed step is its name and its button. Only the open one says what it is for (DES-199).
+  assert.ok(screen.getByText(words.provider.hint));
+  for (const step of ["agents", "session", "spend", "integrations"] as const)
+    assert.equal(screen.queryByText(words[step].hint), null, `${step} is one line while closed`);
   // Opened, it changed nothing.
   assert.ok(net.seen.every((r) => r.method === "GET"));
   // One step is open at a time, and pressing it again closes it.
@@ -246,7 +250,7 @@ test("Get Started: a first question opens a new session with it written, and is 
   render(<GetStarted me={me} step="session" onNavigate={(r) => went.push(r)} />);
   await doneIs("session", false);
   const ask = words.session.asks[0] as string;
-  fireEvent.click(screen.getByRole("link", { name: ask }));
+  fireEvent.click(screen.getByRole("link", { name: `${ask} ${words.session.action}` }));
   assert.deepEqual(went, [{ page: "new", ask }]);
   threads = [{ id: "t1", origin: "api", people: ["ada-l"], agents: [], updated_at: at }];
   cleanup();
@@ -465,6 +469,12 @@ test("Get Started: a provider is chosen from a list, and only then its form open
   });
   render(<GetStarted me={admin} step="provider" />);
   const anthropic = await screen.findByRole("button", { name: choice("Anthropic") });
+  // What the choices have in common is a label above them, and a closed one is its name (DES-199).
+  assert.deepEqual(
+    screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent),
+    [words.provider.groups.key, words.provider.groups.cloud, words.provider.groups.server],
+  );
+  assert.equal(screen.queryByText(words.provider.compatibleHint), null);
   assert.equal(
     screen.queryByRole("button", { name: "Fireworks" }),
     null,
@@ -619,6 +629,7 @@ test("Get Started: after the provider comes one coordinator, with the recommende
   await doneIs("agents", false);
   assert.equal(shown().dataset.setup, "agents", "the coordinator is what is next");
   assert.ok(boxOf("Approver").checked && boxOf("Housekeeper").checked);
+  fireEvent.click(screen.getByRole("button", { name: choice(words.agents.optional) }));
   for (const name of ["Writer", "Analyst", "Coder", "Security Reviewer", "Skill Runner"])
     assert.ok(!boxOf(name).checked, `${name} is not picked`);
   assert.ok(
@@ -641,6 +652,7 @@ test("Get Started: an agent a picked one calls comes along, and cannot be left o
   withProvider();
   render(<GetStarted me={admin} step="agents" />);
   await doneIs("agents", false);
+  fireEvent.click(screen.getByRole("button", { name: choice(words.agents.optional) }));
   fireEvent.click(boxOf("Coder"));
   for (const name of ["Security Reviewer", "Architect Reviewer", "QA Reviewer"])
     assert.ok(boxOf(name).checked && boxOf(name).disabled, `${name} comes with Coder`);

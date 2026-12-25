@@ -6,8 +6,16 @@ import { Step } from "./AgentIntegrations.tsx";
 import { ApiError, api, type Client, type ClientCreateInput } from "./api.ts";
 import { Pill } from "./cards.tsx";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
-import { SetupChoice, SetupLine, setupSteps } from "./SetupChoice.tsx";
-import { boxedRow, boxedRows, button, field, Label, Problem, primary } from "./ui.tsx";
+import {
+  SetupChoice,
+  SetupLine,
+  setupBody,
+  setupGroups,
+  setupLabel,
+  setupRows,
+  setupSteps,
+} from "./SetupChoice.tsx";
+import { boxedRow, button, field, Label, Problem, primary } from "./ui.tsx";
 import { preferredWorker, readWorkers } from "./workers.ts";
 
 const words = defaultCopy.getStarted.integrations;
@@ -54,24 +62,21 @@ export function SetupIntegrations({
   const [open, setOpen] = useState<Surface | null>(null);
   const id = useId();
   return (
-    <div className="flex flex-col gap-6">
+    <div className={setupGroups}>
       {CATEGORIES.map((category) => (
         <section key={category.title} aria-labelledby={`${id}-${category.title}`}>
-          <h4
-            id={`${id}-${category.title}`}
-            className="pb-2 font-medium text-aui-xs text-aui-muted"
-          >
+          <h4 id={`${id}-${category.title}`} className={setupLabel}>
             {category.title}
           </h4>
-          <ul className={boxedRows}>
+          <ul className={setupRows}>
             {category.items.map((item) => {
               const connected = clients.some((c) => c.surface === item.id);
               const expanded = open === item.id && !connected;
               return (
                 <li key={item.id} data-integration={item.id} className="flex flex-col">
                   {connected ? (
-                    <div className={`${boxedRow} min-h-14 flex-nowrap`}>
-                      <SetupLine name={item.name} hint={item.hint} mark={item.icon} />
+                    <div className={`${boxedRow} min-h-16 flex-nowrap`}>
+                      <SetupLine name={item.name} mark={item.icon} />
                       <Pill tone="ok">{words.connected}</Pill>
                     </div>
                   ) : (
@@ -146,7 +151,7 @@ function IntegrationForm({
             </button>
           </Step>
         </ol>
-        <div className="px-4">
+        <div className={setupBody}>
           <Problem message={problem} />
         </div>
       </div>
@@ -303,7 +308,7 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
           </button>
         </Step>
       </ol>
-      <div className="px-4">
+      <div className={setupBody}>
         <Problem message={problem} />
       </div>
     </form>
@@ -434,7 +439,7 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
           </button>
         </Step>
       </ol>
-      <div className="px-4">
+      <div className={setupBody}>
         <Problem message={problem} />
       </div>
     </form>

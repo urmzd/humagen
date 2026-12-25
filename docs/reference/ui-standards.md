@@ -59,6 +59,16 @@ requirement behind it. The parts are listed in full under Console patterns in
   Never guess a group from a name.
 - **More than about six of anything needs headings**, or it is a wall.
 
+## Lining up
+
+- **One set of columns in a list, at every depth**: a mark, the words, a button of
+  one width. What opens under a row starts where its words do (`SetupChoice.tsx`,
+  DES-199). An indent never moves a button off its edge.
+- **One box.** Rows inside a boxed row sit on hairlines, never in a second box.
+- **Closed rows are one line and one height.** Help shows while the row is open.
+- **What rows have in common is a label above them**, not a line on each.
+- **A helper line earns its place.** If a person can act without it, take it out.
+
 ## Showing and hiding
 
 - **No arrows on controls.** No chevron, no browser triangle, no ▸ beside a name

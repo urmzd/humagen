@@ -21,18 +21,27 @@ import {
   type StorePackage,
 } from "./builtin.ts";
 import { follow } from "./cards.tsx";
-import { Fold } from "./Fold.tsx";
 import { forgetConfiguredProviders, ProviderMark } from "./ModelChain.tsx";
 import { type Editing, HOSTED, ProviderForm } from "./ProviderForm.tsx";
 import type { DataGuard, IdentitySource } from "./providerApi.ts";
 import { href, type Route, type SetupStep } from "./route.ts";
-import { SetupChoice, SetupRow, setupSteps } from "./SetupChoice.tsx";
+import {
+  SetupChoice,
+  SetupRow,
+  setupBody,
+  setupButton,
+  setupGroups,
+  setupLabel,
+  setupMark,
+  setupRow,
+  setupRows,
+  setupSteps,
+} from "./SetupChoice.tsx";
 import { SetupIntegrations } from "./SetupIntegrations.tsx";
 import { SetupProgress } from "./SetupTip.tsx";
 import { noteSetupLeft } from "./settingsLinks.tsx";
 import { FIRST_ANSWER, useSetup } from "./setupSteps.ts";
 import {
-  boxedRow,
   boxedRows,
   button,
   dollars,
@@ -57,16 +66,20 @@ function PageLink({
   to,
   onNavigate,
   className,
+  name,
   children,
 }: {
   to: Route;
   onNavigate?: (route: Route) => void;
   className: string;
+  /** What it is called where its words alone do not say: "What can you do here? Ask". */
+  name?: string;
   children: ReactNode;
 }) {
   return (
     <a
       href={href(to)}
+      aria-label={name}
       className={className}
       onClick={(event) => follow(event, onNavigate && (() => onNavigate(to)))}
     >
@@ -178,18 +191,17 @@ export function GetStarted({
       }
       case "session":
         return (
-          <ul aria-label={words.session.title} className={boxedRows}>
+          <ul aria-label={words.session.title} className={`${setupRows} -mb-4`}>
             {words.session.asks.map((ask) => {
               const to: Route = { page: "new", ask };
               return (
                 <li key={ask}>
-                  <PageLink
+                  <SetupGo
+                    label={ask}
+                    action={words.session.action}
                     to={to}
                     onNavigate={onNavigate}
-                    className={`${boxedRow} min-h-11 rounded-aui text-aui-fg text-aui-sm transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none`}
-                  >
-                    {ask}
-                  </PageLink>
+                  />
                 </li>
               );
             })}
@@ -346,7 +358,7 @@ function StepRow({
       >
         <span
           aria-hidden
-          className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${
+          className={`${setupMark} rounded-full border ${
             done
               ? "border-aui-fg bg-aui-fg text-aui-bg"
               : open
@@ -360,16 +372,43 @@ function StepRow({
           <h3 className={`text-aui-sm ${done ? "text-aui-muted" : "font-medium text-aui-fg"}`}>
             {words[step].title}
           </h3>
-          {(open || !done) && <p className="text-aui-muted text-aui-sm">{hint}</p>}
+          {open && <p className="text-aui-muted text-aui-xs">{hint}</p>}
           <span className="sr-only">{done ? words.done : words.notDone}</span>
         </div>
       </SetupRow>
       {open && (
-        <div id={id} data-setup={step} className="min-w-0 px-4 pb-4 sm:pl-14">
+        <div id={id} data-setup={step} className={`${setupBody} pb-4`}>
           {children}
         </div>
       )}
     </li>
+  );
+}
+
+/** Something to ask or open from a step: its words, then the button that goes there. */
+function SetupGo({
+  label,
+  action,
+  to,
+  onNavigate,
+}: {
+  label: string;
+  action: string;
+  to: Route;
+  onNavigate?: (route: Route) => void;
+}) {
+  return (
+    <div className={setupRow}>
+      <span className="min-w-0 flex-1 pl-10 text-aui-fg text-aui-sm">{label}</span>
+      <PageLink
+        to={to}
+        onNavigate={onNavigate}
+        name={`${label} ${action}`}
+        className={`${button} ${setupButton}`}
+      >
+        {action}
+      </PageLink>
+    </div>
   );
 }
 
@@ -411,77 +450,88 @@ function ProviderPick({
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const toggle = (id: string) => setPicked(picked === id ? null : id);
-  const others: { id: string; name: string; hint?: string; mark: string; editing: Editing }[] = [
+  const hosted = (
+    id: string,
+    name: string,
+    mark: string,
+    editing: Editing,
+    hint?: string,
+  ): ReactNode => (
+    <PickRow
+      key={id}
+      id={id}
+      name={name}
+      hint={hint}
+      mark={mark}
+      open={picked === id}
+      onToggle={toggle}
+    >
+      <FullForm
+        editing={editing}
+        name={name}
+        found={found}
+        sources={sources}
+        guard={guard}
+        // A cloud's provider replaces one of its kind that cannot answer.
+        taken={id === "server" ? taken : []}
+        onSaved={onSaved}
+      />
+    </PickRow>
+  );
+  const groups: { label: string; rows: ReactNode[] }[] = [
     {
-      id: "server",
-      name: words.provider.compatible,
-      hint: words.provider.compatibleHint,
-      mark: "openai",
-      editing: { kind: "openai", host: "server" },
+      label: words.provider.groups.key,
+      rows: PROVIDERS.map((p) => (
+        <PickRow
+          key={p.kind}
+          id={p.kind}
+          name={p.name}
+          mark={p.kind}
+          open={picked === p.kind}
+          onToggle={toggle}
+        >
+          <KeyForm
+            provider={p}
+            found={found.filter((ref) => ref.toLowerCase().includes(p.kind))}
+            allFound={found}
+            sources={sources}
+            guard={guard}
+            onSaved={onSaved}
+          />
+        </PickRow>
+      )),
     },
-    ...(sources.length
-      ? [
-          {
-            id: "vertex",
-            name: HOSTED.vertex.name,
-            mark: "google",
-            editing: { kind: "google" as const, host: "vertex" as const },
-          },
-        ]
-      : []),
     {
-      id: "bedrock",
-      name: HOSTED.bedrock.name,
-      mark: "bedrock",
-      editing: { kind: "anthropic", host: "bedrock" },
+      label: words.provider.groups.cloud,
+      rows: [
+        ...(sources.length
+          ? [hosted("vertex", HOSTED.vertex.name, "google", { kind: "google", host: "vertex" })]
+          : []),
+        hosted("bedrock", HOSTED.bedrock.name, "bedrock", { kind: "anthropic", host: "bedrock" }),
+      ],
+    },
+    {
+      label: words.provider.groups.server,
+      rows: [
+        hosted(
+          "server",
+          words.provider.compatible,
+          "openai",
+          { kind: "openai", host: "server" },
+          words.provider.compatibleHint,
+        ),
+      ],
     },
   ];
   return (
-    <div className="flex flex-col gap-3">
+    <div className={setupGroups}>
       <Problem message={told} />
-      <ul aria-label={words.provider.choose} className={boxedRows}>
-        {PROVIDERS.map((p) => (
-          <PickRow
-            key={p.kind}
-            id={p.kind}
-            name={p.name}
-            mark={p.kind}
-            open={picked === p.kind}
-            onToggle={toggle}
-          >
-            <KeyForm
-              provider={p}
-              found={found.filter((ref) => ref.toLowerCase().includes(p.kind))}
-              allFound={found}
-              sources={sources}
-              guard={guard}
-              onSaved={onSaved}
-            />
-          </PickRow>
-        ))}
-        {others.map((o) => (
-          <PickRow
-            key={o.id}
-            id={o.id}
-            name={o.name}
-            hint={o.hint}
-            mark={o.mark}
-            open={picked === o.id}
-            onToggle={toggle}
-          >
-            <FullForm
-              editing={o.editing}
-              name={o.name}
-              found={found}
-              sources={sources}
-              guard={guard}
-              // A cloud's provider replaces one of its kind that cannot answer.
-              taken={o.id === "server" ? taken : []}
-              onSaved={onSaved}
-            />
-          </PickRow>
-        ))}
-      </ul>
+      {groups.map((group) => (
+        <section key={group.label} aria-label={group.label}>
+          <h4 className={setupLabel}>{group.label}</h4>
+          <ul className={setupRows}>{group.rows}</ul>
+        </section>
+      ))}
     </div>
   );
 }
@@ -538,7 +588,7 @@ function FullForm({
   onSaved: () => void;
 }) {
   return (
-    <div className="border-aui-border border-t p-4">
+    <div className={`${setupBody} border-aui-border border-t py-4`}>
       <ProviderForm
         editing={editing}
         taken={taken}
@@ -656,7 +706,7 @@ function KeyForm({
           </button>
         </Step>
       </ol>
-      <div className="px-4">
+      <div className={setupBody}>
         <Problem message={problem} />
       </div>
     </form>
@@ -682,6 +732,8 @@ function Coordinator({
   onNavigate?: (route: Route) => void;
 }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const [more, setMore] = useState(false);
+  const optional = useId();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const lead = pkg && partOf(pkg, "coordinator")[0];
@@ -718,17 +770,19 @@ function Coordinator({
     pkg.agents.filter(picked).flatMap((a) => bringsWith(pkg, a).map((called) => called.name)),
   );
   const picks = (part: StoreAgent["part"]) => (
-    <ul className={boxedRows}>
+    <ul className={setupRows}>
       {partOf(pkg, part).map((agent) => (
         <li key={agent.name}>
-          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 px-4 py-2.5">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 shrink-0 accent-aui-accent"
-              checked={picked(agent) || along.has(agent.name)}
-              disabled={!canAdd(agent) || along.has(agent.name)}
-              onChange={(e) => setChosen((c) => ({ ...c, [agent.name]: e.target.checked }))}
-            />
+          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-4 px-4 py-3">
+            <span className={setupMark}>
+              <input
+                type="checkbox"
+                className="size-4 accent-aui-accent"
+                checked={picked(agent) || along.has(agent.name)}
+                disabled={!canAdd(agent) || along.has(agent.name)}
+                onChange={(e) => setChosen((c) => ({ ...c, [agent.name]: e.target.checked }))}
+              />
+            </span>
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="text-aui-fg text-aui-sm">{agentShown(agent.name)}</span>
               <span className="text-aui-muted text-aui-xs">
@@ -768,22 +822,35 @@ function Coordinator({
         )}
       </div>
       <fieldset disabled={busy} className="flex min-w-0 flex-col">
-        <legend className="pb-2 text-aui-fg text-aui-sm">
-          {words.agents.recommended}{" "}
-          <span className="text-aui-muted text-aui-xs">{words.agents.recommendedHint}</span>
-        </legend>
+        <legend className={setupLabel}>{words.agents.recommended}</legend>
         {picks("recommended")}
       </fieldset>
       {/* Folded: one agent is enough to start with. */}
-      <Fold label={words.agents.optional} meta={words.agents.optionalHint} spread>
-        <fieldset
-          disabled={busy}
-          aria-label={words.agents.optional}
-          className="flex min-w-0 flex-col pt-2"
-        >
-          {picks("optional")}
-        </fieldset>
-      </Fold>
+      <div className={`${setupRows} border-b`}>
+        <div>
+          <SetupRow
+            name={words.agents.optional}
+            action={defaultCopy.fold.show}
+            open={more}
+            controls={optional}
+            onToggle={() => setMore(!more)}
+          >
+            <span className="min-w-0 flex-1 pl-10 text-aui-fg text-aui-sm">
+              {words.agents.optional}
+            </span>
+          </SetupRow>
+        </div>
+        {more && (
+          <fieldset
+            id={optional}
+            disabled={busy}
+            aria-label={words.agents.optional}
+            className="min-w-0 pl-14 pr-4 [&>ul]:border-t-0"
+          >
+            {picks("optional")}
+          </fieldset>
+        )}
+      </div>
       <Problem message={problem} />
       <div className="flex flex-wrap items-center gap-2">
         {canAdd(lead) && (

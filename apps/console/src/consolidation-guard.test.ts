@@ -267,6 +267,16 @@ test("a control never looks like a caption, and a list of tools is never a run o
   onlyAllowed("tool names in a run", count(/\btools\b[^\n;]*\.join\(", "\)/), {});
 });
 
+test("a list that sets things up has one box and one width of button", () => {
+  const text = (file: string) => sources.find((s) => s.file === file)?.text ?? "";
+  const boxes = (file: string) => text(file).match(/className=\{[^}]*\bboxedRows\b/g)?.length ?? 0;
+  assert.equal(boxes("GetStarted.tsx"), 1, "a box inside a step. Use setupRows (DES-199).");
+  assert.equal(boxes("SetupIntegrations.tsx"), 0, "a box inside a step. Use setupRows (DES-199).");
+  assert.equal(boxes("SetupChoice.tsx"), 0, "a box inside a step. Use setupRows (DES-199).");
+  // On a touch screen a button has a smaller least width of its own, so both are said.
+  assert.match(text("SetupChoice.tsx"), /setupButton =\s*"min-w-22 [^"]*pointer-coarse:min-w-22/);
+});
+
 test("a store's things are StoreRow, and neither store has a fold or a tab", () => {
   const text = (file: string) => sources.find((s) => s.file === file)?.text ?? "";
   for (const file of ["AgentStore.tsx", "Connections.tsx"])
