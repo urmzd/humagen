@@ -113,10 +113,27 @@ export function SessionTitle({
   );
 }
 
+const headerRow = (row: HeaderRow, close: () => void) => (
+  <button
+    key={row.id}
+    type="button"
+    role="menuitem"
+    data-header-row={row.id}
+    className={`${menuRow()} ${row.phoneOnly ? "md:hidden" : ""}`}
+    onClick={() => {
+      close();
+      row.onSelect();
+    }}
+  >
+    <row.icon size={16} />
+    <span className="min-w-0 flex-1">{row.label}</span>
+  </button>
+);
+
 /**
  * The session's one menu, the last control in its header (DES-188): what can
  * be done to the session, by the same ownership and governed deletion as the
- * session list. What the session holds is in its pane, not here.
+ * session list, under the pane's tabs (DES-096).
  */
 export function SessionActions({
   thread,
@@ -126,12 +143,15 @@ export function SessionActions({
   onShare,
   projects,
   personalProject,
+  views = [],
   rows = [],
   canStart,
   manageEnvironments,
   pin,
   stop,
 }: {
+  /** What the session's pane can show, first in the menu (DES-096). */
+  views?: readonly HeaderRow[];
   /** What else the header offers here, such as People & Access. */
   rows?: readonly HeaderRow[];
   /** On a phone, where New is not beside the session, the menu offers it. */
@@ -244,6 +264,12 @@ export function SessionActions({
                 <MenuSeparator />
               </>
             )}
+            {views.length > 0 && (
+              <>
+                {views.map((row) => headerRow(row, close))}
+                <MenuSeparator />
+              </>
+            )}
             {pin && (
               <button
                 type="button"
@@ -304,22 +330,7 @@ export function SessionActions({
                 {defaultCopy.threads.share}
               </button>
             )}
-            {rows.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                role="menuitem"
-                data-header-row={row.id}
-                className={`${menuRow()} ${row.phoneOnly ? "md:hidden" : ""}`}
-                onClick={() => {
-                  close();
-                  row.onSelect();
-                }}
-              >
-                <row.icon size={16} />
-                <span className="min-w-0 flex-1">{row.label}</span>
-              </button>
-            ))}
+            {rows.map((row) => headerRow(row, close))}
             <button
               type="button"
               role="menuitem"

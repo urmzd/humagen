@@ -278,7 +278,7 @@ kept as its JSON too.
 
 Diffs use one component, `ChangeReview`: side by side where it has 760 pixels and
 one column in a pane or on a phone, with line comments that prepare a message
-(DES-187). A file's
+(DES-193). A file's
 **Changes** compares its saved and edited state. An artifact's **Versions**
 offers **Compare** on each other text version, at
 `?artifact_tab=versions&compare=<id>`, older on the left. `ChangeReview` takes

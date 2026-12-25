@@ -18,6 +18,7 @@ import {
   ListChecksIcon,
   ReplyIcon,
   WebSurface,
+  ZapIcon,
 } from "@humagen/renderweb";
 import {
   AgentMessage,
@@ -104,6 +105,7 @@ import { type MessageHost, useMessageOffers } from "./messageOffers.tsx";
 import { type MyWork, MyWorkContext, useMyComputer, useSideThreads } from "./myWork.tsx";
 import { NewSinceRule, useNewSince } from "./newSince.tsx";
 import { PaneRadioRow } from "./PaneMenu.tsx";
+import { openStripTab, stripTabs } from "./PaneStrip.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { mentionPicks, PlusMenu } from "./Plus.tsx";
 import { LiveVoiceView } from "./pages.ts";
@@ -138,7 +140,7 @@ import { useSessionHint } from "./SessionHint.tsx";
 import { sessionFiles } from "./SessionPanel.tsx";
 import { referenceOfPlace, SessionPlace, usePlace } from "./SessionPlace.tsx";
 import { SessionLimits, SessionUsageButton, SessionUsageRing } from "./SessionUsage.tsx";
-import { DetailsButton } from "./SessionViews.tsx";
+import { DetailsButton, type HeaderRow, headerIcon } from "./SessionViews.tsx";
 import { ShareDialog } from "./Share.tsx";
 import { sessionPage } from "./sessionAdapter.ts";
 import { type Alert, openAlert } from "./sessionCenter.ts";
@@ -1668,6 +1670,26 @@ export function ThreadRoom({
         ]
       : []),
   ];
+  // What the pane can show, as rows of the session's menu. Details is the header's own control.
+  const views: HeaderRow[] = stripTabs(works ? defaultCopy.workbench.tab.computers : undefined)
+    .filter((tab) => tab.id !== "details")
+    .map(({ id: tab, label, icon }) => ({
+      id: tab,
+      label,
+      icon,
+      onSelect: () => {
+        const next = openStripTab(shownView, tab);
+        openPanel(next.panel, next);
+      },
+    }));
+  // A session's background work is a section of its Details.
+  if (background.items.length)
+    views.push({
+      id: "background",
+      label: defaultCopy.background.title,
+      icon: ZapIcon,
+      onSelect: () => openPanel("details", openBench(shownView, "details")),
+    });
   const sessionActions = {
     thread: th,
     canManage:
@@ -2074,19 +2096,8 @@ export function ThreadRoom({
                     pin={sessionPin}
                     canStart={phone && canRun}
                     manageEnvironments={phone && manageEnvironments}
-                    rows={
-                      waiting > 0
-                        ? [
-                            {
-                              id: "open-alert",
-                              label: defaultCopy.attention.jump(waiting),
-                              icon: BellIcon,
-                              onSelect: () => jumpToOpenAlert(),
-                            },
-                            ...rows,
-                          ]
-                        : rows
-                    }
+                    views={views}
+                    rows={rows}
                   />
                 )}
                 titleControl={
@@ -2098,6 +2109,22 @@ export function ThreadRoom({
                   />
                 }
                 title={title}
+                actions={
+                  waiting > 0 ? (
+                    <button
+                      type="button"
+                      data-alert-jump=""
+                      className={`${headerIcon} gap-0.5`}
+                      aria-label={defaultCopy.attention.jump(waiting)}
+                      title={defaultCopy.attention.jump(waiting)}
+                      onClick={() => jumpToOpenAlert()}
+                    >
+                      {/* The count says there are some, so no dot repeats it. */}
+                      <BellIcon size={18} aria-hidden />
+                      <span className="text-aui-xs tabular-nums">{waiting}</span>
+                    </button>
+                  ) : undefined
+                }
                 // The reader's own Personal project is not named: a session is there unless it was filed elsewhere.
                 project={
                   th.project === personalProject

@@ -1705,8 +1705,8 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           assert.equal(await start.getAttribute("href"), "/");
           assert.equal(await start.evaluate((element) => document.activeElement === element), true);
           await page.keyboard.press("ArrowDown");
-          const pin = menu.getByRole("menuitem", { name: "Pin", exact: true });
-          assert.equal(await pin.evaluate((element) => document.activeElement === element), true);
+          const files = menu.getByRole("menuitem", { name: "Files", exact: true });
+          assert.equal(await files.evaluate((element) => document.activeElement === element), true);
           await page.keyboard.press("Escape");
           const trigger = page.getByRole("button", { name: "Session actions", exact: true });
           assert.equal(await trigger.getAttribute("aria-expanded"), "false");

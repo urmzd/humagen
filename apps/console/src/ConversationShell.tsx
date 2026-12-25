@@ -100,11 +100,14 @@ export function ConversationPage({
   onArtifact,
   children,
   details,
+  actions,
   menu,
   titleControl,
 }: {
   /** The session's own Details button, in place of the plain one. */
   details?: ReactNode;
+  /** What stands between Details and the menu: the open alerts, while one waits. */
+  actions?: ReactNode;
   /** The session's menu, last. It is given the rows for who is in the session and its project. */
   menu?: (rows: HeaderRow[]) => ReactNode;
   /** The title as a control, such as one that renames it in place. */
@@ -208,6 +211,7 @@ export function ConversationPage({
                 }
               />
             )}
+            {actions}
             {menu ? (
               menu([people, ...(openProject ? [openProject] : [])])
             ) : (

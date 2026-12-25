@@ -76,7 +76,7 @@ planned collections, browser, protocol and improvement work from this UI pass.
 | DES-184 | A ring stands around every agent that has not finished, and is how it is stopped; what it had said goes back to the agent that called it | Implemented: `StoppableMark` (`packages/web/src/AgentMessage.tsx`), drawn on an answer, on an agent called in one (`CallDetail` and `AgentCallLane` in `ResponseActivity.tsx`) and on a row of Details (`ActiveRuns.tsx`); `stoppedCallError`, `orHandback` and `tellStopped` in `internal/platform/delegate.go`. Covered by `active-runs.dom.test.tsx`, `message-refs.dom.test.tsx`, `room.dom.test.tsx`, `run.test.ts` in the adapter, `stop_called_test.go` and the `session-approval` screen. Replaces the word Stop beside a called agent |
 | DES-185 | An app is one page a person can run it from: who answers, what it may reach, where its sessions go and its credentials are changed in place, in one centered column; what is longer is a row that says how it stands and opens a page of its own. Every installation of an app is its own row and page, and what an app does not set it inherits from the workspace and says so | Implemented: `Apps.tsx`, `AppPage.tsx`, `AppGeneral.tsx`, `AppSetup.tsx`, `AppCredentials.tsx`, `AppSecrets.tsx`, `AppParts.tsx` and `LinkRules.tsx` in `apps/console/src`, addresses in `appAddress.ts` and `route.ts`; `client_default.go` and `slack_app_tokens.go` in `internal/platform`. Replaces the Integrations page. Covered by `apps.dom.test.tsx`, `app-address.test.ts`, `route.test.ts`, `client_default_test.go` and `slack_app_tokens_test.go`; captured as `connections`, `app-setup`, `app` and `app-capabilities`; driven in Chromium against a local server at 1280, 1440 and 1920 wide and at 390, with Slack itself simulated |
 | DES-186 | An alert says what happened and where: a row names its session, and opens a card with a short headline, one suggestion, its facts with icons and links, related alerts that can be told apart, and a bar of its own for actions | Implemented: `AlertDetail` (`AlertTriage.tsx`), `alertDetails.ts`, `AlertsPage.tsx`; the rules word a `failure` as they do a `run_failed` (`pkg/alerts/triage.go`). Covered by `alert-triage.dom.test.tsx`, `session-center.dom.test.tsx` and `triage_test.go`; seen on `scripts/screens/inbox-demo.ts` at 390x844 and 1280x800, light and dark |
-| DES-187 | Code reads as code wherever a person reads it, and a change says exactly what changed: syntax colour, one number a line, the changed words marked, unchanged lines that open where they are folded, and every file of a change in one list | Implemented: `highlight.ts` and `CodeText.tsx` (`packages/renderweb`), `DiffTable.tsx`, `ChangeReview.tsx` and `code-diff.ts` (`packages/web`), used by Changes, Files, artifact Versions and a pull request's Files. Covered by `code-diff.test.ts`, `code-editor.dom.test.tsx`, `workbench-changes.dom.test.tsx`, `github-tab.dom.test.tsx` and `artifact-save.dom.test.tsx`; seen in Chromium on a 17-file change at 390, 760 and 1280 wide, light and dark, and as the `workspace-diff` screen |
+| DES-193 | Code reads as code wherever a person reads it, and a change says exactly what changed: syntax colour, one number a line, the changed words marked, unchanged lines that open where they are folded, and every file of a change in one list | Implemented: `highlight.ts` and `CodeText.tsx` (`packages/renderweb`), `DiffTable.tsx`, `ChangeReview.tsx` and `code-diff.ts` (`packages/web`), used by Changes, Files, artifact Versions and a pull request's Files. Covered by `code-diff.test.ts`, `code-editor.dom.test.tsx`, `workbench-changes.dom.test.tsx`, `github-tab.dom.test.tsx` and `artifact-save.dom.test.tsx`; seen in Chromium on a 17-file change at 390, 760 and 1280 wide, light and dark, and as the `workspace-diff` screen |
 | DES-188 | A session's header is its title and two controls, and its pane has one strip of tabs: Details opens the pane, one menu holds what can be done to the session, and Files, Changes, Artifacts, the computer and New Tab are tabs of the pane, whichever part draws them | Implemented: `ConversationPage` (`ConversationShell.tsx`), `DetailsButton` (`SessionViews.tsx`), `SessionTitle` and `SessionActions` (`SessionActions.tsx`), `SessionPlace.tsx`, `PaneStrip.tsx`, `WorkbenchNewTab.tsx`. Covered by `room.dom.test.tsx`, `session-context-panel.dom.test.tsx`, `workbench.dom.test.tsx`, `workspace-hub.dom.test.tsx` and `navigation.dom.test.tsx`; seen in Chromium against the screens fixture server at 390, 1280 and 1440 wide, light and dark. It replaces the header controls and More Views of DES-076, DES-080 and DES-096 |
 | DES-189 | One bell, at the head of the sidebar, opens notifications beside the sessions: it shows what waits on the reader and what came back, each one press from its session, without leaving the page | Implemented: `NotificationsBell` in `Sidebar.tsx` and `NotificationsPanel.tsx`, read on demand (`pages.ts`), over the Notifications page's own feed and marks (`useInbox`). Covered by `notifications-panel.dom.test.tsx`; seen in Chromium at 1100, 1280 and 1440 wide, light and dark. A phone keeps the page, behind the bell in its tab bar. It replaces the Inbox row of DES-172 |
 | DES-190 | A message edited or deleted in Slack reads that way here: an edit shows the new words marked Edited, and a deletion leaves one quiet line with who and when, and neither the words nor what answered them | Implemented: `MessageView` (`Room.tsx`) and `mergeTurns` (`turns.ts`), from the platform's `edited_at` and `deleted_at`; Slack's side is in [the Slack reference](slack.md#when-a-message-is-edited-or-deleted). Covered by `room.dom.test.tsx` and `turns.test.ts` |
@@ -1710,8 +1710,8 @@ in one global list beside the automations.
   Stop. Those that ended are one closed row that counts them, and says how
   many failed. Expand a task to see its kind, agent and progress, the
   agents on its latest run, their assignments, run states and recorded errors.
-- Nothing else in a session's header or pane names background work: Details is
-  the one place for it (DES-188).
+- While there is some, the session's menu has a row that opens Details. Nothing
+  else in its header or pane names it (DES-188).
 - A session's own source still reads "Scheduled" where a schedule started it:
   that names the trigger, not the page.
 - Acceptance: the sidebar links Automations to `/automations`; the page shows
@@ -3587,17 +3587,20 @@ header led from one to the other.
 
 - **The header is one line at every width**, 56 pixels tall: the project and the
   title, a quiet mark for where the session started, then Details and the
-  session's menu. An alert that waits in the session is the first row of that menu
-  and leads to it. A phone has the title and the same two controls.
+  session's menu. While an alert waits in the session a bell stands between the
+  two, with how many there are, and leads to it. A phone has the title and the
+  same controls.
 - **The title renames in place** when pressed, for who may rename it. Enter or
   leaving the field saves, Escape keeps the old name. It opens no menu.
 - **The mark after the title is the whole of where it started**: Slack, GitHub or
   a schedule. It opens the place, and its name and tooltip say what the place is,
   who sent the first message and who can read it there. A session from the web has
   no mark.
-- **One menu, last in the header**, holds what can be done to the session: Pin,
-  Rename, Move to Project, Share, People & Access, Copy Session ID, Stop, Archive
-  and Delete. What the session holds is in its pane, not in the menu.
+- **One menu, last in the header.** It lists the pane's tabs first, in the strip's
+  order, and Background tasks while there are some, so each is one press away with
+  the pane closed (DES-096). Then what can be done to the session: Pin, Rename,
+  Move to Project, Share, People & Access, Copy Session ID, Stop, Archive and
+  Delete.
 - **Details stands for the pane.** It is pressed while any tab is open, and
   pressing it then closes the pane.
 - **The pane has one strip of tabs**, on its own header line: Details, Files,
@@ -3611,7 +3614,7 @@ header led from one to the other.
   opens the first result and the arrow keys go through them. Its address is
   `?panel=details&bench=new`.
 
-### DES-187: Code and changes
+### DES-193: Code and changes
 
 Owner request, 2026-12-24, with pictures of another product's diff: "we also need
 an improved code visualization".
@@ -3988,7 +3991,7 @@ lists the files the session's runs wrote or removed in its working files, from
 what each run recorded (`GET /api/v1/sessions/{id}/sandboxes`) and the files as they
 are now (`GET /api/v1/sessions/{id}/files`). A file opens at
 `?bench=changes&benchRef=<path>` on its comparison, drawn by the shared
-`DiffTable` (DES-187), 300 rows at a time. The platform
+`DiffTable` (DES-193), 300 rows at a time. The platform
 keeps no copy of a file from before a write, so the text before is the one an
 earlier `file_write` of the same session wrote (Last Change), and otherwise
 nothing, in which case the whole file is drawn as added and the tab says so. A
@@ -4322,7 +4325,7 @@ and `session-center.dom.test.tsx` for the reader check and selection order.
   remain below it, and environment and repository shortcuts open the same pickers
   as the + menu. The shortcuts line up with the left edge of the composer, and
   its single line of text aligns vertically with the controls. In a session,
-  the alert jump is in the session's menu.
+  the open alerts are in the header, as on a desktop.
 - The repository picker explains on-demand downloads where runs are sandboxed.
   Picking a repository sets the session's inputs for later runs.
 - Keep one visual focus at a time. When the + menu opens, soften the

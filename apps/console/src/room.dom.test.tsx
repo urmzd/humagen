@@ -371,6 +371,25 @@ test("the header is a title and two controls: Details opens and closes the pane,
       const people = within(menu).getByRole("menuitem", { name: defaultCopy.conversation.people });
       fireEvent.click(people);
       assert.equal(shown.at(-1)?.panel, "people");
+      // What the pane can show is one press away too, first in the menu and in the strip's order.
+      const tab = defaultCopy.workbench.tab;
+      const kind = defaultCopy.workspace.pane.kind;
+      for (const [index, name, panel, bench] of [
+        [0, kind.files, "workspace", undefined],
+        [1, tab.changes, "details", "changes"],
+        [2, kind.artifacts, "workspace", undefined],
+      ] as const) {
+        fireEvent.click(sessionMenu());
+        const rows = within(await screen.findByRole("menu", { name: words.label })).queryAllByRole(
+          "menuitem",
+        );
+        const from = rows.findIndex((row) => row.textContent === kind.files);
+        assert.ok(from === (width === 390 ? 1 : 0), "only New comes before them, on a phone");
+        assert.equal(rows[from + index]?.textContent, name);
+        fireEvent.click(rows[from + index] as HTMLElement);
+        assert.equal(shown.at(-1)?.panel, panel, name);
+        assert.equal(shown.at(-1)?.bench, bench, name);
+      }
     } finally {
       cleanup();
       net?.restore();

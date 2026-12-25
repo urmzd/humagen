@@ -141,12 +141,6 @@ function room(
 }
 
 /** The transcript in reading order: each turn by its id, each alert line by its name. */
-/** The row that leads to what waits, first in the session's menu. */
-async function openAlerts(name: string) {
-  fireEvent.click(screen.getByRole("button", { name: defaultCopy.sessionPanel.actions.label }));
-  return screen.findByRole("menuitem", { name });
-}
-
 const reading = () =>
   [...document.querySelectorAll<HTMLElement>("[data-turn-id], section[data-alert-line]")]
     .map((el) =>
@@ -254,9 +248,10 @@ test("alerts sit in the transcript where they happened: after their answer, its 
   assert.ok(within(old).getByText("Done"));
   assert.equal(within(old).queryByRole("button", { name: "Mark Done" }), null);
 
-  // The session's menu counts the lines drawn and goes to the first one still waiting.
-  fireEvent.click(await openAlerts("Go to the first of 4 open alerts"));
-  await waitFor(() => assert.equal(document.activeElement, line));
+  // The header counts the lines drawn and goes to the first one still waiting.
+  const jump = screen.getByRole("button", { name: "Go to the first of 4 open alerts" });
+  fireEvent.click(jump);
+  assert.equal(document.activeElement, line);
 });
 
 test("marking a repeated alert done settles every copy, keeps focus on the line, and Undo opens them again", async () => {
@@ -313,8 +308,7 @@ test("marking a repeated alert done settles every copy, keeps focus on the line,
     ["open", "open"],
   );
   assert.equal(status.textContent, "");
-  assert.ok(await openAlerts("Go to the open alert"));
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  assert.ok(screen.getByRole("button", { name: "Go to the open alert" }));
   // Undo is brief; a settled line's menu can always open it again.
   fireEvent.click(
     within(screen.getByRole("region", name)).getByRole("button", { name: "Mark Done" }),
@@ -425,8 +419,7 @@ test("a failed answer's own alert is a fact in its callout, marked done from its
   // Not retryable: no Retry, and no bare check mark beside the menu.
   assert.equal(within(callout as HTMLElement).queryByRole("button", { name: "Retry" }), null);
   assert.equal(screen.queryByRole("button", { name: "Mark Done" }), null);
-  assert.ok(await openAlerts("Go to the open alert"));
-  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  assert.ok(screen.getByRole("button", { name: "Go to the open alert" }));
   const more = async () => {
     fireEvent.keyDown(
       within(callout as HTMLElement).getByRole("button", { name: "More actions for this failure" }),

@@ -60,6 +60,15 @@ export function openStripTab(view: ConversationView, id: StripTab["id"]): Conver
   return isBench(id) ? openBench(view, id) : openPane(view, { kind: id });
 }
 
+/** The tabs that are always there, in order. The session's menu lists them too. */
+export const stripTabs = (computer?: string): StripTab[] => [
+  benchTab("details"),
+  sectionTab("files"),
+  benchTab("changes"),
+  sectionTab("artifacts"),
+  ...(computer ? [{ ...benchTab("computers"), label: computer }] : []),
+];
+
 /**
  * The one strip a session's pane has, whatever it shows (DES-188): Details,
  * Files, Changes, Artifacts and the computer, always in that order, so a tab
@@ -83,13 +92,7 @@ export function PaneStrip({
   panel: string;
 }) {
   const strip = useStrip<HTMLDivElement>(current.id);
-  const always: StripTab[] = [
-    benchTab("details"),
-    sectionTab("files"),
-    benchTab("changes"),
-    sectionTab("artifacts"),
-    ...(computer ? [{ ...benchTab("computers"), label: computer }] : []),
-  ];
+  const always = stripTabs(computer);
   const tabs = always.some((tab) => tab.id === current.id) ? always : [...always, current];
   return (
     <>
