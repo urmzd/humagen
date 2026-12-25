@@ -113,6 +113,8 @@ func exerciseRoleGrants(c *contract) {
 	ada, bo := token("ada"), token("bo")
 	_, id := g.as(c.t, "acme", "bo")
 	on.call(ada, "GET", list, list+"?view=waiting", "", http.StatusOK)
+	on.call(ada, "PUT", grant, grantOf(id), `{"role":"viewer"}`, http.StatusNoContent)
+	on.call(ada, "DELETE", grant, grantOf(id), "", http.StatusNoContent)
 	on.call(ada, "PUT", grant, grantOf(id), `{"role":"admin"}`, http.StatusNoContent)
 	on.call(ada, "GET", list, list, "", http.StatusOK)
 	on.call(ada, "PUT", grant, grantOf(id), `{"role":"root"}`, http.StatusBadRequest)
