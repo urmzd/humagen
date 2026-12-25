@@ -67,6 +67,10 @@ requirement behind it. The parts are listed in full under Console patterns in
 - **One box.** Rows inside a boxed row sit on hairlines, never in a second box.
 - **Closed rows are one line and one height.** Help shows while the row is open.
 - **What rows have in common is a label above them**, not a line on each.
+- **A form is its fields, then its actions under them.** Actions side by side or one
+  under the other are the same width (`setupActions`).
+- **A step with more than one part is split into them** (`SetupGroup`), and what to
+  do with them is the last part.
 - **A helper line earns its place.** If a person can act without it, take it out.
 
 ## Showing and hiding
@@ -75,10 +79,11 @@ requirement behind it. The parts are listed in full under Console patterns in
   (DES-196). The owner has asked for this more than once.
 - **Write short things out.** The model, the tools, a status and a count are
   never folded. If a row has no room for them, they go in its drawer.
-- **Fold what is long and rarely needed** with `Fold`, which ends in Show or
-  Hide, drawn as a small button. A fold holds no fold.
+- **Show is an eye, Hide is a slashed eye**, alone, with no box and no word:
+  `ExpandButton`, `Fold` and `SetupGroup`. A button with a word does something.
+- **Fold what is long and rarely needed** with `Fold`. A fold holds no fold.
 - **A row that opens a form in place** is `SetupRow` or `SetupChoice` and ends in
-  its verb as a button, then Hide while it is open.
+  its verb as a button, then the slashed eye while it is open.
 
 ## An empty page
 

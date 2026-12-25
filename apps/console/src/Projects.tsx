@@ -22,6 +22,7 @@ import {
   ComposerDock,
   Drawer,
   DrawerFooter,
+  ExpandButton,
   type MarkState,
   StateMark,
   useComposerDock,
@@ -760,15 +761,13 @@ function Setup({
             </span>
           )}
           {foldable && (
-            <button
-              type="button"
-              aria-expanded={unfolded}
-              aria-controls={list}
-              className={`${rowAction} @3xl:hidden`}
+            <ExpandButton
+              open={unfolded}
+              controls={list}
+              label={unfolded ? here.setup.hide : here.setup.show}
+              className="-my-2 self-center @3xl:hidden"
               onClick={() => setUnfolded((v) => !v)}
-            >
-              {unfolded ? here.setup.hide : here.setup.show}
-            </button>
+            />
           )}
         </span>
       </div>

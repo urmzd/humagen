@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon } from "@humagen/renderweb";
+import { BotIcon, CheckIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Step } from "./AgentIntegrations.tsx";
@@ -27,11 +27,14 @@ import type { DataGuard, IdentitySource } from "./providerApi.ts";
 import { href, type Route, type SetupStep } from "./route.ts";
 import {
   SetupChoice,
+  SetupGroup,
   SetupRow,
+  setupActions,
   setupBody,
   setupButton,
+  setupEnd,
+  setupFields,
   setupGroups,
-  setupLabel,
   setupMark,
   setupRow,
   setupRows,
@@ -527,10 +530,9 @@ function ProviderPick({
     <div className={setupGroups}>
       <Problem message={told} />
       {groups.map((group) => (
-        <section key={group.label} aria-label={group.label}>
-          <h4 className={setupLabel}>{group.label}</h4>
+        <SetupGroup key={group.label} label={group.label}>
           <ul className={setupRows}>{group.rows}</ul>
-        </section>
+        </SetupGroup>
       ))}
     </div>
   );
@@ -597,7 +599,7 @@ function FullForm({
         guard={guard}
         needsModel
         submit={editing.host === "server" ? undefined : words.provider.save(name)}
-        footer={(save) => <div className="flex">{save}</div>}
+        footer={(save) => <div className={setupActions}>{save}</div>}
         onSaved={() => {
           forgetConfiguredProviders();
           onSaved();
@@ -667,13 +669,15 @@ function KeyForm({
       <ol className={setupSteps}>
         {paste && (
           <Step n={1} title={words.provider.getKey} hint={words.provider.getKeyHint(provider.name)}>
-            <a className={button} href={provider.keys} target="_blank" rel="noreferrer">
-              {words.provider.openKeys(provider.name)}
-            </a>
+            <div className={setupActions}>
+              <a className={button} href={provider.keys} target="_blank" rel="noreferrer">
+                {words.provider.openKeys(provider.name)}
+              </a>
+            </div>
           </Step>
         )}
         <Step n={paste ? 2 : 1} title={words.provider.paste} hint={words.provider.pasteHint}>
-          <div className="grid w-full min-w-0 gap-3 sm:grid-cols-2">
+          <div className={setupFields}>
             {found.length > 0 && (
               <Label text={words.provider.key}>
                 <NativeSelect value={way} onChange={(e) => setWay(e.target.value)}>
@@ -698,12 +702,14 @@ function KeyForm({
               </Label>
             )}
           </div>
-          <button type="submit" className={primary} disabled={busy || (paste && !key.trim())}>
-            {busy ? words.provider.saving : words.provider.save(provider.name)}
-          </button>
-          <button type="button" className={button} onClick={() => setFull(true)}>
-            {words.provider.otherWays}
-          </button>
+          <div className={setupActions}>
+            <button type="submit" className={primary} disabled={busy || (paste && !key.trim())}>
+              {busy ? words.provider.saving : words.provider.save(provider.name)}
+            </button>
+            <button type="button" className={button} onClick={() => setFull(true)}>
+              {words.provider.otherWays}
+            </button>
+          </div>
         </Step>
       </ol>
       <div className={setupBody}>
@@ -733,7 +739,6 @@ function Coordinator({
 }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [more, setMore] = useState(false);
-  const optional = useId();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const lead = pkg && partOf(pkg, "coordinator")[0];
@@ -770,37 +775,39 @@ function Coordinator({
     pkg.agents.filter(picked).flatMap((a) => bringsWith(pkg, a).map((called) => called.name)),
   );
   const picks = (part: StoreAgent["part"]) => (
-    <ul className={setupRows}>
-      {partOf(pkg, part).map((agent) => (
-        <li key={agent.name}>
-          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-4 px-4 py-3">
-            <span className={setupMark}>
-              <input
-                type="checkbox"
-                className="size-4 accent-aui-accent"
-                checked={picked(agent) || along.has(agent.name)}
-                disabled={!canAdd(agent) || along.has(agent.name)}
-                onChange={(e) => setChosen((c) => ({ ...c, [agent.name]: e.target.checked }))}
-              />
-            </span>
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-aui-fg text-aui-sm">{agentShown(agent.name)}</span>
-              <span className="text-aui-muted text-aui-xs">
-                {canAdd(agent) || agent.installed
-                  ? agent.description
-                  : agent.taken
-                    ? store.taken
-                    : agent.model_issue}
+    <fieldset disabled={busy} className="min-w-0">
+      <ul className={setupRows}>
+        {partOf(pkg, part).map((agent) => (
+          <li key={agent.name}>
+            <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-4 px-4 py-3">
+              <span className={setupMark}>
+                <input
+                  type="checkbox"
+                  className="size-4 accent-aui-accent"
+                  checked={picked(agent) || along.has(agent.name)}
+                  disabled={!canAdd(agent) || along.has(agent.name)}
+                  onChange={(e) => setChosen((c) => ({ ...c, [agent.name]: e.target.checked }))}
+                />
               </span>
-            </span>
-          </label>
-        </li>
-      ))}
-    </ul>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-aui-fg text-aui-sm">{agentShown(agent.name)}</span>
+                <span className="text-aui-muted text-aui-xs">
+                  {canAdd(agent) || agent.installed
+                    ? agent.description
+                    : agent.taken
+                      ? store.taken
+                      : agent.model_issue}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
   return (
     <form
-      className="flex min-w-0 flex-col gap-4"
+      className={setupGroups}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
@@ -812,53 +819,38 @@ function Coordinator({
           .finally(() => setBusy(false));
       }}
     >
-      <div className="flex min-w-0 flex-col gap-0.5 pt-1">
-        <span className="font-medium text-aui-fg text-aui-sm">{agentShown(lead.name)}</span>
-        <span className="text-aui-muted text-aui-xs">{lead.description}</span>
-        {!canAdd(lead) && (
-          <span className="text-aui-warn text-aui-xs">
-            {lead.taken ? store.taken : lead.model_issue}
+      <div className={`${setupRows} -mt-2`}>
+        <div className="flex min-w-0 items-start gap-4 px-4 py-3">
+          <span aria-hidden className={setupMark}>
+            {/* The store draws it so too until the workspace has it. */}
+            <BotIcon size={20} className="text-aui-muted" />
           </span>
-        )}
-      </div>
-      <fieldset disabled={busy} className="flex min-w-0 flex-col">
-        <legend className={setupLabel}>{words.agents.recommended}</legend>
-        {picks("recommended")}
-      </fieldset>
-      {/* Folded: one agent is enough to start with. */}
-      <div className={`${setupRows} border-b`}>
-        <div>
-          <SetupRow
-            name={words.agents.optional}
-            action={defaultCopy.fold.show}
-            open={more}
-            controls={optional}
-            onToggle={() => setMore(!more)}
-          >
-            <span className="min-w-0 flex-1 pl-10 text-aui-fg text-aui-sm">
-              {words.agents.optional}
-            </span>
-          </SetupRow>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-aui-fg text-aui-sm">{agentShown(lead.name)}</span>
+            <span className="text-aui-muted text-aui-xs">{lead.description}</span>
+            {!canAdd(lead) && (
+              <span className="text-aui-warn text-aui-xs">
+                {lead.taken ? store.taken : lead.model_issue}
+              </span>
+            )}
+          </div>
         </div>
-        {more && (
-          <fieldset
-            id={optional}
-            disabled={busy}
-            aria-label={words.agents.optional}
-            className="min-w-0 pl-14 pr-4 [&>ul]:border-t-0"
-          >
-            {picks("optional")}
-          </fieldset>
-        )}
       </div>
-      <Problem message={problem} />
-      <div className="flex flex-wrap items-center gap-2">
-        {canAdd(lead) && (
-          <button type="submit" className={primary} disabled={busy}>
-            {busy ? words.agents.settingUp : words.agents.setUp}
-          </button>
-        )}
-        {own}
+      <SetupGroup label={words.agents.recommended}>{picks("recommended")}</SetupGroup>
+      {/* Hidden to begin with: one agent is enough to start. */}
+      <SetupGroup label={words.agents.optional} open={more} onToggle={() => setMore(!more)}>
+        {picks("optional")}
+      </SetupGroup>
+      <div className={`${setupEnd} flex flex-col gap-3`}>
+        <Problem message={problem} />
+        <div className={setupActions}>
+          {canAdd(lead) && (
+            <button type="submit" className={primary} disabled={busy}>
+              {busy ? words.agents.settingUp : words.agents.setUp}
+            </button>
+          )}
+          {own}
+        </div>
       </div>
     </form>
   );
@@ -897,18 +889,18 @@ function YourName({
           .finally(() => setBusy(false));
       }}
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 flex-1 sm:max-w-sm">
-          <Label text={words.name.label}>
-            <input
-              className={field}
-              value={name}
-              maxLength={80}
-              autoComplete="name"
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Label>
-        </div>
+      <div className={setupFields}>
+        <Label text={words.name.label}>
+          <input
+            className={field}
+            value={name}
+            maxLength={80}
+            autoComplete="name"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Label>
+      </div>
+      <div className={setupActions}>
         <button
           type="submit"
           className={primary}
@@ -967,43 +959,37 @@ function SpendLimit({ tenant, onSaved }: { tenant?: Policy; onSaved: (saved: Pol
           .finally(() => setBusy(false));
       }}
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="w-40">
-          <Label text={words.spend.amount(period)}>
+      <div className={setupFields}>
+        <Label text={words.spend.amount(period)}>
+          <input
+            className={`${field} tabular-nums`}
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </Label>
+        {action === "approve" && (
+          <Label text={defaultCopy.limitApproval.maxGrant}>
             <input
               className={`${field} tabular-nums`}
+              type="number"
+              min="0.000001"
+              step="any"
               inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              required
+              value={cap}
+              onChange={(e) => setCap(e.target.value)}
             />
           </Label>
-        </div>
-        {action === "approve" && (
-          <div>
-            <Label text={defaultCopy.limitApproval.maxGrant}>
-              <input
-                className={`${field} tabular-nums`}
-                type="number"
-                min="0.000001"
-                step="any"
-                inputMode="decimal"
-                required
-                value={cap}
-                onChange={(e) => setCap(e.target.value)}
-              />
-            </Label>
-          </div>
         )}
-        <span className="flex items-center gap-3">
-          {set > 0 && (
-            <span className="text-aui-xs text-aui-muted">
-              {words.spend.set(dollars(set), period)}
-            </span>
-          )}
-          <button type="submit" className={primary} disabled={!valid || busy || unchanged}>
-            {busy ? words.spend.saving : words.spend.save}
-          </button>
-        </span>
+      </div>
+      {set > 0 && (
+        <p className="text-aui-xs text-aui-muted">{words.spend.set(dollars(set), period)}</p>
+      )}
+      <div className={setupActions}>
+        <button type="submit" className={primary} disabled={!valid || busy || unchanged}>
+          {busy ? words.spend.saving : words.spend.save}
+        </button>
       </div>
       <Problem message={problem} />
     </form>

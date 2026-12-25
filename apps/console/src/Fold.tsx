@@ -1,17 +1,12 @@
-import { defaultCopy } from "@humagen/components";
-import { buttonVariants } from "@humagen/renderweb/ui/button";
+import { EyeIcon, EyeOffIcon } from "@humagen/renderweb";
 import type { ReactNode } from "react";
 
-const words = defaultCopy.fold;
-
-/** Drawn as a small button, so it reads as something to press and never as a caption. */
-const foldWord = `${buttonVariants({ variant: "outline", size: "xs" })} [summary:hover>&]:bg-accent`;
-
 /**
- * The one way a page folds something away: its name, then a small button that
- * says Show or Hide, and no arrow and no browser triangle (DES-196). Fold only what is long and that few
- * people need here (a schema, a form for the rare case). A short fact, such as
- * the model an agent runs on, is written out instead.
+ * The one way a page folds something away: its name, then an eye that shows it
+ * and a slashed eye that hides it, with no arrow and no browser triangle
+ * (DES-196). Fold only what is long and that few people need here (a schema, a
+ * form for the rare case). A short fact, such as the model an agent runs on, is
+ * written out instead.
  */
 export function Fold({
   label,
@@ -28,7 +23,7 @@ export function Fold({
   meta?: ReactNode;
   /** Open to begin with. */
   open?: boolean;
-  /** The word goes to the end of the line, for a fold as wide as its box. */
+  /** The eye goes to the end of the line, for a fold as wide as its box. */
   spread?: boolean;
   /** On the whole, such as a box around it. */
   className?: string;
@@ -57,12 +52,15 @@ export function Fold({
           </span>
         )}
         {/*
-          The summary is the control, and says whether it is open; its word is for the eye.
-          Only the fold's own word changes, never one inside or around it.
+          The summary is the control, and says whether it is open; its eye is for the eye.
+          Only the fold's own eye changes, never one inside or around it.
         */}
-        <span aria-hidden className={foldWord}>
-          <span className="[details[open]>summary_&]:hidden">{words.show}</span>
-          <span className="hidden [details[open]>summary_&]:inline">{words.hide}</span>
+        <span
+          aria-hidden
+          className="flex size-6 shrink-0 items-center justify-center text-aui-muted [summary:hover>&]:text-aui-fg"
+        >
+          <EyeIcon size={16} className="[details[open]>summary_&]:hidden" />
+          <EyeOffIcon size={16} className="hidden [details[open]>summary_&]:block" />
         </span>
       </summary>
       {children}

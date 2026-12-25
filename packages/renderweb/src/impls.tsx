@@ -37,6 +37,8 @@ import {
   CheckIcon,
   ClockIcon,
   CopyIcon,
+  EyeIcon,
+  EyeOffIcon,
   InfoIcon,
 } from "./icons";
 import { markdownBlocks } from "./markdown-blocks";
@@ -388,10 +390,12 @@ function Callout({ tone, title, text, details }: PrimitiveProps["Callout"]) {
               type="button"
               aria-expanded={open}
               aria-controls={detailId}
+              aria-label={open ? details.hide : details.show}
+              title={open ? details.hide : details.show}
               onClick={() => setOpen(!open)}
-              className="min-h-6 w-fit rounded-aui-sm text-aui-xs text-aui-muted underline-offset-2 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+              className="-ml-1.5 inline-flex size-7 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
             >
-              {open ? details.hide : details.show}
+              {open ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
             </button>
             {open && (
               <pre

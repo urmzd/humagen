@@ -65,7 +65,9 @@ const fix: Record<string, string> = {
     "Use `NativeSelect` from @humagen/renderweb/ui/native-select for a form field, `Menu` for a toolbar choice (DES-167).",
   "hand-built choice groups": "One of a few choices is `Segmented` from ui.tsx (DES-168).",
   "folds drawn by hand":
-    "What opens in place is `Fold` from Fold.tsx, which ends in Show or Hide and has no arrow. Write a short fact out instead (DES-196).",
+    "What opens in place is `Fold` from Fold.tsx, which ends in an eye and has no arrow. Write a short fact out instead (DES-196).",
+  "Show and Hide as words":
+    "Show and hide are an eye and a slashed eye: `ExpandButton` from @humagen/web, or `Fold` (DES-196).",
   "controls drawn as captions":
     "A control looks like something to press at rest, not only under a pointer: `button` or `primary` for a row's verb, `textAction` for a way back or See All (DES-196).",
   "tool names in a run":
@@ -244,7 +246,7 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   );
 });
 
-test("what opens in place says Show or Hide, and has no arrow", () => {
+test("what opens in place has an eye, and no arrow", () => {
   const transcript = "a step of the transcript, whose activity folds are a design of their own";
   onlyAllowed("folds drawn by hand", count(/<details\b/), {
     "Fold.tsx": { n: 1, why: "the one fold" },
@@ -252,6 +254,12 @@ test("what opens in place says Show or Hide, and has no arrow", () => {
     "humanActivity.tsx": { n: 2, why: transcript },
     "SessionSections.tsx": { n: 1, why: "an agent's part of a session, in the Details pane" },
   });
+  // A verb in a button does something. Showing and hiding is ExpandButton, Fold or SetupGroup.
+  onlyAllowed(
+    "Show and Hide as words",
+    count(/\{[^{}\n]*\.(?:show|hide)(?:Details)?\b(?!\[)[^{}\n]*\}(?=\s*<\/)/),
+    {},
+  );
   onlyAllowed("down arrows", count(/<ChevronDownIcon\b|[▸▾▼]/), DOWN_ARROWS);
 });
 
@@ -274,6 +282,12 @@ test("a list that sets things up has one box and one width of button", () => {
   assert.equal(boxes("SetupIntegrations.tsx"), 0, "a box inside a step. Use setupRows (DES-199).");
   assert.equal(boxes("SetupChoice.tsx"), 0, "a box inside a step. Use setupRows (DES-199).");
   // On a touch screen a button has a smaller least width of its own, so both are said.
+  for (const file of ["GetStarted.tsx", "SetupIntegrations.tsx"])
+    assert.match(
+      text(file),
+      /className=\{setupActions\}/,
+      `${file}: actions of one width (DES-199)`,
+    );
   assert.match(text("SetupChoice.tsx"), /setupButton =\s*"min-w-22 [^"]*pointer-coarse:min-w-22/);
 });
 
@@ -298,10 +312,11 @@ test("a store's things are StoreRow, and neither store has a fold or a tab", () 
 /** Muted words that are pressed and may stay so: a path, a tab, and what the transcript draws. */
 const CAPTIONS: Record<string, { n: number; why: string }> = {
   "HomeDecisions.tsx": { n: 1, why: "a heading that is a link, with a right arrow to its page" },
-  "Limits.tsx": { n: 1, why: "a fold's name, beside its Show button" },
+  "Limits.tsx": { n: 1, why: "a fold's name, beside its eye" },
   "Projects.tsx": { n: 1, why: "the first part of a path" },
   "ResponseActivity.tsx": { n: 3, why: "a step of the transcript" },
   "Room.tsx": { n: 1, why: "a step of the transcript" },
+  "SetupChoice.tsx": { n: 1, why: "the eye that shows and hides, an icon and not words" },
   "Workspace.tsx": { n: 1, why: "the first part of a path" },
   "ui.tsx": { n: 1, why: "the first part of a page's path" },
 };

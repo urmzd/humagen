@@ -1,10 +1,9 @@
 import { defaultCopy } from "@humagen/components";
-import { buttonVariants } from "@humagen/renderweb/ui/button";
-import type { ReactNode } from "react";
+import { EyeIcon, EyeOffIcon } from "@humagen/renderweb";
+import { type ReactNode, useId } from "react";
 import { boxedRow, button } from "./ui.tsx";
 
 const words = defaultCopy.fold;
-const quiet = buttonVariants({ variant: "secondary" });
 
 /**
  * A setup list has three columns, the same at every depth and every width
@@ -17,8 +16,22 @@ export const setupBody = "min-w-0 pr-4 pl-14";
 export const setupRow = `${boxedRow} relative min-h-16 flex-nowrap rounded-aui transition-colors hover:bg-aui-hover motion-reduce:transition-none`;
 export const setupButton = "min-w-22 shrink-0 pointer-coarse:min-w-22 after:absolute after:inset-0";
 
-/** The label above a group of rows, where the rows do not say what they have in common. */
-export const setupLabel = "pb-2 font-medium text-aui-muted text-aui-xs";
+/** Shows and hides, in the button's column and as wide, with no box: only an action is a button. */
+const setupEye =
+  "flex h-9 w-22 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:h-11 after:absolute after:inset-0";
+
+/** A form's fields, two to a row where there is room. */
+export const setupFields = "grid w-full min-w-0 gap-3 sm:grid-cols-2";
+
+/**
+ * A form's actions, under its fields. They are one width: from the words to the
+ * end of the button column on a phone, one under the other, and side by side
+ * where there is room.
+ */
+export const setupActions = "grid w-full gap-2 sm:w-fit sm:auto-cols-fr sm:grid-flow-col";
+
+/** The last part of a step, across it on a hairline: what to do with the parts above. */
+export const setupEnd = "-mr-4 -ml-14 border-aui-border border-t py-4 pr-4 pl-14";
 
 /** The numbered parts of a choice's form, under the choice. */
 export const setupSteps = "flex flex-col divide-y divide-aui-border border-aui-border border-t";
@@ -29,14 +42,54 @@ export const setupSteps = "flex flex-col divide-y divide-aui-border border-aui-b
  */
 export const setupRows = `-mr-4 -ml-14 ${setupSteps}`;
 
-/** Groups of rows that fill a step to its end, each under its `setupLabel`. */
-export const setupGroups = "-mb-4 flex flex-col gap-6 pt-2";
+/** The parts of a step, `SetupGroup`s, which fill it to its end. */
+export const setupGroups = "-mb-4 flex min-w-0 flex-col gap-6 pt-2";
+
+/**
+ * One part of a step: a label above its rows, for what they have in common. A
+ * part few people need starts hidden, with an eye in the button column.
+ */
+export function SetupGroup({
+  label,
+  open = true,
+  onToggle,
+  children,
+}: {
+  label: string;
+  open?: boolean;
+  onToggle?: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const verb = open ? words.hide : words.show;
+  return (
+    <section aria-label={label}>
+      <div className="relative flex items-center justify-between gap-4 pb-2">
+        <h4 className="font-medium text-aui-muted text-aui-xs">{label}</h4>
+        {onToggle && (
+          <button
+            type="button"
+            aria-label={`${label}, ${verb}`}
+            title={verb}
+            aria-expanded={open}
+            aria-controls={id}
+            className={`${setupEye} -my-3`}
+            onClick={onToggle}
+          >
+            {open ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
+          </button>
+        )}
+      </div>
+      {open && <div id={id}>{children}</div>}
+    </section>
+  );
+}
 
 /**
  * The row of something to set up: what it is, then the button that opens its
- * form under it. The button says what it does, Set Up or Change, and Hide
- * while the form is open, and looks like the button it is; the rest of the row
- * is pressed as part of it. No arrow (DES-196).
+ * form under it. The button says what it does, Set Up or Change. While the form
+ * is open a slashed eye takes its place and hides it. The rest of the row is
+ * pressed as part of it. No arrow (DES-196).
  */
 export function SetupRow({
   name,
@@ -65,11 +118,11 @@ export function SetupRow({
         aria-label={`${name}, ${verb}`}
         aria-expanded={open}
         aria-controls={controls}
-        // Going on is an outlined button; Hide is a filled quiet one, so it never competes.
-        className={`${open ? quiet : button} ${setupButton}`}
+        title={open ? verb : undefined}
+        className={open ? setupEye : `${button} ${setupButton}`}
         onClick={onToggle}
       >
-        {verb}
+        {open ? <EyeOffIcon size={18} /> : verb}
       </button>
     </div>
   );

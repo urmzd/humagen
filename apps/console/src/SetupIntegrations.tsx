@@ -1,17 +1,19 @@
 import { defaultCopy } from "@humagen/components";
 import { GitHubIcon, SlackIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Step } from "./AgentIntegrations.tsx";
 import { ApiError, api, type Client, type ClientCreateInput } from "./api.ts";
 import { Pill } from "./cards.tsx";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import {
   SetupChoice,
+  SetupGroup,
   SetupLine,
+  setupActions,
   setupBody,
+  setupFields,
   setupGroups,
-  setupLabel,
   setupRows,
   setupSteps,
 } from "./SetupChoice.tsx";
@@ -60,14 +62,10 @@ export function SetupIntegrations({
   onConnected: () => void;
 }) {
   const [open, setOpen] = useState<Surface | null>(null);
-  const id = useId();
   return (
     <div className={setupGroups}>
       {CATEGORIES.map((category) => (
-        <section key={category.title} aria-labelledby={`${id}-${category.title}`}>
-          <h4 id={`${id}-${category.title}`} className={setupLabel}>
-            {category.title}
-          </h4>
+        <SetupGroup key={category.title} label={category.title}>
           <ul className={setupRows}>
             {category.items.map((item) => {
               const connected = clients.some((c) => c.surface === item.id);
@@ -102,7 +100,7 @@ export function SetupIntegrations({
               );
             })}
           </ul>
-        </section>
+        </SetupGroup>
       ))}
     </div>
   );
@@ -146,9 +144,11 @@ function IntegrationForm({
       <div className="flex flex-col gap-3 pb-3">
         <ol className={setupSteps}>
           <Step n={1} title={words.install(name)} hint={words.installHint(name)}>
-            <button type="button" className={primary} disabled={busy} onClick={install}>
-              {words.install(name)}
-            </button>
+            <div className={setupActions}>
+              <button type="button" className={primary} disabled={busy} onClick={install}>
+                {words.install(name)}
+              </button>
+            </div>
           </Step>
         </ol>
         <div className={setupBody}>
@@ -219,8 +219,6 @@ function useConnect(onConnected: () => void) {
   return { busy, problem, connect };
 }
 
-const grid = "grid w-full min-w-0 gap-3 sm:grid-cols-2";
-
 /** A Slack app made from the manifest and installed by hand, then its details pasted. */
 function SlackByHand({ onConnected }: { onConnected: () => void }) {
   const [team, setTeam] = useState("");
@@ -257,18 +255,20 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
     >
       <ol className={setupSteps}>
         <Step n={1} title={words.slackCreate} hint={words.slackCreateHint}>
-          <a
-            className={button}
-            href="https://api.slack.com/apps?new_app=1"
-            target="_blank"
-            rel="noreferrer"
-          >
-            {words.slackOpen}
-          </a>
+          <div className={setupActions}>
+            <a
+              className={button}
+              href="https://api.slack.com/apps?new_app=1"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {words.slackOpen}
+            </a>
+          </div>
         </Step>
         <Step n={2} title={words.slackInstall} hint={words.slackInstallHint} />
         <Step n={3} title={words.details} hint={words.detailsHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <Label text={words.team}>
               <input
                 className={field}
@@ -300,12 +300,14 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
           </div>
         </Step>
         <Step n={4} title={words.answers} hint={words.answersHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <AgentPick value={agent} onChange={setAgent} />
           </div>
-          <button type="submit" className={primary} disabled={!ready || busy}>
-            {busy ? words.connecting : words.connect}
-          </button>
+          <div className={setupActions}>
+            <button type="submit" className={primary} disabled={!ready || busy}>
+              {busy ? words.connecting : words.connect}
+            </button>
+          </div>
         </Step>
       </ol>
       <div className={setupBody}>
@@ -361,18 +363,20 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
     >
       <ol className={setupSteps}>
         <Step n={1} title={words.githubCreate} hint={words.githubCreateHint}>
-          <a
-            className={button}
-            href="https://github.com/settings/apps/new"
-            target="_blank"
-            rel="noreferrer"
-          >
-            {words.githubOpen}
-          </a>
+          <div className={setupActions}>
+            <a
+              className={button}
+              href="https://github.com/settings/apps/new"
+              target="_blank"
+              rel="noreferrer"
+            >
+              {words.githubOpen}
+            </a>
+          </div>
         </Step>
         <Step n={2} title={words.githubInstall} hint={words.githubInstallHint} />
         <Step n={3} title={words.details} hint={words.detailsHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <Label text={words.account}>
               <input
                 className={field}
@@ -422,7 +426,7 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
           </div>
         </Step>
         <Step n={4} title={words.answers} hint={words.answersHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <Label text={words.login}>
               <input
                 className={field}
@@ -434,9 +438,11 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
             </Label>
             <AgentPick value={agent} onChange={setAgent} />
           </div>
-          <button type="submit" className={primary} disabled={!ready || busy}>
-            {busy ? words.connecting : words.connect}
-          </button>
+          <div className={setupActions}>
+            <button type="submit" className={primary} disabled={!ready || busy}>
+              {busy ? words.connecting : words.connect}
+            </button>
+          </div>
         </Step>
       </ol>
       <div className={setupBody}>
