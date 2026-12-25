@@ -300,12 +300,12 @@ export function Agents({
         agents.length > 0 || create ? (
           // Finding an agent, adding one from the store and making one sit together, at the
           // right of the title.
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap sm:justify-end">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap lg:justify-end">
             {agents.length > 0 && (
               <SearchField
                 label={words.search}
                 placeholder={words.searchAmong(agents.length)}
-                className="w-full min-w-0 sm:w-72"
+                className="w-full min-w-0 lg:w-72"
                 value={query}
                 onChange={setQuery}
               />

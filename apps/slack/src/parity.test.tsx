@@ -319,7 +319,9 @@ test("a failed run is the same failure in both", () => {
   // behind Show details, and Slack, with nowhere to fold them, leaves them out.
   assert.equal(web(failed).includes("529 overloaded"), false);
   assert.equal(slackVisibleText(failed).includes("529 overloaded"), false);
-  assert.equal(web(failed).includes(defaultCopy.conversation.toolLine.showDetails), true);
+  // The console's control is an eye (DES-196), so its words are its name.
+  const eye = `aria-label="${defaultCopy.conversation.toolLine.showDetails}"`;
+  assert.ok(renderToStaticMarkup(<WebSurface>{failed}</WebSurface>).includes(eye));
   assert.equal(web(failed).includes(RUN), false);
   assert.equal(slackVisibleText(failed).includes(RUN), false);
   assert.deepEqual(slackAction(failed, ActionId.report), {

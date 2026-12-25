@@ -28,7 +28,8 @@ export const setupActions =
 
 /**
  * The ways out of a screen: an icon alone, no box, so Continue is the one
- * button that stands out. Its drawing, not its edge, lines up with the column.
+ * button that stands out. Its drawing, not its edge, lines up with the column,
+ * except under a finger, whose larger target stays clear of the screen's edge.
  */
 const wayOut = `${buttonVariants({ variant: "ghost", size: "icon" })} text-aui-muted`;
 
@@ -68,14 +69,14 @@ export function SetupFrame<K extends string>({
             type="button"
             aria-label={words.back}
             title={words.back}
-            className={`${wayOut} -ml-3 pointer-coarse:-ml-4`}
+            className={`${wayOut} -ml-3 pointer-coarse:ml-0`}
             onClick={onBack}
           >
             <ArrowLeftIcon className="size-5" />
           </button>
         ) : (
           // As wide as the arrow, so the title keeps its place.
-          <span className="-ml-3 size-9 pointer-coarse:-ml-4 pointer-coarse:size-11" />
+          <span className="-ml-3 size-9 pointer-coarse:ml-0 pointer-coarse:size-11" />
         )}
         {title && (
           <p className="min-w-0 flex-1 truncate text-center text-aui-muted text-aui-sm">{title}</p>
@@ -85,7 +86,7 @@ export function SetupFrame<K extends string>({
             type="button"
             aria-label={later}
             title={later}
-            className={`${wayOut} -mr-3 pointer-coarse:-mr-4`}
+            className={`${wayOut} -mr-3 pointer-coarse:mr-0`}
             onClick={onLater}
           >
             <XIcon className="size-5" />
@@ -317,7 +318,7 @@ export function SetupPick({
   onPick: (value: string) => void;
   name: string;
   hint?: string;
-  mark: ReactNode;
+  mark?: ReactNode;
 }) {
   return (
     <SetupItem
