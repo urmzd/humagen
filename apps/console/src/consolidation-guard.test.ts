@@ -275,20 +275,19 @@ test("a control never looks like a caption, and a list of tools is never a run o
   onlyAllowed("tool names in a run", count(/\btools\b[^\n;]*\.join\(", "\)/), {});
 });
 
-test("a list that sets things up has one box and one width of button", () => {
+test("Get Started asks one thing a screen, from the same parts", () => {
   const text = (file: string) => sources.find((s) => s.file === file)?.text ?? "";
-  const boxes = (file: string) => text(file).match(/className=\{[^}]*\bboxedRows\b/g)?.length ?? 0;
-  assert.equal(boxes("GetStarted.tsx"), 1, "a box inside a step. Use setupRows (DES-199).");
-  assert.equal(boxes("SetupIntegrations.tsx"), 0, "a box inside a step. Use setupRows (DES-199).");
-  assert.equal(boxes("SetupChoice.tsx"), 0, "a box inside a step. Use setupRows (DES-199).");
-  // On a touch screen a button has a smaller least width of its own, so both are said.
-  for (const file of ["GetStarted.tsx", "SetupIntegrations.tsx"])
-    assert.match(
+  for (const file of ["GetStarted.tsx", "SetupIntegrations.tsx"]) {
+    assert.match(text(file), /<SetupScreen\b/, `${file}: a screen of its own (DES-200)`);
+    // Continue comes first and every action is one width: SetupActions draws them.
+    assert.match(text(file), /<SetupActions\b/, `${file}: actions of one width (DES-199)`);
+    assert.doesNotMatch(
       text(file),
-      /className=\{setupActions\}/,
-      `${file}: actions of one width (DES-199)`,
+      /className=\{primary\}|<h1\b/,
+      `${file} draws its own heading or main button. Use SetupScreen and SetupActions (DES-200).`,
     );
-  assert.match(text("SetupChoice.tsx"), /setupButton =\s*"min-w-22 [^"]*pointer-coarse:min-w-22/);
+  }
+  assert.match(text("SetupScreen.tsx"), /setupActions =\s*"sticky [^"]*\bsm:auto-cols-fr\b/);
 });
 
 test("a store's things are StoreRow, and neither store has a fold or a tab", () => {
@@ -316,7 +315,6 @@ const CAPTIONS: Record<string, { n: number; why: string }> = {
   "Projects.tsx": { n: 1, why: "the first part of a path" },
   "ResponseActivity.tsx": { n: 3, why: "a step of the transcript" },
   "Room.tsx": { n: 1, why: "a step of the transcript" },
-  "SetupChoice.tsx": { n: 1, why: "the eye that shows and hides, an icon and not words" },
   "Workspace.tsx": { n: 1, why: "the first part of a path" },
   "ui.tsx": { n: 1, why: "the first part of a page's path" },
 };

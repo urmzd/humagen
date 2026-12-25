@@ -2174,6 +2174,7 @@ function Console({
                     <GetStarted
                       me={me}
                       step={route.step}
+                      part={route.part}
                       onNavigate={go}
                       onAgentsChanged={loadAgents}
                       onPrefs={setPrefs}

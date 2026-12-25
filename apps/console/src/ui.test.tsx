@@ -1241,7 +1241,7 @@ test("MailboxView: a failure that would only repeat says what helps in place of 
   const drawn = mailbox(mail.id, [mail]);
   assert.doesNotMatch(drawn, />Retry</);
   assert.match(drawn, /It ran out of steps\. Ask for less/);
-  assert.match(drawn, />Show details</);
+  assert.match(drawn, /aria-label="Show details"/);
   // The sentence says what to do, so nothing else does.
   assert.doesNotMatch(drawn, /can't be retried/);
 });

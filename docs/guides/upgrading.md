@@ -1,5 +1,19 @@
 # Upgrading
 
+## Get Started asks one thing a screen
+
+The console's Get Started guide is no longer a list of steps. It fills the window
+and asks for a name, a model provider, its key, an agent and so on, one screen
+each, and ends at a first question. Its addresses are unchanged, and what is being
+connected has one too: `/get-started/provider/anthropic`.
+
+- These keys are gone from the console: `fold.setUp`, `getStarted.agents.setUp`,
+  `getStarted.first`, `getStarted.integrations.connect`, `getStarted.name.save`,
+  `getStarted.notifications.action`, `getStarted.provider.getKey`,
+  `getStarted.provider.paste`, `getStarted.spend.notSet`, `getStarted.spend.save`
+  and `getStarted.yours`. The server still starts with them in `branding.copy`, and
+  their words are not shown. The button they named is `getStarted.proceed`.
+
 ## Built-in is the Agent Store
 
 The console's Built-in page is the **Agent Store**. It opens from Agents, beside

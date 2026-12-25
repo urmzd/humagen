@@ -46,7 +46,7 @@ requirement behind it. The parts are listed in full under Console patterns in
 - **The button says which way it goes.** Set Up starts a thing, Change opens one
   that is done, Hide closes what is open and is the quieter of the two.
 - **The whole row may be the target too**, but the button is still drawn.
-- **Where a person is stands out**: the open step's circle is heavier, a done one is
+- **Where a person is stands out**: the open step's dot is long, a done one is
   filled.
 
 ## A list of facts
@@ -61,17 +61,31 @@ requirement behind it. The parts are listed in full under Console patterns in
 
 ## Lining up
 
-- **One set of columns in a list, at every depth**: a mark, the words, a button of
-  one width. What opens under a row starts where its words do (`SetupChoice.tsx`,
-  DES-199). An indent never moves a button off its edge.
+- **One set of columns in a list**: a mark, the words, the control at its end
+  (DES-199). An indent never moves a control off its edge.
 - **One box.** Rows inside a boxed row sit on hairlines, never in a second box.
-- **Closed rows are one line and one height.** Help shows while the row is open.
 - **What rows have in common is a label above them**, not a line on each.
 - **A form is its fields, then its actions under them.** Actions side by side or one
   under the other are the same width (`setupActions`).
-- **A step with more than one part is split into them** (`SetupGroup`), and what to
-  do with them is the last part.
 - **A helper line earns its place.** If a person can act without it, take it out.
+
+## Setting up
+
+- **One question a screen**, never a list of steps that open in place (DES-200). The
+  order is what the next step needs: a name, a model provider, its key, an agent.
+  The last screen starts the first piece of real work.
+- **A screen is `SetupScreen`** (`SetupScreen.tsx`): a heading that asks, one line on
+  why, the answer, then the actions.
+- **Continue is the main action on every screen.** It saves and moves on. It is not
+  called Save here, or Set Up here and Connect there.
+- **Skip where a person can do without an answer.** Where they cannot, there is no
+  Skip, and Do This Later leaves with the way back kept.
+- **Choose, then give.** What there is to choose from is one screen, each a
+  `SetupPick` with a radio button at its end. What the choice takes is the next.
+- **Nothing moves but the question.** The heading, Back, Do This Later and the dots
+  stand at one place, and the actions stay in view under a long screen.
+- **The window is the guide's alone.** No sidebar, no bar and no places beside it.
+- **Every screen has an address**, so the browser's Back is the same as Back.
 
 ## Showing and hiding
 
@@ -82,8 +96,6 @@ requirement behind it. The parts are listed in full under Console patterns in
 - **Show is an eye, Hide is a slashed eye**, alone, with no box and no word:
   `ExpandButton`, `Fold` and `SetupGroup`. A button with a word does something.
 - **Fold what is long and rarely needed** with `Fold`. A fold holds no fold.
-- **A row that opens a form in place** is `SetupRow` or `SetupChoice` and ends in
-  its verb as a button, then the slashed eye while it is open.
 
 ## An empty page
 

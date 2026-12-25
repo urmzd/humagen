@@ -697,10 +697,10 @@ export const defaultCopy = {
     },
   },
   /**
-   * What opens in place has a button with one of these words, never an arrow
-   * (DES-196). Set Up opens a form that sets something up.
+   * What opens in place has an eye, which one of these words names, never an arrow
+   * (DES-196).
    */
-  fold: { show: "Show", hide: "Hide", setUp: "Set Up" },
+  fold: { show: "Show", hide: "Hide" },
   /** The Agent Store: agents ready to add, each added and removed by itself. */
   agentStore: {
     title: "Agent Store",
@@ -5643,15 +5643,20 @@ export const defaultCopy = {
    */
   getStarted: {
     title: "Get Started",
-    /** The guide's two parts. */
-    first: "Get a first answer",
-    yours: "Make it yours",
+    /** The guide asks one thing a screen (DES-200). Continue saves the answer and moves on. */
+    proceed: "Continue",
+    /** Moves on without an answer, where agents can do without one. */
+    skip: "Skip",
+    back: "Back",
     /** The sidebar tip's count: "2 of 6". */
     progress: (done: number, total: number) => `${done} of ${total}`,
     progressDone: (done: number, total: number) => `${done} of ${total} done`,
     allDone: "Everything is set up",
     done: "Done",
     notDone: "Not done",
+    /** At the end, when a step could not be read: it may still be left. */
+    unread: "Not every step could be read",
+    unreadHint: "Reload to see the rest.",
     /** The tip while the sidebar is a rail: what it opens. */
     next: (step: string) => `Get Started: ${step}`,
     hide: "Hide Get Started",
@@ -5662,9 +5667,12 @@ export const defaultCopy = {
     change: "Change",
     session: {
       title: "Ask your first question",
+      /** The screen's heading. A step's title is its name in the sidebar's tip and on its dot. */
+      ask: "Ask your first question",
       /** The step's button, where the others say Set Up. */
       action: "Ask",
-      hint: "Pick one to start with, or write your own on Home.",
+      hint: "Pick one to start with, or write your own.",
+      own: "Write My Own",
       /** Each opens a new session with the message written, not sent. */
       asks: [
         "What can you do here?",
@@ -5674,6 +5682,10 @@ export const defaultCopy = {
     },
     provider: {
       title: "Model provider",
+      ask: "Choose a model provider",
+      /** The next screen's heading, once one is chosen. */
+      connect: (name: string) => `Connect ${name}`,
+      connectServer: "Connect your server",
       hint: "Agents answer with its models.",
       answers: (name: string) => `${name} answers`,
       unreadable: "Its key cannot be read. Set it up again.",
@@ -5683,26 +5695,23 @@ export const defaultCopy = {
       compatibleHint:
         "Ollama, vLLM, OpenRouter or any server with an OpenAI, Anthropic or Google API",
       otherWays: "Other Ways to Sign In",
-      getKey: "Get a key",
-      getKeyHint: (name: string) => `Make one in your ${name} account.`,
-      openKeys: (name: string) => `Open ${name}`,
-      paste: "Give the key",
+      /** Above the key's field: where to make one, in a new tab. */
+      openKeys: (name: string) => `Get a Key from ${name}`,
       pasteHint: "Kept in the secret store, never shown again.",
       key: "Key",
       /** A key the server's configuration names, such as ANTHROPIC_API_KEY. */
       fromServer: (variable: string) => `Use ${variable} from the server`,
       pasteKey: "Paste a key",
-      save: (name: string) => `Set Up ${name}`,
       saving: "Saving…",
       failed: "The provider could not be saved. Try again.",
     },
     agents: {
       title: "Coordinator",
+      ask: "Set up your coordinator",
       hint: "One agent answers, and helps you set up everything else.",
       /** The built-in coordinator, with the helpers chosen beside it. */
       recommended: "Recommended",
       optional: "Optional",
-      setUp: "Set Up Coordinator",
       settingUp: "Setting Up…",
       /** Starts from a blank agent in place of the built-in one. */
       own: "Make My Own Instead",
@@ -5714,26 +5723,25 @@ export const defaultCopy = {
     },
     spend: {
       title: "Spend limit",
+      ask: "Set a spend limit",
       hint: "At the limit, runs ask for approval. Each approval can add up to the amount you choose.",
       blockHint: "Runs stop when the workspace reaches its spend limit.",
-      notSet: "Not set",
-      set: (amount: string, period: string) => `${amount} a ${period}`,
       amount: (period: string) => `US dollars a ${period}`,
-      save: "Save Limit",
       saving: "Saving…",
       failed: "The limit could not be saved. Try again.",
     },
     notifications: {
       title: "Notifications",
-      hint: "How alerts and questions reach you.",
+      ask: "How alerts reach you",
+      hint: "Alerts and questions from agents.",
       off: "Off",
-      /** The priorities that reach the person, and how: "Urgent: Immediately, Normal: Digest". */
-      on: (parts: string[]) => parts.join(", "),
-      action: "Open Notifications",
     },
     integrations: {
       title: "Integrations",
-      hint: "Where people ask agents outside the console. Choose one to set it up.",
+      ask: "Connect where you work",
+      hint: "People can ask agents there too.",
+      /** The next screen's heading, once one is chosen. */
+      connectTo: (name: string) => `Connect ${name}`,
       connected: "Connected",
       categories: { chat: "Chat", code: "Code" },
       slack: "Slack",
@@ -5767,20 +5775,20 @@ export const defaultCopy = {
       agent: "Agent",
       login: "Its bot login",
       loginPlaceholder: "your-app[bot]",
-      connect: "Connect",
       connecting: "Connecting…",
       failed: "It could not be connected. Check the details and try again.",
     },
     name: {
       title: "Your name",
+      ask: "What is your name?",
       hint: "How people here see you.",
       label: "Name",
-      save: "Save Name",
       saving: "Saving…",
       failed: "Your name could not be saved. Try again.",
     },
     people: {
       title: "People",
+      ask: "Let people in",
       hint: "They signed in and wait for a role.",
       waiting: (n: number) => (n === 1 ? "1 person waiting" : `${n} people waiting`),
       action: "Open People",

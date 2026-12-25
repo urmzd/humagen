@@ -1473,10 +1473,11 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: "/get-started",
       act: async (page) => {
         const words = defaultCopy.getStarted;
-        await page.getByRole("heading", { level: 1, name: words.title, exact: true }).waitFor();
+        await page.locator("[data-setup]").getByRole("heading", { level: 1 }).waitFor();
         await page.locator('[data-step="session"]').waitFor();
-        // Its tip steps aside on the guide's own page.
-        assert.equal(await page.locator("[data-setup-tip]").count(), 0);
+        assert.ok(await page.getByRole("button", { name: words.later, exact: true }).isVisible());
+        // The guide has the window to itself.
+        assert.equal(await page.getByRole("complementary", { name: "Navigation" }).count(), 0);
       },
     },
     {

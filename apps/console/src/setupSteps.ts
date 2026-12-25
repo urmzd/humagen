@@ -15,8 +15,8 @@ import { knowReadiness } from "./readiness.ts";
 import { SETUP_STEPS, type SetupStep } from "./route.ts";
 import { sessionCenter } from "./sessionCenter.ts";
 
-/** The steps that get a first answer. The rest shape the workspace, and can wait. */
-export const FIRST_ANSWER: readonly SetupStep[] = ["name", "provider", "agents", "session"];
+/** The steps with nothing to skip to: until they are done, no agent answers. */
+export const NEEDED: readonly SetupStep[] = ["provider", "agents"];
 
 /** The priorities and events a person's notifications are set by. */
 export const NOTIFICATION_KINDS = ["urgent", "normal", "low", "approval", "clarification"] as const;

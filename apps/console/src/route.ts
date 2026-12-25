@@ -165,26 +165,18 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "voice",
   "deletions",
 ];
-/** The steps of Get Started, in their order: a first answer, then the workspace. A step shows only where it applies. */
-export type SetupStep =
-  | "name"
-  | "provider"
-  | "agents"
-  | "session"
-  | "spend"
-  | "notifications"
-  | "integrations"
-  | "people";
-export const SETUP_STEPS: SetupStep[] = [
+/** The steps of Get Started, in their order, to a first question. A step shows only where it applies. */
+export const SETUP_STEPS = [
   "name",
   "provider",
   "agents",
-  "session",
   "spend",
-  "notifications",
   "integrations",
+  "notifications",
   "people",
-];
+  "session",
+] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export type ConversationPanel =
   | "overview"
@@ -384,7 +376,8 @@ export type Route =
   | { page: "you"; section: YouSection; provider?: string }
   | { page: "agent-setup"; name?: string }
   /** The guide to a first answer and a workspace of one's own; `step` is the one opened, else the first not done. */
-  | { page: "get-started"; step?: SetupStep }
+  /** `part`: what the step connects, on a screen of its own. */
+  | { page: "get-started"; step?: SetupStep; part?: string }
   /** A new agent: its goal, then with `template` how it looks. */
   | { page: "agent-create"; template?: string }
   /** A new conversation, optionally with an agent picked and a first message written for it. */
@@ -646,7 +639,7 @@ export function href(r: Route): string {
       return `/sessions${q.size ? `?${q}` : ""}`;
     }
     case "get-started":
-      return r.step ? `/get-started/${r.step}` : "/get-started";
+      return ["/get-started", r.step, r.part].filter(Boolean).join("/");
     case "message":
       return `/messages/${enc(r.id)}`;
     case "item":
@@ -1165,8 +1158,11 @@ function read(pathname: string, search: string): Route {
     // Work Items opens from Automations, and the network opens from an agent's handoffs.
     case "assignments":
       return { page: "assignments", id: a, agent: queryText(q, "agent", 200) || undefined };
-    case "get-started":
-      return { page: "get-started", step: oneOf(a, SETUP_STEPS) };
+    case "get-started": {
+      const step = oneOf(a, SETUP_STEPS);
+      const part = step && b?.match(/^[a-z-]+$/)?.[0];
+      return { page: "get-started", step, ...(part && { part }) };
+    }
     case "approvals":
       return {
         page: "approvals",

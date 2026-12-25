@@ -201,7 +201,7 @@ Broken machinery is not a suggestion. From slice 4, maintenance raises a Normal 
 
 ### 3. Setup is a list, not suggestions
 
-Since 2026-12-21 this list is a page of its own, Get Started, at `/get-started`, with a tip in the sidebar (DES-174). The rest of this section is as first decided.
+Since 2026-12-21 this list is a page of its own, Get Started, at `/get-started`, with a tip in the sidebar (DES-174). Since 2026-12-25 it asks one thing a screen (DES-200). The rest of this section is as first decided.
 
 Slice 2 adds Set up as the first section of Workspace settings, at `/settings/setup`. It is built from the project page's `Setup` and `SetupRow`.
 

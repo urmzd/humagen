@@ -631,6 +631,12 @@ test("Get Started, Limits with a spend limit filled in, and People waiting have 
   assert.deepEqual(at("/get-started/integrations"), step);
   assert.equal(screenOf(step), screenOf(guide), "a step changes in place");
   assert.deepEqual(at("/get-started/nothing"), guide);
+  // What a step connects has one too, so the browser's Back leaves it for the choice before.
+  const part = { ...step, part: "slack" } as const;
+  assert.equal(href(part), "/get-started/integrations/slack");
+  assert.deepEqual(at("/get-started/integrations/slack"), part);
+  assert.equal(screenOf(part), screenOf(guide));
+  assert.deepEqual(at("/get-started/integrations/No%20Such"), step);
   const draft = { page: "settings", section: "limits", draft: "spend" } as const;
   assert.equal(href(draft), "/settings/limits?draft=spend");
   assert.deepEqual(at(href(draft)), draft);
