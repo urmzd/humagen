@@ -19,7 +19,6 @@ import (
 
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
-	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/people"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -251,8 +250,12 @@ func (a *Authn) bindPerson(ctx context.Context, id identity) (auth.Principal, er
 		}
 	}
 	policy := who.Policy()
+	roles, err := a.primary.store.RolesOf(ctx, policy, who.Tenant, person)
+	if err != nil {
+		return auth.Principal{}, err
+	}
 	bound := auth.Principal{Subject: person, Tenant: who.Tenant, Kind: auth.User, Name: name, Email: who.Email,
-		Roles: policy.Roles(authz.Identity{Tenant: who.Tenant, Subject: person})}
+		Roles: roles}
 	return bound.WithPolicy(policy), nil
 }
 

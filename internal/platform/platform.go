@@ -2098,7 +2098,7 @@ func (p *Platform) Run(ctx context.Context) error {
 			}
 		}
 	})
-	// A change to the inbox or the threads made on another process reaches
+	// A change to the inbox, the threads or a person's role made on another process reaches
 	// this process's watchers, and this process's reach theirs.
 	if r := p.cfg.Backends.Notices; r != nil {
 		report := func(what string) func(error) {
@@ -2108,6 +2108,7 @@ func (p *Platform) Run(ctx context.Context) error {
 		}
 		loop("inbox notices", func() error { return p.Inbox.Relay(ctx, r, report("inbox")) })
 		loop("threads notices", func() error { return p.Threads.Relay(ctx, r, report("threads")) })
+		loop("roles notices", func() error { return p.People.Relay(ctx, r, report("roles")) })
 	}
 	// A process's own share: what it holds in memory or on its own disk.
 	// Sandboxes are directories on this host.

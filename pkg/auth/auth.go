@@ -87,6 +87,10 @@ const (
 	// PeopleRead is seeing the workspace's directory of people: names,
 	// handles, pictures and roles. Never an email address.
 	PeopleRead Permission = "people:read"
+	// PeopleWrite is giving a person a role, changing it and taking it away.
+	// Only a person who also holds the admin role uses it, whatever a policy
+	// file or a token's scope says.
+	PeopleWrite Permission = "people:write"
 	// SpeechWrite is sending a recording to be transcribed, which spends
 	// the deployment's speech provider. Voice notes posted from a surface
 	// are transcribed as the message is posted, under the poster's
@@ -101,7 +105,7 @@ func Permissions() []Permission {
 		AlertsRead, AlertsWrite, KnowledgeRead, KnowledgeWrite, KnowledgeImport, EvalsRead, EvalsWrite,
 		BillingRead, BillingWrite, ArtifactsRead, ArtifactsWrite,
 		ClientsRead, ClientsWrite, ProjectsRead, ProjectsWrite, ProjectsGovern,
-		PeopleRead, SpeechWrite,
+		PeopleRead, PeopleWrite, SpeechWrite,
 	}
 }
 

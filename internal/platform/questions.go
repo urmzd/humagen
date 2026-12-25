@@ -16,7 +16,6 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/auth"
-	"github.com/urmzd/humagen/pkg/authz"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/locks"
@@ -898,11 +897,11 @@ func (p *Platform) answerer(who auth.Principal, as *ActAs) (inbox.Reader, string
 }
 
 // mapped is who a person a surface answers for is: their subject, and the
-// roles the workspace's policy grants it. A Slack click carries no sign-in,
-// so those grants are all that is known of them.
+// roles the workspace's policy grants it and the one an admin gave it. A
+// Slack click carries no sign-in, so those are all that is known of them.
 func (p *Platform) mapped(who auth.Principal, subject string) inbox.Reader {
 	var held []string
-	for _, r := range who.Policy().Roles(authz.Identity{Subject: subject, Tenant: who.Tenant}) {
+	for _, r := range p.heldRoles(who.Policy(), who.Tenant, subject) {
 		held = append(held, string(r))
 	}
 	return inbox.Reader{Subject: subject, Roles: held}

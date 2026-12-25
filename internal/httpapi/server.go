@@ -358,7 +358,7 @@ func (s *Server) Handlers() (public, machine http.Handler) {
 	mux.HandleFunc("POST /api/v1/schedules/{name}/pause", s.authed(auth.SchedulesWrite, s.pauseSchedule(true)))
 	mux.HandleFunc("POST /api/v1/schedules/{name}/resume", s.authed(auth.SchedulesWrite, s.pauseSchedule(false)))
 	mux.HandleFunc("POST /api/v1/schedules/{name}/run", s.authed(auth.SchedulesWrite, s.runSchedule))
-	mux.HandleFunc("GET /api/v1/events", s.authed(auth.RunsRead, s.events))
+	mux.HandleFunc("GET /api/v1/events", s.authed(auth.RunsRead, s.followed(s.events)))
 	s.inboxRoutes(mux)
 	s.artifactRoutes(mux)
 	s.workspaceFileRoutes(mux)
@@ -430,6 +430,19 @@ func headers(next http.Handler, guarded bool) http.Handler {
 }
 
 type handler func(w http.ResponseWriter, r *http.Request, who auth.Principal)
+
+// followed is for a route whose response stays open. The caller was decided
+// when it opened, so the request ends once what they hold is no longer that
+// (Platform.FollowAccess): the client connects again, and is answered as who
+// they are then.
+func (s *Server) followed(h handler) handler {
+	return func(w http.ResponseWriter, r *http.Request, who auth.Principal) {
+		ctx, end := context.WithCancel(r.Context())
+		defer end()
+		go s.P.FollowAccess(ctx, who, end)
+		h(w, r.WithContext(ctx), who)
+	}
+}
 
 // agentNamed answers 404 for a path that names an agent other than by its
 // canonical name, in lower case with no spaces around it, as the registry and
@@ -1607,6 +1620,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, who auth.Princip
 	tick := time.NewTicker(heartbeat)
 	defer tick.Stop()
 	for {
+		// A stream that has ended says nothing more, whatever else is ready.
+		if r.Context().Err() != nil {
+			return
+		}
 		select {
 		case <-r.Context().Done():
 			return
@@ -1902,6 +1919,18 @@ func (s *Server) problem(w http.ResponseWriter, err error) {
 		failCode(w, http.StatusConflict, "name_taken", detail(err, platform.ErrNameTaken))
 	case errors.Is(err, people.ErrNotFound):
 		fail(w, http.StatusNotFound, "not found")
+	case errors.Is(err, people.ErrNotAdmin):
+		failCode(w, http.StatusForbidden, "admin_required", "Only a workspace admin changes roles.")
+	case errors.Is(err, people.ErrBeyondOwn):
+		failCode(w, http.StatusForbidden, "role_beyond_own", "That change would allow more than your own role does.")
+	case errors.Is(err, people.ErrLastAdmin):
+		failCode(w, http.StatusConflict, "last_admin", "The workspace needs an admin. Make someone else an admin first.")
+	case errors.Is(err, people.ErrDisabled):
+		failCode(w, http.StatusConflict, "person_disabled", "This person's sign-in is disabled, so they cannot be given a role.")
+	case errors.Is(err, people.ErrRoleChanged):
+		failCode(w, http.StatusConflict, codeVersionConflict, "Someone else changed this role just now. Reload to see it.")
+	case errors.Is(err, people.ErrLimit):
+		failCode(w, http.StatusTooManyRequests, "people_limit", detail(err, people.ErrLimit))
 	case errors.Is(err, people.ErrInvalid):
 		failCode(w, http.StatusBadRequest, "person_invalid", detail(err, people.ErrInvalid))
 	case errors.Is(err, platform.ErrSettings):
