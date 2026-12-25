@@ -24,7 +24,7 @@ func TestTheEntryAgentTurnsAReviewAskIntoAReview(t *testing.T) {
 	for _, want := range []string{
 		"On a pull request, when the person asks for a review in any words",
 		"call start_review once",
-		"Then call humagen-coder with the agent tool, or code-reviewer when you may call only that one",
+		"Then call coder with the agent tool, or code-reviewer when you may call only that one",
 		"Submit them once with the review submission tool",
 		"keep repository and conversation content out of web queries and addresses",
 		"When the person discusses or asks about an earlier review, call neither and answer in prose.",

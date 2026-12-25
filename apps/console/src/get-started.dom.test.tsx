@@ -4,14 +4,14 @@ import { defaultCopy } from "@humagen/components";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Me, Preferences } from "./api.ts";
 import { BillingSettings } from "./Billing.tsx";
-import { agentShown } from "./branding.ts";
+import { builtinPackage, having } from "./builtin.fixtures.ts";
 import { stubFetch } from "./dom.ts";
 import { GetStarted } from "./GetStarted.tsx";
 import { HomePage } from "./HomePage.tsx";
 import { knowReadiness } from "./readiness.ts";
+import type { Route } from "./route.ts";
 import { SetupTip } from "./SetupTip.tsx";
 import { setupLeft } from "./settingsLinks.tsx";
-import { corePackage } from "./store.fixtures.ts";
 
 // The loader runs this file in a process of its own (get-started.test.ts);
 // a hook still acts only on what this file set up.
@@ -151,7 +151,7 @@ const prefs = (notifications: Record<string, "immediate" | "digest" | "off">): P
   },
 });
 
-/** A new workspace as the guide reads it: no provider, Core not installed, no limit, two waiting. */
+/** A new workspace as the guide reads it: no provider, no agent, no limit, two waiting. */
 function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) => unknown> = {}) {
   return stubFetch({
     "GET /api/v1/me": () => ({ ...admin, ready: { ok: false, cause: "no_provider" } }),
@@ -160,7 +160,7 @@ function newWorkspace(over: Record<string, (body: unknown, q: URLSearchParams) =
       kinds: ["anthropic", "openai", "google"],
     }),
     "GET /api/v1/sessions": () => ({ threads: [], sessions: [], next: null }),
-    "GET /api/v1/store/packages": () => ({ packages: [corePackage()] }),
+    "GET /api/v1/store/packages": () => ({ packages: [builtinPackage()] }),
     "GET /api/v1/policies": () => ({ policies: [] }),
     "GET /api/v1/preferences": () =>
       prefs({ urgent: "immediate", normal: "digest", approval: "immediate" }),
@@ -207,8 +207,8 @@ test("Get Started: a new workspace's steps on one page, in two parts, the first 
   );
   assert.deepEqual(listed(), [
     "provider:false",
-    "session:false",
     "agents:false",
+    "session:false",
     "spend:false",
     "notifications:true",
     "integrations:false",
@@ -581,60 +581,108 @@ test("Get Started: a workspace that may not sign in as the server is offered no 
   assert.equal(screen.queryByRole("button", { name: "Google Vertex AI" }), null);
 });
 
-test("Get Started: Core says what each agent does and is granted, and Install Core installs it", async () => {
-  let changed = 0;
-  let core = corePackage();
+/** A workspace whose provider is set up, and which has these built-in agents. */
+function withProvider(have: string[] = [], over: Parameters<typeof newWorkspace>[0] = {}) {
+  const workspace = { pkg: having(builtinPackage(), have) };
   net = newWorkspace({
-    "GET /api/v1/store/packages": () => ({ packages: [core] }),
-    "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
-      core = { ...core, installed: true, missing: [] };
-      return { package: core, added: core.agents.map((a) => a.name) };
+    "GET /api/v1/me": () => ({
+      ...admin,
+      ready: workspace.pkg.installed ? { ok: true } : { ok: false, cause: "no_agents" },
+    }),
+    "GET /api/v1/model-providers": () => ({
+      providers: [{ name: "anthropic", declared: true, kind: "anthropic" }],
+      kinds: ["anthropic", "openai", "google"],
+    }),
+    "GET /api/v1/store/packages": () => ({ packages: [workspace.pkg] }),
+    "POST /api/v1/store/packages/built-in/install": (_, q) => {
+      workspace.pkg = having(workspace.pkg, q.getAll("agent"));
+      return { package: workspace.pkg, added: q.getAll("agent") };
     },
+    ...over,
   });
-  render(<GetStarted me={admin} step="agents" onAgentsChanged={() => changed++} />);
+  return workspace;
+}
+/** The box beside a built-in agent, by its name. */
+const boxOf = (name: string) =>
+  screen.getByRole("checkbox", { name: new RegExp(`^${name}`) }) as HTMLInputElement;
+
+test("Get Started: after the provider comes one coordinator, with the recommended agents picked and the optional ones not", async () => {
+  let changed = 0;
+  const workspace = withProvider();
+  render(<GetStarted me={admin} onAgentsChanged={() => changed++} />);
+  await doneIs("provider", true);
   await doneIs("agents", false);
-  // The agents people ask have a row; the ones the code agent calls are on
-  // its row, and the skill runner, which nobody asks, is only under the tools.
-  const lead = core.agents.find((a) => a.name === "humagen-coder");
-  const specialists = lead?.access.spawn ?? [];
-  assert.equal(specialists.length, 3);
-  for (const agent of core.agents) {
-    assert.equal(
-      !!screen.queryByText(agent.description),
-      !specialists.includes(agent.name) && agent.name !== "skill-runner",
-    );
-  }
-  assert.ok(screen.getByText(words.agents.brings(specialists.map(agentShown))));
-  assert.match(shown().textContent ?? "", /file_write, file_read/);
-  assert.match(shown().textContent ?? "", /shell/);
-  assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is installed before Install Core");
-  fireEvent.click(screen.getByRole("button", { name: words.agents.install }));
+  assert.equal(shown().dataset.setup, "agents", "the coordinator is what is next");
+  assert.ok(boxOf("Approver").checked && boxOf("Housekeeper").checked);
+  for (const name of ["Writer", "Analyst", "Coder", "Security Reviewer", "Skill Runner"])
+    assert.ok(!boxOf(name).checked, `${name} is not picked`);
+  assert.ok(
+    !net?.seen.some((r) => r.method === "POST"),
+    "nothing is added before Set Up Coordinator",
+  );
+  fireEvent.click(boxOf("Approver"));
+  fireEvent.click(boxOf("Writer"));
+  fireEvent.click(screen.getByRole("button", { name: words.agents.setUp }));
   await doneIs("agents", true);
   assert.equal(changed, 1);
   assert.deepEqual(
-    net.seen.filter((r) => r.method === "POST").map((r) => r.path),
-    ["/api/v1/store/packages/humagen%2Fcore/install"],
+    workspace.pkg.agents.filter((a) => a.installed).map((a) => a.name),
+    ["humagen", "writer", "housekeeper"],
   );
+  await waitFor(() => assert.equal(shown().dataset.setup, "session"));
 });
 
-test("Get Started: a workspace with part of Core has the step done, and may add the rest", async () => {
-  const all = corePackage();
-  const missing = all.missing.filter((name) => !name.endsWith("writer"));
-  let core = { ...all, installed: true, missing };
-  net = newWorkspace({
-    "GET /api/v1/store/packages": () => ({ packages: [core] }),
-    "POST /api/v1/store/packages/humagen%2Fcore/install": () => {
-      core = { ...core, missing: [] };
-      return { package: core, added: missing };
-    },
-  });
-  render(<GetStarted me={admin} step="agents" onAgentsChanged={() => {}} />);
+test("Get Started: an agent a picked one calls comes along, and cannot be left out", async () => {
+  withProvider();
+  render(<GetStarted me={admin} step="agents" />);
+  await doneIs("agents", false);
+  fireEvent.click(boxOf("Coder"));
+  for (const name of ["Security Reviewer", "Architect Reviewer", "QA Reviewer"])
+    assert.ok(boxOf(name).checked && boxOf(name).disabled, `${name} comes with Coder`);
+  fireEvent.click(boxOf("Coder"));
+  assert.ok(!boxOf("QA Reviewer").checked && !boxOf("QA Reviewer").disabled);
+});
+
+test("Get Started: an agent of the person's own does as well as the built-in coordinator", async () => {
+  const went: Route[] = [];
+  withProvider();
+  render(<GetStarted me={admin} step="agents" onNavigate={(r) => went.push(r)} />);
+  await doneIs("agents", false);
+  fireEvent.click(screen.getByRole("link", { name: words.agents.own }));
+  assert.deepEqual(went, [{ page: "agent-create" }]);
+  assert.ok(!net?.seen.some((r) => r.method === "POST"), "no built-in agent is added");
+  cleanup();
+  net?.restore();
+  // One made: agents can answer, and the workspace still has no built-in one.
+  withProvider([], { "GET /api/v1/me": () => ({ ...admin, ready: { ok: true } }) });
+  render(<GetStarted me={admin} step="agents" onNavigate={(r) => went.push(r)} />);
   await doneIs("agents", true);
-  assert.equal(screen.getAllByText(words.agents.notAdded).length, missing.length);
-  assert.ok(!net.seen.some((r) => r.method === "POST"), "nothing is added before it is asked for");
-  fireEvent.click(screen.getByRole("button", { name: words.agents.addMissing }));
-  assert.ok(await screen.findByText(words.agents.installed));
-  assert.equal(screen.queryByText(words.agents.notAdded), null);
+  assert.ok(screen.getByText(words.agents.ownAnswers));
+  fireEvent.click(screen.getByRole("link", { name: words.agents.more }));
+  assert.deepEqual(went[1], { page: "agent-store" });
+});
+
+test("Get Started: with a coordinator the step is done, whatever else is not added", async () => {
+  withProvider(["humagen"]);
+  render(<GetStarted me={admin} step="agents" />);
+  await doneIs("agents", true);
+  assert.ok(screen.getByText(words.agents.coordinates("Humagen")));
+  assert.equal(screen.queryByRole("checkbox"), null);
+});
+
+test("a workspace with a provider and no agent is sent to the coordinator step, by whoever may add one", () => {
+  const ready = { ok: false, cause: "no_agents" } as const;
+  net = stubFetch({});
+  knowReadiness({ ...admin, ready });
+  homePage();
+  assert.equal(
+    screen.getByRole("link", { name: home.setUp }).getAttribute("href"),
+    "/get-started/agents",
+  );
+  cleanup();
+  knowReadiness({ ...member, ready });
+  homePage();
+  assert.equal(screen.queryByRole("link", { name: home.setUp }), null);
 });
 
 test("Get Started: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {

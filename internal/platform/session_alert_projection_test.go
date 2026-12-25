@@ -80,12 +80,12 @@ func TestSessionAlertResolutionRequiresRecordedAnswer(t *testing.T) {
 }
 
 func TestSessionAlertFallbackRequiresAnAvailableAgent(t *testing.T) {
-	// The analyst is the fallback, and only once a workspace installs Core
-	// from the store; until then the attention stays in the inbox alone.
+	// The analyst is the fallback, in a workspace that has it; in any other
+	// the attention stays in the inbox alone.
 	for _, c := range []struct {
 		name                  string
 		configured, installed bool
-	}{{"without_model", false, false}, {"with_model_without_core", true, false}, {"with_model", true, true}} {
+	}{{"without_model", false, false}, {"with_model_without_agents", true, false}, {"with_model", true, true}} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := Config{Workspace: t.TempDir()}
 			if c.configured {
@@ -97,7 +97,7 @@ func TestSessionAlertFallbackRequiresAnAvailableAgent(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = p.Close() })
 			if c.installed {
-				installForTest(t, p, "acme", "humagen/core")
+				installForTest(t, p, "acme", BuiltinPackage)
 			}
 			at := time.Now().UTC()
 			m, _, err := p.Inbox.RaiseOnce("acme", "budget", inbox.Message{Kind: inbox.KindBudget, To: "ada", Subject: "Budget review"}, at)

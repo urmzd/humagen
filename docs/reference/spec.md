@@ -277,6 +277,7 @@ spec:
     default: ["env:HUMAGEN_PERSON_{subject}_"]   # how their references may start, {subject} being the person's; none listed is none
     # deploy local (this machine) may also list "op://People/{subject}/" and "keychain:humagen-people-{subject}/"
 
+  preinstall_builtins: false  # true starts every workspace with the coordinator, the approver and the housekeeper (Built-in agents)
   branding:                 # the console's look and name; see Branding below
     name: Acme              # the product's name. Left out: metadata.display_name
     entry_agent: humagen    # the default: the agent people talk to the deployment through, owning each root session that names nobody. System document only
@@ -1329,7 +1330,7 @@ spec:
           ceilings: {tools: [file_read, file_list, "mcp:github"], call_depth: 1}
           preferences: {compaction_tokens: 120000}
         schedules:            # the file's: filed here, paused and run in the console, changed only here
-          - {name: field-recap, cron: "41 8 * * 1", agent: humagen-analyst, text: "What changed in Field this week?", deliver: project}
+          - {name: field-recap, cron: "41 8 * * 1", agent: analyst, text: "What changed in Field this week?", deliver: project}
       - name: Globex
         parent: Field       # a project in this file. Left out: the top level
         kind: account
@@ -1345,7 +1346,7 @@ spec:
     person_credentials: {values: false}   # true lets people store a tool credential's value with humagen
     release_notes: true     # each release's breaking changes and features, posted once in the workspace's inbox from humagen
     inbox_retention: 180d   # how long the inbox keeps what was settled for everyone. Left out: 90d. At least 7d
-    triage_agent: humagen-analyst   # labels each alert as it opens, a suggestion only. Empty: the rules label alerts alone
+    triage_agent: analyst   # labels each alert as it opens, a suggestion only. Empty: the rules label alerts alone
     suggestions: {enabled: true, off: []}   # Low alerts to the people who can act, such as agent.flagged; see Suggestions
     housekeeping: {daily_runs: 2000, daily_spend_micros: 5000000}   # a day's ceiling on naming, notes, summaries and approval decisions; see Housekeeping
     limits: {people: 5000, projects: 500, alerts: 1000, sessions: 10000, project_sessions: 2000}   # how much the workspace holds; each left out is its default, and none goes below it. See Workspace limits
@@ -1735,6 +1736,20 @@ write keeps it as it is.
 A program built on Humagen may pass its own asker as `platform.Config.Router`,
 which comes first.
 
+### Built-in agents
+
+A new workspace has no agents. After a model provider, Get Started asks for
+one: the built-in coordinator, `humagen`, or an agent of the workspace's own.
+The approver and the housekeeper are recommended with the coordinator and
+start ticked. The writer, the analyst, the coder and its reviewers, and the
+skill runner are optional. Each is added and removed by itself, during setup,
+under Agents, Built-in, with `humagenctl builtin`, or by asking the
+coordinator.
+
+`preinstall_builtins: true`, or `-preinstall-builtins` on `humagenctl serve`,
+starts every workspace with the coordinator, the approver and the housekeeper
+instead. An agent someone removes stays removed either way.
+
 ### Branding
 
 `branding` is how the console looks and what it calls itself. Everything left
@@ -1981,7 +1996,7 @@ least one skill is offered the tool, whether or not its `tools` name it, and
 the stored revision does not change. A run's tool ceiling that leaves
 `use_skill` out, a pinned skill's tool limit that leaves it out, and an action
 policy of `never` for calling agents still take it away. Each load runs the skill as a
-subagent, `skill-runner` from the Core pack, under the same depth,
+subagent, the built-in `skill-runner`, under the same depth,
 fan-out and budget limits as the agent tool. The host pins that one skill on
 it and narrows its tools as the skill says; the model only names the skill.
 Its place is its caller's, so it reads the caller's repository as its own. It
@@ -2489,11 +2504,11 @@ project's instructions and notes:
 | `description` | none | what it is for, at most 500 characters; the agent is not shown it |
 | `deliver` | the run | `project` posts each answer in the project as an announcement from the agent, its first line the subject, or as a draft for the project's owners under `agent_posts: review`. An answer of NONE posts nothing. A file has nobody to send an answer to, so `inbox` is refused |
 
-A recap is such a schedule: `humagen-analyst`, a Monday morning, "What changed in
+A recap is such a schedule: `analyst`, a Monday morning, "What changed in
 Field this week?", `deliver: project`. A file may name the store's agents
 without declaring them; a schedule of one the workspace has not installed is
 refused when it fires, with an alert saying which package to install (Core for
-`humagen-analyst`). Its `project_changes` tool reads only
+`analyst`). Its `project_changes` tool reads only
 the project and the projects below it.
 
 The console makes two such schedules with one press, from presets the
@@ -2727,7 +2742,7 @@ resolves itself once its cause is gone. There is no cap.
 | A housekeeping job's last 3 runs failed, the latest in the last 7 days. | `role:admin` | `/settings/workspace` | It answers again, or nobody is assigned the job. |
 | The day's housekeeping ceiling held a job, or the day's tally could not be read. Raised as the first job is held, once each time the ceiling holds the day; while the tally cannot be written, once in each server process. | `role:admin` | `/settings/workspace` | The UTC day ends, or the ceiling changes and the day is under it. |
 | Automatic review paused on a pull request in the last 7 days. | `role:admin` | The repository's settings | Review resumes on every paused pull request, or a week passes. |
-| Automatic review is on while the agent that reviews is a Store agent the workspace has not installed. | `role:admin` | `/agent-store/<package>` | The agent is installed, or automatic review is off. |
+| Automatic review is on while the agent that reviews is a built-in agent the workspace has not added. | `role:admin` | `/agent-store` | The agent is added, or automatic review is off. |
 
 One a person resolves while its cause stays returns after a day. A pass reads
 at most 200 pull requests of each GitHub app.

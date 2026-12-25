@@ -15,7 +15,7 @@ import (
 // why not, before anyone sends a message: an admin, a viewer, and someone
 // with no role.
 func TestMeSaysWhetherAgentsCanAnswer(t *testing.T) {
-	f := newFixture(t)
+	f := newFixtureWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true})
 	for _, tok := range []string{
 		f.person(t, "acme", "00u-ana", "Ana", "humagen-admins"),
 		f.person(t, "acme", "00u-vic", "Vic", "humagen-viewers"),
@@ -23,11 +23,16 @@ func TestMeSaysWhetherAgentsCanAnswer(t *testing.T) {
 	} {
 		ready, _ := want(t, f, tok, "GET", "/api/me", "", http.StatusOK)["ready"].(map[string]any)
 		if ready["ok"] != false || ready["cause"] != platform.ReadyNoProvider {
-			t.Fatalf("a workspace with no entry agent = %v", ready)
+			t.Fatalf("a workspace with no provider = %v", ready)
 		}
 	}
+	// A provider and no agent.
+	none := newFixture(t)
+	if ready, _ := want(t, none, none.person(t, "acme", "00u-ana", "Ana", "humagen-viewers"), "GET", "/api/me", "", http.StatusOK)["ready"].(map[string]any); ready["ok"] != false || ready["cause"] != platform.ReadyNoAgents {
+		t.Fatalf("a workspace with no agents = %v", ready)
+	}
 	// The built-in agents on providers this server allows: they can answer.
-	g := newFixtureWith(t, platform.Config{ShipBuiltins: true})
+	g := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	ready, _ := want(t, g, g.person(t, "acme", "00u-ana", "Ana", "humagen-viewers"), "GET", "/api/me", "", http.StatusOK)["ready"].(map[string]any)
 	if ready["ok"] != true || ready["cause"] != nil {
 		t.Fatalf("a workspace whose agents can answer = %v", ready)
@@ -44,7 +49,7 @@ func TestTellAdminRaisesOneWorkspaceAlert(t *testing.T) {
 	want(t, f, fox, "POST", "/api/me/tell-admin", "", http.StatusForbidden)
 	want(t, f, "", "POST", "/api/me/tell-admin", "", http.StatusUnauthorized)
 	first := want(t, f, vic, "POST", "/api/me/tell-admin", "", http.StatusOK)
-	if first["cause"] != platform.ReadyNoProvider || first["at"] == nil {
+	if first["cause"] != platform.ReadyNoAgents || first["at"] == nil {
 		t.Fatalf("told = %v", first)
 	}
 	again := want(t, f, vic, "POST", "/api/me/tell-admin", "", http.StatusOK)
@@ -68,7 +73,7 @@ func TestTellAdminRaisesOneWorkspaceAlert(t *testing.T) {
 		t.Fatalf("another workspace was told: %+v %v", others, err)
 	}
 
-	g := newFixtureWith(t, platform.Config{ShipBuiltins: true})
+	g := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	want(t, g, g.person(t, "acme", "00u-vic", "Vic", "humagen-viewers"), "POST", "/api/me/tell-admin", "", http.StatusConflict)
 }
 
@@ -231,7 +236,7 @@ func exerciseReadinessContract(t *testing.T, c *contract) {
 	admin := f.person(t, "acme", "00u-ready-ana", "Ana", "humagen-admins")
 	vic := f.person(t, "acme", "00u-ready-vic", "Vic", "humagen-viewers")
 	f.person(t, "acme", "00u-ready-fox", "Fox")
-	if me := on.call(vic, "GET", "/api/me", "/api/me", "", http.StatusOK); !strings.Contains(string(me.raw), `"ready":{"ok":false,"cause":"no_provider"}`) {
+	if me := on.call(vic, "GET", "/api/me", "/api/me", "", http.StatusOK); !strings.Contains(string(me.raw), `"ready":{"ok":false,"cause":"no_agents"}`) {
 		t.Fatalf("me = %s", me.raw)
 	}
 	on.call(vic, "POST", "/api/me/tell-admin", "/api/me/tell-admin", "", http.StatusOK)

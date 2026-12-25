@@ -1,7 +1,7 @@
 # Team packages and credits
 
-Status: proposed. The agent store and its platform packages are built
-([platform agent packages](../architecture/overview.md#platform-agent-packages)).
+Status: proposed. Humagen's own agents are one list each workspace
+chooses from ([built-in agents](../architecture/overview.md#built-in-agents)).
 Publishing by a workspace's own teams, the spend report per package and
 package export are not.
 

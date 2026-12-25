@@ -481,6 +481,23 @@ func (s *Store) Latest(_ context.Context, tenant, name string) (definition.Recor
 	return clone(h.Latest), nil
 }
 
+// Tenants returns the tenants that have an agent, retired or not, in order.
+// It reads every record there is, so it is for a migration, not a request.
+func (s *Store) Tenants(ctx context.Context) ([]string, error) {
+	recs, err := s.st.Load(ctx, VersionsNamespace)
+	if err != nil {
+		return nil, fmt.Errorf("agents: read: %w", err)
+	}
+	var out []string
+	for _, r := range recs {
+		if r.Tenant != "" {
+			out = append(out, r.Tenant)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // List implements definition.Source. It pages the tenant's heads by name,
 // leaving retired names out. A page may hold fewer than its size, with a
 // token for the next, when many retired names lie in its way.

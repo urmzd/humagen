@@ -59,6 +59,7 @@ func judgedOn(t *testing.T, backends platform.Backends, shape func(*wire.AgentSp
 	cfg := platform.Config{Backends: backends, Bus: backends.Bus, Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}, OfflineHooks: true}
 	if script != nil {
 		c.says[platform.BuiltinApprover] = script
+		cfg.PreinstallBuiltins = true
 		cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "offline", "offline"
 	}
 	p := stage(t, c, cfg)

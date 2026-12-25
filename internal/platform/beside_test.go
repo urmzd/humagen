@@ -17,8 +17,8 @@ import (
 func newCoordinatorBench(t *testing.T, model string) *followupBench {
 	t.Helper()
 	b := newFollowupBenchWith(t, Config{
-		Router:              func(string) join.Asker { return followupModel(model) },
-		TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
+		Router:             func(string) join.Asker { return followupModel(model) },
+		PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline",
 	})
 	if err := b.p.EnsureBuiltins(b.ctx, b.tenantID); err != nil {
 		t.Fatal(err)

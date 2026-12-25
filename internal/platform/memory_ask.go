@@ -316,7 +316,12 @@ func ownerAgentName(owner string) string {
 // are kept but not sent, and nothing is proposed for it after a turn. One
 // that cannot be read is taken as off, so nothing is sent that should not be.
 func (p *Platform) agentMemoryOff(tenant, agent string) bool {
-	off, err := p.Memory.Off(tenant, agent)
+	name, err := p.currentAgent(tenant, agent)
+	if err != nil {
+		p.log.Warn("platform: whether an agent's memory is on could not be read", "tenant", tenant, "agent", agent, "error", err)
+		return true
+	}
+	off, err := p.Memory.Off(tenant, name)
 	if err != nil {
 		p.log.Warn("platform: whether an agent's memory is on could not be read", "tenant", tenant, "agent", agent, "error", err)
 		return true

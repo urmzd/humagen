@@ -75,6 +75,7 @@ func modelStage(t *testing.T, f *fakes, guarded bool) (*platform.Platform, *guar
 	// without primary sign-in.
 	cfg.RequirePrimaryPerson = guarded
 	cfg.DeclaredKinds = map[string]string{"anthropic": "anthropic"}
+	cfg.PreinstallBuiltins = true
 	cfg.TestBuiltinProvider, cfg.TestBuiltinModel = "anthropic", "claude-sonnet-5-5"
 	p, err := platform.New(cfg)
 	if err != nil {
@@ -398,7 +399,7 @@ func carries(decisions []guardtest.Decision, project, text string) bool {
 func TestAnotherAgentsHistoryStaysInItsProject(t *testing.T) {
 	f := &fakes{}
 	p, m := guardedStage(t, f)
-	if _, err := p.InstallPackage(t.Context(), installer, "humagen/core"); err != nil {
+	if _, err := p.InstallPackage(t.Context(), installer, platform.BuiltinPackage); err != nil {
 		t.Fatal(err)
 	}
 	homed := func(project, agent string) platform.ClientInput {
@@ -484,7 +485,7 @@ func TestAnUnfiledRunsConversationStaysInItsProject(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakes{}
 			p, m := guardedStage(t, f)
-			if _, err := p.InstallPackage(t.Context(), installer, "humagen/core"); err != nil {
+			if _, err := p.InstallPackage(t.Context(), installer, platform.BuiltinPackage); err != nil {
 				t.Fatal(err)
 			}
 			homed := func(project, channel, agent string) platform.ClientInput {

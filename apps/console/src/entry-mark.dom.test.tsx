@@ -340,7 +340,7 @@ test("the entry agent's face is Humagen's mark, moving as it thinks and works", 
 
 test("an agent with a mascot of its own keeps it, and so does the entry agent that picked one", () => {
   configureEntryAgent({ agent: "humagen", name: "Humagen" });
-  for (const name of ["lead", "billing", "humagen-writer"]) {
+  for (const name of ["lead", "billing", "writer"]) {
     const other = render(<AgentInitials name={name} state="thinking" size={28} />);
     assert.ok(!markOf(other.container), name);
     assert.ok(other.container.querySelector(".aui-bot .hm-mascot"), name);

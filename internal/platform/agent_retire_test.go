@@ -57,7 +57,7 @@ func TestRetiringKeepsTheNameAndPausesItsSchedules(t *testing.T) {
 
 // A person never retires the platform's own agents.
 func TestRetireRefusesThePlatformsOwn(t *testing.T) {
-	p := startWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p := startWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err := p.EnsureBuiltins(t.Context(), tenant); err != nil {
 		t.Fatal(err)
 	}

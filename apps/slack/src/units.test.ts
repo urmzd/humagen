@@ -580,13 +580,13 @@ test("the README's least privilege and the app's own lists cover every route it 
 });
 
 test("a built-in mention needs a grant for that agent", () => {
-  const known = [{ name: "humagen-analyst" }];
-  const routing = { client: client({ agents: ["humagen-analyst"] }) };
-  assert.deepEqual(choose("@humagen-analyst report", known, routing), {
-    agent: "humagen-analyst",
+  const known = [{ name: "analyst" }];
+  const routing = { client: client({ agents: ["analyst"] }) };
+  assert.deepEqual(choose("@analyst report", known, routing), {
+    agent: "analyst",
     text: "report",
     how: "named",
   });
-  assert.equal(choose("@humagen-writer report", known, routing).how, "none");
-  assert.equal(choose("@humagen-analyst report", [], routing).how, "none");
+  assert.equal(choose("@writer report", known, routing).how, "none");
+  assert.equal(choose("@analyst report", [], routing).how, "none");
 });

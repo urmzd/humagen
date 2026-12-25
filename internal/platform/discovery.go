@@ -8,7 +8,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/projects"
@@ -105,7 +104,7 @@ func (p *Platform) Discover(ctx context.Context, who auth.Principal, q Discovery
 	if canAgents {
 		added := map[string]bool{}
 		add := func(name, description string) {
-			if legacy.IsBuiltinAgent(name) || added[name] || !matches(name, description) || !seer.Agent(name) || q.Project != nil && !tree.IsAvailable(*q.Project, name) {
+			if p.formerHandle(who.Tenant, name) || added[name] || !matches(name, description) || !seer.Agent(name) || q.Project != nil && !tree.IsAvailable(*q.Project, name) {
 				return
 			}
 			home, _ := tree.Home(name)

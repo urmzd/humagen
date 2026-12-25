@@ -861,10 +861,10 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   Dismissals are kept per key in `pkg/alerts`, at most 500 a workspace for
   90 days. Only recipients list, change and acknowledge a suggestion, and it
   never counts in the badge. `workspace.suggestions` turns kinds off. The
-  entry agent's hints name a missing Store package for a message that
+  entry agent's hints name a missing built-in agent for a message that
   strongly matches it. Tested in `pkg/alerts`, `internal/platform` and
   `internal/httpapi`. [Suggestions](../reference/spec.md#suggestions)
-- Built-in agents and Store packages use enabled deployment and workspace
+- Built-in agents use enabled deployment and workspace
   providers. Humagen filters models by each agent's requirements before
   installation and at runtime. Private models require capabilities declared
   by exact ID on their provider. Provider changes preserve customized revisions
@@ -874,6 +874,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   whether the workspace's agents can answer before anyone sends a message
   (`ready: {ok, cause}`, any signed-in caller): `no_provider` when the entry
   agent's model chain runs on no provider that is set up and on,
+  `no_agents` when a provider is and the workspace has no agent of any kind,
   `key_unreadable` when no provider it would run on has a key that can be
   read (a workspace's own key, or `Extensions.Keys` for a declared one), and
   `sandbox_down` when the sandbox's `Check` fails (a Docker CLI that could
@@ -921,10 +922,9 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   (`platformRole` in `who_answers.go`); a schedule, an agent call, a client's
   default agent, a GitHub rule and a repository's agent follow their access
   rules (DES-156). The
-  housekeeper ships in `humagen/system` beside the approval agent, on
+  housekeeper is a built-in agent recommended with the coordinator, on
   `claude-haiku-5-5`, then `gpt-5-mini`, then `gemini-3.8-flash`, at low
-  effort, with no tools and assigned to nothing; the entry agent's package
-  hash is unchanged, which a test pins. Every housekeeping run is offered
+  effort, with no tools and assigned to nothing. Every housekeeping run is offered
   no tools. Session naming is counted in the usage ledger, and every
   housekeeping job's runs and spend are kept by UTC day
   (`housekeeping.go`). `workspace.housekeeping` (2,000 runs and $5 a day by
@@ -1824,7 +1824,7 @@ routes too long for a table column. Each is followed by its state.
 - Versioned skills, private memory, personal settings and native console notifications
   - Implemented backend and standalone console workflows: immutable drafts, real forced-approval test runs, tested publication and scoped promotion; exact-owner personal memory with explicit shared-project opt-in; durable native delivery with hourly digests, quiet hours and projection-only dismissal. Agent defaults durably bind up to four exact published skill revisions to the current agent spec revision; home moves cannot widen their scope. Exact-revision Used By lists real readable agent bindings separately from tests; stale bindings surface a review-required readiness state and link to Context. `humagenctl import skills` drafts a folder that changed since it was imported as a new unpublished revision and leaves the published one, reports a skill edited in the library since as a conflict unless `--force`, and loses cleanly to a concurrent import; a revision records `via: import` and answers carry `package_hash` (`TestImportSkillsDraftsAChangedFolderAndLeavesThePublishedRevision`, `TestImportSkillsReportsAConflictWithAnEditMadeInTheLibrary`, `TestTwoSkillImportsAtOnceLeaveOneDraft`, `TestASkillRevisionSaysItWasImportedAndCarriesItsPackageHash`). An imported skill limits a run's tools only as its `SKILL.md` declares (no list: the agent's own tools; an earlier import's stored empty list is read the same way), a run reads its skills' supporting files with `skill_file_read`, confined to the pinned packages, unasked and recorded, whatever its tools, a skill test that called a tool the run did not have or had a read of the skill's own file refused does not pass, other failed calls are warnings, and the verdict is recorded when the test ends and fails closed once unrecorded events are gone (`test_results`); an import refuses a tool list and a `SKILL.md` past 128 tools (`TestAnImportedSkillsSupportingFileReachesTheAnswer`, `TestAnImportedSkillLimitsToolsOnlyAsItsFolderDeclares`, `TestSkillFileReadReachesOnlyThePinnedPackages`, `TestTheTurnTextAndTheTurnsToolsAgree`, `TestASkillTestFailsOnAMissingToolOrARefusedReadAndWarnsOtherwise`, `TestASkillTestVerdictOutlastsItsEvents`, `TestAnImportTakesNoToolList`, `TestImportSkillsNamesAnAllowedToolsPastTheBound`, scripted model on memory and Postgres; not yet checked in a live run). Imports since v0.138.1 change what they limit ([upgrade notes](../guides/deploy.md#upgrading-what-an-imported-skill-limits)). The import's tests run against a server that holds the real skill store in memory; the store's conditional draft runs on memory and Postgres in the store suite (`TestImportDraftsARevisionMarkedAsImported`), and no import was run against a Postgres server. Canonical Library routes preserve resource scope in copied links and reloads; You routes alias Settings. The retained legacy notification components remain for compatibility. The current console routes `/inbox` and `/notifications` to Alerts, uses one open Urgent/Normal count, and keeps delivery preferences by priority separate; DOM and route tests cover canonical behavior; earlier phone/desktop captures do not certify the new session console. Memory corrections retain provenance; scope/search/kind/expiry controls and explicit reviewed project promotion are implemented. Audit date/actor/domain filters, resource links, expanded snapshots and CSV export are implemented.
 - Skills loaded as subagents (`use_skill`, `skills.loadable`)
-  - Built: an agent whose spec lists `skills.loadable` (names, or `*`; none by default) loads a published workspace or project skill of its run's chain mid-run. The list grants `use_skill`: each turn of such an agent is offered it on the request's copy of the revision (`withUseSkill`, no stored change), before the run's tool ceiling, a pinned skill's tool limit and the action policy for calling agents, which still take it away; the console's Skills list says when one of these turns When needed off (`TestAWhenNeededSkillGrantsUseSkill`, `agent-skills.dom.test.tsx`). Loading skills does not change a turn's native tools: a turn whose models search natively keeps that search and loads no person's own skill (`loadingPerson`, `TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported`, `TestANativeSearchTurnLoadsNoPersonsOwnSkill`). The host checks the name against the caller's pinned spec, resolves the exact revision, and starts `skill-runner` (Core pack) through `pkg/call`, so depth, fan-out and lease hold; only the host pins the skill on the child, which narrows its tools, and a root run's skills stay those its person named. The child's place is its caller's, so its reads of the caller's repository are its own, and its findings come back in the review report's shape with `found_by: skill-runner#<skill>`. With `*`, a run a person asked for also loads that person's own published personal skills where they alone read the conversation (`aloneWith`), and marks itself and the child private first; the chain's skill of the same name always wins and a listed name loads only from the chain; a called run acts for nobody and loads none, and no run loads another person's (`TestAPersonsOwnSkillLoadsOnlyWhereTheyAloneRead`, `TestAPersonsOwnSkillCannotShadowAWorkspaceSkill`). A run told a person's own skill or memory is left out of memory, replay, evals and routing as one that read private context is (`privateRun`, `TestARunToldAPersonalSkillIsNotFiledForRouting`). Nothing else starts `skill-runner`. code-reviewer has `use_skill` and loads nothing until a workspace lists skills for it (`TestALoadedSkillRunsAsSkillRunnerWithThatSkillAlone`, `TestOnlyALoadableSkillThePersonMayReadLoads`, `TestALoadIsHeldToTheCallLimitsAndIsTheOnlyWayToSkillRunner`, `TestALoadedSkillReadsItsCallersRepositoryAsItsOwn`, scripted model on memory; not yet checked in a live run). A workspace that installed the Core pack before this release installs it again to add `skill-runner`; the console picks the list from the workspace's and the agent's project libraries under Skills and Knowledge in the agent's settings, saved with its next revision (`apps/console/src/AgentReviewSettings.tsx`, `agent-review-settings.dom.test.tsx`)
+  - Built: an agent whose spec lists `skills.loadable` (names, or `*`; none by default) loads a published workspace or project skill of its run's chain mid-run. The list grants `use_skill`: each turn of such an agent is offered it on the request's copy of the revision (`withUseSkill`, no stored change), before the run's tool ceiling, a pinned skill's tool limit and the action policy for calling agents, which still take it away; the console's Skills list says when one of these turns When needed off (`TestAWhenNeededSkillGrantsUseSkill`, `agent-skills.dom.test.tsx`). Loading skills does not change a turn's native tools: a turn whose models search natively keeps that search and loads no person's own skill (`loadingPerson`, `TestNativeWebSearchReplacesTheWebSearchToolOnlyWhereAllowedAndSupported`, `TestANativeSearchTurnLoadsNoPersonsOwnSkill`). The host checks the name against the caller's pinned spec, resolves the exact revision, and starts the built-in `skill-runner` through `pkg/call`, so depth, fan-out and lease hold; only the host pins the skill on the child, which narrows its tools, and a root run's skills stay those its person named. The child's place is its caller's, so its reads of the caller's repository are its own, and its findings come back in the review report's shape with `found_by: skill-runner#<skill>`. With `*`, a run a person asked for also loads that person's own published personal skills where they alone read the conversation (`aloneWith`), and marks itself and the child private first; the chain's skill of the same name always wins and a listed name loads only from the chain; a called run acts for nobody and loads none, and no run loads another person's (`TestAPersonsOwnSkillLoadsOnlyWhereTheyAloneRead`, `TestAPersonsOwnSkillCannotShadowAWorkspaceSkill`). A run told a person's own skill or memory is left out of memory, replay, evals and routing as one that read private context is (`privateRun`, `TestARunToldAPersonalSkillIsNotFiledForRouting`). Nothing else starts `skill-runner`. code-reviewer has `use_skill` and loads nothing until a workspace lists skills for it (`TestALoadedSkillRunsAsSkillRunnerWithThatSkillAlone`, `TestOnlyALoadableSkillThePersonMayReadLoads`, `TestALoadIsHeldToTheCallLimitsAndIsTheOnlyWayToSkillRunner`, `TestALoadedSkillReadsItsCallersRepositoryAsItsOwn`, scripted model on memory; not yet checked in a live run). A workspace adds `skill-runner` from Built-in; the console picks the list from the workspace's and the agent's project libraries under Skills and Knowledge in the agent's settings, saved with its next revision (`apps/console/src/AgentReviewSettings.tsx`, `agent-review-settings.dom.test.tsx`)
 - `get_context` in a console session: the conversation's own recent turns
   - Built: a session started in the console came from no other place, so `get_context` answers with its newest turns (at most 40, each clipped to 2,000 characters and 12,000 in all, oldest dropped first) as the person the run acts for reads them (`Seer.Turns`, `ShowTurns`), one JSON object a line so a message cannot forge another turn, without the asking run; a run acting for no one (a bot, whatever user it names, or a called run), or for someone who may not read the session, reads nothing. The entry agent, which carries only its own transcript, reads what another agent said in its session this way (`internal/platform/context.go`, `TestAConsoleConversationsContextIsItsOwnRecentTurns`, `TestTheEntryAgentReadsWhatItWasNotSentWithGetContext`, `TestAConsoleTurnCannotForgeAnother`, `TestABotsRunReadsNothingOfAConsoleSession`, scripted model on memory; not yet checked in a live run)
 - Skill suggestions from a message's words (`suggest_skills`, a person's opt-in)
@@ -1932,7 +1932,7 @@ routes too long for a table column. Each is followed by its state.
   - Built. A run reads its own conversation's artifacts, and those of shared conversations in its project that the person it acts for reads by their own roles; private conversations and other projects answer as a missing artifact does. `edits` replaces text in the version a publish follows, all or none. `PublishAfter` checks the latest version in the write, tested with 16 processes under the race detector. Tested with scripted tool calls (`artifact_tools_test.go`). The agent setup page does not list the two read tools; a spec or the API grants them. A project is not a publish target
 - Native web search: a model's provider runs `web_search` itself (Anthropic's web search tool) when its model block or workspace provider allows it in `native_tools` ([spec.md](../reference/spec.md#native-tools)), the Humagen SDK's catalog lists it for every model of the turn, and no gate could hold the call (`internal/platform/native_tools.go`)
   - Built, off by default. Scripted turns and request tests cover Anthropic `web_search_20250305` with `max_uses` 5. Google, OpenAI and Groq use Humagen's tool. Gemini 3 needs `includeServerSideToolInvocations` and round trips for `toolCall` and `toolResponse` alongside function tools. `GET /api/v1/model-providers/{name}/native-tools` reports what a model has, allows and runs. Live model testing and citation display are pending.
-- Web search and fetch: the `web_search` and `web_fetch` tools read the public web from the server (`pkg/webtools`), with no key. The entry agent holds both, so a new workspace answers from the web on its first message; it sends research that needs many pages to a researcher when the workspace has one (`TestTheEntryAgentSearchesTheWebItself`)
+- Web search and fetch: the `web_search` and `web_fetch` tools read the public web from the server (`pkg/webtools`), with no key. The entry agent holds both, so a workspace answers from the web once it has its coordinator; it sends research that needs many pages to a researcher when the workspace has one (`TestTheEntryAgentSearchesTheWebItself`)
   - Built. Internal addresses are refused when the connection is dialled; unit tested with local servers, and checked once against the real search and a real page (`HUMAGEN_WEB_LIVE=1`). Not yet checked in a live agent run. The search has one backend, DuckDuckGo, which may refuse automated clients: a passing refusal is tried 3 times in 20 seconds, the second time at its lite page, and then fails with an error that tells the agent the service is busy. The retry is tested with local servers; whether the lite page answers while the first page refuses was not seen. PDFs are not read
 - Native deliverable production and exact revisions
   - Built. `file_write` native JSON produces editable DOCX/PPTX/XLSX and actual PDF in the existing bounded sandbox; publication retains immutable versions. `file_read` reads an exact artifact version only in the authoritative run's conversation. The workbench exports that immutable native model to PDF through a read-confined route; PDF refuses unsupported Windows-1252 characters and overfull slides. Office outputs independently opened, edited and re-saved; PDF independently parsed in tests
@@ -1944,8 +1944,8 @@ routes too long for a table column. Each is followed by its state.
   - Built. Tested through the API (`TestStoragePageFlows`), as rendered markup (`storage.test.tsx`), and by clicking through it in happy-dom (`storage.dom.test.tsx`). Not checked in a real browser
 - Downloads: tenant and right checked on every request, always an attachment unless an inert type is asked for inline, never HTML or SVG inline
   - Built, tested
-- Built-in agents: `humagen-writer` writes a document and publishes it. Provided by the platform, not editable, present only when the server is given `-builtin-provider` and `-builtin-model`
-  - Built, one of seven (the analyst, builder and four review agents are below). The document, analyst and builder handles use `humagen-*`; compatibility definitions preserve old keys and pinned revisions, tested across restart in memory and Postgres. The server refuses a save, and the console's agent page opens it read only with a note saying why; its memory can still be changed, and it can still be the workspace default. Tested in happy-dom (`agents.dom.test.tsx`). Not run against a real model here: no provider key was available
+- Built-in agents: `writer` writes a document and publishes it. A workspace adds it, and may change it, as any other built-in agent
+  - Built, tested with scripted models. Not run against a real model here: no provider key was available
 - Called agents are runs: an agent that tags another starts a run with its own id, events and record, in the caller's conversation and sandbox
   - Built, on orchestration's `WithDelegator` hook
 - Run ids are the runtime's, derived from the workspace and the tag id together, so two workspaces offering one trigger id get two runs. Every index, route, ledger entry and grant uses the id the runtime returns
@@ -1958,11 +1958,11 @@ routes too long for a table column. Each is followed by its state.
   - Built. With `Concurrency` 4 by default, three runs may wait at once and a fourth is told no
 - Publishing that waits for approval
   - Built: list `publish_artifact` in an agent's `approvals`. Nothing is stored until a person approves, a denial publishes nothing, and an approver who edits the arguments publishes what they approved. Tested with scripted models
-- One built-in code agent, `humagen-coder`, writes, tests and reviews code. In a run that is a review, or that a review called, the host offers it none of its tools that write (`shell`, `file_write`, `publish_artifact`, `github_open_draft_pull_request`, `github_push_pr_branch`); a reply that becomes a review part way is held so from its next attempt. A workspace that had `code-reviewer`, which led reviews before, keeps it with its own read-only tools; no install adds it (`formerSpecs`)
-  - Built, tested (`review_reads_internal_test.go`, `TestAutomaticReviewWaitsForTheCorePack`, `TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents`). Not run against a real model here
-- Built-in review: type `@humagen-coder review PR #12` in an ordinary conversation, with repository context or a supplied diff. `humagen-coder` checks correctness and delegates through its spawn allowlist and the existing call path to `security-reviewer`, `architect-reviewer` and `qa-reviewer` as needed, then merges findings into one verdict. All four have file and GitHub read tools. `humagen-coder` also has `web_search` and `web_fetch` for public facts, and `start_review`, which turns its reply on a pull request into a review; the entry agent has `start_review` too and asks `humagen-coder` for the findings ([GitHub](../reference/github.md#a-reply-that-becomes-a-review)); specialists cannot spawn. They use the configured builtin provider and model, and platform-owned definitions are revised on drift
+- One built-in code agent, `coder`, writes, tests and reviews code. In a run that is a review, or that a review called, the host offers it none of its tools that write (`shell`, `file_write`, `publish_artifact`, `github_open_draft_pull_request`, `github_push_pr_branch`); a reply that becomes a review part way is held so from its next attempt. A workspace that had `code-reviewer`, which led reviews before, keeps it with its own read-only tools; no install adds it (`formerSpecs`)
+  - Built, tested (`review_reads_internal_test.go`, `TestAutomaticReviewWaitsForItsReviewer`, `TestAWorkspaceWithTheOldReviewPackKeepsJustItsAgents`). Not run against a real model here
+- Built-in review: type `@coder review PR #12` in an ordinary conversation, with repository context or a supplied diff. `coder` checks correctness and delegates through its spawn allowlist and the existing call path to `security-reviewer`, `architect-reviewer` and `qa-reviewer` as needed, then merges findings into one verdict. All four have file and GitHub read tools. `coder` also has `web_search` and `web_fetch` for public facts, and `start_review`, which turns its reply on a pull request into a review; the entry agent has `start_review` too and asks `coder` for the findings ([GitHub](../reference/github.md#a-reply-that-becomes-a-review)); specialists cannot spawn. They use the configured builtin provider and model, and platform-owned definitions are revised on drift
   - Built. `TestBuiltinNamesAndReviewGrants` checks every name, the grants, spawn edges, wire validation and specialist call admission; `TestBuiltinReviewGrantsFollowThePlatform` checks grant restoration and idempotence. Not run against a real model here
-- Built-in agents, when the server is given `-builtin-provider` and `-builtin-model`: `humagen-writer` (documents), `humagen-analyst` (`runs_summary`, `list_alerts`, and files for reports) and `humagen-builder` (`list_agents`, `read_agent`, `save_agent`). Every save waits for a manager or an admin; only the builder may save, and it may grant only file tools and `ask_person`. Package agents can be customized and reset like other agent revisions. The console offers them as starters on a new conversation, from Monitor and from Agents
+- `analyst` reads the workspace's record (`runs_summary`, `list_alerts`, and files for reports). The entry agent builds agents (`list_agents`, `read_agent`, `save_agent`); every save waits for a manager or an admin. Built-in agents can be customized and reset like other agent revisions. The console offers starters for those the workspace has on a new conversation, from Monitor and from Agents
   - Built, tested with the offline provider (`TestBuiltinAnalystAndBuilder`, `TestRunsSummaryTool`, `TestSaveAgentTool`, `TestAgentPackageUpgradeCustomizeReset`, `TestPackageAgentsCanBeCustomizedAndReset`). Not run against a real model here
 - Parking a run on a person: approvals of tool calls, choices and replies (`ask_person`), on orchestration v0.11.0 with the run queue as waker, Humagen's roles, and a question deadline. See [People in the loop](#people-in-the-loop)
   - Built. Answer recording and inbox settlement are serialized so resumed or terminal events cannot drop surface attribution. Tested under the race detector with scripted models: each kind, who may answer, a requester refused, two answers at once, expiry, stop while parked, a called run's question, usage counted once, tenant isolation. Not run against a real model here: no model key was available
@@ -2029,7 +2029,7 @@ routes too long for a table column. Each is followed by its state.
   - Built: encrypted actor-bound OAuth with PKCE, public discovery, DCR or issuer-bound registered clients, rotating refresh leases and exact API audiences. Native Drive/Slack/BigQuery consent remains separate from MCP. Connections projects actual scopes, visible configured uses and persisted access observations. Confirmed credential rejection requires reconnect and raises owner attention. Offline boundary/race/DOM tests cover these paths; live provider consent remains unverified. See [Connections](../reference/connections.md).
 - Schedule delivery: where a scheduled run's answer goes, set as `deliver` on the schedule and pinned on each run it raises
   - Built for `deliver: inbox` and `deliver: project`. Inbox: a completed run's answer is sent to the schedule's creator as a result only they see, from the clock or a person's run now (`TestAScheduledAnswerReachesItsCreator`). Project: see the recaps row. An answer of NONE sends nothing. A run now that acted for the person who pressed it, and whose answer may hold what their own credentials reached, is delivered to them alone, never posted, held for the owners or sent to someone else who created the schedule (`TestAScheduledAnswerThatMayHoldAPersonsCredentialIsTheirsAlone`). Slack, email or another system: not built, needs connections
-- Scheduled agents in projects (recaps): a schedule with `deliver: project` posts each answer in its project as an announcement from the agent, the first line its subject and the run linked; `agent_posts` (`publish` or `review`, review by default at the workspace and in company projects) holds it instead as a draft addressed to the project's owners, who publish it (posted from the agent, recording who approved it) or discard it. `project_changes(days, section)` reads the run's own project and the projects below it (the work open now first, then runs by agent and project, threads started and settled, announcements, files published, notes kept, schedules created or changed, the projects' own record changes; 50 rows a section, 32 KB in all), and `runs_summary(project)` counts a subtree; both are granted to `humagen-analyst`. File-managed schedules (`projects[].schedules`, `agent_posts`), the project's Schedules tab and Add Weekly Recap
+- Scheduled agents in projects (recaps): a schedule with `deliver: project` posts each answer in its project as an announcement from the agent, the first line its subject and the run linked; `agent_posts` (`publish` or `review`, review by default at the workspace and in company projects) holds it instead as a draft addressed to the project's owners, who publish it (posted from the agent, recording who approved it) or discard it. `project_changes(days, section)` reads the run's own project and the projects below it (the work open now first, then runs by agent and project, threads started and settled, announcements, files published, notes kept, schedules created or changed, the projects' own record changes; 50 rows a section, 32 KB in all), and `runs_summary(project)` counts a subtree; both are granted to `analyst`. File-managed schedules (`projects[].schedules`, `agent_posts`), the project's Schedules tab and Add Weekly Recap
   Omit the optional `section` for a full recap. Pass `open_work` to read
   only current assignments and outstanding next actions, regardless of age.
   Other sections are `runs`, `threads`, `announcements`, `files`, `notes`,
@@ -2149,52 +2149,63 @@ routes too long for a table column. Each is followed by its state.
 - Built-in `manager` role: everything an operator has, and writing agents (their call policies among them) and knowledge. Granted by `-manager-group` (`humagen-managers`); mock persona `mock-manager`
   - Built, tested
 
-### Platform agent packages
+### Built-in agents
 
-The platform ships its agents as versioned packages. `humagen/entry` (the entry
-agent, `humagen`) and `humagen/system` (the approval agent, `approver`) are in
-every workspace. The rest wait in the agent store as one package, `humagen/core`
-(Core: the writer, the analyst, the code agent `humagen-coder` and the three
-review specialists it calls, and the skill runner), which a workspace installs from Get Started or the
-Store. Core took in `humagen/review` and `humagen/code`: their names still
-install it, and are refused on a removal, which would retire more than they
-held. A workspace with agents from either keeps those, moved to Core, and is
-offered the rest rather than given them. A package's version is a
-SHA-256 hash of its specifications, including prompts and configured models.
-Only a latest revision written by `platform` receives automatic upgrades.
-Workspace edits retain the package version they were based on and are never
-overwritten by `EnsureBuiltins`, which adds the entry and approval agents and
-only keeps the store's installed agents current: it never adds or restores one.
+The platform ships ten agents in one package, `built-in`, and a new workspace
+has none of them. Each has a part (`internal/platform/builtin.go`):
+
+| Part | Agents | In Get Started |
+|---|---|---|
+| Coordinator | `humagen`, the entry agent | What Set Up Coordinator adds |
+| Recommended | `approver`, `housekeeper` | Ticked |
+| Optional | `writer`, `analyst`, `coder`, `security-reviewer`, `architect-reviewer`, `qa-reviewer`, `skill-runner` | Not ticked |
+
+A workspace may use none of them: an agent of its own answers when nobody is
+named and no default is set. `preinstall_builtins` in the System document
+starts every workspace with the coordinator and the recommended ones instead.
+The coordinator adds the others with `add_builtin_agent`, which waits for a
+manager or an admin.
+
+A package's version is a SHA-256 hash of its specifications, including prompts
+and configured models. Only a latest revision written by `platform` receives
+automatic upgrades. Workspace edits retain the package version they were based
+on and are never overwritten by `EnsureBuiltins`, which keeps the agents a
+workspace has current and restores none that was removed.
 `GET /api/v1/agents`, which every console page reads as it opens, runs it at most
 once a minute per workspace (`BuiltinsRecheck`), and again on the next read
-after any write to the workspace's agents through the same process. A
-built-in removed by another process comes back within that minute.
+after any write to the workspace's agents through the same process.
 
-Whether a package is installed is read from the workspace's agents, never
-stored: it is installed while any of its agents is there, not retired.
-`GET /api/v1/store/packages` (`agents:read`) lists each package with its version,
-its agents, `installed` and the `missing` agents. Each agent says what
-installing grants it, read from the spec the package ships and never stored
-beside it: its `provider`, `model` and `fallbacks`, its `tools`, the agents
-it may call (`access.spawn`), and the `connectors` and `tool_servers` those
-tools need. The console shows them on the package's card, above Install.
-`POST /api/v1/store/packages/{name}/install` (`agents:write`) adds the missing
-agents as platform revisions at the current version, with their old handles; a
-retired name is revived, so its versions continue and pinned revisions stay
-valid, and installing again restores an agent someone retired. It is refused
-with 409, before anything is added, while one of the workspace's own agents
-holds a package name. `DELETE /api/v1/store/packages/{name}` (`agents:write`)
-retires the package's agents and their old handles; history and pinned
-revisions stay readable. An agent changed in the workspace is retired only with
-`force=true`, and without it the removal is refused with 409 naming it. Both
-are audited (`agent.package.install`, `agent.package.remove`). The three
-operations are system tools too (`list_store_packages`,
-`install_store_package`, `remove_store_package`), offered over MCP and
-declared in the tool registry. A run of a store
-agent that is not installed is refused saying which package to install, and so
-are a mention of one in a message and a call to one with the `agent` tool; a
+Whether an agent is installed is read from the workspace's agents, never
+stored. `GET /api/v1/store/packages` (`agents:read`) lists the package with its
+version, `installed` (any of its agents is there), the `missing` agents, and
+for each agent its `part`, whether it is `installed`, `customized` or `taken`
+(an agent or a person has its name), and a `model_issue` when no configured
+model can run it. Each also says what adding it grants, read from the spec and
+never stored beside it: its `provider`, `model` and `fallbacks`, its `tools`,
+the agents it may call (`access.spawn`), and the `connectors` and
+`tool_servers` those tools need. The console lists all of them on Built-in,
+under Agents (`BuiltinAgents.tsx`).
+
+`POST /api/v1/store/packages/built-in/install` (`agents:write`) adds the agents
+that `agent` names, once for each, or every missing one when it names none.
+An agent that calls others brings those, as `coder` does its reviewers. They
+are added as platform revisions at the current version. A retired name is
+revived, so its versions continue and pinned revisions stay valid. Naming one
+whose name is taken, or that no configured model can run, is refused with 409
+before anything is added. `DELETE` on the package retires the agents named, or
+all of them; history and pinned revisions stay readable. An agent changed in
+the workspace is retired only with `force=true`, and without it the removal is
+refused with 409 naming it. Both are audited (`agent.package.install`,
+`agent.package.remove`). The three operations are system tools too
+(`list_store_packages`, `install_store_package`, `remove_store_package`),
+offered over MCP and declared in the tool registry. The paths, the tools and
+the audit actions keep the names they had when this was a store of several
+packages, and the former names `core`, `review` and `code` still install.
+
+A run of a built-in agent the workspace has not added is refused saying so, and
+so are a mention of one in a message and a call to one with the `agent` tool; a
 schedule's refusal raises an alert; automatic pull request review skips with a
-log line naming the Core pack. The console lists the store under Agents.
+log line naming the agent.
 
 Revision and directory JSON expose `package: {name, version, latest}`,
 `customized` and `update_available`. Package provenance is stored in SDK
@@ -2217,10 +2228,16 @@ Evidence: `TestAgentPackageUpgradeCustomizeReset`,
 
 ### Built-in agent handles
 
-Every workspace's directory offers `humagen` (which took over from
-`humagen-builder`) and `approver`; installing Core adds `humagen-writer`,
-`humagen-analyst`, `humagen-coder`, `security-reviewer`, `architect-reviewer`,
-`qa-reviewer` and `skill-runner`.
+Three agents had the brand in their names: `humagen-writer`, `humagen-analyst`
+and `humagen-coder` are now `writer`, `analyst` and `coder`. A workspace that
+has one keeps it under the former name until
+`humagenctl migrate builtin-names -apply` moves it with its settings
+(`internal/platform/builtin_rename.go`; [upgrading](../guides/upgrading.md)).
+From then on the former name is a hidden handle of the same agent, so what
+still names it goes on working: past conversations, pinned revisions and links.
+A run under it reads the agent's memory, call policy and settings under the new
+name. Tested on memory and Postgres (`TestBuiltinRename*`,
+`TestMigrateBuiltinNames`).
 Compatibility definitions keep old registry keys and pinned revisions usable;
 existing schedules, client defaults and allow-lists continue addressing those
 keys without new grants. `TestBuiltinCompatibilitySurvivesRestart` covers the

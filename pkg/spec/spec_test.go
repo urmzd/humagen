@@ -118,7 +118,7 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 	if w.Instructions == nil || len(w.Projects) != 3 || !w.ReleaseNotes || w.Retention() != 180*24*time.Hour {
 		t.Fatalf("workspace = %+v", w)
 	}
-	if w.TriageAgent == nil || *w.TriageAgent != "humagen-analyst" {
+	if w.TriageAgent == nil || *w.TriageAgent != "analyst" {
 		t.Fatalf("the example's triage agent = %v", w.TriageAgent)
 	}
 	if s := w.Suggestions; s == nil || !s.On() || s.Enabled == nil || len(s.Off) != 0 {

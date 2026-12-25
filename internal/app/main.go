@@ -101,9 +101,10 @@ const usage = `usage: humagenctl start [-f PATH] [flags]     run the platform he
        humagenctl token [--server URL]       print its token, for a program that calls the API itself
        humagenctl api [METHOD] PATH [--data JSON]  send one request to the API
        humagenctl create github|slack [flags] connect a surface through the API
-       humagenctl store list|install|remove  use the agent store through the API
+       humagenctl builtin list|install|remove [AGENT...]  see, add and remove the built-in agents through the API
        humagenctl import sessions|skills|agents  bring sessions, skills and agents from other assistants in, through the API
        humagenctl migrate sessions [-apply]  file past work into sessions; a dry run unless -apply
+       humagenctl migrate builtin-names [-apply]  rename humagen-writer, humagen-analyst and humagen-coder to writer, analyst and coder; a dry run unless -apply
        humagenctl migrate working-blobs -tenant NAME [storage flags] [-apply]  reclaim unreferenced Drive content offline
        humagenctl migrate journal [-apply]   rewrite each journaled request to the request as it was asked; a dry run unless -apply
        humagenctl migrate ownership-inventory -tenant NAME  count legacy sign-in references in a restored Postgres database
@@ -185,8 +186,9 @@ func run(o Options, args []string) error {
 		return apiCmd(args[1:], os.Stdin, os.Stdout)
 	case "create":
 		return createCmd(args[1:], os.Stdout)
-	case "store":
-		return storeCmd(args[1:], os.Stdout)
+	case "builtin", "store":
+		// store is what scripts written before builtin call it.
+		return builtinCmd(args[1:], os.Stdout)
 	case "import":
 		return importCmd(args[1:], os.Stdout)
 	case "slack":
@@ -279,6 +281,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	publicURL := fs.String("public-url", or(strings.TrimSpace(os.Getenv(publicURLEnv)), "http://localhost:8080"), "where browsers reach this server. The default is $"+publicURLEnv+" when that is set")
 	webDir := fs.String("web", d.web, "directory of a built web console to serve")
 	entryAgent := fs.String("entry-agent", "humagen", "the workspace's entry agent, which owns each root session that names nobody")
+	preinstallBuiltins := fs.Bool("preinstall-builtins", false, "start every workspace with the coordinator and the recommended built-in agents. Off, a workspace starts with none and the person setting it up chooses")
 	maxDepth := fs.Int("max-depth", 4, "deepest an agent-to-agent call may land")
 	maxFanOut := fs.Int("max-fan-out", 16, "most calls one run may make")
 	seed := fs.Bool("seed", d.seed, "create the alert rule a new workspace starts with, on any run that fails")
@@ -667,6 +670,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		// administrators add in the console.
 		ConfiguredModelsOnly: true,
 		ShipBuiltins:         true,
+		PreinstallBuiltins:   *preinstallBuiltins,
 		ModelKinds:           modelKinds,
 		DeclaredKinds:        declaredKinds(models),
 

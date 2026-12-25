@@ -169,8 +169,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 export type SetupStep =
   | "name"
   | "provider"
-  | "session"
   | "agents"
+  | "session"
   | "spend"
   | "notifications"
   | "integrations"
@@ -178,8 +178,8 @@ export type SetupStep =
 export const SETUP_STEPS: SetupStep[] = [
   "name",
   "provider",
-  "session",
   "agents",
+  "session",
   "spend",
   "notifications",
   "integrations",
@@ -368,7 +368,7 @@ export type Route =
   /** The handoffs between agents, or one agent's (`agent`), opened from that agent's page. */
   | { page: "agent-network"; handoff?: string; agent?: string }
   /** Agents › Store: the catalog of packages, or one package's page by its name (`humagen/core`). */
-  | { page: "agent-store"; package?: string }
+  | { page: "agent-store" }
   | { page: "agent-control"; agent?: string }
   | { page: "action-policy"; scope?: "workspace" | "agent" | "project" | "personal"; name?: string }
   | {
@@ -712,8 +712,7 @@ export function href(r: Route): string {
         ? `/agent-network/handoffs/${enc(r.handoff)}`
         : `/agent-network${r.agent ? `?agent=${enc(r.agent)}` : ""}`;
     case "agent-store":
-      // A package's name has a slash of its own, kept as one in the path.
-      return r.package ? `/agent-store/${r.package.split("/").map(enc).join("/")}` : "/agent-store";
+      return "/agent-store";
     case "agent-control":
       return r.agent ? `/agents/${enc(r.agent)}/control` : "/agent-controls";
     case "agent-setup":
@@ -1178,10 +1177,9 @@ function read(pathname: string, search: string): Route {
       return a === "handoffs" && b
         ? { page: "agent-network", handoff: b }
         : { page: "agent-network", agent: queryText(q, "agent", 200) || undefined };
-    case "agent-store": {
-      const name = parts.slice(1).join("/");
-      return { page: "agent-store", package: name && name.length <= 200 ? name : undefined };
-    }
+    // A package had a page of its own here once: its links open the list.
+    case "agent-store":
+      return { page: "agent-store" };
     case "agent-controls":
       return { page: "agent-control" };
     case "agent-models":

@@ -96,6 +96,7 @@ project_changes | runs | other | idempotent,parallel,read-only | policy
 run/list_agents (list_agents) | runs | read_context | idempotent,parallel,read-only | policy
 read_agent | runs | read_context | idempotent,parallel,read-only | policy
 save_agent | runs | write_files |  | policy
+add_builtin_agent | runs | other |  | always role:admin,role:manager self=true expires=0s
 pause_agent | runs | other |  | always role:admin,role:manager self=true expires=0s
 retire_agent | runs | other |  | always role:admin,role:manager self=true expires=0s
 write_eval_suite | runs | other |  | always role:admin,role:manager self=true expires=0s

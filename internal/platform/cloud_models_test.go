@@ -112,7 +112,7 @@ func TestAKeyStaysWithTheHostItWasGivenFor(t *testing.T) {
 // With only a server of its own, a workspace's shipped agents run on the
 // model named for it. A chain someone edited stays as they left it.
 func TestShippedAgentsRunOnTheModelNamedForAServer(t *testing.T) {
-	p, _ := configured(t, Config{ShipBuiltins: true})
+	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	if got := p.Readiness(t.Context(), "acme"); got.Cause != ReadyNoProvider {
 		t.Fatalf("readiness = %+v", got)
 	}

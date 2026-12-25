@@ -12,7 +12,7 @@ import (
 
 func TestMePersonalProjectAddressIsDirectlyUsableForChat(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
-		f := newFixtureWith(t, platform.Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Backends: platform.Backends{State: open(t)}})
+		f := newFixtureWith(t, platform.Config{PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline", Backends: platform.Backends{State: open(t)}})
 		ana := f.person(t, "acme", "ana", "Ana", "humagen-admins")
 		want(t, f, ana, "GET", "/api/agents", "", http.StatusOK)
 		want(t, f, ana, "POST", "/api/store/packages/core/install", "", http.StatusOK)
@@ -20,7 +20,7 @@ func TestMePersonalProjectAddressIsDirectlyUsableForChat(t *testing.T) {
 		address := self["personal_project"].(string)
 		// Use exactly what /me hands the composer, without repairing its value.
 		want(t, f, ana, "GET", "/api/projects/"+address+"/agents", "", http.StatusOK)
-		started := want(t, f, ana, "POST", "/api/threads", fmt.Sprintf(`{"project":%q,"visibility":"private","text":"@humagen-analyst Reply with PERSONAL_CHAT_VALIDATED"}`, address), http.StatusCreated)
+		started := want(t, f, ana, "POST", "/api/threads", fmt.Sprintf(`{"project":%q,"visibility":"private","text":"@analyst Reply with PERSONAL_CHAT_VALIDATED"}`, address), http.StatusCreated)
 		thread := started["thread"].(map[string]any)
 		if thread["project"] != address || thread["visibility"] != "private" {
 			t.Fatalf("personal chat placement = %v", thread)

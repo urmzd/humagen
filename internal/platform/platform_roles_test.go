@@ -12,7 +12,7 @@ import (
 // and an agent the workspace made is its own.
 func TestEachAgentIsMarkedWithItsJob(t *testing.T) {
 	ctx := t.Context()
-	p, err := platform.New(platform.Config{Workspace: t.TempDir(), TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
+	p, err := platform.New(platform.Config{Workspace: t.TempDir(), PreinstallBuiltins: true, TestBuiltinProvider: "offline", TestBuiltinModel: "offline"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,7 +20,7 @@ func TestEachAgentIsMarkedWithItsJob(t *testing.T) {
 	if err := p.EnsureBuiltins(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	install(t, p, tenant, "humagen/core")
+	install(t, p, tenant, platform.BuiltinPackage)
 	if _, err := p.Agents.Create(ctx, tenant, wire.AgentSpec{Name: "biller", Provider: "offline", Model: "offline", SystemPrompt: "Bills."}, "ada"); err != nil {
 		t.Fatal(err)
 	}

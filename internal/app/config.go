@@ -332,6 +332,9 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 	set("max-fan-out", strconv.Itoa(sp.Execution.MaxFanOut))
 	set("schedule-catch-up", sp.Execution.ScheduleCatchUp)
 	set("entry-agent", sp.Branding.EntryAgent)
+	if sp.PreinstallBuiltins {
+		set("preinstall-builtins", "true")
+	}
 	set("room-coalesce-above", strconv.Itoa(sp.Rooms.CoalesceAbove))
 	set("room-tail-interval", sp.Rooms.TailInterval)
 	set("room-max-runs-per-minute", strconv.Itoa(sp.Rooms.MaxRunsPerMinute))
@@ -547,6 +550,17 @@ func retiredNameSkipped(log *slog.Logger, tenant, name, where string) {
 	}
 	log.Error("the platform file names an agent that was retired; it stays retired and this start goes on without it, so give it another name in the file",
 		"platform", tenant, "agent", wire.NormalizeName(name), "at", where)
+}
+
+// notInstalledSkipped says that the platform file names a built-in agent the
+// workspace does not have. The file may name it before someone installs it,
+// so the start goes on.
+func notInstalledSkipped(log *slog.Logger, tenant, why, where string) {
+	if log == nil {
+		log = slog.Default()
+	}
+	log.Warn("the platform file names a built-in agent this workspace does not have; it answers once it is added from Built-in (humagenctl builtin install)",
+		"platform", tenant, "why", why, "at", where)
 }
 
 // applyPlatforms makes the platform what the Platform documents declare: the
@@ -846,6 +860,11 @@ func applyHomes(ctx context.Context, p *platform.Platform, doc spec.Platform, lo
 				// start already said so, or says so here.
 				if p.AgentRetired(tenant, n) {
 					retiredNameSkipped(log, tenant, n, l.path)
+					continue
+				}
+				// Nor does a built-in agent nobody installed yet.
+				if why := p.NotInstalled(ctx, tenant, n); why != "" {
+					notInstalledSkipped(log, tenant, why, l.path)
 					continue
 				}
 				return fmt.Errorf("platform %q: %s: there is no agent called %q", tenant, l.path, n)
