@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.340.0 -->
+## 0.340.0 (2026-12-25)
+
+### Breaking
+
+- Slack edits and deletes, a project for each channel and repository, and a simpler session header (#1026) ([f475c24](https://github.com/urmzd/humagen/commit/f475c24a61abf6175784efcc163116751ed880cc))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.339.0...v0.340.0)
+
+
 <!-- sr:release 0.339.0 -->
 ## 0.339.0 (2026-12-25)
 
