@@ -1,6 +1,6 @@
 import { type Copy, defaultCopy } from "@humagen/components";
 import { type FileChange, type Task, turnChanges } from "@humagen/core";
-import { OpenMark } from "@humagen/renderweb";
+import { FileThumb, fileExcerpt, isCode, OpenMark } from "@humagen/renderweb";
 import { type MouseEvent, type ReactNode, useContext, useMemo, useState } from "react";
 import { Expand } from "./ExpandButton";
 import { FileLinkContext } from "./WorkSteps";
@@ -109,6 +109,7 @@ export function TurnChanges({
   };
   const line = (f: FileChange, listed = false) => {
     const { name, dir } = split(f.path);
+    const excerpt = listed ? "" : fileExcerpt(f.text, { title: name });
     const href = links.href(f.path);
     const row = (
       <>
@@ -123,6 +124,38 @@ export function TurnChanges({
     );
     // Under the line with an eye, its counts stand below that line's own.
     const rowClass = `${listed ? "pr-8.5 pl-3" : "px-3"} flex min-h-9 min-w-0 items-center gap-2 rounded-aui text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent`;
+    // One file alone shows its first lines too, and the whole box opens it.
+    if (excerpt) {
+      const box = (
+        <>
+          <span className="flex min-h-9 min-w-0 items-center gap-2 px-3 text-aui-sm">{row}</span>
+          {/* Under the name: past the box's edge, the file's mark and the gap after it. */}
+          <FileThumb
+            text={excerpt}
+            code={isCode({ title: name })}
+            edge="pr-3 pl-[35px]"
+            className="-mt-2 h-20"
+          />
+        </>
+      );
+      const boxClass =
+        "block overflow-hidden rounded-aui hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent";
+      return href ? (
+        <a
+          href={href}
+          onClick={go(f.path)}
+          title={f.path}
+          className={boxClass}
+          data-testid="turn-change"
+        >
+          {box}
+        </a>
+      ) : (
+        <span title={f.path} className={boxClass} data-testid="turn-change">
+          {box}
+        </span>
+      );
+    }
     return href ? (
       <a
         href={href}

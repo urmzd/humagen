@@ -1,8 +1,10 @@
 import { type ArtifactKind, type ArtifactPhase, formatBytes } from "@humagen/core";
 import type { FileProps } from "@humagen/primitives";
 import { type CSSProperties, useContext, useId } from "react";
+import { fileExcerpt, isCode } from "./excerpt";
 import { DownloadIcon, EyeIcon } from "./icons";
 import { ArtifactOpenContext } from "./meta";
+import { FileThumb } from "./thumb";
 
 type Mark =
   | { k: "line"; x1: number; y1: number; x2: number; y2: number; flat?: boolean }
@@ -206,7 +208,7 @@ const iconTone: Record<ArtifactPhase, string> = {
   denied: "text-aui-muted",
 };
 
-/** The File primitive: one compact row per file, with Open (preview) and Download once ready. */
+/** The File primitive: what the file looks like once it is ready, over one row with Open and Download. */
 export function FileTile(props: FileProps) {
   const { title, kind, phase, sizeBytes, version, url, downloadUrl, description, error } = props;
   const open = useContext(ArtifactOpenContext);
@@ -218,6 +220,10 @@ export function FileTile(props: FileProps) {
     version && version > 1 ? `v${version}` : null,
   ].filter(Boolean);
   const canOpen = ready && (open || url);
+  const picture = ready && kind === "image" ? (props.thumbnailUrl ?? url) : undefined;
+  const words = ready
+    ? fileExcerpt(props.previewText, { title, mime: props.mimeType, kind }) || undefined
+    : undefined;
   const action =
     "inline-flex h-7 pointer-coarse:h-11 items-center gap-1 rounded-aui-sm px-2 text-aui-xs text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent";
 
@@ -226,72 +232,88 @@ export function FileTile(props: FileProps) {
       data-aui="file"
       data-phase={phase}
       aria-busy={busy || undefined}
-      className="group flex min-w-0 items-center gap-2.5 rounded-aui border border-aui-border px-2.5 py-1.5"
+      className="group min-w-0 overflow-hidden rounded-aui border border-aui-border"
     >
-      <span
-        className={`flex size-8 shrink-0 items-center justify-center rounded-aui-sm bg-aui-subtle/60 ${iconTone[phase]}`}
-      >
-        <ArtifactIcon kind={kind} phase={phase} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        {canOpen && open ? (
-          <button
-            type="button"
-            onClick={() => open(props)}
-            className="min-h-6 pointer-coarse:min-h-11 truncate text-left font-medium text-aui-fg text-aui-sm hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
-          >
-            {title}
-          </button>
-        ) : (
-          <span
-            className={`truncate font-medium text-aui-sm ${phase === "denied" ? "text-aui-muted line-through" : "text-aui-fg"}`}
-          >
-            {title}
-          </span>
-        )}
-        <span className="flex min-w-0 items-center gap-1.5 text-aui-2xs text-aui-muted">
-          <span className={`shrink-0 tabular-nums ${busy ? "aui-shimmer" : ""}`}>
-            {meta.join(" ")}
-          </span>
-          {(error || description) && (
-            <span
-              className={`truncate ${error ? "text-aui-bad" : ""}`}
-              title={error ?? description}
+      {(picture || words) && (
+        <FileThumb
+          src={picture}
+          text={words}
+          code={isCode({ title, kind })}
+          whole
+          className={`border-aui-border border-b ${picture ? "h-56" : "h-28"}`}
+        />
+      )}
+      <div className="flex min-w-0 items-center gap-2.5 px-2.5 py-1.5">
+        <span
+          className={`flex size-8 shrink-0 items-center justify-center rounded-aui-sm bg-aui-subtle/60 ${iconTone[phase]}`}
+        >
+          <ArtifactIcon kind={kind} phase={phase} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          {canOpen && open ? (
+            <button
+              type="button"
+              onClick={() => open(props)}
+              className="min-h-6 pointer-coarse:min-h-11 truncate text-left font-medium text-aui-fg text-aui-sm hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent"
             >
-              {error ?? description}
+              {title}
+            </button>
+          ) : (
+            <span
+              className={`truncate font-medium text-aui-sm ${phase === "denied" ? "text-aui-muted line-through" : "text-aui-fg"}`}
+            >
+              {title}
             </span>
           )}
+          <span className="flex min-w-0 items-center gap-1.5 text-aui-2xs text-aui-muted">
+            <span className={`shrink-0 tabular-nums ${busy ? "aui-shimmer" : ""}`}>
+              {meta.join(" ")}
+            </span>
+            {(error || description) && (
+              <span
+                className={`truncate ${error ? "text-aui-bad" : ""}`}
+                title={error ?? description}
+              >
+                {error ?? description}
+              </span>
+            )}
+          </span>
         </span>
-      </span>
-      {canOpen &&
-        (open ? (
-          <button
-            type="button"
-            className={action}
-            onClick={() => open(props)}
-            aria-label={`Open ${title}`}
-          >
-            <EyeIcon size={13} />
-            <span className="hidden sm:inline">Open</span>
-          </button>
-        ) : (
+        {canOpen &&
+          (open ? (
+            <button
+              type="button"
+              className={action}
+              onClick={() => open(props)}
+              aria-label={`Open ${title}`}
+            >
+              <EyeIcon size={13} />
+              <span className="hidden sm:inline">Open</span>
+            </button>
+          ) : (
+            <a
+              className={action}
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Open ${title}`}
+            >
+              <EyeIcon size={13} />
+              <span className="hidden sm:inline">Open</span>
+            </a>
+          ))}
+        {ready && downloadUrl && (
           <a
             className={action}
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`Open ${title}`}
+            href={downloadUrl}
+            download={title}
+            aria-label={`Download ${title}`}
           >
-            <EyeIcon size={13} />
-            <span className="hidden sm:inline">Open</span>
+            <DownloadIcon size={13} />
+            <span className="hidden sm:inline">Download</span>
           </a>
-        ))}
-      {ready && downloadUrl && (
-        <a className={action} href={downloadUrl} download={title} aria-label={`Download ${title}`}>
-          <DownloadIcon size={13} />
-          <span className="hidden sm:inline">Download</span>
-        </a>
-      )}
+        )}
+      </div>
     </div>
   );
 }

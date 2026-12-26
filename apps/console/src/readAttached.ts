@@ -34,13 +34,21 @@ export async function readAttached(
           name: file.name,
           text,
           data: encodeBytes(new Uint8Array(await file.arrayBuffer())),
+          type: file.type,
           bytes: file.size,
         });
         total += file.size;
       }
     } else {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      files.push({ id, name: file.name, text: "", data: encodeBytes(bytes), bytes: file.size });
+      files.push({
+        id,
+        name: file.name,
+        text: "",
+        data: encodeBytes(bytes),
+        type: file.type,
+        bytes: file.size,
+      });
       total += file.size;
     }
   }

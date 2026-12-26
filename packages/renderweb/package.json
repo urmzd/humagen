@@ -10,7 +10,8 @@
     "./ui/*": "./src/ui/*.tsx",
     "./lib/utils": "./src/lib/utils.ts",
     "./fonts.css": "./src/fonts.css",
-    "./icons": "./src/icons.tsx"
+    "./icons": "./src/icons.tsx",
+    "./excerpt": "./src/excerpt.ts"
   },
   "scripts": {
     "test": "vitest run",

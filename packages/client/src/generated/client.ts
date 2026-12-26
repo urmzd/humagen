@@ -11328,22 +11328,35 @@ not answer in time.
     });
   }
 
-  /** Get the original bytes as a download. The caller must be able to read the conversation. */
-  async downloadMessageAttachment(id: string, mid: string, n: number, options?: RequestOptions): Promise<Blob> {
+  /** Get the original bytes. The caller must be able to read the
+conversation. They are a download of `application/octet-stream`,
+unless `inline=1` is asked for and the file is one of the inert types
+(`text/plain`, PNG, JPEG, GIF, WebP, PDF), which is then served inline
+with its own type. HTML and SVG are never served inline.
+ */
+  async downloadMessageAttachment(id: string, mid: string, n: number, inline?: "1", options?: RequestOptions): Promise<Blob> {
     let path = "/api/v1/sessions/{id}/messages/{mid}/attachments/{n}/content";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     path = path.replace("{mid}", encodeURIComponent(String(mid)));
     path = path.replace("{n}", encodeURIComponent(String(n)));
+    const _q = new URLSearchParams();
+    if (inline !== undefined && inline !== null) _q.set("inline", String(inline));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.request<Blob>("GET", path, {
       ...options,
     });
   }
 
-  async downloadMessageAttachmentRaw(id: string, mid: string, n: number, options?: RequestOptions): Promise<ApiResponse<Blob>> {
+  async downloadMessageAttachmentRaw(id: string, mid: string, n: number, inline?: "1", options?: RequestOptions): Promise<ApiResponse<Blob>> {
     let path = "/api/v1/sessions/{id}/messages/{mid}/attachments/{n}/content";
     path = path.replace("{id}", encodeURIComponent(String(id)));
     path = path.replace("{mid}", encodeURIComponent(String(mid)));
     path = path.replace("{n}", encodeURIComponent(String(n)));
+    const _q = new URLSearchParams();
+    if (inline !== undefined && inline !== null) _q.set("inline", String(inline));
+    const _qs = _q.toString();
+    if (_qs) path += `?${_qs}`;
     return this.rawRequest<Blob>("GET", path, {
       ...options,
     });

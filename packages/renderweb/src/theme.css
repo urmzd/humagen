@@ -496,10 +496,16 @@
 .aui-marked {
   margin-inline-start: calc(-1 * var(--aui-hang, 0rem));
 }
+/*
+ * A 16px cell holds the shape, whatever its size, so a 14px file, a 16px
+ * warning and an 18px mascot share the centre of the picture above them.
+ */
 .aui-mark {
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: 1rem;
   align-items: center;
+  justify-items: center;
   width: var(--aui-mark, 1.5rem);
 }
 .aui-under-mark {
@@ -532,9 +538,11 @@
   overflow-wrap: anywhere;
 }
 .aui-decision-mark {
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: 1rem;
   align-items: center;
+  justify-items: center;
   align-self: flex-start;
   width: var(--decision-indent);
   height: calc(1lh + 0.5rem);

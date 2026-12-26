@@ -238,3 +238,14 @@ test("an eye stands 8px after its words or ends its row, and a list's eyes stand
   assert.deepEqual(eyes(eye("a.ts", 360, 90, 10, 0), eye("b.md", 338, 90, 12, 0)), ["eye"]);
   assert.deepEqual(eyes(eye("a.ts", 360, 90, 10, 0), eye("b.md", 338, 90, 12, 1)), []);
 });
+
+test("the pictures and shapes that start a transcript's lines share one centre line", () => {
+  const mark = (label: string, center: number, column = "name") => ({ label, center, column });
+  const marks = (...all: ReturnType<typeof mark>[]) => checks({ ...good, marks: all });
+  // A 28px picture, a 15px file and a 16px bell, each centred on 30.
+  assert.deepEqual(marks(mark("Writer", 30), mark("Updated plan.md", 30.5), mark("Alert", 30)), []);
+  // A bell pushed over by the dot beside it.
+  assert.deepEqual(marks(mark("Writer", 30), mark("Alert", 36.8)), ["mark"]);
+  // Lines with no name over them keep to the text's edge, a column of their own.
+  assert.deepEqual(marks(mark("Writer", 30), mark("Searched", 24, "text")), []);
+});

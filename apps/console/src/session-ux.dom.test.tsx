@@ -904,13 +904,11 @@ test("session UX a review session shows its alert's document and never the alert
       people: [],
       cursor: "cursor",
     }),
-    "GET /api/v1/sessions/s_review/messages/m-1/attachments/0": () => {
+    "GET /api/v1/sessions/s_review/messages/m-1/attachments/0/content": () => {
       opened.push("0");
-      return {
-        name: "Alert context.md",
-        media_type: "text/markdown",
-        text: "# humagen needs review: tool_errors\n\n## Tool errors\n\n- runs_summary failed 2 times",
-      };
+      return new Response(
+        "# humagen needs review: tool_errors\n\n## Tool errors\n\n- runs_summary failed 2 times",
+      );
     },
     // Even were the alert listed here, the session it is reviewed in does not show it.
     "GET /api/v1/alerts": () => ({

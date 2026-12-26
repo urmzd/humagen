@@ -12,7 +12,6 @@ import {
 import {
   AudioLinesIcon,
   BellIcon,
-  DownloadIcon,
   GitHubRefKindsContext,
   githubRefKinds,
   PanelRightIcon,
@@ -47,7 +46,7 @@ import {
   useReportRetry,
 } from "./ActiveRuns.tsx";
 import { type ApprovalMode, ApprovalToggle, approvalPane } from "./ApprovalToggle.tsx";
-import { AttachedDocument, messageAttachmentPath, opensAsDocument } from "./AttachedDocument.tsx";
+import { AttachedFile } from "./AttachedFile.tsx";
 import { actedFor, citationOf, type Run, retryHelps, tryOf, turnOf } from "./adapter.ts";
 import { besideItsTurn, placeAlerts, turnKey } from "./alertPlacement.ts";
 import { useAnswered, withAnswered } from "./answered.ts";
@@ -86,7 +85,6 @@ import { Composer, type ComposerSeed } from "./Composer.tsx";
 import { ComposerFooter } from "./ComposerFooter.tsx";
 import { type ConversationForkActions, ConversationForkPanels } from "./ConversationForkPanels.tsx";
 import { ConversationInfo, ConversationPage } from "./ConversationShell.tsx";
-import { Reference } from "./cards.tsx";
 import { type Completion, useCompletion } from "./completion.ts";
 import { computerSelection, sideSelection } from "./computer.ts";
 import { deriveTitle } from "./conversationList.ts";
@@ -660,40 +658,18 @@ export function MessageView({
   // What the person did by hand before sending is drawn closed, apart from their words.
   const { text: said, activity } = splitHumanActivity(m.text);
   const byHand = activity ? <HumanActivityNote activity={activity} mine={mine} /> : null;
-  // A text file opens as a document; other retained files download directly.
+  // Every file shows what it looks like. One that can be shown here opens; another downloads.
   const uploads = m.attachments?.length ? (
     <ul
-      className={`flex max-w-full flex-wrap gap-1 ${mine ? "justify-end" : ""}`}
+      className={`mt-1.5 flex w-full flex-wrap gap-2 ${mine ? "justify-end" : ""}`}
       aria-label={defaultCopy.details.used.uploads}
     >
-      {m.attachments.map((file, index) => {
-        const downloadable = file.digest && !file.unread;
-        return (
-          // biome-ignore lint/suspicious/noArrayIndexKey: A retained message's files are immutable and may share both name and bytes.
-          <li key={index} className="min-w-0 max-w-full">
-            {!file.unread && opensAsDocument(file) ? (
-              <AttachedDocument session={m.thread} message={m.id} index={index} file={file} />
-            ) : (
-              <Reference
-                kind="file"
-                label={file.name || file.alt || file.media_type}
-                mark={downloadable ? <DownloadIcon size={12} aria-hidden /> : undefined}
-                title={
-                  downloadable
-                    ? defaultCopy.attachedDocument.download
-                    : file.unread || file.media_type
-                }
-                href={
-                  downloadable
-                    ? `${messageAttachmentPath(m.thread, m.id, index)}/content`
-                    : undefined
-                }
-                download={downloadable ? "" : undefined}
-              />
-            )}
-          </li>
-        );
-      })}
+      {m.attachments.map((file, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: A retained message's files are immutable and may share both name and bytes.
+        <li key={index} className="w-[calc(50%-0.25rem)] min-w-36 max-w-56 only:w-56">
+          <AttachedFile session={m.thread} message={m.id} index={index} file={file} />
+        </li>
+      ))}
     </ul>
   ) : null;
   const notes = (
@@ -1971,7 +1947,7 @@ export function ThreadRoom({
           )}
           {placed.earlier.length > 0 && (
             <div className="flex min-w-0 flex-col">
-              <p className="px-1 text-aui-2xs text-aui-muted">{defaultCopy.attention.earlier}</p>
+              <p className="pl-9 text-aui-2xs text-aui-muted">{defaultCopy.attention.earlier}</p>
               <SessionAlerts
                 alerts={placed.earlier}
                 attention={attention}

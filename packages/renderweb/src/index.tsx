@@ -21,6 +21,7 @@ export {
 export { CodeBlock, CopyButton, Terminal } from "./code";
 export { DecisionOption, DecisionPanel } from "./decision";
 export { DocumentExcerpt, DocumentText, documentSet } from "./document";
+export { fileExcerpt, isCode } from "./excerpt";
 export { OpenMark, SummaryMark } from "./eye";
 export { Feedback, FeedbackPromptContext, Rating, RatingSelectionContext } from "./feedback";
 export { ArtifactIcon, FileTile, phaseLabel } from "./file";
@@ -73,6 +74,7 @@ export { SourceContext, type SourceExcerpt, type SourceLoader } from "./review";
 export { ItemStopControl } from "./stop";
 export * from "./Tooltip";
 export { StatusIcon, statusLabel } from "./task";
+export { FileThumb } from "./thumb";
 
 /**
  * Render humagen components to the DOM. Clicks surface as the same

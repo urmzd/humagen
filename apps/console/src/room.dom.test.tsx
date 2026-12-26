@@ -2449,7 +2449,12 @@ test("retained uploads remain visible on the author's and another reader's messa
       assert.ok(within(uploads).getByText("Meeting recording"));
       assert.ok(within(uploads).getByText("application/pdf"));
       assert.equal(within(uploads).queryByRole("link"), null, "no download route is invented");
-      assert.ok(within(uploads).getByTitle("Audio is not supported by this model"));
+      assert.ok(within(uploads).getByText("Audio is not supported by this model"));
+      assert.equal(
+        within(uploads).queryByRole("button"),
+        null,
+        "a file with no bytes opens nothing",
+      );
       view.unmount();
     }
   } finally {

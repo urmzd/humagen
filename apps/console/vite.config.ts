@@ -10,6 +10,7 @@ import { defaultCopy } from "../../packages/components/src/copy.ts";
 import { MarkIntro } from "../../packages/web/src/MarkIntro.tsx";
 import { bootMarkup } from "./src/bootPage.ts";
 import { offlinePage } from "./src/offlinePage.ts";
+import { servePdfParts } from "./src/pdfParts.ts";
 import { type BuiltScript, precacheList, shellFiles, shellPreloads } from "./src/swPolicy.ts";
 
 // The server from `make dev`. The console never talks to it cross-origin: the
@@ -134,7 +135,16 @@ function bootMark(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorker(), bootMark(), shellPreload()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    serviceWorker(),
+    bootMark(),
+    shellPreload(),
+    servePdfParts(import.meta.dirname),
+  ],
+  // pdf.js's worker imports its decoders, which a module may do in every browser.
+  worker: { format: "es" },
   resolve: {
     // Shared workspace packages use the console's React instance.
     dedupe: ["react", "react-dom"],

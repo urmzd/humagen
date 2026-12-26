@@ -373,6 +373,8 @@ export function formatResult(output: string | undefined): string {
 export interface FileChange extends FileEdit {
   /** The calls that wrote it, in order. */
   calls: string[];
+  /** What the last call wrote: the whole file, or the text an edit put in. Absent when the call does not say. */
+  text?: string;
 }
 
 /**
@@ -392,11 +394,15 @@ export function turnChanges(tasks: readonly Task[]): FileChange[] {
     if (!edit) continue;
     const a = toolArgs(t);
     const content = typeof a?.content === "string" ? a.content : undefined;
+    const text =
+      content ??
+      [a?.text, a?.new_string, a?.new_str].find((v): v is string => typeof v === "string");
     const was = out.get(edit.path);
     if (!was) {
       out.set(edit.path, {
         ...edit,
         calls: [t.id],
+        ...(text === undefined ? {} : { text }),
         whole: content !== undefined,
         // A file the turn created, or wrote whole without showing what was
         // there, counts from nothing.
@@ -406,6 +412,7 @@ export function turnChanges(tasks: readonly Task[]): FileChange[] {
       continue;
     }
     was.calls.push(t.id);
+    was.text = text;
     was.whole &&= content !== undefined;
     was.last = content;
     was.added += edit.added;

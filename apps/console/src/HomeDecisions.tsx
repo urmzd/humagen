@@ -22,7 +22,7 @@ export default function HomeDecisions({ waiting }: { waiting: AgentSessionSummar
           key={id}
           href={href({ page: "conversation", id })}
           onClick={(event) => follow(event)}
-          className="flex min-h-10 items-center gap-3 rounded-aui px-2 text-aui-sm hover:bg-aui-hover pointer-coarse:min-h-11"
+          className="flex min-h-10 items-center gap-2 rounded-aui text-aui-sm hover:bg-aui-hover pointer-coarse:min-h-11 pointer-fine:-mx-2 pointer-fine:px-2"
         >
           <span title={agentShown(agent)}>
             <AgentMark name={agent} size={20} state="waiting" />

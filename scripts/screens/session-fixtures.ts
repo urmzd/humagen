@@ -20,6 +20,15 @@ export const INLINE_CODE_ANSWER =
   "**Green.** The repo's tests also pass (`go test ./...` → `ok example.com/calc`, cached).\n\nRetained file: `workspace/reports/november-2026/budget-reconciliation-notes-approved-for-review.csv`.";
 /** A session shared in Launch, and the side thread opened from it, with their answers. */
 export const SHARED_ASK = "Plan the launch budget with the team.";
+/** What the budget is planned from: one file of each kind a message can carry. */
+export const SHARED_FILES = [
+  "Launch-plan-v4.docx",
+  "Launch-dependencies.csv",
+  "Launch-briefing-leadership.pptx",
+  "Launch-plan-v4.pdf",
+];
+const exported = (name: string) =>
+  readFileSync(new URL(`../../docs/assets/workspace-prototype/exports/${name}`, import.meta.url));
 export const SHARED_ANSWER =
   "Budget plan: hold the November 12 date, keep the briefing within the current budget, and review it on Monday.";
 export const SIDE_ASK = "Between us, is the budget too tight?";
@@ -298,6 +307,7 @@ async function seedSpecialistSessions(call: Call): Promise<SessionFixtures> {
     agent: "screens-writer",
     text: SHARED_ASK,
     project: "Launch",
+    uploads: SHARED_FILES.map((name) => ({ name, data: exported(name).toString("base64") })),
   });
   const preview = await call<{ token: string }>(
     "GET",

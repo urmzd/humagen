@@ -72,6 +72,10 @@ requirement behind it. The parts are listed in full under Console patterns in
 - **A form is its fields, then its actions under them.** Actions side by side or one
   under the other are the same width (`setupActions`).
 - **A helper line earns its place.** If a person can act without it, take it out.
+- **Marks share a centre line.** The picture, icon or bell that starts a line stands in
+  `aui-mark`, or is centred in a column as wide as the picture above it. What says a
+  mark's state is a dot on it, never a second mark that pushes it over. The
+  screens' `mark` check measures this in every transcript.
 
 ## Setting up
 
@@ -135,6 +139,18 @@ requirement behind it. The parts are listed in full under Console patterns in
   the numbers it adds up. What starts a line starts at the same left edge as the
   lines around it. The screens' `eye` check measures the eyes on every captured screen.
 - **Fold what is long and rarely needed** with `Fold`. A fold holds no fold.
+
+## A file
+
+- **A file shows what it looks like**, over its name: the picture, the first lines,
+  the first rows in their columns, or a PDF's first page. Its name alone, or a
+  download arrow, is not enough. The owner: "file previews are a must" (2026-12-26).
+- Draw it with `FileThumb`, or `FilePicture` where the bytes have to be read
+  first. Do not draw another. Its lines start on the name's edge, with no page
+  inside the card, and a long name is cut before its type.
+- Pressing it opens it here. Download is beside it once it is open, and is what
+  pressing does only for a file that cannot be shown.
+- The table of what each kind shows is DES-202.
 
 ## An empty page
 

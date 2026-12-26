@@ -13396,16 +13396,25 @@ paths:
       operationId: downloadMessageAttachment
       tags: [sessions]
       summary: Download a retained message attachment
-      description: Get the original bytes as a download. The caller must be able to read the conversation.
+      description: |
+        Get the original bytes. The caller must be able to read the
+        conversation. They are a download of `application/octet-stream`,
+        unless `inline=1` is asked for and the file is one of the inert types
+        (`text/plain`, PNG, JPEG, GIF, WebP, PDF), which is then served inline
+        with its own type. HTML and SVG are never served inline.
       x-permission: runs:read
       x-readonly: true
       parameters:
         - {name: id, in: path, required: true, schema: {type: string}}
         - {name: mid, in: path, required: true, schema: {type: string}}
         - {name: n, in: path, required: true, schema: {type: integer, minimum: 0}}
+        - name: inline
+          in: query
+          description: Ask for the file's own type, inline, when it is an inert type.
+          schema: {type: string, enum: ["1"]}
       responses:
         "200":
-          description: The original file as a download.
+          description: The original file, as a download or, when asked, inline.
           content:
             application/octet-stream:
               schema: {type: string, format: binary}

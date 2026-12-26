@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiError } from "./api.ts";
+import { inlineType } from "./filePreview.ts";
 import { within } from "./timeout.ts";
 import { track } from "./transition.ts";
 
@@ -96,9 +97,7 @@ export const transport: StorageTransport = {
 export const contentUrl = (id: string, inline = false) =>
   `${at(id)}/content${inline ? "?inline=1" : ""}`;
 
-/** Types the platform will serve inline. Everything else, HTML and SVG included, is a download. */
-const INLINE = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-export const inlineType = (mime: string) => INLINE.has(mime);
+export { inlineType };
 export const showsInline = (file: Stored) => inlineType(file.mime);
 
 export { bytes } from "./format.ts";

@@ -160,15 +160,20 @@ test("a selected artifact keeps Open in Workspace, Download and Close available 
 });
 
 test("each artifact is a card with a picture of what it holds, and the open one is marked", async () => {
-  page(memoryStorage());
+  const zip = { ...sampleFiles()[1], id: "a5", title: "assets.zip", mime: "application/zip" };
+  const files = [...sampleFiles(), zip as ReturnType<typeof sampleFiles>[number]];
+  page(memoryStorage(files));
   const open = await screen.findByRole("button", { name: "launch-plan.md" });
   const cards = screen.getAllByTestId("stored-row");
-  assert.equal(cards.length, sampleFiles().length);
-  // A text file shows its first lines; one with no text shows its kind.
+  assert.equal(cards.length, files.length);
+  // A text file shows its first lines; one that cannot be drawn shows its kind. A
+  // sheet is read from the file once in view, and says nothing else until then.
   assert.ok(
     cards[0]?.querySelector('[data-thumb="text"]')?.textContent?.includes("Q4 launch plan"),
   );
-  assert.ok(cards.some((card) => card.querySelector('[data-thumb="kind"]')));
+  const kinds = cards.filter((card) => card.querySelector('[data-thumb="kind"]'));
+  assert.equal(kinds.length, 1);
+  assert.match(kinds[0]?.textContent ?? "", /assets\.zip/);
   // A picture is the file itself, asked for inline and only when its card comes into view.
   const picture = cards
     .map((card) => card.querySelector('[data-thumb="image"] img'))

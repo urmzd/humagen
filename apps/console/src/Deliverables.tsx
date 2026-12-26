@@ -9,7 +9,7 @@ import {
   WebSurface,
 } from "@humagen/renderweb";
 import { ChangeReview, Inspector, type ReviewPin } from "@humagen/web";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { ArtifactPromotion, type ArtifactPromotionAccess } from "./ArtifactPromotion.tsx";
 import { api } from "./api.ts";
 import { canEditArtifact, copyArtifactToWorkspace } from "./artifact-copy.ts";
@@ -176,6 +176,8 @@ function SlideView({
     </div>
   );
 }
+
+const PdfPages = lazy(() => import("./PdfPages.tsx").then((m) => ({ default: m.PdfPages })));
 
 /**
  * What a preview is drawn from: a saved artifact, or a working file. The one
@@ -450,12 +452,9 @@ export function NativePreview({
     );
   if (file.mime === "application/pdf")
     return (
-      <iframe
-        title={file.title}
-        src={file.inline}
-        sandbox=""
-        className="h-[65dvh] w-full rounded-aui border border-aui-border"
-      />
+      <Suspense fallback={<SkeletonRows count={4} />}>
+        <PdfPages src={file.content} />
+      </Suspense>
     );
   return (
     <p className="text-aui-sm text-aui-muted">

@@ -52,6 +52,7 @@ import {
   SuppressContext,
   THINKING_VERBS,
   TurnMetaContext,
+  UsersIcon,
   useVerbSequence,
 } from "@humagen/renderweb";
 import {
@@ -1100,9 +1101,14 @@ export function AgentMessage({
         nodes.push(
           <details key={b.key} className="aui-marked group/delegates text-aui-muted text-aui-sm">
             <summary className="flex w-fit min-h-7 max-w-full cursor-pointer list-none items-center gap-2 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-              {agents.slice(0, 3).map((name) => (
-                <DelegateMark key={name} name={name} size={16} />
-              ))}
+              {/* One shape, as every line has, so its words start where theirs do. */}
+              <span className="aui-mark -mr-2">
+                {agents.length === 1 ? (
+                  <DelegateMark name={agents[0] as string} size={16} />
+                ) : (
+                  <UsersIcon size={16} aria-hidden />
+                )}
+              </span>
               {copy.conversation.delegatedWork(agents.length, live)}
               <SummaryMark />
             </summary>

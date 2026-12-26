@@ -4827,10 +4827,27 @@ export const defaultCopy = {
   attachedDocument: {
     open: (name: string) => `Open ${name}`,
     download: "Download",
-    kind: (markdown: boolean) => (markdown ? "Document" : "Text file"),
+    downloadFile: (name: string) => `Download ${name}`,
+    /** What a file is, where it cannot be drawn. */
+    kind: (type: string) =>
+      type === "application/pdf"
+        ? "PDF"
+        : type.startsWith("audio/")
+          ? "Audio"
+          : type.startsWith("video/")
+            ? "Video"
+            : type.startsWith("image/")
+              ? "Image"
+              : /zip|tar|compressed/.test(type) && !type.includes("openxml")
+                ? "Archive"
+                : "File",
     unavailable: "The file could not be opened.",
-    truncated: "Only the start of this file is shown.",
     close: "Close",
+  },
+  /** A PDF's pages, drawn in the console. */
+  pdf: {
+    page: (page: number, of: number) => `Page ${page} of ${of}`,
+    failed: "The PDF could not be shown. Download it to open it.",
   },
   /** The Artifacts page: what agents published, and tiles that start a new one. */
   artifactsPage: {

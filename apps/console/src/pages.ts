@@ -295,6 +295,11 @@ export const VoiceLevel = lazyView(
   () => import("./ComposerLight.tsx"),
   (m) => m.VoiceLevel,
 );
+// A file held in the composer, with its preview: read once one is attached.
+export const PickedFile = lazyView(
+  () => import("./PickedFile.tsx"),
+  (m) => m.PickedFile,
+);
 // Live voice over a session.
 export const LiveVoiceView = lazyView(
   () => import("./LiveVoice.tsx"),

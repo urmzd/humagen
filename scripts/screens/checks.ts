@@ -65,6 +65,19 @@ export interface Eye {
   list?: number;
 }
 
+/** The picture or small shape that starts a line of a transcript (DES-182). */
+export interface Mark {
+  /** The words on its line, to say which one broke. */
+  label: string;
+  /** The middle of what is drawn, from the left. */
+  center: number;
+  /**
+   * Marks that share a column: in one transcript, those under a name or those on
+   * the text's own edge, and in a card, the card's own.
+   */
+  column: string;
+}
+
 export interface Snapshot {
   width: number;
   height: number;
@@ -77,9 +90,18 @@ export interface Snapshot {
   /** The phone navigation button must keep the page controls beside it reachable. */
   drawerButton?: Box;
   eyes?: Eye[];
+  marks?: Mark[];
 }
 
-export type Check = "overflow" | "gutter" | "target" | "title" | "overlap" | "zoom" | "eye";
+export type Check =
+  | "overflow"
+  | "gutter"
+  | "target"
+  | "title"
+  | "overlap"
+  | "zoom"
+  | "eye"
+  | "mark";
 
 export interface Problem {
   check: Check;
@@ -217,6 +239,17 @@ export function judge(s: Snapshot, rules: Rules): Problem[] {
       problems.push({
         check: "eye",
         detail: `the eyes of "${first.label}" and "${e.label}" end at ${px(first.right)} and ${px(e.box.right)}px in one list`,
+      });
+  }
+  // Down a transcript, a picture, a step's shape and an alert's bell share one centre line.
+  const centers = new Map<string, Mark>();
+  for (const m of s.marks ?? []) {
+    const first = centers.get(m.column);
+    if (!first) centers.set(m.column, m);
+    else if (Math.abs(first.center - m.center) > 1)
+      problems.push({
+        check: "mark",
+        detail: `the marks of "${first.label}" and "${m.label}" are centred at ${px(first.center)} and ${px(m.center)}px`,
       });
   }
   // Lines of text in the main column never cover one another. Two lines that
@@ -541,6 +574,40 @@ export function collect(): Snapshot {
     });
   }
 
+  const marks: Mark[] = [];
+  // Two transcripts can be open side by side, and a card keeps a column of its own.
+  const places: Element[] = [];
+  for (const el of document.querySelectorAll(
+    ".aui-thread-turns :is(.aui-mark, .aui-decision-mark, [data-mark], .aui-voice header > :first-child)",
+  )) {
+    // A step inside another agent's box keeps that box's own edge.
+    if (!shown(el) || el.closest(`.aui-on-words, .aui-under-mark, ${FLOATING}`)) continue;
+    // What is drawn: the shape in the cell, not the cell and the space after it.
+    const drawn = el.matches(".aui-mark, .aui-decision-mark")
+      ? el.firstElementChild
+      : (el.querySelector("svg, img") ?? el);
+    const box = drawn && cut(drawn, drawn.getBoundingClientRect());
+    if (!box) continue;
+    const transcript = el.closest(".aui-thread-turns");
+    let place = el.parentElement;
+    while (place && place !== transcript) {
+      const { borderLeftWidth, borderRightWidth } = getComputedStyle(place);
+      if (Number.parseFloat(borderLeftWidth) > 0 && Number.parseFloat(borderRightWidth) > 0) break;
+      place = place.parentElement;
+    }
+    if (!place) continue;
+    if (!places.includes(place)) places.push(place);
+    const named = el.closest(".aui-says") || el.matches("[data-mark], header > :first-child");
+    // The mark may be alone in its cell, with its words in the next one.
+    let line = el.parentElement;
+    while (line && !line.textContent?.trim()) line = line.parentElement;
+    marks.push({
+      label: (line?.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 48),
+      center: (box.left + box.right) / 2,
+      column: `${places.indexOf(place)} ${place !== transcript ? "card" : named ? "name" : "text"}`,
+    });
+  }
+
   return {
     width,
     height,
@@ -550,5 +617,6 @@ export function collect(): Snapshot {
     controls,
     drawerButton,
     eyes,
+    marks,
   };
 }
