@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.342.1 -->
+## 0.342.1 (2026-12-26)
+
+### Bug Fixes
+
+- **release**: publish release images only to GHCR (#1034) ([712a2a7](https://github.com/urmzd/humagen/commit/712a2a7e6121521fdd7f8f02d076e4fb21082e71))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.342.0...v0.342.1)
+
+
 <!-- sr:release 0.342.0 -->
 ## 0.342.0 (2026-12-26)
 
