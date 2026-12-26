@@ -11,9 +11,9 @@ export const site = {
   repo: "https://github.com/urmzd/humagen",
   license: "Apache-2.0",
   releases: "https://github.com/urmzd/humagen/releases",
-  tagline: "Build AI agents on your terms.",
+  tagline: "Give your team agents that work together.",
   summary:
-    "Build agents around your team’s work with Humagen. Control their instructions, tools, permissions and models in one open-source workspace.",
+    "Ask once in Slack, GitHub or your browser. Your agents split the work and bring back one answer. Free and open source, in your own network.",
 };
 
 /** A link into the repository's docs on GitHub. */
@@ -31,7 +31,7 @@ export const pages = {
     description: site.summary,
     card: {
       title: site.tagline,
-      line: "Choose the tools, the data and where your models run.",
+      line: "Ask once in Slack, GitHub or your browser. Free, in your own network.",
     },
   },
   terms: {
@@ -55,78 +55,167 @@ export const deployment = {
 export const help = { label: "Ask on GitHub", href: `${site.repo}/issues` };
 
 export const hero = {
-  title: site.tagline,
-  lede: "Give each agent a job. You choose how agents work together, what data they can use and where their models run.",
-  status: "Open source under Apache 2.0.",
-  alt: "Humagen’s New Agent screen with a blank agent and templates for research, writing and project coordination.",
+  title: "Give your team agents that work together",
+  lede: site.summary,
+  action: "Install Humagen",
 };
 
-/** docs/architecture/security.md, from "Configure sign-in" to "Take access away". */
-export const team = {
-  heading: "Bring in your team",
-  points: [
+/** Humagen answering three questions. showcase/recording.md says how each one was recorded. */
+export const demo = {
+  heading: "Three agents answer one question",
+  choose: "Choose a question",
+  note: "Recorded in Humagen with example data, and shown faster than it ran.",
+  items: [
     {
-      title: "Use the accounts you have",
-      body: "Sign in with Okta or another OpenID Connect provider. Add Google, GitHub, Slack or a one-time code by email.",
+      id: "signups",
+      say: "Why did sign-ups drop on Tuesday?",
+      shows:
+        "Analyst finds when it dropped. Engineer checks what changed. Support reads what customers say. The answer: release 2.8 refuses email addresses with a plus sign.",
     },
     {
-      title: "Name who may come in",
-      body: "List your email domains, GitHub organizations and Slack workspaces. Nobody else gets in through them.",
+      id: "renewal",
+      say: "Get me ready for the Acme renewal",
+      shows:
+        "Account reads the past meetings. Support lists their open requests. Finance checks the contract. The answer: start with the two requests that are still open.",
     },
     {
-      title: "Give access, and take it back",
-      body: "A new person can open nothing until they have a role. Disable them, and every way they sign in ends at once.",
+      id: "library",
+      say: "Let’s open a library on our street",
+      shows:
+        "Builder finds a place. Librarian finds the books. Treasurer finds the money. The answer: a plan with three steps, to open in May.",
     },
   ],
-  link: {
-    label: "How sign-in works",
-    href: doc("docs/architecture/security.md#other-ways-to-sign-in"),
+} as const;
+
+/** The film. showcase/film-credits.md lists its footage. */
+export const film = {
+  action: "Watch the Film",
+  length: "0:30",
+  title: "The Humagen film",
+  file: "/demo/film.mp4",
+  poster: "/demo/film.jpg",
+  summary:
+    "A line of light starts at a campfire. It follows a caravan, a mail rider, a ship, a steam engine, a telegraph and two aircraft, then the lights of cities. It opens into Humagen, where three agents plan a library on a street. It ends in a real library.",
+  credits: { label: "Film credits", href: doc("apps/site/showcase/film-credits.md") },
+};
+
+/** README.md, docs/architecture/overview.md (status) and docs/architecture/workbench.md. */
+export const change = {
+  heading: "Stop passing answers between chats",
+  before: "Everyone has their own AI",
+  after: "Your team shares Humagen",
+  rows: [
+    {
+      about: "What it knows",
+      before: "Each person adds their own files",
+      after: "Connect your files and code once, for everyone",
+    },
+    {
+      about: "The work",
+      before: "You copy from one chat to the next",
+      after: "Agents pass the work to each other",
+    },
+    {
+      about: "The answer",
+      before: "Stays with the person who asked",
+      after: "Stays in a session your team can open",
+    },
+    {
+      about: "The record",
+      before: "Spread over many accounts",
+      after: "Who asked, what each agent did and what it cost",
+    },
+  ],
+};
+
+/**
+ * README.md, docs/guides/slack.md, docs/reference/github.md ("Automatic review"),
+ * docs/guides/schedules-from-a-conversation.md and the action policy in docs/architecture/overview.md.
+ */
+export const steps = {
+  heading: "How it works",
+  agent: {
+    name: "Make an agent for each job",
+    value:
+      "Start from a template or from nothing. Give it instructions, a model and the tools it may use.",
+    alt: "New Agent in Humagen: your own agent, with a goal, a name and a look, from scratch or from templates such as Document Writer and Researcher.",
   },
-  alt: "Humagen’s sign-in screen: Continue with Okta, Google, GitHub, Slack or Email.",
+  ask: {
+    name: "Ask where you already work",
+    value: "Each message opens a session. Your team can read it, join it and ask what comes next.",
+  },
+  approve: {
+    name: "Choose what needs a yes",
+    value: "You set what an agent may do on its own. For anything else, it stops and asks.",
+    alt: "Engineer, an agent in Humagen, asks “Write this file?” with two buttons: Deny and Approve.",
+  },
 };
 
-export const ownership = {
-  heading: "Your workspace, your rules",
-  choices: [
-    {
-      icon: "shield",
-      title: "Set permissions",
-      body: "Choose which tools each agent can use and when it must ask for approval.",
-    },
-    {
-      icon: "server",
-      title: "Choose where AI runs",
-      body: "Use a hosted model or run a compatible one yourself. Connected tools can still send data elsewhere.",
-    },
-    {
-      icon: "layers",
-      title: "Change the workflow",
-      body: "Review a run, then adjust the instructions or edit the open source code before the next one.",
-    },
-  ] as const,
-  vision: "Our goal is a workspace that learns from each run. Today, you decide what to change.",
+export const asks = [
+  { place: "Slack", say: "@Humagen every Monday at 9, post what changed in this project" },
+  { place: "GitHub", say: "@humagen review" },
+  { place: "Browser", say: "Why did sign-ups drop on Tuesday?" },
+] as const;
+
+/** showcase/recording.md says where each number comes from. */
+export const record = {
+  heading: "It found the bug that 17 checks missed",
+  body: "On December 4, a change to Humagen itself passed 17 checks. One of them had checked nothing. Humagen’s review found it in 2 minutes and 39 seconds, and one line fixed it.",
+  link: { label: "See the pull request", href: `${site.repo}/pull/713` },
+  note: "The review is shown again in the current version.",
+  alt: "The review of pull request 713 in Humagen: changes requested, one error in package.json line 14 and two warnings.",
 };
 
-export const demo = {
-  title: "Build a shift handoff agent",
-  setup:
-    "Apple’s on-device model streamed the reply through a custom adapter. We joined three clips and shortened pauses. The notes are fictional.",
-};
-
-export const journey = {
-  heading: "How Shift Lead catches a missed task",
-  chapters: [
+/** LICENSE, README.md, docs/reference/openai-compatible.md and docs/architecture/security.md. */
+export const reasons = {
+  heading: "Free for your whole team",
+  items: [
     {
-      id: "setup",
-      title: "Set the rule once",
-      body: "Tell Shift Lead to list each task with its owner and deadline. If nobody has claimed it, mark it “Unassigned.”",
-      alt: "Shift Lead’s saved instructions in revision 2, including the rule for unassigned work.",
+      name: "Add everyone",
+      value: "There is no charge per person. You pay for your server and for the models you use.",
     },
     {
-      id: "result",
-      title: "Spot the gap at handoff",
-      body: "The team pastes its notes. Shift Lead flags the noon freezer check as unassigned. A person still decides who takes it.",
-      alt: "Shift Lead lists Leo and Mia’s tasks and marks the noon freezer check as unassigned.",
+      name: "Keep your data in your network",
+      value: "Only the model you choose and the tools you connect receive any of it.",
+    },
+    {
+      name: "Use the model you want",
+      value: "Anthropic, OpenAI, Google, Amazon Bedrock, or one you run yourself.",
+    },
+    {
+      name: "Read and change all of it",
+      value: "All of the code is public, under the Apache License 2.0.",
+    },
+  ],
+};
+
+/** docs/guides/install.md, integrations.md, deploy.md and model-data-guard.md. */
+export const install = {
+  heading: "Install Humagen",
+  start: {
+    title: "Try it on your computer",
+    body: "It runs on macOS and Linux and opens in your browser. Add a model key to start.",
+    commands: [
+      "curl -fsSL https://raw.githubusercontent.com/urmzd/humagen/main/install.sh | sh",
+      "humagenctl start",
+    ],
+  },
+  next: [
+    {
+      title: "Connect GitHub or Slack",
+      body: "Run one command for each. GitHub also needs a public address, so that its events can reach your server.",
+      links: [
+        { label: "Connect GitHub", href: `${docs.href}guides/github/` },
+        { label: "Connect Slack", href: `${docs.href}guides/slack/` },
+      ],
+    },
+    {
+      title: "Share it with your team",
+      body: "Use Docker or Kubernetes, with Postgres. Team sign-in also needs the data guard, which checks text before a model reads it.",
+      links: [
+        { label: "Deploy Humagen", href: deployment.href },
+        { label: "Set up the data guard", href: `${docs.href}guides/model-data-guard/` },
+      ],
     },
   ],
 };

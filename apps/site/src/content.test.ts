@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deployment, pages, site, team } from "./content/site.ts";
+import { asks, change, deployment, install, pages, reasons, site, steps } from "./content/site.ts";
 import { terms, termsDate, termsFile } from "./content/terms.ts";
 import { llmsTxt } from "./lib/llms.ts";
 
@@ -35,21 +35,19 @@ test("llms.txt names every page and points to the published deployment guides", 
   assert.ok(txt.includes(deployment.privateVmHref));
 });
 
-test("what the site says of sign-in is in llms.txt, and its link names a real heading", () => {
+test("what to ask, why to use it and how to install it are in llms.txt", () => {
   const txt = llmsTxt();
-  for (const { title, body } of team.points) {
-    assert.ok(txt.includes(title), title);
+  for (const item of [...asks, ...change.rows])
+    for (const text of Object.values(item)) assert.ok(txt.includes(text), text);
+  for (const { name, value } of [steps.agent, steps.ask, steps.approve])
+    assert.ok(txt.includes(name) && txt.includes(value), name);
+  for (const { name, value } of reasons.items)
+    assert.ok(txt.includes(name) && txt.includes(value), name);
+  for (const line of install.start.commands) assert.ok(txt.includes(line), line);
+  for (const { body, links } of install.next) {
     assert.ok(txt.includes(body), body);
+    for (const { href } of links) assert.ok(txt.includes(href), href);
   }
-  const [path = "", anchor = ""] = team.link.href.replace(`${site.repo}/blob/main/`, "").split("#");
-  const page = readFileSync(join(new URL("../../..", import.meta.url).pathname, path), "utf8");
-  const anchors = [...page.matchAll(/^#+ (.+)$/gm)].map((m) =>
-    (m[1] ?? "")
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, "")
-      .replace(/\s/g, "-"),
-  );
-  assert.ok(anchors.includes(anchor), team.link.href);
 });
 
 test("every page has its own title and description", () => {

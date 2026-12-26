@@ -5,7 +5,20 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deployment, journey, pages, site, team } from "../src/content/site.ts";
+import {
+  asks,
+  change,
+  demo,
+  deployment,
+  film,
+  hero,
+  install,
+  pages,
+  reasons,
+  record,
+  site,
+  steps,
+} from "../src/content/site.ts";
 import { terms, termsDate } from "../src/content/terms.ts";
 
 const dist = new URL("../dist", import.meta.url).pathname;
@@ -117,82 +130,116 @@ test("the terms page shows the whole of its text, its links and the day it chang
   }
 });
 
-test("the terms index and both enlargeable demo steps have destinations", () => {
-  const home = readFileSync(join(dist, "index.html"), "utf8");
+test("every line of the terms index has a destination", () => {
+  const _home = readFileSync(join(dist, "index.html"), "utf8");
   const legal = readFileSync(join(dist, "terms/index.html"), "utf8");
   for (const { id } of terms.sections) {
     assert.ok(legal.includes(`href="#${id}"`), id);
     assert.ok(legal.includes(`id="${id}"`), id);
   }
-  for (const { id } of journey.chapters) {
-    assert.ok(home.includes(`id="${id}-description"`), id);
-  }
-  assert.equal(home.match(/class="tour-zoom"/g)?.length, journey.chapters.length);
-  assert.ok(home.includes('<dialog class="tour-viewer screenshot-viewer"'));
 });
 
-test("the intro, headline and builder appear together with a direct video fallback", () => {
-  const home = readFileSync(join(dist, "index.html"), "utf8");
-  const intro = home.match(/<section id="overview"[\s\S]*?<\/section>/)?.[0] ?? "";
+const home = () => readFileSync(join(dist, "index.html"), "utf8");
+const section = (id: string) =>
+  home().match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))?.[0] ?? "";
+
+test("the first screen says what it does and that it is free, and shows agents at work", () => {
+  const intro = section("overview");
   assert.match(intro, /class="landing-mark"[^>]*><div class="mark-intro"/);
-  assert.ok(intro.includes(site.tagline));
-  assert.match(intro, /Explore the demo\s*<span>0:32/);
-  assert.equal(intro.match(/href="\/demo\/shift-lead.mp4"/g)?.length, 2);
-  // The preview is the console in the reader's own theme.
-  const preview =
-    intro.match(
-      /media="\(prefers-color-scheme: dark\)" srcset="([^"]+)"[\s\S]*?<img src="([^"]+)"/,
-    ) ?? [];
-  assert.equal(preview.length, 3);
-  assert.notEqual(preview[1], preview[2]);
-  for (const src of preview.slice(1)) {
-    const file = readFileSync(join(dist, src));
-    assert.deepEqual(pngSize(file), { width: 1640, height: 1440 });
+  assert.ok(intro.includes(escaped(hero.title)));
+  assert.match(hero.lede, /\bfree and open source\b/i);
+  assert.ok(intro.includes(escaped(hero.lede)));
+  // Each question has its finished answer as a picture, and a recording in each theme and size.
+  for (const { id, say, shows } of demo.items) {
+    assert.ok(intro.includes(`data-take="${id}"`), id);
+    assert.ok(intro.includes(escaped(say)) && intro.includes(escaped(shows)), say);
+    for (const theme of ["light", "dark"])
+      for (const size of ["wide", "phone"]) {
+        const file = `demo/${id}-${theme}-${size}.mp4`;
+        assert.ok(existsSync(join(dist, file)), file);
+      }
   }
-  assert.match(home, /<header[\s\S]*?href="#steps">How it works<[\s\S]*?>Docs<\/a>/);
-  assert.match(home, /id="steps"/);
-  const header = home.match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
+  // The answers come from example data, so the page says so.
+  assert.match(demo.note, /example data/);
+  assert.ok(intro.includes(escaped(demo.note)));
+  // Without the script the first answer is in view, and the questions that need it are not.
+  assert.match(intro, /class="demo-asks"[^>]* hidden/);
+  assert.doesNotMatch(intro.match(/<div class="demo-take"[^>]*>/)?.[0] ?? "hidden", /hidden/);
+  assert.match(home(), /<header[\s\S]*?href="#how">How it works<[\s\S]*?>Docs<\/a>/);
+  const header = home().match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
   assert.doesNotMatch(header, /\b(?:sticky|fixed)\b/);
   assert.match(header, /text-base/);
+});
+
+test("the film is the second action, opens without the script and can be read", () => {
+  assert.match(section("overview"), new RegExp(`href="${film.file}" id="film-action"`));
+  const room = home().match(/<dialog id="film"[\s\S]*?<\/dialog>/)?.[0] ?? "";
+  assert.match(room, /<video controls[^>]*preload="none"/);
+  assert.ok(room.includes(escaped(film.summary)));
+  assert.ok(room.includes(`href="${film.credits.href}"`));
+  for (const file of [film.file, film.poster]) assert.ok(existsSync(join(dist, file)), file);
+  const credits = new URL("../showcase/film-credits.md", import.meta.url);
+  assert.ok(film.credits.href.endsWith("/apps/site/showcase/film-credits.md"));
+  assert.ok(existsSync(credits));
+});
+
+test("what changes for a team, and how it works, are on the page", () => {
+  const table = section("change");
+  for (const text of [change.before, change.after, ...change.rows.flatMap((r) => Object.values(r))])
+    assert.ok(table.includes(escaped(text)), text);
+  const how = section("how");
+  for (const { name, value } of [steps.agent, steps.ask, steps.approve])
+    assert.ok(how.includes(escaped(name)) && how.includes(escaped(value)), name);
+  for (const { place, say } of asks)
+    assert.ok(how.includes(place) && how.includes(escaped(say)), say);
+});
+
+test("the proof is a real pull request, with its source", () => {
+  const proof = section("record");
+  assert.ok(proof.includes(escaped(record.body)));
+  assert.ok(proof.includes(`href="${record.link.href}"`));
+  assert.ok(proof.includes(escaped(record.note)));
+  for (const id of ["overview", "how", "record"])
+    for (const [, src = ""] of section(id).matchAll(/(?:srcset|src)="([^"]+)"/g))
+      assert.ok(existsSync(join(dist, src)), src);
+});
+
+test("why to use it is on the page: free for everyone, and the data stays with the team", () => {
+  const list = section("why");
+  assert.match(reasons.heading, /^Free\b/);
+  for (const { name, value } of reasons.items) {
+    assert.ok(list.includes(escaped(name)), name);
+    assert.ok(list.includes(escaped(value)), value);
+  }
+});
+
+test("one action on the page is filled: Install Humagen, which leads to the commands", () => {
+  assert.equal(home().match(/ bg-primary text-primary-foreground /g)?.length, 1);
   assert.match(
-    home,
-    /<dialog class="tour-viewer demo-player"[\s\S]*?<video controls[\s\S]*?custom adapter/,
+    home(),
+    / bg-primary text-primary-foreground [^"]*" href="#install" id="hero-action"/,
   );
-  assert.doesNotMatch(home, /transcript|@essayist Write|tour-steps/i);
-  for (const ext of ["mp4", "png", "gif"]) {
-    const path = `demo/shift-lead.${ext}`;
-    assert.ok(home.includes(`"/${path}"`));
-    assert.ok(existsSync(join(dist, path)));
+  const last = section("install");
+  for (const line of install.start.commands) assert.ok(last.includes(escaped(line)), line);
+  for (const { title, body, links } of install.next) {
+    assert.ok(last.includes(escaped(title)) && last.includes(escaped(body)), title);
+    for (const { href } of links) assert.ok(last.includes(`href="${href}"`), href);
   }
+  // A team that turns on sign-in cannot run agents without the data guard, so the page says so.
+  assert.match(last, /Team sign-in also needs the data guard/);
 });
 
-test("the page says how a team gets in, beside the sign-in screen, and where that is written down", () => {
-  const home = readFileSync(join(dist, "index.html"), "utf8");
-  const section = home.match(/<section id="team"[\s\S]*?<\/section>/)?.[0] ?? "";
-  for (const { title, body } of team.points) {
-    assert.ok(section.includes(escaped(title)), title);
-    assert.ok(section.includes(escaped(body)), body);
-  }
-  assert.equal(section.match(/<a /g)?.length, 1);
-  assert.ok(section.includes(`href="${team.link.href}"`));
-  // A phone and a wide take in each theme, each a file that was built.
-  const shots = [...section.matchAll(/(?:srcset|src)="([^"]+)"/g)].map((m) => m[1] ?? "");
-  assert.equal(new Set(shots).size, 4);
-  for (const src of shots) assert.ok(existsSync(join(dist, src)), src);
+test("the commands and the guides the page names are in the repository", () => {
+  const guide = (name: string) =>
+    readFileSync(new URL(`../../../docs/guides/${name}.md`, import.meta.url), "utf8");
+  assert.ok(guide("install").includes(install.start.commands.join("\n")));
+  for (const { href } of install.next.flatMap((n) => n.links))
+    assert.ok(guide(href.match(/guides\/([^/]+)\/$/)?.[1] ?? "?"), href);
 });
 
-test("one action on the page is filled: the demo", () => {
-  const home = readFileSync(join(dist, "index.html"), "utf8");
-  assert.equal(home.match(/ bg-primary text-primary-foreground /g)?.length, 1);
-  assert.match(home, / bg-primary text-primary-foreground [^"]*" href="[^"]*" id="explore"/);
-});
-
-test("workspace choices lead to one setup action and a two-link footer", () => {
-  const home = readFileSync(join(dist, "index.html"), "utf8");
-  const workspace = home.match(/<section id="workspace"[\s\S]*?<\/section>/)?.[0] ?? "";
-  assert.equal(workspace.match(/<article>/g)?.length, 3);
-  assert.equal(workspace.match(/<a /g)?.length, 1);
-  const footer = home.match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? "";
+test("the page is marked free, and the footer has two links", () => {
+  assert.match(home(), /"isAccessibleForFree":true/);
+  const footer = home().match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? "";
   assert.deepEqual(
     [...footer.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map((m) => m[1]),
     ["GitHub", "Terms"],
