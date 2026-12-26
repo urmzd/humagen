@@ -40,7 +40,7 @@ its prompt, not a control; the conversation holds copies, and your folder is
 not touched. The records are sent to the model provider as the agent reads
 them. The prompt tells the agent never to put a name or a case number into a
 search or a URL; that is an instruction too, so read the run's tool events if
-it matters. A native turn makes at most 10 rounds of tool calls: with many
+it matters. A native turn makes at most 16 rounds of tool calls: with many
 records, ask for the chronology in parts.
 
 ## Ask for records and quotes

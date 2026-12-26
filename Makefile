@@ -75,7 +75,7 @@ start: build
 	pnpm install && pnpm --filter @humagen/console build
 	./bin/$(BIN) start
 
-# Local preview: no sign-in, loopback only, an example project. Agents need a
+# Local preview: no sign-in, loopback only, one alert rule. Agents need a
 # model provider: add one in Settings, or use `make dev-live`.
 dev: build
 	./bin/$(BIN) serve -auth=dev -seed -sandbox-runtime=runc -sandbox-insecure-development-runtime

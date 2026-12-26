@@ -874,10 +874,10 @@ can be listed. To give that app the picture:
 2. Turn Socket Mode off, and set the request URLs as in [App definition](#app-definition).
 3. Open **Manage Distribution** and select **Activate Public Distribution**.
 4. Open **Submit to Slack Marketplace** > **Prepare & Submit** > **1. Your App Listing**.
-5. Upload [`docs/assets/slack-app/preview.png`](../assets/slack-app/preview.png) as an app image.
+5. Upload [`docs/assets/slack-app/preview.png`](https://github.com/urmzd/humagen/blob/main/docs/assets/slack-app/preview.png) as an app image.
 6. Complete steps 2 to 5 of the submission and submit it. Slack reviews it before the listing, and the picture, are shown.
 
-The picture's source is [`preview.html`](../assets/slack-app/preview.html),
+The picture's source is [`preview.html`](https://github.com/urmzd/humagen/blob/main/docs/assets/slack-app/preview.html),
 with example people and an example channel. Open it in a browser at 1600 by
 1000 pixels to make the picture again.
 

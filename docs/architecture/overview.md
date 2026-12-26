@@ -2082,8 +2082,6 @@ routes too long for a table column. Each is followed by its state.
   - Built: `attachedTo` in `apps/console/src/SessionSections.tsx`, worked out in the browser from the session's origin and the events its reader already receives, so it asks the server nothing more and shows nothing the session itself does not. Tested by `apps/console/src/session-attached.dom.test.tsx`. Open: a Slack or issue address found in any tool result counts as attached, not only one the session made; every Slack origin is called a Slack thread, a direct message included
 - A remote sandbox driver: each run's instance started on a sandbox host, without Humagen holding the Docker socket (which is root on its host)
   - Built. `sandbox.docker.host` and `tls_dir` drive a daemon on another machine through sandbox's docker driver (pinned at a pre-release commit until sandbox tags it): the work directory is a volume there and the file tools reach it through `docker exec`. Tested by sandbox's conformance suite against a daemon reached through its endpoint, and here by spec and flag tests. Not tested against a real `tcp://` sandbox host from Humagen. The image now carries the Docker CLI (no socket)
-- A Kubernetes sandbox driver: each run's instance as its own pod
-  - Not built. The chart and the compose stack set `unisolated` explicitly
 - Returning a subagent's answer to its caller
   - Built for a call made by tagging: the answer is the tool's result. A subagent that was stopped returns who stopped it and what it had said by then, as a result and not an error, so its caller goes on. Tested by `stop_called_test.go`. A call made through the API is not returned to the caller's model
 - Cancel propagation down a tree

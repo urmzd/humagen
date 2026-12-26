@@ -128,7 +128,7 @@ dataGuard:
   consolePolicy: true
 ```
 
-It is off by default. The chart sets `GUARD_CONSOLE_POLICY` on the guard and `HUMAGEN_DATA_GUARD_CONSOLE_POLICY` on the API and workers; the policy counts only when both are on, and both need a release that knows it. Workspace settings › Model providers then offers:
+It is off by default. The chart sets `GUARD_CONSOLE_POLICY` on the guard and `HUMAGEN_DATA_GUARD_CONSOLE_POLICY` on the API and workers; the policy counts only when both are on, and both need a release that knows it. **Settings › Model providers** then offers:
 
 | Setting | What it does | Where |
 | --- | --- | --- |
@@ -272,7 +272,7 @@ go test -race -count=1 ./internal/dataguard ./internal/platform -run 'Test(OnlyE
 
 The test exercises the provider call, the pinned model, mutual TLS, audit output, and a guard outage. The synthetic recall set covers selected examples. Production claims about missed PII require a representative labeled evaluation. Creator-only cryptography still needs integration. The application and detector currently see raw inputs in memory.
 
-Protected deployments start with voice off: recordings, spoken answers and live voice. The guard cannot inspect audio, so a recording reaches the voice provider unchecked. An administrator who accepts that turns voice on in Workspace settings › Voice, for that workspace alone. Voice that was on before the guard was configured stays off until an administrator turns it on again. The words a recording became are inspected as any text is. Browser dictation stays off, because the browser chooses where that audio goes.
+Protected deployments start with voice off: recordings, spoken answers and live voice. The guard cannot inspect audio, so a recording reaches the voice provider unchecked. An administrator who accepts that turns voice on in **Settings › Voice**, for that workspace alone. Voice that was on before the guard was configured stays off until an administrator turns it on again. The words a recording became are inspected as any text is. Browser dictation stays off, because the browser chooses where that audio goes.
 
 ## Creator device vault
 

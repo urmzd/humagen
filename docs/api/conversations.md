@@ -18,9 +18,9 @@ cursors are compacted; clients replace transient stream state with that snapshot
 
 ## Messages while an agent works
 
-A message posted to `/api/v1/sessions/{id}/messages` or `/api/v1/sessions/{id}/messages`
-that would start agent work, while a top-level run its poster may stop is working
-in the conversation, is a follow-up. It starts nothing at once. Posting answers
+A message posted to `/api/v1/sessions/{id}/messages`, with or without
+`?view=thread`, that would start agent work, while a top-level run its
+poster may stop is working in the conversation, is a follow-up. It starts nothing at once. Posting answers
 with `rule` `followup`, and the message carries `followup`:
 
 | Outcome | What happens |

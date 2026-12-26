@@ -6,15 +6,14 @@ variables and one credential item.
 
 Humagen owns [clients](../reference/clients.md) (which Slack apps and GitHub installations a
 workspace answers through), agent definitions, review and command policy, and
-the run history shown in its console. orchestration supplies signed
+the run history shown in its console. The Humagen SDK supplies signed
 webhooks, API capabilities, routing and execution. Humagen `internal/presentation/github` supplies
 the review and guide Markdown. The same repository contains the shared web and Slack components.
 
 ## Local setup
 
-The external Go modules are pinned in `go.mod`, to released versions apart
-from anchor's Postgres adapter, which has no release yet and is pinned to a
-commit, so the server builds from this checkout alone. Use `go test ./... -race`
+`go.mod` pins every external Go module to a released version, so the server
+builds from this checkout alone. Use `go test ./... -race`
 to verify the composition. Run `go run ./examples/github-review` for a token-free preview.
 
 Provide `ANTHROPIC_API_KEY` and `HUMAGEN_AGENT_MODEL` for a model available to
@@ -31,7 +30,7 @@ make web
 ```
 
 The console uses localhost:5173 and the API localhost:8080. External runs appear
-on the same Runs page as console runs. The variables below create one default
+on the Sessions page with console runs. The variables below create one default
 client per surface in tenant `trial`. Only that tenant can see or use it;
 inbound payloads cannot choose a tenant. Further clients, such as a second Slack
 app that answers as another agent, are created through `POST /api/v1/clients`. See
@@ -65,8 +64,7 @@ installation token, which you refresh before it expires, or the App's private ke
 PEM. Given the private key with the client's `identity.app_id` and
 `identity.installation`, the server mints installation tokens and refreshes them
 before they expire ([clients.md](../reference/clients.md)). Keep non-secret model, repository, bot mappings and
-forwarding URLs alongside the item's instructions. No credentials were created
-or consolidated by this migration; a live trial needs the actual item and targets.
+forwarding URLs alongside the item's instructions. A live trial needs the actual item and targets.
 
 Use 1Password `op run --env-file` with a local reference-only environment file:
 
@@ -106,8 +104,7 @@ gives its credentials to the server ([GitHub guide](github.md#install)).
 
 The callback receiver must keep credentials out of browser responses and logs.
 `humagenctl serve` starts no callback receiver, and nothing here writes to
-1Password. The transcript's temporary setup page is not bundled, and its
-passkey prompt does not establish that an app was created.
+1Password.
 
 | Setting | Value |
 |---|---|

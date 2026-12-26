@@ -51,9 +51,8 @@ humagenctl start
 ```
 
 In Slack, open a direct message with the app, or invite it to a channel with
-`/invite @Humagen` and mention it. It answers in the thread. Use `/agent`
-to open a question form or `/agent <question>` to ask directly. Both start
-a thread in that channel.
+`/invite @Humagen` and mention it. It brings in the right agent and answers
+in the thread. You do not need a command.
 
 Every thread is a session you can open in Humagen. The first message in a
 channel makes a project for that channel. To keep a channel's sessions in a

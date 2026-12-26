@@ -58,6 +58,12 @@ the chart from `oci://ghcr.io/urmzd/charts`), start with [Install](install.md).
   on one replica at a time, under a lease another replica takes over when it
   stops. Turns scale on their own
   with workers: see [Process roles](#process-roles).
+- **OIDC and IAP need a model data guard.** Under `oidc`, `okta` and `iap`
+  sign-in, Humagen sends no model request without a
+  [model data guard](model-data-guard.md). Runs fail with
+  `model: data guard is not configured`. An embedder without a guard stops the
+  start. The chart turns the guard on with `dataGuard.enabled`. The Compose
+  files do not include one.
 - **Sign-in in a container is OIDC.** `auth.kind` `dev`, `mock` and
   `tailscale` trust loopback and refuse any other listen address, and a
   published container port is not loopback. Use `kind: oidc` with `issuer`,
@@ -132,8 +138,9 @@ run releases it. The host keeps image layers and fetches a verified workspace
 image by digest on a cache miss. An image update applies to the next run that
 leases it. Saved workspace files and conversation history stay with the session.
 
-A Kubernetes driver that runs each run's instance as its own pod is not
-built yet
+`kubernetes` runs each run's tools in a pod of its own
+([Kubernetes sandbox](../reference/spec.md#kubernetes-sandbox)). It has no
+egress gate and no tool servers yet, and it is not tested on a cluster
 ([status](../architecture/overview.md#status)). `humagenctl deploy` deploys the
 spec you give it: set `sandbox` there for compose and kubernetes targets too.
 
@@ -286,7 +293,7 @@ See [the bundled browser image](browser.md#run-the-bundled-browser-image).
 
 [`compose.dev.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/compose/compose.dev.yaml) mounts
 [`dev/humagen.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/compose/dev/humagen.yaml) instead: `auth.kind: dev`,
-seeded agents on the offline provider, the same Platform document. Humagen runs
+and the same Platform document. It starts with no agents. Humagen runs
 on the host's network, listening on `127.0.0.1:8080`, with Postgres (and MinIO) published on the host's loopback for it. It needs host networking: Linux, or Docker Desktop 4.34+ with
 it turned on.
 
@@ -499,8 +506,7 @@ longer applies:
   Flux already reconciles.
 - [`app/`](https://github.com/urmzd/humagen/tree/main/deploy/flux/app): the `humagen` namespace and a `HelmRelease` named
   `humagen` whose chart is `./deploy/helm/humagen` from that source, rebuilt on
-  every revision, and upgraded in place when the chart's name changes
-  (`chartNameChangeStrategy: InPlaceUpdate`). Its
+  every revision. Its
   values come from [`app/values.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/flux/app/values.yaml), an
   override example in the spec's shape (`system`, `platforms`), through a generated ConfigMap whose name changes with its
   content, so an edit upgrades the release.
@@ -526,8 +532,9 @@ kind delete cluster --name humagen
 It needs Docker, kind, helm and kubectl. It builds the image (`make image`),
 creates the cluster when it is missing, loads the image into it, installs the
 chart with [`deploy/kind/values.yaml`](https://github.com/urmzd/humagen/blob/main/deploy/kind/values.yaml) and forwards port 8080:
-development sign-in, memory stores and an example project, so nothing needs a
-key, a database or an identity provider. Run it again after a change. For
+development sign-in and memory stores, so nothing needs a
+key, a database or an identity provider. Add a model provider before agents can
+answer. Run it again after a change. For
 another local cluster (k3d, minikube, Docker Desktop), install the chart with
 the same values and an explicit image tag that cluster can pull.
 
