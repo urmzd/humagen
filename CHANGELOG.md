@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.342.0 -->
+## 0.342.0 (2026-12-26)
+
+### Features
+
+- **console**: no chevrons, a preview for every file, and marks in one column (#1030) ([8b4403d](https://github.com/urmzd/humagen/commit/8b4403d64749d08a780116dc61b1ce2bde116a04))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.341.0...v0.342.0)
+
+
 <!-- sr:release 0.341.0 -->
 ## 0.341.0 (2026-12-26)
 
