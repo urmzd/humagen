@@ -1,7 +1,9 @@
+import { defaultCopy } from "@humagen/components";
 import { Drawer, DrawerFooter } from "@humagen/web";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { ApiError, api, type PersonContext, type PersonToolServer } from "./api.ts";
 import { whereReferences } from "./connections.ts";
+import { Fold } from "./Fold.tsx";
 import {
   credentialWords,
   hostOf,
@@ -11,6 +13,8 @@ import {
   withToolServer,
 } from "./toolServers.ts";
 import { button, card, Empty, field, Label, Problem, primary, rows } from "./ui.tsx";
+
+const { toolEffects } = defaultCopy.agentSetup;
 
 /**
  * MCPs you added by URL. They go only with runs that act for you, and hold a
@@ -282,21 +286,30 @@ export function ToolList({ server }: { server: PersonToolServer }) {
         Read tools run with your permission. Every write tool asks for approval.
       </p>
       {server.tools?.length === 0 && <Empty inline title="No tools offered." />}
-      <ul>
-        {server.tools?.map((tool) => (
-          <li key={tool.name} className="py-2">
-            <strong>{tool.name}</strong>{" "}
-            <span>{tool.class === "read" ? "Read" : "Write, approval required"}</span>
-            <p className="text-aui-sm text-aui-muted">{tool.description}</p>
-            <details>
-              <summary>Input Schema</summary>
-              <pre className="overflow-x-auto text-aui-xs">
-                {JSON.stringify(tool.input_schema, null, 2)}
-              </pre>
-            </details>
-          </li>
-        ))}
-      </ul>
+      {/* Grouped as every list of tools is (DES-198), by the server's own names: they are what is approved. */}
+      {[
+        { title: toolEffects.read.title, of: server.tools?.filter((t) => t.class === "read") },
+        { title: toolEffects.write.title, of: server.tools?.filter((t) => t.class !== "read") },
+      ].map(({ title, of = [] }) =>
+        of.length === 0 ? null : (
+          <section key={title} aria-label={title}>
+            <h4 className="font-medium text-aui-xs">{title}</h4>
+            <ul>
+              {of.map((tool) => (
+                <li key={tool.name} className="py-2">
+                  <strong>{tool.name}</strong>
+                  <p className="text-aui-sm text-aui-muted">{tool.description}</p>
+                  <Fold label="Input Schema" summaryClassName="text-aui-xs">
+                    <pre className="overflow-x-auto text-aui-xs">
+                      {JSON.stringify(tool.input_schema, null, 2)}
+                    </pre>
+                  </Fold>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ),
+      )}
     </div>
   );
 }

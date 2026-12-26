@@ -45,6 +45,7 @@ import {
 import { sessionMemory } from "./sessionMemory.ts";
 import { type SessionOptions, useSessionOptions } from "./sessionOptions.ts";
 import type { SessionSummary, UsedItem } from "./sessionSummary.ts";
+import { ToolPills } from "./ToolPills.tsx";
 import type { Reference as Ref } from "./trace.ts";
 import { UsageMeter } from "./UsageMeter.tsx";
 import { AgentMark, menuRow } from "./ui.tsx";
@@ -705,11 +706,7 @@ export function ContextSection({
           label={words.contextTools}
           value={count(tools.length)}
         >
-          <ul className="flex flex-col gap-1 text-aui-muted text-aui-xs [overflow-wrap:anywhere]">
-            {tools.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ul>
+          <ToolPills tools={tools} />
         </OpensInPlace>
       )}
       {report === null && (
@@ -847,7 +844,7 @@ export function ShowMoreList<T>({
             type="button"
             onClick={() => setAll(true)}
             data-testid="panel-show-more"
-            className="inline-flex min-h-9 items-center rounded-aui px-(--row-x) text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className={`${textAction} mx-(--row-x) min-h-9`}
           >
             {words.showMore(items.length - shown)}
           </button>
@@ -955,7 +952,7 @@ function ConnectorMark({ name }: { name: string }) {
 }
 
 const textAction =
-  "inline-flex min-h-7 pointer-coarse:min-h-11 items-center rounded-aui px-1 text-aui-xs text-aui-muted underline-offset-4 hover:text-aui-fg hover:underline focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-50";
+  "inline-flex min-h-7 pointer-coarse:min-h-11 items-center rounded-aui px-1 text-aui-xs text-aui-fg underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-50";
 
 const MemoryWindow = lazyPage(
   () => import("./SessionWindows.tsx"),
@@ -1139,7 +1136,7 @@ export function PanelChanges({
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="inline-flex min-h-9 items-center rounded-aui px-(--row-x) text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className={`${textAction} mx-(--row-x) min-h-9`}
           >
             {words.showMore(pulls.length - PULLS_SHOWN)}
           </button>

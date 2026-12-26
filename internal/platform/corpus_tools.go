@@ -31,10 +31,10 @@ const ToolCorpusQuery = "corpus_query"
 func (p *Platform) corpusQueryTool(req runtime.Request) sdktypes.Tool {
 	return &sdktypes.ToolFunc{
 		Def: sdktypes.ToolDef{Name: ToolCorpusQuery,
-			Description: "Run one read-only SQL SELECT on a warehouse a corpus holds, such as Snowflake or BigQuery, with your own login to it, so the warehouse decides what you may read. Available only in a direct conversation (your own private one, or your DM with the app), in a corpus granted to this agent that you may read. Rows are never stored. Find tables with catalog_search; select only the columns you need and filter early.",
+			Description: "Run one read-only SQL SELECT on a warehouse a knowledge base holds, such as Snowflake or BigQuery, with your own login to it, so the warehouse decides what you may read. Available only in a direct conversation (your own private one, or your DM with the app), in a knowledge base granted to this agent that you may read. Rows are never stored. Find tables with catalog_search; select only the columns you need and filter early.",
 			Parameters: schema([]string{"corpus", "connector", "sql"}, map[string]string{
-				"corpus":    "The corpus's name",
-				"connector": "The warehouse's connector name, as the corpus or catalog_search lists it",
+				"corpus":    "The knowledge base's name",
+				"connector": "The warehouse's connector name, as the knowledge base or catalog_search lists it",
 				"sql":       "One SELECT statement in the warehouse's own dialect",
 			})},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
@@ -50,7 +50,7 @@ func (p *Platform) corpusQueryTool(req runtime.Request) sdktypes.Tool {
 			reader := p.invitationReader(req.Tenant, person)
 			c, err := p.Corpora.Get(req.Tenant, name)
 			if err != nil || !reaches(req, p.attachedCorpora(req), c) || !p.corpusVisible(reader, c) {
-				return "", fmt.Errorf("%w: no corpus %q granted to this agent or attached here that you may read", corpora.ErrNotFound, name)
+				return "", fmt.Errorf("%w: no knowledge base %q granted to this agent or attached here that you may read", corpora.ErrNotFound, name)
 			}
 			member := corpora.Member{Kind: corpora.Catalog, Name: connector}
 			if !c.Holds(member) || !p.memberVisible(reader, member) {
@@ -76,10 +76,10 @@ func (p *Platform) corpusQueryTool(req runtime.Request) sdktypes.Tool {
 func (p *Platform) corpusGraphTool(req runtime.Request) sdktypes.Tool {
 	return &sdktypes.ToolFunc{
 		Def: sdktypes.ToolDef{Name: ToolCorpusGraph,
-			Description: "Look up the workspace graph of the corpora granted to this agent, with your own access: documents, warehouse tables, the systems they sit in, who owns each and how stale it is, and the people and things one step away. Use it for questions such as who owns a policy or what sits in a warehouse. It uses only what everyone the answer reaches may read, as corpus_search does.",
+			Description: "Look up the workspace graph of the knowledge bases granted to this agent, with your own access: documents, warehouse tables, the systems they sit in, who owns each and how stale it is, and the people and things one step away. Use it for questions such as who owns a policy or what sits in a warehouse. It uses only what everyone the answer reaches may read, as corpus_search does.",
 			Parameters: schema([]string{"query"}, map[string]string{
 				"query":  "Names to look for: a person, a document, a table or a system, at most 1000 characters",
-				"corpus": "One corpus's name; leave it out to look across every corpus granted to this agent",
+				"corpus": "One knowledge base's name; leave it out to look across every one granted to this agent",
 			})},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
 			q := strings.TrimSpace(arg(args, "query"))
@@ -101,7 +101,7 @@ func (p *Platform) corpusGraphTool(req runtime.Request) sdktypes.Tool {
 				if note := corporaHeldBack(held); note != "" {
 					return corporaHeldBackAnswer(note), nil
 				}
-				return "", fmt.Errorf("%w: no corpus granted to this agent that you may read", corpora.ErrNotFound)
+				return "", fmt.Errorf("%w: no knowledge base granted to this agent that you may read", corpora.ErrNotFound)
 			}
 			g, sls, err := p.readerGraph(a.readers[0], granted)
 			if err != nil {

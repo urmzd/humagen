@@ -1,8 +1,7 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, ChevronDownIcon } from "@humagen/renderweb";
+import { BotIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Step } from "./AgentIntegrations.tsx";
+import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import {
   ApiError,
   api,
@@ -26,59 +25,54 @@ import { type Editing, HOSTED, ProviderForm } from "./ProviderForm.tsx";
 import type { DataGuard, IdentitySource } from "./providerApi.ts";
 import { href, type Route, type SetupStep } from "./route.ts";
 import { SetupIntegrations } from "./SetupIntegrations.tsx";
-import { SetupProgress } from "./SetupTip.tsx";
-import { noteSetupLeft } from "./settingsLinks.tsx";
-import { FIRST_ANSWER, useSetup } from "./setupSteps.ts";
 import {
-  button,
-  dollars,
-  Empty,
-  field,
-  Label,
-  Page,
-  Problem,
-  primary,
-  SkeletonRows,
-} from "./ui.tsx";
+  SetupActions,
+  SetupFrame,
+  SetupGroup,
+  SetupItem,
+  SetupPick,
+  SetupScreen,
+  setupActions,
+  setupFields,
+} from "./SetupScreen.tsx";
+import { noteSetupLeft } from "./settingsLinks.tsx";
+import { useSetupFlow } from "./setupFlow.ts";
+import { NEEDED, useSetup } from "./setupSteps.ts";
+import { button, field, Label, Problem, SkeletonRows, textAction } from "./ui.tsx";
 import { SPEND_DRAFT } from "./usage.ts";
 
 const words = defaultCopy.getStarted;
 const store = defaultCopy.agentStore;
 
-/** Quiet text, no underline, a full hit area on touch: a step's way elsewhere. */
-const quietAction =
-  "inline-flex min-h-9 pointer-coarse:min-h-11 items-center rounded-aui px-2 text-aui-sm text-aui-muted transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent motion-reduce:transition-none";
-
-/** Rows on hairlines in one box, as a step's choices are listed. */
-const choiceList =
-  "flex flex-col divide-y divide-aui-border rounded-aui-lg border border-aui-border";
-/** A step's one line and its action. The step is already in a box, so this draws none. */
-const box = "flex flex-col gap-3";
-/** The numbered parts of a choice's form, under the choice. */
-const stepList = "flex flex-col divide-y divide-aui-border border-aui-border border-t";
+/** A form on a screen: its fields, then its actions. */
+const form = "flex min-w-0 flex-col gap-6";
 
 /** A link to another page, followed in place on a plain click. */
 function PageLink({
   to,
   onNavigate,
-  className,
+  name,
   children,
 }: {
   to: Route;
-  onNavigate?: (route: Route) => void;
-  className: string;
+  onNavigate?: Go;
+  /** What it is called where its words alone do not say: "What can you do here? Ask". */
+  name?: string;
   children: ReactNode;
 }) {
   return (
     <a
       href={href(to)}
-      className={className}
+      aria-label={name}
+      className={`${button} shrink-0`}
       onClick={(event) => follow(event, onNavigate && (() => onNavigate(to)))}
     >
       {children}
     </a>
   );
 }
+
+type Go = (route: Route, opts?: { replace?: boolean }) => void;
 
 /** The providers a first workspace starts on, each with where its keys are made. */
 const PROVIDERS: { kind: ModelProviderKind; name: string; keys: string }[] = [
@@ -91,17 +85,22 @@ const PROVIDERS: { kind: ModelProviderKind; name: string; keys: string }[] = [
 const providerTitle = (name: string) =>
   PROVIDERS.find((p) => p.kind === name)?.name ?? titled(name);
 
+/** A key is one way into a provider; this names the screen with the others. */
+const MORE = "-more";
+
 /**
- * Get Started (RFC 0019, DES-174): the guide a new person follows to a first
- * answer, then to a workspace of their own, on one page. Each step is worked
- * out from the workspace as it is (setupSteps.ts) and shown only to someone
- * who may take it. One is open at a time, the first not done, and finishing
- * it opens the next. Do This Later leads to New and stops the guide opening
- * by itself; the sidebar's tip (SetupTip.tsx) keeps the way back.
+ * Get Started (RFC 0019, DES-174, DES-200): what a new person sees before the
+ * console, one question a screen, to a first question asked. Continue saves the
+ * answer and moves on. Each step is worked out from the workspace as it is
+ * (setupSteps.ts) and shown only to someone who may take it; it opens on the
+ * first not done, and the address holds the screen, so the browser's Back works.
+ * Do This Later leads to New and stops the guide opening by itself; the
+ * sidebar's tip (SetupTip.tsx) keeps the way back.
  */
 export function GetStarted({
   me,
   step,
+  part,
   onNavigate,
   onAgentsChanged,
   onPrefs,
@@ -109,37 +108,49 @@ export function GetStarted({
   me: Me;
   /** The step to open, from the address. Without it, the first not done. */
   step?: SetupStep;
-  onNavigate?: (route: Route) => void;
+  /** The step's second screen: the provider or integration being connected. */
+  part?: string;
+  onNavigate?: Go;
   onAgentsChanged?: () => void;
   /** Your name saved the person's preferences: the rest of the console shows the name. */
   onPrefs?: (next: Preferences) => void;
 }) {
   const { reading, unsure, steps, changed, setPrefs, facts } = useSetup(me);
-  const next = steps.find((s) => !s.done);
-
-  // Undefined until the person or the address chooses; null when they closed it.
-  const [chosen, setChosen] = useState<SetupStep | null | undefined>(step);
-  useEffect(() => {
-    if (step) setChosen(step);
-  }, [step]);
-  const listed = steps.some((s) => s.key === chosen);
-  const open = chosen === null ? undefined : listed ? chosen : next?.key;
-  // The step taken here moves on to the next by itself; one opened again, done, stays.
-  const was = useRef<{ key?: SetupStep; done?: boolean }>({});
-  const now = steps.find((s) => s.key === open);
-  useEffect(() => {
-    if (reading) return;
-    const before = was.current;
-    was.current = { key: now?.key, done: now?.done };
-    if (now?.done && before.key === now.key && before.done === false && next) setChosen(next.key);
-  }, [reading, now?.key, now?.done, next]);
-
-  const done = steps.filter((s) => s.done).length;
   const leave = () => {
     noteSetupLeft();
     onNavigate?.({ page: "new" });
   };
-  const body = (key: SetupStep): ReactNode => {
+  const go = useCallback(
+    (to: SetupStep | undefined, within: string | undefined, replace: boolean) =>
+      onNavigate?.(
+        { page: "get-started", ...(to && { step: to }), ...(within && { part: within }) },
+        { replace },
+      ),
+    [onNavigate],
+  );
+  const named = steps.map((s) => ({ ...s, title: words[s.key].title }));
+  const flow = useSetupFlow<SetupStep>({
+    steps: named,
+    reading,
+    step,
+    part,
+    // No agent can take a question while a needed step is left.
+    after: (next, left) =>
+      !next || next === "session" ? (left.find((key) => NEEDED.includes(key)) ?? next) : next,
+    within: (from) => (from.endsWith(MORE) ? from.slice(0, -MORE.length) : undefined),
+    onOpen: go,
+    onLeave: leave,
+    onEnd: () => flow.open(),
+  });
+  const { at, now, open, advance } = flow;
+  const skip = now && !now.done && !NEEDED.includes(now.key) ? advance : undefined;
+  /** What was saved is read again. A step that was done already has nothing to wait for. */
+  const saved = () => {
+    changed();
+    if (now?.done) advance();
+  };
+
+  const screen = (key: SetupStep): ReactNode => {
     switch (key) {
       case "name":
         return (
@@ -147,68 +158,54 @@ export function GetStarted({
             <YourName
               prefs={facts.prefs}
               suggested={me.suggested_name}
-              onSaved={(saved) => {
-                setPrefs(saved);
-                onPrefs?.(saved);
-                changed();
+              onNext={advance}
+              onSkip={skip}
+              onSaved={(next) => {
+                setPrefs(next);
+                onPrefs?.(next);
+                saved();
               }}
             />
           )
         );
-      case "provider": {
-        const answered = steps.find((s) => s.key === "provider")?.done;
-        return answered && facts.provider ? (
-          <Line
-            text={words.provider.answers(providerTitle(facts.provider))}
-            mark={<ProviderMark provider={facts.provider} size={20} />}
-          >
-            <PageLink
-              to={{ page: "settings", section: "providers" }}
-              onNavigate={onNavigate}
-              className={quietAction}
-            >
-              {words.change}
-            </PageLink>
-          </Line>
+      case "provider":
+        return now?.done && facts.provider ? (
+          <SetupScreen title={words.provider.title} hint={words.provider.hint}>
+            <SetupGroup>
+              <SetupItem
+                name={words.provider.answers(providerTitle(facts.provider))}
+                mark={<ProviderMark provider={facts.provider} size={20} />}
+                control={
+                  <PageLink to={{ page: "settings", section: "providers" }} onNavigate={onNavigate}>
+                    {words.change}
+                  </PageLink>
+                }
+              />
+            </SetupGroup>
+            <SetupActions onNext={advance} />
+          </SetupScreen>
         ) : (
-          <ProviderPick
+          <Provider
+            part={flow.part}
+            onPart={(id) => open("provider", id)}
             found={facts.providers?.key_refs ?? []}
             sources={facts.providers?.identity_sources ?? []}
             guard={facts.providers?.guard}
             taken={(facts.providers?.workspace ?? []).map((m) => m.name)}
             problem={facts.ready?.cause === "key_unreadable" ? words.provider.unreadable : null}
-            onSaved={changed}
+            onSaved={saved}
           />
-        );
-      }
-      case "session":
-        return (
-          <ul aria-label={words.session.title} className={choiceList}>
-            {words.session.asks.map((ask) => {
-              const to: Route = { page: "new", ask };
-              return (
-                <li key={ask}>
-                  <PageLink
-                    to={to}
-                    onNavigate={onNavigate}
-                    className="flex min-h-11 items-center rounded-aui-lg px-4 py-2.5 text-aui-fg text-aui-sm transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
-                  >
-                    {ask}
-                  </PageLink>
-                </li>
-              );
-            })}
-          </ul>
         );
       case "agents":
         return (
           <Coordinator
             pkg={facts.builtin}
-            done={!!steps.find((s) => s.key === "agents")?.done}
+            done={!!now?.done}
             onAdded={() => {
-              changed();
+              saved();
               onAgentsChanged?.();
             }}
+            onNext={advance}
             onNavigate={onNavigate}
           />
         );
@@ -218,199 +215,135 @@ export function GetStarted({
             // The amount shown is the saved one once a save is read back.
             key={facts.tenant?.version ?? 0}
             tenant={facts.tenant}
-            onSaved={changed}
+            onNext={advance}
+            onSkip={skip}
+            onSaved={saved}
+          />
+        );
+      case "integrations":
+        return (
+          <SetupIntegrations
+            part={flow.part}
+            onPart={(id) => open("integrations", id)}
+            clients={facts.clients ?? []}
+            presets={facts.presets ?? null}
+            onNext={advance}
+            onSkip={skip}
+            onConnected={saved}
           />
         );
       case "notifications": {
         const p = defaultCopy.personalPreferences;
         const kinds = { ...p.priorities, ...p.events } as Record<string, string>;
-        const on = facts.notifications.map((kind) => {
-          const mode = facts.prefs?.personal?.notifications[kind] ?? "off";
-          return `${kinds[kind]}: ${p[mode]}`;
-        });
+        const modes = facts.prefs?.personal?.notifications;
         return (
-          <Line text={on.length ? words.notifications.on(on) : words.notifications.off}>
-            <PageLink
-              to={{ page: "settings", section: "notifications" }}
-              onNavigate={onNavigate}
-              className={button}
-            >
-              {words.notifications.action}
-            </PageLink>
-          </Line>
+          <SetupScreen title={words.notifications.ask} hint={words.notifications.hint}>
+            <SetupGroup>
+              {facts.notifications.length ? (
+                facts.notifications.map((kind) => (
+                  <SetupItem
+                    key={kind}
+                    name={kinds[kind] ?? kind}
+                    control={
+                      <span className="text-aui-muted text-aui-sm">
+                        {p[modes?.[kind] ?? "off"]}
+                      </span>
+                    }
+                  />
+                ))
+              ) : (
+                <SetupItem name={words.notifications.off} />
+              )}
+            </SetupGroup>
+            <SetupActions onNext={advance}>
+              <PageLink to={{ page: "settings", section: "notifications" }} onNavigate={onNavigate}>
+                {words.change}
+              </PageLink>
+            </SetupActions>
+          </SetupScreen>
         );
       }
-      case "integrations":
-        return (
-          <SetupIntegrations
-            clients={facts.clients ?? []}
-            presets={facts.presets ?? null}
-            onConnected={changed}
-          />
-        );
       case "people":
         return (
-          <Line text={words.people.waiting(facts.waiting ?? 0)}>
-            <PageLink
-              to={{ page: "directory", tab: "people", view: "waiting" }}
-              onNavigate={onNavigate}
-              className={button}
-            >
-              {words.people.action}
-            </PageLink>
-          </Line>
+          <SetupScreen title={words.people.ask} hint={words.people.hint}>
+            <SetupGroup>
+              <SetupItem
+                name={words.people.waiting(facts.waiting ?? 0)}
+                control={
+                  <PageLink
+                    to={{ page: "directory", tab: "people", view: "waiting" }}
+                    onNavigate={onNavigate}
+                  >
+                    {words.people.action}
+                  </PageLink>
+                }
+              />
+            </SetupGroup>
+            <SetupActions onNext={advance} />
+          </SetupScreen>
+        );
+      case "session":
+        return (
+          <SetupScreen title={words.session.ask} hint={words.session.hint}>
+            <SetupGroup>
+              {words.session.asks.map((ask) => (
+                <SetupItem
+                  key={ask}
+                  name={ask}
+                  control={
+                    <PageLink
+                      to={{ page: "new", ask }}
+                      onNavigate={onNavigate}
+                      name={`${ask} ${words.session.action}`}
+                    >
+                      {words.session.action}
+                    </PageLink>
+                  }
+                />
+              ))}
+            </SetupGroup>
+            <SetupActions label={words.session.own} onNext={leave} />
+          </SetupScreen>
         );
     }
   };
-  const parts = [
-    { id: "first", title: words.first, steps: steps.filter((s) => FIRST_ANSWER.includes(s.key)) },
-    { id: "yours", title: words.yours, steps: steps.filter((s) => !FIRST_ANSWER.includes(s.key)) },
-  ].filter((part) => part.steps.length > 0);
 
   return (
-    <Page title={words.title} lede={words.lede}>
+    <SetupFrame
+      steps={reading ? [] : named}
+      at={at}
+      onStep={(key) => open(key)}
+      onBack={flow.back}
+      onLater={flow.left ? leave : undefined}
+    >
       {reading ? (
         <SkeletonRows count={4} />
-      ) : steps.length === 0 ? (
-        <Empty
-          inline
-          title={words.nothing}
-          action={
-            <button type="button" className={primary} onClick={leave}>
-              {words.finish}
-            </button>
-          }
-        />
+      ) : at ? (
+        <div key={`${at}/${flow.part ?? ""}`} data-setup={at}>
+          {screen(at)}
+        </div>
       ) : (
-        <div className="flex max-w-3xl flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <p data-progress className="text-aui-muted text-aui-sm tabular-nums">
-              {next || unsure ? words.progressDone(done, steps.length) : words.allDone}
-            </p>
-            <SetupProgress done={done} total={steps.length} />
-          </div>
-          {parts.map((part) => (
-            <Part key={part.id} title={part.title}>
-              {part.steps.map((s) => (
-                <StepRow
-                  key={s.key}
-                  step={s.key}
-                  done={s.done}
-                  hint={
-                    s.key === "spend" && facts.tenant?.action === "block"
-                      ? words.spend.blockHint
-                      : words[s.key].hint
-                  }
-                  open={s.key === open}
-                  onToggle={() => setChosen(s.key === open ? null : s.key)}
-                >
-                  {body(s.key)}
-                </StepRow>
-              ))}
-            </Part>
-          ))}
-          <div className="flex justify-end">
-            <button type="button" className={next ? quietAction : primary} onClick={leave}>
-              {next ? words.later : words.finish}
-            </button>
-          </div>
-        </div>
-      )}
-    </Page>
-  );
-}
-
-/** One of the guide's two parts: its heading and its steps in one box. */
-function Part({ title, children }: { title: string; children: ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2">
-      <h2 id={id} className="font-medium text-aui-base text-aui-fg">
-        {title}
-      </h2>
-      <ol className={choiceList}>{children}</ol>
-    </section>
-  );
-}
-
-/** A step: whether it is done, its name and why, and its form under it while it is open. */
-function StepRow({
-  step,
-  hint,
-  done,
-  open,
-  onToggle,
-  children,
-}: {
-  step: SetupStep;
-  /** What the step is for, as this workspace has it set. */
-  hint: string;
-  done: boolean;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  const id = useId();
-  return (
-    <li data-step={step} data-done={String(done)} className="flex min-w-0 flex-col">
-      <h3>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={onToggle}
-          className="flex min-h-14 w-full items-center gap-3 rounded-aui-lg px-4 py-3 text-left transition-colors hover:bg-aui-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
-        >
-          <span
-            aria-hidden
-            className={`flex size-6 shrink-0 items-center justify-center rounded-full border ${
-              done ? "border-aui-fg bg-aui-fg text-aui-bg" : "border-aui-border"
-            }`}
+        !flow.left && (
+          <SetupScreen
+            title={unsure ? words.unread : steps.length ? words.allDone : words.nothing}
+            hint={unsure ? words.unreadHint : undefined}
           >
-            {done && <CheckIcon size={14} />}
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className={`text-aui-sm ${done ? "text-aui-muted" : "font-medium text-aui-fg"}`}>
-              {words[step].title}
-            </span>
-            {(open || !done) && <span className="text-aui-muted text-aui-sm">{hint}</span>}
-            <span className="sr-only">{done ? words.done : words.notDone}</span>
-          </span>
-          <ChevronDownIcon
-            size={16}
-            aria-hidden
-            className={`shrink-0 text-aui-muted ${open ? "rotate-180" : ""}`}
-          />
-        </button>
-      </h3>
-      {open && (
-        <div id={id} data-setup={step} className="min-w-0 px-4 pb-4 sm:pl-13">
-          {children}
-        </div>
+            <SetupActions label={words.finish} onNext={leave} />
+          </SetupScreen>
+        )
       )}
-    </li>
-  );
-}
-
-/** One line of what is so, with the way to change it. */
-function Line({ text, mark, children }: { text: string; mark?: ReactNode; children: ReactNode }) {
-  return (
-    <div className={box}>
-      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
-        {mark}
-        <span className="min-w-0 flex-1 text-aui-fg text-aui-sm">{text}</span>
-        {children}
-      </div>
-    </div>
+    </SetupFrame>
   );
 }
 
 /**
- * Choose a provider, then its form opens under it: where to get a key, and
- * the key. A key the server's configuration already names for it is offered
- * first, and then no key is needed.
+ * The model provider, over two screens: which one, then its key. A key the
+ * server's configuration already names for it is offered first, and then no
+ * key is needed.
  */
-function ProviderPick({
+function Provider({
+  part,
+  onPart,
   found,
   sources,
   guard,
@@ -418,6 +351,9 @@ function ProviderPick({
   problem: told,
   onSaved,
 }: {
+  /** The provider being connected, or undefined while one is chosen. */
+  part?: string;
+  onPart: (id: string) => void;
   /** The model key variables the server lets the workspace name, such as `env:ANTHROPIC_API_KEY`. */
   found: string[];
   /** Where a provider may take the server's identity from. Vertex AI needs one. */
@@ -428,167 +364,109 @@ function ProviderPick({
   problem: string | null;
   onSaved: () => void;
 }) {
-  const [picked, setPicked] = useState<string | null>(null);
-  const toggle = (id: string) => setPicked(picked === id ? null : id);
-  const others: { id: string; name: string; hint?: string; mark: string; editing: Editing }[] = [
-    {
-      id: "server",
-      name: words.provider.compatible,
-      hint: words.provider.compatibleHint,
-      mark: "openai",
-      editing: { kind: "openai", host: "server" },
-    },
-    ...(sources.length
-      ? [
-          {
-            id: "vertex",
-            name: HOSTED.vertex.name,
-            mark: "google",
-            editing: { kind: "google" as const, host: "vertex" as const },
-          },
-        ]
-      : []),
-    {
-      id: "bedrock",
+  const keysOf = (kind: string) => found.filter((ref) => ref.toLowerCase().includes(kind));
+  // One the server has a key for is ready to go.
+  const [picked, setPicked] = useState<string | null>(
+    () => part ?? PROVIDERS.find((p) => keysOf(p.kind).length)?.kind ?? null,
+  );
+  const hosted: Record<string, { name: string; mark: string; editing: Editing }> = {
+    ...(sources.length && {
+      vertex: {
+        name: HOSTED.vertex.name,
+        mark: "google",
+        editing: { kind: "google", host: "vertex" },
+      },
+    }),
+    bedrock: {
       name: HOSTED.bedrock.name,
       mark: "bedrock",
       editing: { kind: "anthropic", host: "bedrock" },
     },
-  ];
-  return (
-    <div className="flex flex-col gap-3">
-      <Problem message={told} />
-      <ul aria-label={words.provider.choose} className={choiceList}>
-        {PROVIDERS.map((p) => (
-          <PickRow
-            key={p.kind}
-            id={p.kind}
-            name={p.name}
-            mark={p.kind}
-            open={picked === p.kind}
-            onToggle={toggle}
-          >
-            <KeyForm
-              provider={p}
-              found={found.filter((ref) => ref.toLowerCase().includes(p.kind))}
-              allFound={found}
-              sources={sources}
-              guard={guard}
-              onSaved={onSaved}
-            />
-          </PickRow>
-        ))}
-        {others.map((o) => (
-          <PickRow
-            key={o.id}
-            id={o.id}
-            name={o.name}
-            hint={o.hint}
-            mark={o.mark}
-            open={picked === o.id}
-            onToggle={toggle}
-          >
-            <FullForm
-              editing={o.editing}
-              name={o.name}
-              found={found}
-              sources={sources}
-              guard={guard}
-              // A cloud's provider replaces one of its kind that cannot answer.
-              taken={o.id === "server" ? taken : []}
-              onSaved={onSaved}
-            />
-          </PickRow>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/** One choice of provider: its row, and its form under it while it is open. */
-function PickRow({
-  id,
-  name,
-  hint,
-  mark,
-  open,
-  onToggle,
-  children,
-}: {
-  id: string;
-  name: string;
-  hint?: string;
-  mark: string;
-  open: boolean;
-  onToggle: (id: string) => void;
-  children: ReactNode;
-}) {
-  const hintId = useId();
-  return (
-    <li data-provider={id} className="flex flex-col">
-      <button
-        type="button"
-        aria-label={name}
-        aria-describedby={hint ? hintId : undefined}
-        aria-expanded={open}
-        className="flex min-h-12 w-full items-center gap-3 rounded-aui-lg px-4 py-2.5 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
-        onClick={() => onToggle(id)}
-      >
-        <ProviderMark provider={mark} size={20} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-aui-fg text-aui-sm">{name}</span>
-          {hint && (
-            <span id={hintId} className="text-aui-muted text-aui-xs">
-              {hint}
-            </span>
-          )}
-        </span>
-        <ChevronDownIcon
-          size={16}
-          aria-hidden
-          className={`shrink-0 text-aui-muted ${open ? "rotate-180" : ""}`}
+    server: {
+      name: words.provider.compatible,
+      mark: "openai",
+      editing: { kind: "openai", host: "server" },
+    },
+  };
+  const own = PROVIDERS.find((p) => p.kind === part?.replace(MORE, ""));
+  const other = part ? hosted[part] : undefined;
+  if (own && !part?.endsWith(MORE))
+    return (
+      <SetupScreen title={words.provider.connect(own.name)} hint={words.provider.pasteHint}>
+        <KeyForm
+          provider={own}
+          found={keysOf(own.kind)}
+          onMore={() => onPart(`${own.kind}${MORE}`)}
+          onSaved={onSaved}
         />
-      </button>
-      {open && children}
-    </li>
+      </SetupScreen>
+    );
+  if (own || other)
+    return (
+      <SetupScreen
+        title={
+          part === "server"
+            ? words.provider.connectServer
+            : words.provider.connect((own ?? other)?.name ?? "")
+        }
+        // The form says of its own fields what they are for.
+        hint={part === "server" ? words.provider.compatibleHint : undefined}
+      >
+        <ProviderForm
+          editing={
+            own ? { kind: own.kind, name: own.kind } : (other as { editing: Editing }).editing
+          }
+          // A cloud's provider replaces one of its kind that cannot answer.
+          taken={part === "server" ? taken : []}
+          found={found}
+          sources={sources}
+          guard={guard}
+          needsModel
+          submit={words.proceed}
+          footer={(save) => <div className={`${setupActions} mt-0`}>{save}</div>}
+          onSaved={() => {
+            forgetConfiguredProviders();
+            onSaved();
+          }}
+        />
+      </SetupScreen>
+    );
+  const pick = (value: string, name: string, mark: string, hint?: string) => (
+    <SetupPick
+      key={value}
+      group="provider"
+      value={value}
+      name={name}
+      hint={hint}
+      mark={<ProviderMark provider={mark} size={20} />}
+      picked={picked}
+      onPick={setPicked}
+    />
   );
-}
-
-/** Settings' provider form, for what a pasted key alone does not set up. */
-function FullForm({
-  editing,
-  name,
-  found,
-  sources,
-  guard,
-  taken,
-  onSaved,
-}: {
-  editing: Editing;
-  name: string;
-  found: string[];
-  sources: IdentitySource[];
-  guard?: DataGuard;
-  taken: string[];
-  onSaved: () => void;
-}) {
   return (
-    <div className="border-aui-border border-t p-4">
-      <ProviderForm
-        editing={editing}
-        taken={taken}
-        found={found}
-        sources={sources}
-        guard={guard}
-        needsModel
-        submit={editing.host === "server" ? undefined : words.provider.save(name)}
-        footer={(save) => <div className="flex">{save}</div>}
-        onSaved={() => {
-          forgetConfiguredProviders();
-          onSaved();
+    <SetupScreen title={words.provider.ask} hint={words.provider.hint}>
+      <form
+        className={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (picked) onPart(picked);
         }}
-      />
-    </div>
+      >
+        <Problem message={told} />
+        <SetupGroup label={words.provider.groups.key}>
+          {PROVIDERS.map((p) => pick(p.kind, p.name, p.kind))}
+        </SetupGroup>
+        <SetupGroup label={words.provider.groups.cloud}>
+          {Object.entries(hosted)
+            .filter(([id]) => id !== "server")
+            .map(([id, h]) => pick(id, h.name, h.mark))}
+        </SetupGroup>
+        <SetupGroup label={words.provider.groups.server}>
+          {pick("server", words.provider.compatible, "openai", words.provider.compatibleHint)}
+        </SetupGroup>
+        <SetupActions disabled={!picked} />
+      </form>
+    </SetupScreen>
   );
 }
 
@@ -596,17 +474,13 @@ function FullForm({
 function KeyForm({
   provider,
   found,
-  allFound,
-  sources,
-  guard,
+  onMore,
   onSaved,
 }: {
   provider: (typeof PROVIDERS)[number];
   found: string[];
-  /** Every variable the workspace may name, for the other ways to sign in. */
-  allFound: string[];
-  sources: IdentitySource[];
-  guard?: DataGuard;
+  /** The other ways to sign in, on a screen of their own. */
+  onMore: () => void;
   onSaved: () => void;
 }) {
   // A variable the server names for this provider, or "" to paste a key.
@@ -614,7 +488,6 @@ function KeyForm({
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [full, setFull] = useState(false);
   const paste = way === "";
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -630,70 +503,56 @@ function KeyForm({
         forgetConfiguredProviders();
         onSaved();
       })
-      .catch((e) => {
-        setBusy(false);
-        setProblem(e instanceof ApiError ? e.message : words.provider.failed);
-      });
+      .catch((e) => setProblem(e instanceof ApiError ? e.message : words.provider.failed))
+      .finally(() => setBusy(false));
   };
-  if (full)
-    return (
-      <FullForm
-        editing={{ kind: provider.kind, name: provider.kind }}
-        name={provider.name}
-        found={allFound}
-        sources={sources}
-        guard={guard}
-        taken={[]}
-        onSaved={onSaved}
-      />
-    );
   return (
-    <form aria-label={provider.name} className="flex flex-col gap-3 pb-3" onSubmit={submit}>
-      <ol className={stepList}>
+    <form aria-label={provider.name} className={form} onSubmit={submit}>
+      <div className="flex flex-col gap-3">
+        {found.length > 0 && (
+          <Label text={words.provider.key}>
+            <NativeSelect value={way} onChange={(e) => setWay(e.target.value)}>
+              {found.map((ref) => (
+                <NativeSelectOption key={ref} value={ref}>
+                  {words.provider.fromServer(ref.replace(/^env:/, ""))}
+                </NativeSelectOption>
+              ))}
+              <NativeSelectOption value="">{words.provider.pasteKey}</NativeSelectOption>
+            </NativeSelect>
+          </Label>
+        )}
         {paste && (
-          <Step n={1} title={words.provider.getKey} hint={words.provider.getKeyHint(provider.name)}>
-            <a className={button} href={provider.keys} target="_blank" rel="noreferrer">
+          <div className="flex flex-col items-start gap-2 *:w-full">
+            <Label text={found.length ? words.provider.pasteKey : words.provider.key}>
+              <input
+                data-first
+                className={field}
+                type="password"
+                autoComplete="off"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+            </Label>
+            <a
+              className={`${textAction} w-fit!`}
+              href={provider.keys}
+              target="_blank"
+              rel="noreferrer"
+            >
               {words.provider.openKeys(provider.name)}
             </a>
-          </Step>
-        )}
-        <Step n={paste ? 2 : 1} title={words.provider.paste} hint={words.provider.pasteHint}>
-          <div className="grid w-full min-w-0 gap-3 sm:grid-cols-2">
-            {found.length > 0 && (
-              <Label text={words.provider.key}>
-                <NativeSelect value={way} onChange={(e) => setWay(e.target.value)}>
-                  {found.map((ref) => (
-                    <NativeSelectOption key={ref} value={ref}>
-                      {words.provider.fromServer(ref.replace(/^env:/, ""))}
-                    </NativeSelectOption>
-                  ))}
-                  <NativeSelectOption value="">{words.provider.pasteKey}</NativeSelectOption>
-                </NativeSelect>
-              </Label>
-            )}
-            {paste && (
-              <Label text={found.length ? words.provider.pasteKey : words.provider.key}>
-                <input
-                  className={field}
-                  type="password"
-                  autoComplete="off"
-                  value={key}
-                  onChange={(e) => setKey(e.target.value)}
-                />
-              </Label>
-            )}
           </div>
-          <button type="submit" className={primary} disabled={busy || (paste && !key.trim())}>
-            {busy ? words.provider.saving : words.provider.save(provider.name)}
-          </button>
-          <button type="button" className={quietAction} onClick={() => setFull(true)}>
-            {words.provider.otherWays}
-          </button>
-        </Step>
-      </ol>
-      <div className="px-4">
-        <Problem message={problem} />
+        )}
       </div>
+      <Problem message={problem} />
+      <SetupActions
+        label={busy ? words.provider.saving : undefined}
+        disabled={busy || (paste && !key.trim())}
+      >
+        <button type="button" className={button} onClick={onMore}>
+          {words.provider.otherWays}
+        </button>
+      </SetupActions>
     </form>
   );
 }
@@ -701,138 +560,129 @@ function KeyForm({
 /**
  * The workspace's first agent: the built-in coordinator with the helpers
  * chosen beside it, the recommended ones picked to begin with, or an agent of
- * the person's own. The rest can be added from Built-in, or by the
+ * the person's own. The rest can be added from the Agent Store, or by the
  * coordinator, whenever there is work for them.
  */
 function Coordinator({
   pkg,
   done,
   onAdded,
+  onNext,
   onNavigate,
 }: {
   /** The built-in agents, or undefined on a server that has none: then one is made. */
   pkg?: StorePackage;
   done: boolean;
   onAdded: () => void;
-  onNavigate?: (route: Route) => void;
+  onNext: () => void;
+  onNavigate?: Go;
 }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const lead = pkg && partOf(pkg, "coordinator")[0];
+  // The store draws an agent so too, until the workspace has it.
+  const bot = <BotIcon size={20} className="text-aui-muted" />;
   if (done)
     return (
-      <Line
-        text={
-          lead?.installed
-            ? words.agents.coordinates(agentShown(lead.name))
-            : words.agents.ownAnswers
-        }
-      >
-        {pkg && (
-          <PageLink to={{ page: "agent-store" }} onNavigate={onNavigate} className={quietAction}>
-            {words.agents.more}
-          </PageLink>
-        )}
-      </Line>
+      <SetupScreen title={words.agents.title} hint={words.agents.hint}>
+        <SetupGroup>
+          <SetupItem
+            name={
+              lead?.installed
+                ? words.agents.coordinates(agentShown(lead.name))
+                : words.agents.ownAnswers
+            }
+            mark={bot}
+            control={
+              pkg && (
+                <PageLink to={{ page: "agent-store" }} onNavigate={onNavigate}>
+                  {words.agents.more}
+                </PageLink>
+              )
+            }
+          />
+        </SetupGroup>
+        <SetupActions onNext={onNext} />
+      </SetupScreen>
     );
   const own = (
-    <PageLink
-      to={{ page: "agent-create" }}
-      onNavigate={onNavigate}
-      className={lead && canAdd(lead) ? quietAction : primary}
-    >
+    <PageLink to={{ page: "agent-create" }} onNavigate={onNavigate}>
       {words.agents.own}
     </PageLink>
   );
-  if (!pkg || !lead) return <div>{own}</div>;
+  if (!pkg || !lead)
+    return (
+      <SetupScreen title={words.agents.ask} hint={words.agents.hint}>
+        <div className={setupActions}>{own}</div>
+      </SetupScreen>
+    );
   const picked = (agent: StoreAgent) =>
     canAdd(agent) && (chosen[agent.name] ?? agent.part === "recommended");
   // One a picked agent calls comes along, so it shows as picked and cannot be left out.
   const along = new Set(
     pkg.agents.filter(picked).flatMap((a) => bringsWith(pkg, a).map((called) => called.name)),
   );
-  const picks = (part: StoreAgent["part"]) => (
-    <ul className={choiceList}>
-      {partOf(pkg, part).map((agent) => (
-        <li key={agent.name}>
-          <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 px-4 py-2.5">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 shrink-0 accent-aui-accent"
-              checked={picked(agent) || along.has(agent.name)}
-              disabled={!canAdd(agent) || along.has(agent.name)}
-              onChange={(e) => setChosen((c) => ({ ...c, [agent.name]: e.target.checked }))}
-            />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-aui-fg text-aui-sm">{agentShown(agent.name)}</span>
-              <span className="text-aui-muted text-aui-xs">
-                {canAdd(agent) || agent.installed
-                  ? agent.description
-                  : agent.taken
-                    ? store.taken
-                    : agent.model_issue}
-              </span>
-            </span>
-          </label>
-        </li>
-      ))}
-    </ul>
-  );
+  const about = (agent: StoreAgent) =>
+    canAdd(agent) || agent.installed
+      ? agent.description
+      : agent.taken
+        ? store.taken
+        : agent.model_issue;
+  const picks = (part: StoreAgent["part"]) =>
+    partOf(pkg, part).map((agent) => (
+      <SetupItem
+        key={agent.name}
+        choice
+        name={agentShown(agent.name)}
+        hint={about(agent)}
+        mark={bot}
+        control={
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 accent-aui-accent"
+            checked={picked(agent) || along.has(agent.name)}
+            disabled={busy || !canAdd(agent) || along.has(agent.name)}
+            onChange={(e) => setChosen((c) => ({ ...c, [agent.name]: e.target.checked }))}
+          />
+        }
+      />
+    ));
   return (
-    <form
-      className="flex min-w-0 flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (busy) return;
-        setBusy(true);
-        setProblem(null);
-        const names = pkg.agents.filter((a) => a === lead || picked(a)).map((a) => a.name);
-        addBuiltins(pkg.name, names)
-          .then(onAdded, (e) => setProblem(e instanceof ApiError ? e.message : words.agents.failed))
-          .finally(() => setBusy(false));
-      }}
-    >
-      <div className="flex min-w-0 flex-col gap-0.5 pt-1">
-        <span className="font-medium text-aui-fg text-aui-sm">{agentShown(lead.name)}</span>
-        <span className="text-aui-muted text-aui-xs">{lead.description}</span>
-        {!canAdd(lead) && (
-          <span className="text-aui-warn text-aui-xs">
-            {lead.taken ? store.taken : lead.model_issue}
-          </span>
-        )}
-      </div>
-      <fieldset disabled={busy} className="flex min-w-0 flex-col">
-        <legend className="pb-2 text-aui-fg text-aui-sm">
-          {words.agents.recommended}{" "}
-          <span className="text-aui-muted text-aui-xs">{words.agents.recommendedHint}</span>
-        </legend>
-        {picks("recommended")}
-      </fieldset>
-      {/* Folded: one agent is enough to start with. */}
-      <details>
-        <summary className="cursor-pointer text-aui-fg text-aui-sm">
-          {words.agents.optional}{" "}
-          <span className="text-aui-muted text-aui-xs">{words.agents.optionalHint}</span>
-        </summary>
-        <fieldset
-          disabled={busy}
-          aria-label={words.agents.optional}
-          className="flex min-w-0 flex-col pt-2"
-        >
+    <SetupScreen title={words.agents.ask} hint={words.agents.hint}>
+      <form
+        className={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          setProblem(null);
+          const names = pkg.agents.filter((a) => a === lead || picked(a)).map((a) => a.name);
+          addBuiltins(pkg.name, names)
+            .then(onAdded, (e) =>
+              setProblem(e instanceof ApiError ? e.message : words.agents.failed),
+            )
+            .finally(() => setBusy(false));
+        }}
+      >
+        <SetupGroup>
+          <SetupItem name={agentShown(lead.name)} hint={about(lead)} mark={bot} />
+        </SetupGroup>
+        <SetupGroup label={words.agents.recommended}>{picks("recommended")}</SetupGroup>
+        {/* Hidden to begin with: one agent is enough to start. */}
+        <SetupGroup label={words.agents.optional} open={more} onToggle={() => setMore(!more)}>
           {picks("optional")}
-        </fieldset>
-      </details>
-      <Problem message={problem} />
-      <div className="flex flex-wrap items-center gap-2">
-        {canAdd(lead) && (
-          <button type="submit" className={primary} disabled={busy}>
-            {busy ? words.agents.settingUp : words.agents.setUp}
-          </button>
-        )}
-        {own}
-      </div>
-    </form>
+        </SetupGroup>
+        <Problem message={problem} />
+        <SetupActions
+          label={busy ? words.agents.settingUp : undefined}
+          disabled={busy || !canAdd(lead)}
+        >
+          {own}
+        </SetupActions>
+      </form>
+    </SetupScreen>
   );
 }
 
@@ -844,10 +694,14 @@ function Coordinator({
 function YourName({
   prefs,
   suggested,
+  onNext,
+  onSkip,
   onSaved,
 }: {
   prefs: Preferences;
   suggested?: string;
+  onNext: () => void;
+  onSkip?: () => void;
   onSaved: (saved: Preferences) => void;
 }) {
   const [name, setName] = useState(prefs.display_name || suggested || "");
@@ -855,47 +709,55 @@ function YourName({
   const [problem, setProblem] = useState<string | null>(null);
   const typed = name.trim();
   return (
-    <form
-      className={box}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!typed || busy) return;
-        setBusy(true);
-        setProblem(null);
-        api
-          .savePreferences({ display_name: typed, theme: prefs.theme, accent: prefs.accent })
-          .then(onSaved)
-          .catch((e) => setProblem(e instanceof ApiError ? e.message : words.name.failed))
-          .finally(() => setBusy(false));
-      }}
-    >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 flex-1 sm:max-w-sm">
-          <Label text={words.name.label}>
-            <input
-              className={field}
-              value={name}
-              maxLength={80}
-              autoComplete="name"
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Label>
-        </div>
-        <button
-          type="submit"
-          className={primary}
-          disabled={!typed || busy || typed === prefs.display_name}
-        >
-          {busy ? words.name.saving : words.name.save}
-        </button>
-      </div>
-      <Problem message={problem} />
-    </form>
+    <SetupScreen title={words.name.ask} hint={words.name.hint}>
+      <form
+        className={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!typed || busy) return;
+          if (typed === prefs.display_name) return onNext();
+          setBusy(true);
+          setProblem(null);
+          api
+            .savePreferences({ display_name: typed, theme: prefs.theme, accent: prefs.accent })
+            .then(onSaved)
+            .catch((e) => setProblem(e instanceof ApiError ? e.message : words.name.failed))
+            .finally(() => setBusy(false));
+        }}
+      >
+        <Label text={words.name.label}>
+          <input
+            data-first
+            className={field}
+            value={name}
+            maxLength={80}
+            autoComplete="name"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Label>
+        <Problem message={problem} />
+        <SetupActions
+          label={busy ? words.name.saving : undefined}
+          disabled={!typed || busy}
+          onSkip={onSkip}
+        />
+      </form>
+    </SetupScreen>
   );
 }
 
 /** The workspace's spend limit a period, filled in with $50 while none is set. */
-function SpendLimit({ tenant, onSaved }: { tenant?: Policy; onSaved: (saved: Policy) => void }) {
+function SpendLimit({
+  tenant,
+  onNext,
+  onSkip,
+  onSaved,
+}: {
+  tenant?: Policy;
+  onNext: () => void;
+  onSkip?: () => void;
+  onSaved: () => void;
+}) {
   const period = tenant?.period ?? SPEND_DRAFT.period;
   const action = tenant?.action ?? SPEND_DRAFT.action;
   const set = tenant?.spend_limit ?? 0;
@@ -911,47 +773,50 @@ function SpendLimit({ tenant, onSaved }: { tenant?: Policy; onSaved: (saved: Pol
     (action === "block" || (Number.isSafeInteger(grant) && grant > 0));
   const unchanged = micro === set && (action === "block" || grant === tenant?.max_grant);
   return (
-    <form
-      className={box}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!valid || busy || unchanged) return;
-        setBusy(true);
-        setProblem(null);
-        const {
-          version: _v,
-          updated_at: _a,
-          updated_by: _b,
-          updated_by_name: _n,
-          ...kept
-        } = tenant ?? ({} as Partial<Policy>);
-        api
-          .savePolicy({
-            ...kept,
-            scope: { kind: "tenant" },
-            period,
-            action,
-            ...(action === "approve" ? { max_grant: grant } : {}),
-            spend_limit: micro,
-          })
-          .then(onSaved)
-          .catch((e) => setProblem(e instanceof ApiError ? e.message : words.spend.failed))
-          .finally(() => setBusy(false));
-      }}
+    <SetupScreen
+      title={words.spend.ask}
+      hint={action === "block" ? words.spend.blockHint : words.spend.hint}
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="w-40">
+      <form
+        className={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!valid || busy) return;
+          if (unchanged) return onNext();
+          setBusy(true);
+          setProblem(null);
+          const {
+            version: _v,
+            updated_at: _a,
+            updated_by: _b,
+            updated_by_name: _n,
+            ...kept
+          } = tenant ?? ({} as Partial<Policy>);
+          api
+            .savePolicy({
+              ...kept,
+              scope: { kind: "tenant" },
+              period,
+              action,
+              ...(action === "approve" ? { max_grant: grant } : {}),
+              spend_limit: micro,
+            })
+            .then(onSaved)
+            .catch((e) => setProblem(e instanceof ApiError ? e.message : words.spend.failed))
+            .finally(() => setBusy(false));
+        }}
+      >
+        <div className={setupFields}>
           <Label text={words.spend.amount(period)}>
             <input
+              data-first
               className={`${field} tabular-nums`}
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
             />
           </Label>
-        </div>
-        {action === "approve" && (
-          <div>
+          {action === "approve" && (
             <Label text={defaultCopy.limitApproval.maxGrant}>
               <input
                 className={`${field} tabular-nums`}
@@ -964,20 +829,15 @@ function SpendLimit({ tenant, onSaved }: { tenant?: Policy; onSaved: (saved: Pol
                 onChange={(e) => setCap(e.target.value)}
               />
             </Label>
-          </div>
-        )}
-        <span className="flex items-center gap-3">
-          {set > 0 && (
-            <span className="text-aui-xs text-aui-muted">
-              {words.spend.set(dollars(set), period)}
-            </span>
           )}
-          <button type="submit" className={primary} disabled={!valid || busy || unchanged}>
-            {busy ? words.spend.saving : words.spend.save}
-          </button>
-        </span>
-      </div>
-      <Problem message={problem} />
-    </form>
+        </div>
+        <Problem message={problem} />
+        <SetupActions
+          label={busy ? words.spend.saving : undefined}
+          disabled={!valid || busy}
+          onSkip={onSkip}
+        />
+      </form>
+    </SetupScreen>
   );
 }

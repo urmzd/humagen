@@ -9,6 +9,7 @@ import { api } from "./api.ts";
 import { bigqueryApi } from "./bigqueryApi.ts";
 import { type BigQueryDraft, initialBigQueryDraft, prepareBigQuery } from "./bigqueryConnection.ts";
 import { ConnectionSection } from "./ConnectionSection.tsx";
+import { Fold } from "./Fold.tsx";
 import { button, Empty, field, Label, Problem, primary } from "./ui.tsx";
 
 const copy = defaultCopy.bigQueryConnection;
@@ -22,7 +23,8 @@ export function BigQueryConnection({
   onSaved,
 }: {
   canWrite: boolean;
-  onCancel: () => void;
+  /** Left out on a guide's screen, whose own arrow leaves it. */
+  onCancel?: () => void;
   onVerified?: () => void;
   onAuthorize?: () => void;
   /** A new connection was saved, by its connector's name: a corpus adds it as a member. */
@@ -193,18 +195,22 @@ export function BigQueryConnection({
       embedded
       title={copy.title}
       actions={
-        <button type="button" className={button} disabled={busy !== null} onClick={onCancel}>
-          {copy.close}
-        </button>
+        onCancel && (
+          <button type="button" className={button} disabled={busy !== null} onClick={onCancel}>
+            {copy.close}
+          </button>
+        )
       }
     >
       <p className="max-w-2xl text-aui-sm text-aui-muted">{copy.intro}</p>
       {editable && (
-        <details
-          className="min-w-0 rounded-aui border border-aui-border p-4"
+        <Fold
+          label={copy.configure}
+          spread
+          className="rounded-aui border border-aui-border px-4 py-3"
+          summaryClassName="font-medium"
           open={connectors.length === 0}
         >
-          <summary className="cursor-pointer text-aui-sm font-medium">{copy.configure}</summary>
           <form
             className="mt-4 flex min-w-0 flex-col gap-4"
             onSubmit={(event) => {
@@ -346,7 +352,7 @@ export function BigQueryConnection({
               </button>
             </div>
           </form>
-        </details>
+        </Fold>
       )}
       <div className="flex min-w-0 flex-col gap-4 border-t border-aui-border pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">

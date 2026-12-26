@@ -39,11 +39,11 @@ func (c Context) clone() Context {
 // here: one it does not have is searched by nobody.
 func validContext(c Context) error {
 	if len(c.Corpora) > MaxCorpora {
-		return fmt.Errorf("%w: a project attaches at most %d corpora", ErrInvalid, MaxCorpora)
+		return fmt.Errorf("%w: a project attaches at most %d knowledge bases", ErrInvalid, MaxCorpora)
 	}
 	for i, n := range c.Corpora {
 		if !corpora.ValidName(n) {
-			return fmt.Errorf("%w: %q is not a corpus's name", ErrInvalid, n)
+			return fmt.Errorf("%w: %q is not a knowledge base's name", ErrInvalid, n)
 		}
 		if slices.Contains(c.Corpora[:i], n) {
 			return fmt.Errorf("%w: %q is attached twice", ErrInvalid, n)

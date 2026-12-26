@@ -2209,8 +2209,8 @@ for each agent its `part`, whether it is `installed`, `customized` or `taken`
 model can run it. Each also says what adding it grants, read from the spec and
 never stored beside it: its `provider`, `model` and `fallbacks`, its `tools`,
 the agents it may call (`access.spawn`), and the `connectors` and
-`tool_servers` those tools need. The console lists all of them on Built-in,
-under Agents (`BuiltinAgents.tsx`).
+`tool_servers` those tools need. The console lists all of them in the Agent
+Store, opened from Agents (`AgentStore.tsx`).
 
 `POST /api/v1/store/packages/built-in/install` (`agents:write`) adds the agents
 that `agent` names, once for each, or every missing one when it names none.

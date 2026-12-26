@@ -165,26 +165,30 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   "voice",
   "deletions",
 ];
-/** The steps of Get Started, in their order: a first answer, then the workspace. A step shows only where it applies. */
-export type SetupStep =
-  | "name"
-  | "provider"
-  | "agents"
-  | "session"
-  | "spend"
-  | "notifications"
-  | "integrations"
-  | "people";
-export const SETUP_STEPS: SetupStep[] = [
+/** The steps of Get Started, in their order, to a first question. A step shows only where it applies. */
+export const SETUP_STEPS = [
   "name",
   "provider",
   "agents",
-  "session",
   "spend",
-  "notifications",
   "integrations",
+  "notifications",
   "people",
-];
+  "session",
+] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+/** The steps of a project's own guide, in their order. */
+export const PROJECT_STEPS = [
+  "instructions",
+  "context",
+  "files",
+  "scheduled",
+  "references",
+] as const;
+export type ProjectStep = (typeof PROJECT_STEPS)[number];
+/** The steps of the guide that makes a knowledge base. */
+export const CORPUS_STEPS = ["name", "readers", "label", "sources", "agents", "search"] as const;
+export type CorpusStep = (typeof CORPUS_STEPS)[number];
 
 export type ConversationPanel =
   | "overview"
@@ -384,7 +388,12 @@ export type Route =
   | { page: "you"; section: YouSection; provider?: string }
   | { page: "agent-setup"; name?: string }
   /** The guide to a first answer and a workspace of one's own; `step` is the one opened, else the first not done. */
-  | { page: "get-started"; step?: SetupStep }
+  /** `part`: what the step connects, on a screen of its own. */
+  | { page: "get-started"; step?: SetupStep; part?: string }
+  /** A project's own guide, a question a screen, at `/projects/<name>/setup`. */
+  | { page: "project-setup"; name: string; step?: ProjectStep; part?: string }
+  /** The guide that makes a knowledge base, for a project's guide when `project` is set. */
+  | { page: "corpus-setup"; name?: string; step?: CorpusStep; part?: string; project?: string }
   /** A new agent: its goal, then with `template` how it looks. */
   | { page: "agent-create"; template?: string }
   /** A new conversation, optionally with an agent picked and a first message written for it. */
@@ -434,8 +443,6 @@ export type Route =
   | { page: "monitor"; tab: MonitorTab }
   /** The inbox, at a message, at the message an alert raised, or narrowed to one kind. */
   | { page: "inbox"; message?: string; alert?: string; kind?: string; view?: NotificationView }
-  /** Agents › Knowledge: the corpora the reader may read. */
-  | { page: "knowledge" }
   /** One corpus, at a tab. */
   | { page: "corpus"; name: string; tab: CorpusTab; q?: string }
   /** The workspace graph across every corpus the reader may read. */
@@ -528,6 +535,8 @@ const PAGE_TITLES: Record<Page, string> = {
   you: "You",
   "agent-setup": "New Agent",
   "get-started": defaultCopy.getStarted.title,
+  "project-setup": defaultCopy.getStarted.title,
+  "corpus-setup": defaultCopy.corpora.newCorpus,
   "agent-create": "New Agent",
   notifications: "Notifications",
   new: "New",
@@ -539,7 +548,6 @@ const PAGE_TITLES: Record<Page, string> = {
   automations: "Automations",
   monitor: "Monitor",
   inbox: "Notifications",
-  knowledge: "Knowledge",
   corpus: "Knowledge",
   context: "Knowledge",
   "knowledge-graph": defaultCopy.corpora.graph.workspaceTitle,
@@ -646,7 +654,7 @@ export function href(r: Route): string {
       return `/sessions${q.size ? `?${q}` : ""}`;
     }
     case "get-started":
-      return r.step ? `/get-started/${r.step}` : "/get-started";
+      return ["/get-started", r.step, r.part].filter(Boolean).join("/");
     case "message":
       return `/messages/${enc(r.id)}`;
     case "item":
@@ -817,6 +825,10 @@ export function href(r: Route): string {
       if (r.fork) return `${base}/fork`;
       return r.sheet ? `${base}?sheet=${r.sheet}` : base;
     }
+    case "project-setup":
+      return [href({ page: "project", name: r.name }), "setup", r.step, r.part]
+        .filter(Boolean)
+        .join("/");
     case "channel":
       return href({ page: "sessions", project: r.project });
     case "automations":
@@ -839,16 +851,15 @@ export function href(r: Route): string {
           ? { page: "alerts", alert: r.alert }
           : { page: "alerts", tab: "updates", message: r.message, kind: r.kind, view: r.view },
       );
-    // Knowledge is a kind in the one list of files, deliverables and corpora.
-    case "knowledge":
-      return href({ page: "files", kind: "knowledge" });
     case "corpus":
       if (r.tab === "search")
         return `/knowledge/${enc(r.name)}/search${r.q ? `?q=${enc(r.q)}` : ""}`;
       return r.tab === "sources"
         ? `/knowledge/${enc(r.name)}`
         : `/knowledge/${enc(r.name)}/${r.tab}`;
-    // Its own first segment: under `/knowledge/` it would take a corpus's name.
+    // Its own first segment, as the graph's: under `/knowledge/` it would take a corpus's name.
+    case "corpus-setup":
+      return `${["/knowledge-setup", r.name, r.step, r.part].filter(Boolean).join("/")}${r.project === undefined ? "" : `?project=${enc(r.project || "~")}`}`;
     case "knowledge-graph":
       return "/knowledge-graph";
     case "context": {
@@ -1165,8 +1176,11 @@ function read(pathname: string, search: string): Route {
     // Work Items opens from Automations, and the network opens from an agent's handoffs.
     case "assignments":
       return { page: "assignments", id: a, agent: queryText(q, "agent", 200) || undefined };
-    case "get-started":
-      return { page: "get-started", step: oneOf(a, SETUP_STEPS) };
+    case "get-started": {
+      const step = oneOf(a, SETUP_STEPS);
+      const part = step && b?.match(/^[a-z-]+$/)?.[0];
+      return { page: "get-started", step, ...(part && { part }) };
+    }
     case "approvals":
       return {
         page: "approvals",
@@ -1292,10 +1306,15 @@ function read(pathname: string, search: string): Route {
         };
       // A project is one page. Its old tabs (context, agents, people, limits,
       // inbox, overview, schedules, history) and its old channel pages open it.
-      if (b === "fork") return { page: "project", name: a === "~" ? "" : a, fork: true };
+      const name = a === "~" ? "" : a;
+      if (b === "fork") return { page: "project", name, fork: true };
+      if (b === "setup") {
+        const step = oneOf(parts[3], PROJECT_STEPS);
+        return { page: "project-setup", name, step, ...(step && parts[4] && { part: parts[4] }) };
+      }
       return {
         page: "project",
-        name: a === "~" ? "" : a,
+        name,
         sheet: q.get("sheet") === "scheduled" ? ("scheduled" as const) : undefined,
       };
     }
@@ -1342,8 +1361,18 @@ function read(pathname: string, search: string): Route {
         : { page: "files", kind: "knowledge" };
     case "knowledge-graph":
       return { page: "knowledge-graph" };
+    case "knowledge-setup": {
+      const step = oneOf(b, CORPUS_STEPS);
+      const project = q.get("project");
+      return {
+        page: "corpus-setup",
+        ...(a && { name: a }),
+        ...(step && { step }),
+        ...(step && c && { part: c }),
+        ...(project && { project: project === "~" ? "" : project }),
+      };
+    }
     case "knowledge": {
-      // The list of corpora is Knowledge among files and deliverables.
       if (!a) return { page: "files", kind: "knowledge" };
       if (b === "sources" && c)
         return {

@@ -1,5 +1,7 @@
 import { defaultCopy } from "@humagen/components";
+import { EyeOffIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
+import { showHide } from "@humagen/web";
 import { useId, useRef, useState } from "react";
 import type {
   GitHubRepositoryContextPreview,
@@ -48,7 +50,9 @@ export function RepositoryGuidancePreview({
     <div className="flex min-w-0 flex-col gap-3">
       <button
         type="button"
-        className={`${button} self-start`}
+        aria-label={open ? words.hide : undefined}
+        title={open ? words.hide : undefined}
+        className={`${open ? showHide : button} self-start`}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => {
@@ -56,7 +60,7 @@ export function RepositoryGuidancePreview({
           if (!open) read();
         }}
       >
-        {open ? words.hide : words.open}
+        {open ? <EyeOffIcon size={16} /> : words.open}
       </button>
       {open && (
         <div id={id} className="flex min-w-0 flex-col gap-3 border-t border-aui-border pt-3">

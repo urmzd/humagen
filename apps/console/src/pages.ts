@@ -50,9 +50,9 @@ export const AgentOperations = lazyPage(
   (m) => m.AgentOperations,
   { frame: "rows" },
 );
-export const BuiltinAgents = lazyPage(
-  () => import("./BuiltinAgents.tsx"),
-  (m) => m.BuiltinAgents,
+export const AgentStore = lazyPage(
+  () => import("./AgentStore.tsx"),
+  (m) => m.AgentStore,
   { title: () => defaultCopy.agentStore.title },
 );
 export const Agents = lazyPage(
@@ -127,13 +127,6 @@ export const ContextHealth = lazyPage(
 export const CorpusPage = lazyPage(
   () => import("./Corpora.tsx"),
   (m) => m.CorpusPage,
-);
-export const KnowledgePage = lazyPage(
-  () => import("./Corpora.tsx"),
-  (m) => m.KnowledgePage,
-  {
-    title: () => defaultCopy.corpora.title,
-  },
 );
 export const DirectoryPage = lazyPage(
   () => import("./Directory.tsx"),
@@ -278,6 +271,14 @@ export const GetStarted = lazyPage(
   (m) => m.GetStarted,
   { title: () => defaultCopy.getStarted.title },
 );
+export const CorpusSetup = lazyPage(
+  () => import("./CorpusSetup.tsx"),
+  (m) => m.CorpusSetup,
+);
+export const ProjectSetup = lazyPage(
+  () => import("./ProjectSetup.tsx"),
+  (m) => m.ProjectSetup,
+);
 /** The sidebar's tip toward Get Started, read only while there is something left to do. */
 export const SetupTip = lazyPage(
   () => import("./SetupTip.tsx"),
@@ -330,10 +331,14 @@ function viewsOf(route: Route): Preloads {
       return [ProjectsPage];
     case "project":
       return [ProjectPage];
+    case "project-setup":
+      return [ProjectSetup];
+    case "corpus-setup":
+      return [CorpusSetup];
     case "agents":
       return [Agents];
     case "agent-store":
-      return [BuiltinAgents];
+      return [AgentStore];
     case "agent":
       return [AgentDetail, AgentOperations];
     case "agent-setup":
@@ -358,9 +363,8 @@ function viewsOf(route: Route): Preloads {
     case "app":
     case "repositories":
       return [AppPage, SettingsFrame];
-    case "knowledge":
     case "corpus":
-      return [KnowledgePage];
+      return [CorpusPage];
     case "knowledge-graph":
       return [WorkspaceGraph];
     case "context":

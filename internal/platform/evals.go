@@ -63,7 +63,7 @@ func (p *Platform) StartEval(ctx context.Context, tenant, name, by string) (eval
 		}
 	case evals.Corpus:
 		if !p.CorpusReadable(p.invitationReader(tenant, by), suite.Subject) {
-			return evals.Run{}, fmt.Errorf("the suite's corpus: %w", corpora.ErrNotFound)
+			return evals.Run{}, fmt.Errorf("the suite's knowledge base: %w", corpora.ErrNotFound)
 		}
 	}
 	run, err := p.Evals.Begin(tenant, suite, rev, by, p.now())
@@ -229,7 +229,7 @@ func (p *Platform) evalCorpus(ctx context.Context, tenant string, suite evals.Su
 	return evalRetrieval(suite, func(q string) ([]evals.Retrieved, error) {
 		c, err := p.Corpora.Get(tenant, suite.Subject)
 		if err != nil || !p.corpusVisible(reader, c) {
-			return nil, fmt.Errorf("the suite's corpus: %w", corpora.ErrNotFound)
+			return nil, fmt.Errorf("the suite's knowledge base: %w", corpora.ErrNotFound)
 		}
 		hits, _ := p.searchCorpus(ctx, reader, c, q, MaxCorpusHits, false)
 		got := make([]evals.Retrieved, len(hits))

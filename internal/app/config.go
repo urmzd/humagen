@@ -559,7 +559,7 @@ func notInstalledSkipped(log *slog.Logger, tenant, why, where string) {
 	if log == nil {
 		log = slog.Default()
 	}
-	log.Warn("the platform file names a built-in agent this workspace does not have; it answers once it is added from Built-in (humagenctl builtin install)",
+	log.Warn("the platform file names a built-in agent this workspace does not have; it answers once it is added from the Agent Store (humagenctl builtin install)",
 		"platform", tenant, "why", why, "at", where)
 }
 

@@ -14,6 +14,7 @@ import {
 } from "./api.ts";
 import { ConversationAccess } from "./ConversationAccess.tsx";
 import { follow } from "./cards.tsx";
+import { Fold } from "./Fold.tsx";
 import { ForkContext, ImportContext } from "./ForkConversation.tsx";
 import { SessionReferences } from "./MessageRefs.tsx";
 import { PersonMark } from "./PersonMark.tsx";
@@ -295,24 +296,28 @@ function SourceCard({ source }: { source: Source }) {
   const [visible, setVisible] = useState(20);
   const [failed, setFailed] = useState(false);
   return (
-    <details
-      className="min-w-0 rounded-aui border border-aui-border p-3"
-      onToggle={(event) => {
-        if (event.currentTarget.open && !docs && !failed)
+    <Fold
+      spread
+      className="rounded-aui border border-aui-border p-3"
+      summaryClassName="font-medium"
+      onOpen={() => {
+        if (!docs && !failed)
           api
             .documents(name)
             .then(setDocs)
             .catch(() => setFailed(true));
       }}
+      label={
+        <>
+          {name}
+          <span className="mt-1 flex flex-wrap gap-x-3 text-aui-xs font-normal text-aui-muted">
+            <span>{labels.modes[mode]}</span>
+            <span>{labels.status[status]}</span>
+            <span>{words.sourceDocs(source.documents)}</span>
+          </span>
+        </>
+      }
     >
-      <summary className="cursor-pointer text-aui-sm font-medium">
-        {name}
-        <span className="mt-1 flex flex-wrap gap-x-3 text-aui-xs font-normal text-aui-muted">
-          <span>{labels.modes[mode]}</span>
-          <span>{labels.status[status]}</span>
-          <span>{words.sourceDocs(source.documents)}</span>
-        </span>
-      </summary>
       <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-aui-xs">
         <dt className="text-aui-muted">{defaultCopy.memoryLibrary.scope}</dt>
         <dd className="break-words">{lifecycle?.project || defaultCopy.skillsLibrary.workspace}</dd>
@@ -391,7 +396,7 @@ function SourceCard({ source }: { source: Source }) {
           )}
         </ul>
       )}
-    </details>
+    </Fold>
   );
 }
 

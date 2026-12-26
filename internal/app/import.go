@@ -130,7 +130,7 @@ func parseImport(args []string, out io.Writer) (importOptions, error) {
 		fs.StringVar(&c.home, "home", home, "the home directory the tools keep their sessions under")
 		fs.BoolVar(&c.byProj, "by-project", false, "put each session in a source named for the directory it ran in (PREFIX-in-NAME), and attach that source to the project of the same name when the workspace has one")
 		fs.StringVar(&c.project, "project", "", "with --export: put the exports' sessions in the source --by-project names for a directory called NAME (PREFIX-in-NAME), and attach it to the project NAME when the workspace has one; sessions read with --from are filed as without it")
-		fs.StringVar(&c.corpus, "corpus", "", "the corpus the sources are put in, so the console's Knowledge page shows them; left out it is named as --source is, and none puts them in no corpus")
+		fs.StringVar(&c.corpus, "corpus", "", "the knowledge base the sources are put in, so the console's Library shows them; left out it is named as --source is, and none puts them in none")
 	case "skills":
 		fs.StringVar(&c.scope, "scope", "personal", "the library scope the skills are drafted in: personal or workspace")
 		fs.StringVar(&c.only, "only", "", "only these skills, by folder name, separated by commas")
@@ -1191,7 +1191,7 @@ func (k *sessionSink) file() {
 	}
 	if len(sources) > 0 {
 		k.res.NotInCorpus = sources
-		k.res.NotInCorpusReason = fmt.Sprintf("every corpus name from %s to %s-20 is another person's or full", k.c.corpus, k.c.corpus)
+		k.res.NotInCorpusReason = fmt.Sprintf("every knowledge base name from %s to %s-20 is another person's or full", k.c.corpus, k.c.corpus)
 	}
 }
 
@@ -1318,10 +1318,10 @@ func importSessions(ctx context.Context, c importOptions, api importAPI, out io.
 		fmt.Fprintf(out, "Structures were not restored in %s: each holds as many session structures as a source may (8 MiB). Their documents are present and unchanged, without a structure.\n", inline(strings.Join(res.StructuresFull, ", ")))
 	}
 	if len(res.NotInCorpus) > 0 {
-		fmt.Fprintf(out, "Not put in a corpus: %s: %s.\n", inline(strings.Join(res.NotInCorpus, ", ")), inline(res.NotInCorpusReason))
+		fmt.Fprintf(out, "Not put in a knowledge base: %s: %s.\n", inline(strings.Join(res.NotInCorpus, ", ")), inline(res.NotInCorpusReason))
 	}
 	for _, f := range res.CorpusFailed {
-		fmt.Fprintf(out, "Could not file the sources in a %s: %s. The sessions were sent.\n", inline(f.Name), inline(f.Reason))
+		fmt.Fprintf(out, "Could not file the sources in a %s: %s. The sessions were sent.\n", inline(strings.Replace(f.Name, "corpus", "knowledge base", 1)), inline(f.Reason))
 	}
 	if len(res.Conflicts) > 0 {
 		fmt.Fprintf(out, "Left %d sessions as another import wrote them while this one ran; nothing of this run's was written over them: %s.\n", len(res.Conflicts), inline(strings.Join(res.Conflicts, ", ")))
@@ -1333,7 +1333,7 @@ func importSessions(ctx context.Context, c importOptions, api importAPI, out io.
 		fmt.Fprintf(out, "Attached to projects: %s.\n", inline(strings.Join(res.Attached, ", ")))
 	}
 	if len(res.Unfiled) > 0 {
-		fmt.Fprintf(out, "No project is named for: %s. Their sessions are in the corpus; make the project and run this again to attach them.\n", inline(strings.Join(res.Unfiled, ", ")))
+		fmt.Fprintf(out, "No project is named for: %s. Their sessions are in the knowledge base; make the project and run this again to attach them.\n", inline(strings.Join(res.Unfiled, ", ")))
 	}
 	if c.dryRun && res.Project != "" {
 		fmt.Fprintf(out, "Would file the exports' sessions in %s and attach it to the project %s, if the workspace has one of that name; a dry run does not ask the server, so it does not know which are already imported.\n", inline(res.ProjectSource), inline(res.Project))
@@ -1356,9 +1356,9 @@ func importSessions(ctx context.Context, c importOptions, api importAPI, out io.
 	switch {
 	case c.dryRun:
 	case len(res.Corpora) > 0:
-		fmt.Fprintf(out, "They are in the corpus %s under Knowledge. Next: give an agent that corpus, so it can search them.\n", strings.Join(res.Corpora, ", "))
+		fmt.Fprintf(out, "They are in the knowledge base %s in the Library. Next: give it to an agent, so it can search them.\n", strings.Join(res.Corpora, ", "))
 	case res.Added > 0:
-		fmt.Fprintf(out, "Next: give an agent or a project the sources named %s-… under Knowledge, so it can search them.\n", c.prefix)
+		fmt.Fprintf(out, "Next: give an agent or a project the sources named %s-… in the Library, so it can search them.\n", c.prefix)
 	}
 	if len(res.Failed) > 0 {
 		return fmt.Errorf("%d sessions were not added", len(res.Failed))

@@ -141,7 +141,7 @@ test("Used By links recorded conversations and publishing runs without inventing
     "/conversations/th-visible",
   );
   assert.equal(
-    screen.getByRole("link", { name: "Deliverables: Launch brief.md" }).getAttribute("href"),
+    screen.getByRole("link", { name: "Artifacts: Launch brief.md" }).getAttribute("href"),
     "/artifacts/art-visible",
   );
   assert.ok(

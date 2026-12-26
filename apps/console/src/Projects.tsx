@@ -2,8 +2,6 @@ import { defaultCopy } from "@humagen/components";
 import {
   BrainIcon,
   CalendarIcon,
-  CheckCircleIcon,
-  CircleIcon,
   DatabaseIcon,
   ExternalLinkIcon,
   FileIcon,
@@ -15,12 +13,15 @@ import {
   SlackIcon,
   UserIcon,
   UsersIcon,
+  WrenchIcon,
 } from "@humagen/renderweb";
+import { buttonVariants } from "@humagen/renderweb/ui/button";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import {
   ComposerDock,
   Drawer,
   DrawerFooter,
+  ExpandButton,
   type MarkState,
   StateMark,
   useComposerDock,
@@ -38,14 +39,11 @@ import {
 import {
   ApiError,
   api,
-  type Channel,
   type Client,
   type CorpusBrief,
   coworking,
   type ProjectAccount,
-  type ProjectAction,
   type ProjectCorpora,
-  type ProjectDetail,
   type ProjectKind,
   type ProjectMembers,
   type ProjectView,
@@ -64,6 +62,14 @@ import { type OpenedWindow, useWindow } from "./openedWindow.ts";
 import { ProjectActionItems } from "./ProjectActionItems.tsx";
 import { PostUpdate, ProjectHistory, ProjectPeople } from "./ProjectTabs.tsx";
 import {
+  type ProjectFile,
+  type SlackLink,
+  useCorporaPick,
+  useProjectDetail,
+  useProjectSetup,
+  useSlackLink,
+} from "./projectSetup.ts";
+import {
   cardsOf,
   groupWord,
   isPrivate,
@@ -73,14 +79,16 @@ import {
   updateOf,
   visibilityOf,
 } from "./projects.ts";
-import { href, type ProjectSort } from "./route.ts";
+import { href, type ProjectSort, type ProjectStep } from "./route.ts";
 import { ScheduleForm } from "./Schedules.tsx";
-import { type SchedulePreset, scheduleList } from "./schedulePresets.ts";
+import { SetupItem } from "./SetupScreen.tsx";
+import type { SchedulePreset } from "./schedulePresets.ts";
 import { type AgentSessionSummary, isRootSession, sessionCenter } from "./sessionCenter.ts";
-import { slackChannel, slackRef } from "./slack-ref.ts";
+import type { FlowStep } from "./setupFlow.ts";
 import {
   ago,
   barHeader,
+  boxedRows,
   button,
   Confirm,
   Empty,
@@ -521,9 +529,9 @@ function EditProject({
   );
 }
 
-/** A row's one action: quiet text, no underline, a full hit area on touch. */
-const quietAction =
-  "inline-flex min-h-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11 items-center justify-center rounded-aui px-2 -mr-2 max-sm:mr-0 text-aui-sm text-aui-muted transition-colors group-hover:text-aui-fg hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent motion-reduce:transition-none";
+/** A row's one action: a small button, never words alone (DES-196), as wide as the one under it. */
+const rowWidth = "min-w-20 pointer-coarse:min-w-20";
+const rowAction = `${buttonVariants({ variant: "outline", size: "sm" })} ${rowWidth}`;
 /** Rows on hairlines, with no box round them. */
 const hairlines = "divide-y divide-[var(--humagen-rule)]";
 
@@ -539,7 +547,7 @@ interface CardAction {
  * (instructions, context, memory), what runs on a timer and what outside
  * Humagen it is linked to.
  */
-interface SetupItem {
+interface SetupPart {
   key: string;
   title: string;
   icon: ReactNode;
@@ -558,72 +566,73 @@ interface SetupItem {
 }
 
 /**
- * One row of the setup: its mark, its name, a muted line on what it holds,
- * and its one action at the right, which opens a sheet beside the page, or a
- * window over it for its instructions and memory (DES-187). The whole row is the action's target. As a step, the mark says whether it is
- * done. A sheet with an address is open while the address names it.
+ * A row's one action: a small button that opens a sheet beside the page, or a
+ * window over it for its instructions and memory (DES-187). A sheet with an
+ * address is open while the address names it.
  */
-function SetupRow({ item, step }: { item: SetupItem; step: boolean }) {
+function RowAction({ item, className = "" }: { item: Partial<SetupPart>; className?: string }) {
   const [own, setOwn] = useState(false);
   const open = item.onOpenChange ? item.open === true : own;
   const setOpen = (next: boolean) => (item.onOpenChange ? item.onOpenChange(next) : setOwn(next));
   const opener = useRef<HTMLButtonElement>(null);
-  const id = useId();
   const { action, sheet, window: over } = item;
   const { drawn, show, props: opened } = useWindow();
-  const done = item.done === true;
+  if (!action || !(sheet || over)) return null;
+  return (
+    <>
+      <button
+        ref={opener}
+        type="button"
+        aria-label={action.label}
+        aria-haspopup="dialog"
+        className={`${rowAction} ${className}`}
+        onClick={(press) => (over ? show(press) : setOpen(true))}
+      >
+        {action.text}
+      </button>
+      {drawn && over?.(opened)}
+      {sheet && (
+        <Drawer
+          open={open}
+          onClose={() => setOpen(false)}
+          returnFocus={opener}
+          title={action.heading}
+        >
+          {open && sheet(() => setOpen(false))}
+        </Drawer>
+      )}
+    </>
+  );
+}
+
+/**
+ * One row of the setup beside Recents: its mark, its name, a muted line on what
+ * it holds, and its one action at the right. The whole row is the action's target.
+ */
+function SetupRow({ item }: { item: SetupPart }) {
+  const id = useId();
   return (
     <li
       aria-labelledby={id}
       data-setup={item.key}
-      data-done={item.done === undefined ? undefined : String(done)}
+      data-done={item.done === undefined ? undefined : String(item.done)}
       className="group relative flex min-h-12 min-w-0 items-center gap-3 py-2"
     >
-      <span
-        aria-hidden
-        className={`inline-flex shrink-0 ${step && done ? "text-aui-accent" : "text-aui-muted"}`}
-      >
-        {step ? done ? <CheckCircleIcon size={16} /> : <CircleIcon size={16} /> : item.icon}
+      <span aria-hidden className="inline-flex shrink-0 text-aui-muted">
+        {item.icon}
       </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span id={id} className="shrink-0 text-aui-sm text-aui-fg">
           {item.title}
         </span>
-        {step && item.done !== undefined && (
-          <span className="sr-only">{done ? here.setup.done : here.setup.notDone}</span>
-        )}
         {item.state && (
           <span className="min-w-0 truncate text-aui-xs text-aui-muted" title={item.state}>
             {item.state}
           </span>
         )}
       </span>
-      {action && (sheet || over) && (
-        <>
-          <button
-            ref={opener}
-            type="button"
-            aria-label={action.label}
-            aria-haspopup="dialog"
-            // The row is the target: a press anywhere on it opens the sheet.
-            className={`${quietAction} shrink-0 after:absolute after:inset-0 after:content-['']`}
-            onClick={(press) => (over ? show(press) : setOpen(true))}
-          >
-            {action.text}
-          </button>
-          {drawn && over?.(opened)}
-          {sheet && (
-            <Drawer
-              open={open}
-              onClose={() => setOpen(false)}
-              returnFocus={opener}
-              title={action.heading}
-            >
-              {open && sheet(() => setOpen(false))}
-            </Drawer>
-          )}
-        </>
-      )}
+      {/* The row is the target: a press anywhere on it opens the sheet. */}
+      <RowAction item={item} className="after:absolute after:inset-0 after:content-['']" />
     </li>
   );
 }
@@ -644,24 +653,32 @@ function ownerNames(owners: ProjectMembers["owners"]): string[] {
   return [...new Set(named.filter(Boolean))];
 }
 
-/**
- * Who can see the project and who owns it, as one muted line under the
- * setup, with Change for whoever may edit it.
- */
-function AccessLine({
-  visibility,
-  owners = [],
-  action,
-  sheet,
-}: {
+/** Who can see the project and who owns it, with Change for whoever may edit it. */
+interface Access {
   visibility: ProjectVisibility;
   /** Who owns it, in words, its own owners first. */
-  owners?: string[];
-  action?: CardAction;
-  sheet: () => ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
+  owners: string[];
+  /** Change, and the sheet it opens. */
+  change: Partial<SetupPart>;
+}
+
+/** Separate fields with a gap between them, never a dot (DES-002). */
+function AccessWords({ visibility, owners }: Omit<Access, "change">) {
+  return (
+    <span className="flex min-w-0 flex-wrap gap-x-2">
+      <span>{here.visibility[visibility]}</span>
+      {owners.length > 0 && (
+        <span data-owners className="min-w-0 break-words">
+          <span className="sr-only">, </span>
+          {here.visibility.ownedBy(owners)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The access as one muted line under the setup beside Recents. */
+function AccessLine({ visibility, owners, change }: Access) {
   const id = useId();
   return (
     <section
@@ -675,110 +692,137 @@ function AccessLine({
         <span aria-hidden className="inline-flex shrink-0">
           {VISIBILITY_ICON[visibility]}
         </span>
-        {/* Separate fields with a gap between them, never a dot (DES-002). */}
-        <span className="flex min-w-0 flex-wrap gap-x-2">
-          <span>{here.visibility[visibility]}</span>
-          {owners.length > 0 && (
-            <span data-owners className="min-w-0 break-words">
-              <span className="sr-only">, </span>
-              {here.visibility.ownedBy(owners)}
-            </span>
-          )}
-        </span>
+        <AccessWords visibility={visibility} owners={owners} />
       </span>
-      {action && (
-        <>
-          <button
-            ref={opener}
-            type="button"
-            aria-label={action.label}
-            className={`${quietAction} shrink-0 text-aui-xs`}
-            onClick={() => setOpen(true)}
-          >
-            {action.text}
-          </button>
-          <Drawer
-            open={open}
-            onClose={() => setOpen(false)}
-            returnFocus={opener}
-            title={action.heading}
-          >
-            {open && sheet()}
-          </Drawer>
-        </>
+      <RowAction item={change} />
+    </section>
+  );
+}
+
+/** The heading over the setup, with how much of it is done while some is left. */
+function SetupHeading({
+  id,
+  done,
+  of,
+  children,
+}: {
+  id: string;
+  done: number;
+  of: number;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-8 min-w-0 items-baseline justify-between gap-3">
+      <h2 id={id} className="text-aui-sm font-medium text-aui-muted">
+        {here.setup.title}
+      </h2>
+      <span className="flex shrink-0 items-baseline gap-3">
+        {done < of && (
+          <span data-progress className="text-aui-xs text-aui-muted tabular-nums">
+            {here.setup.progress(done, of)}
+          </span>
+        )}
+        {children}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * The setup of a project with no sessions yet. What is left is one row and one
+ * button, which opens the project's guide, a question a screen (DES-200). Under
+ * it is what is set up already, each with its action, and who can see the project.
+ */
+function FirstSetup({
+  project,
+  steps,
+  reading,
+  items,
+  access,
+}: {
+  project: string;
+  /** The guide's steps for this reader, none for one who may not set it up. */
+  steps: FlowStep<ProjectStep>[];
+  reading: boolean;
+  items: SetupPart[];
+  access: Access;
+}) {
+  const id = useId();
+  const left = steps.filter((s) => !s.done);
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+      <SetupHeading id={id} done={steps.length - left.length} of={reading ? 0 : steps.length} />
+      {reading ? (
+        <SkeletonRows count={2} />
+      ) : (
+        <ul className={boxedRows}>
+          {left.length > 0 && (
+            <SetupItem
+              name={here.setup.start}
+              hint={left.map((s) => s.title).join(", ")}
+              mark={<WrenchIcon size={16} className="text-aui-muted" />}
+              control={
+                <a
+                  href={href({ page: "project-setup", name: project })}
+                  onClick={(e) => follow(e)}
+                  className={`${buttonVariants({ size: "sm" })} ${rowWidth}`}
+                >
+                  {here.setup.begin}
+                </a>
+              }
+            />
+          )}
+          {/* One the address opened is drawn too, so its sheet has a row to come from. */}
+          {items
+            .filter((item) => item.done || item.open)
+            .map((item) => (
+              <SetupItem
+                key={item.key}
+                name={item.title}
+                hint={item.state}
+                mark={<span className="text-aui-muted">{item.icon}</span>}
+                control={<RowAction item={item} />}
+              />
+            ))}
+          <SetupItem
+            name={here.visibility.title}
+            hint={<AccessWords visibility={access.visibility} owners={access.owners} />}
+            mark={<span className="text-aui-muted">{VISIBILITY_ICON[access.visibility]}</span>}
+            control={<RowAction item={access.change} />}
+          />
+        </ul>
       )}
     </section>
   );
 }
 
 /**
- * The project's setup as rows on hairlines. A project with no sessions yet
- * leads with it as steps to get started, each marked done or not, with how
- * many are done; once it has sessions it is a summary beside them, which on
- * a phone folds away above Recents until opened.
+ * The setup of a project people work in: a summary on hairlines beside Recents,
+ * which on a phone folds away above them until opened.
  */
-function Setup({
-  items,
-  steps,
-  foldable,
-  children,
-}: {
-  items: SetupItem[];
-  /** Drawn as steps to get started, not as a summary. */
-  steps: boolean;
-  /** On a narrow page the rows fold away under the heading until opened. */
-  foldable: boolean;
-  /** What follows the rows: who can see the project. */
-  children?: ReactNode;
-}) {
+function Setup({ items, access }: { items: SetupPart[]; access: Access }) {
   const [unfolded, setUnfolded] = useState(false);
   const id = useId();
   const list = useId();
-  const done = items.filter((i) => i.done).length;
   const read = items.every((i) => i.done !== undefined);
-  const progress =
-    read && items.length > 0 && (steps || done < items.length)
-      ? here.setup.progress(done, items.length)
-      : undefined;
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-h-8 min-w-0 items-baseline justify-between gap-3">
-        <h2
-          id={id}
-          className={
-            steps
-              ? "text-aui-base font-semibold text-aui-fg"
-              : "text-aui-sm font-medium text-aui-muted"
-          }
-        >
-          {steps ? here.setup.steps : here.setup.title}
-        </h2>
-        <span className="flex shrink-0 items-baseline gap-3">
-          {progress && (
-            <span data-progress className="text-aui-xs text-aui-muted tabular-nums">
-              {progress}
-            </span>
-          )}
-          {foldable && (
-            <button
-              type="button"
-              aria-expanded={unfolded}
-              aria-controls={list}
-              className={`${quietAction} @3xl:hidden`}
-              onClick={() => setUnfolded((v) => !v)}
-            >
-              {unfolded ? here.setup.hide : here.setup.show}
-            </button>
-          )}
-        </span>
-      </div>
-      <div id={list} className={foldable && !unfolded ? "hidden @3xl:block" : undefined}>
+      <SetupHeading id={id} done={items.filter((i) => i.done).length} of={read ? items.length : 0}>
+        <ExpandButton
+          open={unfolded}
+          controls={list}
+          label={unfolded ? here.setup.hide : here.setup.show}
+          className="-my-2 self-center @3xl:hidden"
+          onClick={() => setUnfolded((v) => !v)}
+        />
+      </SetupHeading>
+      <div id={list} className={unfolded ? undefined : "hidden @3xl:block"}>
         <ul className={hairlines}>
           {items.map((item) => (
-            <SetupRow key={item.key} item={item} step={steps} />
+            <SetupRow key={item.key} item={item} />
           ))}
         </ul>
-        {children}
+        <AccessLine {...access} />
       </div>
     </section>
   );
@@ -945,14 +989,14 @@ function fillLink(action: { text: string; to: string }) {
 
 /**
  * The corpora a project attaches, chosen from those the reader may read,
- * saved as a whole. With none to choose, it offers Add Source, which opens
- * Knowledge, to whoever may add knowledge.
+ * saved as a whole. With none to choose, it offers the guide that makes one to
+ * whoever may.
  */
 function ContextForm({
   project,
   attached,
   corpora,
-  canAddSource,
+  canMake,
   onSaved,
   onStale,
   onCancel,
@@ -960,54 +1004,39 @@ function ContextForm({
   project: string;
   attached: ProjectCorpora;
   corpora: CorpusBrief[];
-  canAddSource: boolean;
+  /** The reader may make one: the guide that does is offered. */
+  canMake: boolean;
   onSaved: (next: ProjectCorpora) => void;
   onStale: () => void;
   onCancel: () => void;
 }) {
-  const [picked, setPicked] = useState(() => attached.corpora.map((c) => c.name));
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  // One the project attaches that the list leaves out stays offered, so it is not dropped unseen.
-  const offered = [
-    ...corpora,
-    ...attached.corpora.filter((a) => !corpora.some((c) => c.name === a.name)),
-  ];
-  const same =
-    picked.length === attached.corpora.length &&
-    picked.every((name) => attached.corpora.some((c) => c.name === name));
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-    setSaving(true);
-    setProblem(null);
-    api
-      .setProjectCorpora(project, attached.version, picked)
-      .then(onSaved)
-      .catch((err: unknown) => {
-        setSaving(false);
-        if (err instanceof ApiError && err.status === 409) {
-          setProblem(here.context.stale);
-          onStale();
-          return;
-        }
-        fail(setProblem, here.context.failed)(err);
-      });
-  };
+  const { offered, picked, pick, same, save, saving, problem } = useCorporaPick({
+    project,
+    attached,
+    corpora,
+    onSaved,
+    onStale,
+  });
   if (offered.length === 0)
     return (
       <Empty
         inline
         title={here.context.noCorpora}
         action={
-          canAddSource
-            ? fillLink({ text: here.context.addSource, to: href({ page: "knowledge" }) })
+          canMake
+            ? fillLink({ text: here.context.make, to: href({ page: "corpus-setup", project }) })
             : undefined
         }
       />
     );
   return (
-    <form onSubmit={save} className="flex min-w-0 flex-col gap-4">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+      className="flex min-w-0 flex-col gap-4"
+    >
       <fieldset disabled={saving} className="flex min-w-0 flex-col gap-1">
         <legend className="sr-only">{here.context.title}</legend>
         {offered.map((c) => (
@@ -1019,11 +1048,7 @@ function ContextForm({
               type="checkbox"
               className="size-4 shrink-0 accent-[var(--aui-accent)] outline-none"
               checked={picked.includes(c.name)}
-              onChange={(e) =>
-                setPicked((now) =>
-                  e.target.checked ? [...now, c.name] : now.filter((name) => name !== c.name),
-                )
-              }
+              onChange={(e) => pick(c.name, e.target.checked)}
             />
             <span className="min-w-0 break-words">{c.title || c.name}</span>
           </label>
@@ -1035,11 +1060,7 @@ function ContextForm({
   );
 }
 
-/**
- * Links a Slack channel to the project: a project channel bound to it, named
- * for it, so a session started there is filed here. The channel is its id, or
- * an address copied from Slack, which becomes the id as it is pasted.
- */
+/** Links a Slack channel to the project (`useSlackLink`). */
 function SlackForm({
   project,
   clients,
@@ -1051,10 +1072,11 @@ function SlackForm({
   onLinked: () => void;
   onCancel: () => void;
 }) {
-  const [client, setClient] = useState(clients[0]?.id ?? "");
-  const [channel, setChannel] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const { client, setClient, channel, enter, link, saving, problem } = useSlackLink({
+    project,
+    clients,
+    onLinked,
+  });
   const words = here.slack;
   // Only someone who may link channels sees this, and they may connect Slack in Apps.
   if (clients.length === 0)
@@ -1068,38 +1090,14 @@ function SlackForm({
         })}
       />
     );
-  const link = (e: FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-    const read = slackChannel(channel, clients, client);
-    if ("problem" in read) {
-      setProblem(words[read.problem]);
-      return;
-    }
-    setSaving(true);
-    setProblem(null);
-    coworking
-      .createChannel(project, {
-        name: `slack-${read.channel.toLowerCase()}`,
-        slack: { client: read.client ?? client, channel: read.channel },
-      })
-      .then(onLinked)
-      .catch((err: unknown) => {
-        fail(setProblem, words.failed)(err);
-        setSaving(false);
-      });
-  };
-  const enter = (text: string) => {
-    setChannel(text);
-    if (!slackRef(text)) return;
-    const read = slackChannel(text, clients, client);
-    setProblem("problem" in read ? words[read.problem] : null);
-    if ("problem" in read) return;
-    setChannel(read.channel);
-    setClient(read.client ?? client);
-  };
   return (
-    <form onSubmit={link} className="flex min-w-0 flex-col gap-4">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        link();
+      }}
+      className="flex min-w-0 flex-col gap-4"
+    >
       <Label text={words.client}>
         <NativeSelect value={client} disabled={saving} onChange={(e) => setClient(e.target.value)}>
           {clients.map((c) => (
@@ -1134,97 +1132,6 @@ function SlackForm({
 }
 
 /**
- * The corpora the project attaches, its context, and, for whoever may change
- * them, the corpora they may attach. A server without corpora answers 404:
- * the context stays empty, with nothing to add.
- */
-function useProjectContext(name: string, tick: number, canEdit: boolean, canList: boolean) {
-  const [attached, setAttached] = useState<ProjectCorpora | null>(null);
-  const [read, setRead] = useState(false);
-  const [corpora, setCorpora] = useState<CorpusBrief[] | null>(null);
-  const [reads, setReads] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and reads are signals to read again
-  useEffect(() => {
-    let live = true;
-    api
-      .projectCorpora(name)
-      .then((v) => live && setAttached(v))
-      .catch(() => live && setAttached(null))
-      .finally(() => live && setRead(true));
-    if (canEdit && canList)
-      api
-        .corpora()
-        .then((list) => live && setCorpora(list))
-        .catch(() => live && setCorpora(null));
-    return () => {
-      live = false;
-    };
-  }, [name, tick, reads, canEdit, canList]);
-  return { attached, read, corpora, setAttached, reread: () => setReads((n) => n + 1) };
-}
-
-/**
- * What runs in the project on a timer, each run a session here, and the
- * presets the reader may add: the project's Weekly Update, until it is made.
- */
-function useProjectSchedules(project: string, tick: number, enabled: boolean) {
-  const [schedules, setSchedules] = useState<ScheduleView[] | null>(null);
-  const [presets, setPresets] = useState<SchedulePreset[]>([]);
-  const [reads, setReads] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and reads are signals to read again
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    scheduleList(project)
-      .then((list) => {
-        if (!live) return;
-        setSchedules(list.schedules);
-        setPresets(list.presets);
-      })
-      .catch(() => {
-        if (!live) return;
-        setSchedules([]);
-        setPresets([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, [project, tick, reads, enabled]);
-  return { schedules, presets, reread: () => setReads((n) => n + 1) };
-}
-
-type SlackLink = Channel & { slack: NonNullable<Channel["slack"]> };
-
-/**
- * What outside Humagen the project is linked to. Slack channels are the
- * links a project keeps today, each named with the app it comes through.
- */
-function useProjectLinks(project: string, tick: number, canReadClients: boolean) {
-  const [channels, setChannels] = useState<Channel[] | null>(null);
-  const [clients, setClients] = useState<Client[]>([]);
-  const [reads, setReads] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and reads are signals to read again
-  useEffect(() => {
-    let live = true;
-    coworking
-      .channels(project)
-      .then((list) => live && setChannels(list))
-      .catch(() => live && setChannels([]));
-    if (canReadClients)
-      api
-        .clients()
-        .then((r) => live && setClients(r.clients.filter((c) => c.surface === "slack")))
-        .catch(() => live && setClients([]));
-    return () => {
-      live = false;
-    };
-  }, [project, tick, reads, canReadClients]);
-  const links =
-    channels === null ? null : channels.filter((c): c is SlackLink => !!c.slack && !c.archived);
-  return { links, clients, reread: () => setReads((n) => n + 1) };
-}
-
-/**
  * Who owns the project, its own owners first and then those of the projects
  * above, nearest first, as its members answer: null until read, and when
  * they cannot be.
@@ -1244,32 +1151,6 @@ function useProjectOwners(project: string, tick: number, reads: number) {
     };
   }, [project, tick, reads]);
   return owners;
-}
-
-/** A file the project keeps under Files. */
-type ProjectFile = Awaited<ReturnType<typeof api.memoryFiles>>["entries"][number];
-
-/**
- * The project's own files, as Files keeps them, and whether the reader may
- * add one: undefined while they are read, null where there are none to read
- * (the workspace, a Personal project, a reader who may not read runs) or they
- * cannot be read.
- */
-function useProjectFiles(project: string, tick: number, enabled: boolean) {
-  const [files, setFiles] = useState<{ entries: ProjectFile[]; canAdd: boolean } | null>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick is a signal to read again
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    api.memoryFiles({ scope: "project-files", project }).then(
-      (tree) => live && setFiles({ entries: tree.entries, canAdd: tree.can_write }),
-      () => live && setFiles(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [project, tick, enabled]);
-  return enabled ? files : null;
 }
 
 /** How many of a project's files its sheet lists; Open Files shows them all. */
@@ -1376,14 +1257,6 @@ function ScheduledSheet({
       )}
     </div>
   );
-}
-
-/** The Slack channel or GitHub repository a project was made for, in words, or none. */
-function madeForOf({ made_for: made }: ProjectView): string | undefined {
-  // The one that holds a workspace's or an app's others was made for no place in particular.
-  const [, place] = made?.id?.split("/") ?? [];
-  if (!made || !place) return undefined;
-  return here.slack.madeFor(made.name || `#${place}`, made.provider);
 }
 
 /**
@@ -1531,8 +1404,6 @@ export function ProjectPage({
   /** Puts the open sheet in the address, or takes it out. Left out, each row keeps its own. */
   onSheet?: (sheet: "scheduled" | undefined) => void;
 }) {
-  const [detail, setDetail] = useState<ProjectDetail | null>(null);
-  const [missing, setMissing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   // Post Update and History, each a sheet the ⋯ menu opens.
@@ -1547,38 +1418,11 @@ export function ProjectPage({
   const scroller = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tick and reads are signals to read again
-  useEffect(() => {
-    let live = true;
-    api
-      .project(name)
-      .then((d) => {
-        if (!live) return;
-        setDetail(d);
-        setMissing(false);
-      })
-      .catch((e) => {
-        if (live && e instanceof ApiError && e.status === 404) setMissing(true);
-      });
-    return () => {
-      live = false;
-    };
-  }, [name, tick, reads]);
-
+  const { detail, missing } = useProjectDetail(name, tick + reads);
   const p = detail?.project;
-  // What the caller may do here is their permission and their role together, as the server says.
-  const may = (action: ProjectAction) => !!p?.actions.includes(action);
-  const canEdit = may("edit") && p?.managed !== "file";
-  const context = useProjectContext(name, tick, canEdit, can("knowledge:read"));
-  const timers = useProjectSchedules(name, tick, can("schedules:read"));
-  const linked = useProjectLinks(name, tick, can("clients:read"));
+  const setUp = useProjectSetup({ name, project: p, can, agents, tick });
+  const { may, canEdit, canSchedule, canLink, context, timers, linked, files, made } = setUp;
   const owners = useProjectOwners(name, tick, reads);
-  // The workspace and a Personal project keep no project files.
-  const files = useProjectFiles(
-    name,
-    tick,
-    !!p && p.name !== "" && !p.personal_owner && can("runs:read"),
-  );
   const composed = !!detail && !!composer;
   useComposerDock({ enabled: composed, host, dock, scroller });
   // The composer draws nothing for someone who may not start a run, or with
@@ -1670,15 +1514,12 @@ export function ProjectPage({
       : []),
   ];
 
-  const corpora = context.attached?.corpora ?? [];
+  const corpora = setUp.attached;
   const schedules = timers.schedules;
   const weekly = timers.presets.find((preset) => preset.kind === "weekly_update");
   const links = linked.links;
-  const made = madeForOf(p);
   const notes = p.notes + p.proposed;
   const mayNote = may("notes") || may("propose");
-  const canSchedule = canEdit && can("schedules:write") && agents.length > 0;
-  const canLink = canEdit && can("clients:write");
   // Where its sessions' instructions and memory come from, the workspace first.
   const places = [
     { name: "", title: workspaceName },
@@ -1686,7 +1527,7 @@ export function ProjectPage({
       .filter((step) => step.name)
       .map((step) => ({ name: step.name, title: titleOf(step, workspaceName) })),
   ];
-  const items: SetupItem[] = [
+  const items: SetupPart[] = [
     {
       key: "instructions",
       title: here.instructions.title,
@@ -1752,7 +1593,7 @@ export function ProjectPage({
                 project={p.name}
                 attached={context.attached as ProjectCorpora}
                 corpora={context.corpora as CorpusBrief[]}
-                canAddSource={can("knowledge:write")}
+                canMake={can("knowledge:write")}
                 onCancel={close}
                 onStale={context.reread}
                 onSaved={(next) => {
@@ -1815,7 +1656,7 @@ export function ProjectPage({
                   ? { text: here.files.add, label: here.files.addLabel, heading: here.files.title }
                   : undefined,
             sheet: () => <FilesSheet project={p.name} files={files?.entries ?? []} />,
-          } satisfies SetupItem,
+          } satisfies SetupPart,
         ]),
     ...(can("schedules:read")
       ? [
@@ -1828,19 +1669,20 @@ export function ProjectPage({
                 ? here.scheduled.count(schedules.length)
                 : undefined,
             done: schedules ? schedules.length > 0 : undefined,
-            action: canSchedule
-              ? {
-                  text: here.scheduled.add,
-                  label: here.scheduled.addLabel,
-                  heading: here.scheduled.title,
-                }
-              : schedules && schedules.length > 0
+            action:
+              schedules && schedules.length > 0
                 ? {
                     text: here.scheduled.view,
                     label: here.scheduled.viewLabel,
                     heading: here.scheduled.title,
                   }
-                : undefined,
+                : canSchedule
+                  ? {
+                      text: here.scheduled.add,
+                      label: here.scheduled.addLabel,
+                      heading: here.scheduled.title,
+                    }
+                  : undefined,
             ...(onSheet
               ? {
                   open: sheet === "scheduled",
@@ -1863,7 +1705,7 @@ export function ProjectPage({
                 }}
               />
             ),
-          } satisfies SetupItem,
+          } satisfies SetupPart,
         ]
       : []),
     {
@@ -1872,11 +1714,12 @@ export function ProjectPage({
       icon: <ExternalLinkIcon size={16} />,
       state: made ?? (links && links.length > 0 ? here.slack.count(links.length) : undefined),
       done: made ? true : links ? links.length > 0 : undefined,
-      action: canLink
-        ? { text: here.slack.add, label: here.slack.addLabel, heading: here.slack.title }
-        : made || (links && links.length > 0)
+      action:
+        made || (links && links.length > 0)
           ? { text: here.slack.view, label: here.slack.viewLabel, heading: here.slack.title }
-          : undefined,
+          : canLink
+            ? { text: here.slack.add, label: here.slack.addLabel, heading: here.slack.title }
+            : undefined,
       sheet: (close) => (
         <LinksSheet
           project={p.name}
@@ -1900,26 +1743,20 @@ export function ProjectPage({
   const standing = standingOf(p);
   const width = recents ? "max-w-[68rem]" : "max-w-3xl";
   const columns = recents ? "@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_17rem] @3xl:gap-x-12" : "";
-  const setup = (
-    <Setup items={items} steps={!recents} foldable={recents}>
-      <AccessLine
-        visibility={visibility}
-        owners={owners ? ownerNames(owners) : []}
-        action={
-          may("edit")
-            ? {
-                text: here.visibility.change,
-                label: here.visibility.changeLabel,
-                heading: here.visibility.heading,
-              }
-            : undefined
-        }
-        sheet={() => (
-          <ProjectPeople key={`${p.name}:${p.version}`} project={p} onChanged={changed} />
-        )}
-      />
-    </Setup>
-  );
+  const access: Access = {
+    visibility,
+    owners: owners ? ownerNames(owners) : [],
+    change: {
+      action: may("edit")
+        ? {
+            text: here.visibility.change,
+            label: here.visibility.changeLabel,
+            heading: here.visibility.heading,
+          }
+        : undefined,
+      sheet: () => <ProjectPeople key={`${p.name}:${p.version}`} project={p} onChanged={changed} />,
+    },
+  };
 
   const heading = (
     <>
@@ -2033,7 +1870,7 @@ export function ProjectPage({
               <div className={`flex min-w-0 flex-col gap-8 ${columns}`}>
                 {/* First on a phone, folded; beside Recents when there is room. */}
                 <aside aria-label={here.side} className="min-w-0 @3xl:col-start-2 @3xl:row-start-1">
-                  {setup}
+                  <Setup items={items} access={access} />
                 </aside>
                 <div className="flex min-w-0 flex-col gap-6 @3xl:col-start-1 @3xl:row-start-1">
                   {can("runs:read") && (
@@ -2050,7 +1887,13 @@ export function ProjectPage({
             ) : (
               <>
                 <aside aria-label={here.side} className="min-w-0">
-                  {setup}
+                  <FirstSetup
+                    project={p.name}
+                    steps={setUp.steps}
+                    reading={setUp.reading}
+                    items={items}
+                    access={access}
+                  />
                 </aside>
                 {can("runs:read") && (
                   <ProjectActionItems

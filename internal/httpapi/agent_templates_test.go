@@ -82,7 +82,7 @@ func TestRetireRefusesAgentsThePlatformWrites(t *testing.T) {
 	}
 	want(t, f, owner, "POST", "/api/store/packages/built-in/install", "", http.StatusOK)
 	got := want(t, f, owner, "DELETE", "/api/agents/writer", "", http.StatusConflict)
-	if msg, _ := got["error"].(string); !strings.Contains(msg, "pause it, or remove it from Built-in") {
+	if msg, _ := got["error"].(string); !strings.Contains(msg, "pause it, or remove it in the Agent Store") {
 		t.Fatalf("a package agent's refusal says %q", msg)
 	}
 	want(t, f, owner, "GET", "/api/agents/writer/look", "", http.StatusOK)

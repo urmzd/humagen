@@ -20,8 +20,8 @@ export function shellLists(route: Route): ReadonlySet<ShellList> {
     case "monitor":
       return new Set(route.tab === "health" ? [] : ["alerts"]);
     case "assignments":
-    case "knowledge":
     case "corpus":
+    case "corpus-setup":
     // Library holds the corpora, whose cards say how fresh their sources are.
     case "files":
       return new Set(["sources"]);

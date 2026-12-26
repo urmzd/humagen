@@ -11,7 +11,7 @@ export * from "./cssTime";
 export { DecisionPair, WordsRow } from "./DecisionPair.tsx";
 export * from "./DiffTable";
 export * from "./Drawer";
-export { Expand, ExpandButton } from "./ExpandButton.tsx";
+export { Expand, ExpandButton, showHide } from "./ExpandButton.tsx";
 export * from "./entryAgent";
 export * from "./FileBrowser";
 export * from "./HumagenMark";

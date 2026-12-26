@@ -8,11 +8,12 @@ import { api } from "./api.ts";
 import { canEditArtifact, copyArtifactToWorkspace } from "./artifact-copy.ts";
 import type { FilePreview } from "./artifactPreview.ts";
 import { BrandMark } from "./BrandMark.tsx";
+import { Fold } from "./Fold.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { problemDetail } from "./problem.ts";
 import { type ArtifactTab, type ConversationView, href } from "./route.ts";
 import { appendPage, contentUrl, type Stored } from "./storage.ts";
-import { AgentMark, ago, button, LoadMore, Problem, SkeletonRows } from "./ui.tsx";
+import { AgentMark, ago, button, LoadMore, Problem, SkeletonRows, textAction } from "./ui.tsx";
 
 const words = defaultCopy.conversation;
 const compareWords = defaultCopy.workspace.compare;
@@ -254,14 +255,18 @@ export function NativePreview({
           ))}
         </div>
         {notes.length > 0 && (
-          <details className="rounded-aui border border-aui-border p-3">
-            <summary className="min-h-6 cursor-pointer text-aui-xs">Speaker notes</summary>
+          <Fold
+            label="Speaker notes"
+            spread
+            className="rounded-aui border border-aui-border px-3 py-1"
+            summaryClassName="text-aui-xs"
+          >
             <div className="mt-3 space-y-2 text-aui-xs">
               {notes.map((note, i) => (
                 <p key={`${i}:${note.slice(0, 30)}`}>{note}</p>
               ))}
             </div>
-          </details>
+          </Fold>
         )}
         {preview.truncated && (
           <p className="text-aui-xs text-aui-muted">
@@ -685,12 +690,8 @@ export function Deliverables({
       <Problem message={problem ?? null} />
       {selected ? (
         <div className="flex min-w-0 flex-col gap-4">
-          <button
-            type="button"
-            className="min-h-6 self-start text-aui-xs text-aui-muted hover:text-aui-fg"
-            onClick={() => onSelect()}
-          >
-            ‹ All Deliverables
+          <button type="button" className={`${textAction} self-start`} onClick={() => onSelect()}>
+            All Artifacts
           </button>
           {!file ? (
             !problem && <SkeletonRows count={4} />
@@ -847,7 +848,7 @@ export function Deliverables({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-2" aria-label="Deliverable types">
+          <div className="flex flex-wrap gap-2" aria-label="Artifact types">
             {(
               [
                 ["", "All"],

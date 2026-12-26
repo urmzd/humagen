@@ -1,10 +1,10 @@
 import { defaultCopy } from "@humagen/components";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { type FormEvent, useEffect, useState } from "react";
-
 import { api, type Source, type SourceConfiguration, type SourceDependencies } from "./api.ts";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import { whereReferences } from "./connections.ts";
+import { Fold } from "./Fold.tsx";
 import { ago, button, Chip, card, Empty, field, Label, Problem } from "./ui.tsx";
 
 const words = defaultCopy.sourceLifecycle;
@@ -242,10 +242,7 @@ export function SourceLifecycle({
         </>
       )}
       {canWrite && (
-        <details>
-          <summary className="min-h-8 pointer-coarse:min-h-11 cursor-pointer py-2 text-aui-sm">
-            {words.configuration}
-          </summary>
+        <Fold label={words.configuration}>
           <p className="mt-2 text-aui-xs text-aui-muted">{words.scopeHint}</p>
           <form onSubmit={configure} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Label text={words.provider}>
@@ -325,7 +322,7 @@ export function SourceLifecycle({
               {words.save}
             </button>
           </form>
-        </details>
+        </Fold>
       )}
       <div className="flex flex-col gap-2">
         <h3 className="text-aui-sm font-medium">{words.dependents}</h3>
@@ -416,10 +413,7 @@ export function SourceLifecycle({
             </p>
           ))}
       </div>
-      <details>
-        <summary className="min-h-8 pointer-coarse:min-h-11 cursor-pointer py-2 text-aui-sm">
-          {words.attempts}
-        </summary>
+      <Fold label={words.attempts}>
         {lifecycle?.attempts.length ? (
           <ol className="mt-2 flex flex-col gap-2">
             {[...lifecycle.attempts].reverse().map((attempt) => (
@@ -435,7 +429,7 @@ export function SourceLifecycle({
         ) : (
           <Empty inline title={words.emptyAttempts} />
         )}
-      </details>
+      </Fold>
     </section>
   );
 }

@@ -1,6 +1,5 @@
 import { defaultCopy } from "@humagen/components";
 import {
-  ChevronDownIcon,
   FileIcon,
   FolderIcon,
   MessageIcon,
@@ -22,6 +21,7 @@ import type {
   NoteInput,
 } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
+import { Fold } from "./Fold.tsx";
 import { MemoryFiles } from "./MemoryFiles.tsx";
 import { href } from "./route.ts";
 import { AgentMark, Page, Problem, SkeletonRows, Tabs } from "./ui.tsx";
@@ -448,16 +448,14 @@ export function MemoryLibrary({
                       ? copy.workspace
                       : folder.title}
                 </h2>
-                <details className="text-sm">
-                  <summary className="group flex min-h-9 w-fit max-w-full cursor-pointer items-center gap-2 rounded-md pr-2 focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+                <Fold
+                  label={
                     <Badge variant="secondary" className="max-w-full whitespace-normal text-left">
                       {management}
                     </Badge>
-                    <ChevronDownIcon
-                      size={14}
-                      className="text-muted-foreground group-open:rotate-180"
-                    />
-                  </summary>
+                  }
+                  className="text-sm"
+                >
                   <div className="mt-3 flex max-w-[70ch] flex-col items-start gap-3 leading-6 text-muted-foreground">
                     <p>
                       {folder.management === "manual"
@@ -473,7 +471,7 @@ export function MemoryLibrary({
                     )}
                     <p>{folder.can_chat ? copy.chatHint : copy.chatUnavailable}</p>
                   </div>
-                </details>
+                </Fold>
               </header>
               <Tabs
                 label={defaultCopy.memoryFiles.views}
@@ -596,10 +594,11 @@ export function MemoryLibrary({
                               destinations.length > 0 &&
                               selected.status === "approved" &&
                               status(selected) !== copy.expired && (
-                                <details className="border-t border-border pt-3 text-sm">
-                                  <summary className="cursor-pointer py-2 font-medium">
-                                    {copy.promote}
-                                  </summary>
+                                <Fold
+                                  label={copy.promote}
+                                  className="border-t border-border pt-3 text-sm"
+                                  summaryClassName="font-medium"
+                                >
                                   <div className="flex flex-col gap-3 pt-2">
                                     <p className="text-muted-foreground">{copy.promotionReview}</p>
                                     <label className="flex flex-col gap-2">
@@ -633,7 +632,7 @@ export function MemoryLibrary({
                                       {copy.promote}
                                     </Button>
                                   </div>
-                                </details>
+                                </Fold>
                               )}
                           </div>
                         </FileBrowser>

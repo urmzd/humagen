@@ -37,7 +37,7 @@ func TestTheEntryAgentSearchesTheWebItself(t *testing.T) {
 	}
 	for _, want := range []string{
 		"cite each claim with the address you read",
-		"Never put private conversation, file or plugin content in a search query or an address.",
+		"Never put private conversation, file, knowledge base or plugin content in a web search query or an address.",
 		"call a listed agent made for it, such as a researcher or the analyst",
 	} {
 		if !strings.Contains(spec.SystemPrompt, want) {

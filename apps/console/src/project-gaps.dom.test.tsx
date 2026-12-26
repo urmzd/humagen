@@ -381,22 +381,30 @@ test("Post Update is offered only to someone the project lets announce", async (
   assert.ok(!items.includes("Post Update"));
 });
 
-test("an empty Context sheet offers Add Source, which opens Knowledge, to someone who may add knowledge", async () => {
+test("an empty Knowledge bases sheet offers the guide that makes one, to someone who may", async () => {
   page(globexDetail, { routes: { "GET /api/v1/corpora": () => ({ corpora: [] }) } });
-  fireEvent.click(await within(await row("Context")).findByRole("button", { name: "Add Context" }));
-  const sheet = await screen.findByRole("dialog", { name: "Context" });
-  assert.ok(within(sheet).getByText("No corpora to attach"));
-  const add = within(sheet).getByRole("link", { name: "Add Source" });
-  assert.equal(add.getAttribute("href"), "/files?kind=knowledge");
+  fireEvent.click(
+    await within(await row("Knowledge bases")).findByRole("button", {
+      name: "Add Knowledge Bases",
+    }),
+  );
+  const sheet = await screen.findByRole("dialog", { name: "Knowledge bases" });
+  assert.ok(within(sheet).getByText("No knowledge bases to attach"));
+  const add = within(sheet).getByRole("link", { name: "New Knowledge Base" });
+  assert.equal(add.getAttribute("href"), "/knowledge-setup?project=Globex");
   cleanup();
   net?.restore();
   page(globexDetail, {
     can: everything.filter((p) => p !== "knowledge:write"),
     routes: { "GET /api/v1/corpora": () => ({ corpora: [] }) },
   });
-  fireEvent.click(await within(await row("Context")).findByRole("button", { name: "Add Context" }));
-  const read = await screen.findByRole("dialog", { name: "Context" });
-  assert.ok(within(read).getByText("No corpora to attach"));
+  fireEvent.click(
+    await within(await row("Knowledge bases")).findByRole("button", {
+      name: "Add Knowledge Bases",
+    }),
+  );
+  const read = await screen.findByRole("dialog", { name: "Knowledge bases" });
+  assert.ok(within(read).getByText("No knowledge bases to attach"));
   assert.ok(!within(read).queryByRole("link"), "nothing to add without the right to");
 });
 

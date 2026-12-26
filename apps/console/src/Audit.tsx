@@ -10,6 +10,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { AuditRecord } from "../../../packages/client/src/generated/types.ts";
 import { api, type ReadAuditRecord } from "./api.ts";
 import { auditCSV, changesBeside } from "./audit.ts";
+import { Fold } from "./Fold.tsx";
 import { ReadAudit } from "./ReadAudit.tsx";
 import { href } from "./route.ts";
 import { Count, Empty, LoadMore, MoreMenu, Page, Problem, Section, SkeletonRows } from "./ui.tsx";
@@ -297,16 +298,11 @@ export function Audit({
                     )}
                   </div>
                 </div>
-                <details className="group mt-1">
-                  <summary className="flex w-fit cursor-pointer list-none items-center rounded-md text-xs text-aui-muted focus-visible:outline-2 focus-visible:outline-aui-accent">
-                    <span className="inline-flex min-h-9 items-center gap-1 pointer-coarse:min-h-11">
-                      <ChevronRightIcon
-                        aria-hidden="true"
-                        className="size-3.5 transition-transform group-open:rotate-90"
-                      />
-                      {copy.details}
-                    </span>
-                  </summary>
+                <Fold
+                  label={copy.details}
+                  className="mt-1"
+                  summaryClassName="text-aui-xs text-aui-muted"
+                >
                   <dl className="mt-1 grid gap-2 rounded-lg bg-aui-muted/5 p-3 text-xs sm:grid-cols-2">
                     {[
                       [copy.eventID, row.id],
@@ -330,13 +326,13 @@ export function Audit({
                     ] as const
                   ).map(([label, fields]) =>
                     fields && Object.keys(fields).length > 0 ? (
-                      <details
+                      <Fold
                         key={label}
-                        className="mt-2 rounded-lg border border-aui-border px-3"
+                        label={label}
+                        spread
+                        className="mt-2 rounded-lg border border-aui-border px-3 py-1"
+                        summaryClassName="font-medium text-aui-xs"
                       >
-                        <summary className="cursor-pointer py-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-aui-accent">
-                          {label}
-                        </summary>
                         <dl className="space-y-2 pb-3">
                           {Object.entries(fields).map(([key, value]) => (
                             <div key={key}>
@@ -345,10 +341,10 @@ export function Audit({
                             </div>
                           ))}
                         </dl>
-                      </details>
+                      </Fold>
                     ) : null,
                   )}
-                </details>
+                </Fold>
               </li>
             ))}
           </ol>

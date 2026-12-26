@@ -572,7 +572,7 @@ func TestImportSessionsAddsEachOnceToItsMonthsSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
-	if !strings.HasPrefix(out, "Added 4 sessions (claude 3, codex 1) to 3 knowledge sources; 0 already there, 2 skipped, 0 failed.\n") || !strings.Contains(out, "They are in the corpus sessions under Knowledge. Next: give an agent that corpus, so it can search them.") {
+	if !strings.HasPrefix(out, "Added 4 sessions (claude 3, codex 1) to 3 knowledge sources; 0 already there, 2 skipped, 0 failed.\n") || !strings.Contains(out, "They are in the knowledge base sessions in the Library. Next: give it to an agent, so it can search them.") {
 		t.Fatalf("out = %s", out)
 	}
 	sort.Strings(api.corpora["sessions"])
@@ -890,7 +890,7 @@ func TestImportSessionsCanLeaveSourcesOutOfACorpusOrNameIt(t *testing.T) {
 		t.Fatalf("err = %v, corpora = %v\n%s", err, api.corpora, out)
 	}
 	// A later run files what is already there.
-	if out, err := runImport(t, "sessions", "--home", home, "--server", server.URL, "--corpus", "history"); err != nil || len(api.corpora["history"]) != 3 || !strings.Contains(out, "They are in the corpus history") {
+	if out, err := runImport(t, "sessions", "--home", home, "--server", server.URL, "--corpus", "history"); err != nil || len(api.corpora["history"]) != 3 || !strings.Contains(out, "They are in the knowledge base history") {
 		t.Fatalf("err = %v, corpora = %v\n%s", err, api.corpora, out)
 	}
 	if _, err := runImport(t, "sessions", "--dry-run", "--corpus", "Not Valid"); err == nil || !strings.Contains(err.Error(), "--corpus must be") {
@@ -921,7 +921,7 @@ func TestImportSessionsByProjectKeepsADirectorysSessionsTogether(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Attached to projects: sessions-in-app=App.",
-		"No project is named for: api. Their sessions are in the corpus; make the project and run this again to attach them.",
+		"No project is named for: api. Their sessions are in the knowledge base; make the project and run this again to attach them.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("out lacks %q:\n%s", want, out)
@@ -1633,7 +1633,7 @@ func TestImportSessionsProjectNoWorkspaceHasIsUnfiled(t *testing.T) {
 	if got := api.sources(); got != "sessions-in-field-notes=2" || len(api.attached) != 0 || len(api.projects) != 1 {
 		t.Fatalf("sources = %s, attached = %v, projects = %v", got, api.attached, api.projects)
 	}
-	if !strings.Contains(out, "No project is named for: field-notes. Their sessions are in the corpus; make the project and run this again to attach them.") {
+	if !strings.Contains(out, "No project is named for: field-notes. Their sessions are in the knowledge base; make the project and run this again to attach them.") {
 		t.Fatalf("out = %s", out)
 	}
 	res, err := sessionsJSON(t, args...)
@@ -2500,11 +2500,11 @@ func TestImportSessionsSaysWhenNoCorpusNameIsLeft(t *testing.T) {
 		NotInCorpusReason string   `json:"not_in_corpus_reason"`
 	}
 	_ = json.Unmarshal([]byte(out), &res)
-	if err != nil || counts(t, out) != "added 1 updated 0 present 0 failed []" || strings.Join(res.NotInCorpus, ",") != "sessions-chatgpt-2026-10" || res.NotInCorpusReason != "every corpus name from sessions to sessions-20 is another person's or full" {
+	if err != nil || counts(t, out) != "added 1 updated 0 present 0 failed []" || strings.Join(res.NotInCorpus, ",") != "sessions-chatgpt-2026-10" || res.NotInCorpusReason != "every knowledge base name from sessions to sessions-20 is another person's or full" {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
 	out, err = runImport(t, args...)
-	if err != nil || strings.Count(out, "Not put in a corpus: sessions-chatgpt-2026-10: every corpus name from sessions to sessions-20 is another person's or full.") != 1 {
+	if err != nil || strings.Count(out, "Not put in a knowledge base: sessions-chatgpt-2026-10: every knowledge base name from sessions to sessions-20 is another person's or full.") != 1 {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
 }
@@ -2553,7 +2553,7 @@ func TestImportSessionsReportsACorpusFailureApartFromSessions(t *testing.T) {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
 	out, err = runImport(t, args...)
-	if err != nil || !strings.Contains(out, "Could not file the sources in a corpus sessions: GET /api/v1/corpora/sessions: HTTP 500") || strings.Contains(out, "were not added") {
+	if err != nil || !strings.Contains(out, "Could not file the sources in a knowledge base sessions: GET /api/v1/corpora/sessions: HTTP 500") || strings.Contains(out, "were not added") {
 		t.Fatalf("err = %v\n%s", err, out)
 	}
 }

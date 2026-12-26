@@ -136,7 +136,7 @@ func (p *Platform) maintainCorpus(tenant string, c corpora.Corpus) ([]knowledgeA
 	if failing := p.failingMembers(tenant, c); len(failing) > 0 {
 		out = append(out, knowledgeAlert{key: knowledgeKey("freshness", c.Name), person: c.Owner,
 			title: "Sources in " + name + " need attention", action: link,
-			body: "These sources could not be kept current: " + listed(failing) + ". Reconnect or sync them from the corpus."})
+			body: "These sources could not be kept current: " + listed(failing) + ". Reconnect or sync them from the knowledge base."})
 	}
 	owner := p.invitationReader(tenant, c.Owner)
 	g, sls, err := p.readerGraph(owner, []corpora.Corpus{c})
@@ -174,7 +174,7 @@ func (p *Platform) maintainCorpus(tenant string, c corpora.Corpus) ([]knowledgeA
 	if proposal != "" {
 		out = append(out, knowledgeAlert{key: knowledgeKey("ontology", c.Name), person: c.Owner,
 			title: "New types proposed for " + name, action: typesLink,
-			body: "The warehouse tables in this corpus suggest types its ontology lacks: " + proposal + ". Accept or discard them on the corpus."})
+			body: "The warehouse tables in this knowledge base suggest types its ontology lacks: " + proposal + ". Accept or discard them on its page."})
 	}
 	return out, nil
 }

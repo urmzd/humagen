@@ -9,7 +9,7 @@ import { stubFetch } from "./dom.ts";
 import { GetStarted } from "./GetStarted.tsx";
 import { HomePage } from "./HomePage.tsx";
 import { knowReadiness } from "./readiness.ts";
-import type { Route } from "./route.ts";
+import type { Route, SetupStep } from "./route.ts";
 import { SetupTip } from "./SetupTip.tsx";
 import { setupLeft } from "./settingsLinks.tsx";
 
@@ -29,6 +29,16 @@ const home = defaultCopy.home;
 const tell = defaultCopy.supervision.fix;
 const words = defaultCopy.getStarted;
 const at = "2026-12-09T10:00:00Z";
+/** The eye of a group: "Optional, Show". */
+const eye = (name: string) =>
+  new RegExp(`^${name}, (${Object.values(defaultCopy.fold).join("|")})$`);
+const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+/** Chooses one of a screen's choices and presses Continue. */
+const choose = async (name: string) => {
+  fireEvent.click(await screen.findByRole("radio", { name: new RegExp(`^${name}`) }));
+  press(words.proceed);
+};
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 
 const who = (roles: string[], permissions: string[]): Me => ({
   principal: { subject: "ada", tenant: "acme", kind: "user", name: "Ada", roles },
@@ -196,35 +206,75 @@ const listed = () =>
 const doneIs = (step: string, done: boolean) =>
   waitFor(() => assert.ok(listed().includes(`${step}:${done}`), listed().join(" ")));
 
-test("Get Started: a new workspace's steps on one page, in two parts, the first not done open", async () => {
-  net = newWorkspace();
-  render(<GetStarted me={admin} />);
-  assert.ok(await screen.findByText(words.progressDone(1, 7)));
-  assert.ok(screen.getByRole("heading", { level: 1, name: words.title }));
-  assert.deepEqual(
-    screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
-    [words.first, words.yours],
+/** The screens the guide went to, and where else, without how each address was written. */
+const places = (went: Route[]) =>
+  went.map((r) =>
+    r.page === "get-started" ? [r.step, r.part].filter(Boolean).join("/") : `to ${r.page}`,
   );
+
+test("Get Started: one step a screen, from the first not done, and a dot for each", async () => {
+  net = newWorkspace();
+  const went: Route[] = [];
+  render(<GetStarted me={admin} onNavigate={(r) => went.push(r)} />);
+  const dots = await screen.findByRole("navigation", { name: words.progressDone(1, 7) });
   assert.deepEqual(listed(), [
     "provider:false",
     "agents:false",
-    "session:false",
     "spend:false",
-    "notifications:true",
     "integrations:false",
+    "notifications:true",
     "people:false",
+    "session:false",
   ]);
   assert.equal(shown().dataset.setup, "provider");
+  assert.equal(document.querySelectorAll("[data-setup]").length, 1);
+  assert.equal(heading(), words.provider.ask);
+  assert.equal(document.activeElement, screen.getByRole("heading", { level: 1 }));
+  // Nothing is before it, and no agent answers without it.
+  assert.equal(screen.queryByRole("button", { name: words.back }), null);
+  assert.equal(screen.queryByRole("button", { name: words.skip }), null);
   // Opened, it changed nothing.
   assert.ok(net.seen.every((r) => r.method === "GET"));
-  // One step is open at a time, and pressing it again closes it.
-  const spend = screen.getByRole("button", { name: new RegExp(`^${words.spend.title}`) });
-  fireEvent.click(spend);
+  // A dot opens its step, and Back goes to the one before.
+  const dot = within(dots).getByRole("button", { name: `${words.spend.title}, ${words.notDone}` });
+  fireEvent.click(dot);
   assert.equal(shown().dataset.setup, "spend");
-  assert.equal(document.querySelectorAll("[data-setup]").length, 1);
-  assert.equal(spend.getAttribute("aria-expanded"), "true");
-  fireEvent.click(spend);
-  assert.equal(document.querySelector("[data-setup]"), null);
+  assert.equal(dot.getAttribute("aria-current"), "step");
+  press(words.back);
+  assert.equal(shown().dataset.setup, "agents");
+  assert.deepEqual(places(went), ["provider", "spend", "agents"]);
+});
+
+test("Get Started: Skip moves on without saving, past what is done, and never ends on a question no agent can take", async () => {
+  net = newWorkspace();
+  render(<GetStarted me={admin} step="spend" />);
+  await doneIs("spend", false);
+  press(words.skip);
+  assert.equal(shown().dataset.setup, "integrations");
+  press(words.skip);
+  assert.equal(shown().dataset.setup, "people", "notifications are set, so they are passed");
+  press(words.proceed);
+  assert.equal(shown().dataset.setup, "provider");
+  assert.ok(net.seen.every((r) => r.method === "GET"));
+});
+
+test("Get Started: an address holds each screen, so the browser's Back works", async () => {
+  net = newWorkspace();
+  const went: Route[] = [];
+  const page = (step?: SetupStep, part?: string) => (
+    <GetStarted me={admin} step={step} part={part} onNavigate={(r) => went.push(r)} />
+  );
+  const { rerender } = render(page("provider"));
+  await choose("OpenAI");
+  assert.equal(heading(), words.provider.connect("OpenAI"));
+  assert.deepEqual(places(went), ["provider/openai"]);
+  rerender(page("provider", "openai"));
+  rerender(page("provider"));
+  assert.equal(heading(), words.provider.ask);
+  assert.ok((screen.getByRole("radio", { name: "OpenAI" }) as HTMLInputElement).checked === false);
+  // One that names nothing there is opens the list.
+  rerender(page("provider", "nothing"));
+  assert.equal(heading(), words.provider.ask);
 });
 
 test("Get Started: a first question opens a new session with it written, and is done once one is asked", async () => {
@@ -241,8 +291,10 @@ test("Get Started: a first question opens a new session with it written, and is 
   render(<GetStarted me={me} step="session" onNavigate={(r) => went.push(r)} />);
   await doneIs("session", false);
   const ask = words.session.asks[0] as string;
-  fireEvent.click(screen.getByRole("link", { name: ask }));
+  fireEvent.click(screen.getByRole("link", { name: `${ask} ${words.session.action}` }));
   assert.deepEqual(went, [{ page: "new", ask }]);
+  press(words.session.own);
+  assert.deepEqual(went[1], { page: "new" });
   threads = [{ id: "t1", origin: "api", people: ["ada-l"], agents: [], updated_at: at }];
   cleanup();
   render(<GetStarted me={me} />);
@@ -319,7 +371,7 @@ test("The sidebar's tip follows a step taken in the guide, and puts itself away 
   render(<GetStarted me={person} />);
   assert.ok(await screen.findByRole("region", { name: words.title }));
   assert.equal(hidden(), 0);
-  fireEvent.click(await screen.findByRole("button", { name: words.spend.save }));
+  fireEvent.click(await screen.findByRole("button", { name: words.proceed }));
   await waitFor(() => assert.equal(screen.queryByRole("region", { name: words.title }), null));
   await waitFor(() => assert.equal(hidden(), 1));
   // The guide reads the workspace again for itself, so it may say so a moment later.
@@ -338,7 +390,8 @@ test("The sidebar's tip is not put away for good because a step could not be rea
   });
   const { hidden } = tipFor({ me: person });
   render(<GetStarted me={person} />);
-  assert.ok(await screen.findByText(words.progressDone(1, 1)));
+  assert.ok(await screen.findByRole("navigation", { name: words.progressDone(1, 1) }));
+  assert.ok(screen.getByText(words.unread));
   assert.equal(screen.queryByText(words.allDone), null);
   assert.equal(hidden(), 0);
   // Read again once the server answers, the step is there.
@@ -403,8 +456,8 @@ test("Get Started: someone with no name of their own is asked for one first, fil
   assert.equal(shown().dataset.setup, "name");
   const name = screen.getByLabelText(words.name.label) as HTMLInputElement;
   assert.equal(name.value, "Rowan Vale");
-  assert.ok(!net.seen.some((r) => r.method === "PATCH"), "nothing is saved before Save Name");
-  fireEvent.click(screen.getByRole("button", { name: words.name.save }));
+  assert.ok(!net.seen.some((r) => r.method === "PATCH"), "nothing is saved before Continue");
+  press(words.proceed);
   await doneIs("name", true);
   // The same override Profile writes, with the saved theme and accent.
   assert.deepEqual(net.seen.find((r) => r.method === "PATCH")?.body, {
@@ -422,7 +475,9 @@ test("Get Started: with nothing offered the name starts empty, and saves nothing
   render(<GetStarted me={{ ...admin, ask_name: true }} />);
   const name = (await screen.findByLabelText(words.name.label)) as HTMLInputElement;
   assert.equal(name.value, "");
-  assert.ok((screen.getByRole("button", { name: words.name.save }) as HTMLButtonElement).disabled);
+  assert.ok((screen.getByRole("button", { name: words.proceed }) as HTMLButtonElement).disabled);
+  press(words.skip);
+  assert.equal(shown().dataset.setup, "provider");
   assert.ok(!net.seen.some((r) => r.method === "PATCH"));
 });
 
@@ -441,7 +496,7 @@ test("Get Started: a name from sign-in, or one saved since, is never asked for",
   assert.equal(document.querySelector('[data-step="name"]'), null);
 });
 
-test("Get Started: a provider is chosen from a list, and only then its form opens under it", async () => {
+test("Get Started: a provider is chosen on one screen, and its key given on the next", async () => {
   let ready = false;
   net = newWorkspace({
     "GET /api/v1/me": () => ({
@@ -459,28 +514,37 @@ test("Get Started: a provider is chosen from a list, and only then its form open
     },
   });
   render(<GetStarted me={admin} step="provider" />);
-  const anthropic = await screen.findByRole("button", { name: "Anthropic" });
+  const anthropic = (await screen.findByRole("radio", { name: "Anthropic" })) as HTMLInputElement;
+  // What the choices have in common is a label above them (DES-199).
+  assert.deepEqual(
+    screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent),
+    [words.provider.groups.key, words.provider.groups.cloud, words.provider.groups.server],
+  );
   assert.equal(
-    screen.queryByRole("button", { name: "Fireworks" }),
+    screen.queryByRole("radio", { name: "Fireworks" }),
     null,
     "an opt-in provider cannot start the built-in agent",
   );
   assert.equal(screen.queryByLabelText(words.provider.key), null, "no form before a choice");
-  assert.equal(anthropic.getAttribute("aria-expanded"), "false");
-  fireEvent.click(anthropic);
-  assert.equal(anthropic.getAttribute("aria-expanded"), "true");
+  assert.ok(!anthropic.checked, "none is chosen for them");
+  const next = () => screen.getByRole("button", { name: words.proceed }) as HTMLButtonElement;
+  assert.ok(next().disabled);
+  await choose("Anthropic");
   const form = screen.getByRole("form", { name: "Anthropic" });
+  assert.equal(screen.queryByRole("radio"), null, "one question a screen");
   assert.ok(within(form).getByRole("link", { name: words.provider.openKeys("Anthropic") }));
-  const save = within(form).getByRole("button", { name: words.provider.save("Anthropic") });
-  assert.ok((save as HTMLButtonElement).disabled, "nothing to save without a key");
+  assert.ok(next().disabled, "nothing to save without a key");
   fireEvent.change(within(form).getByLabelText(words.provider.key), {
     target: { value: "sk-ant-1" },
   });
-  fireEvent.click(save);
-  // Saved, the first question is next; the provider, opened again, says who answers.
-  await waitFor(() => assert.equal(shown().dataset.setup, "session"));
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${words.provider.title}`) }));
+  fireEvent.click(next());
+  // Saved, the coordinator is there already, so the spend limit is next; the
+  // provider, opened again, says who answers.
+  await waitFor(() => assert.equal(shown().dataset.setup, "spend"));
+  press(`${words.provider.title}, ${words.done}`);
   assert.ok(screen.getByText(words.provider.answers("Anthropic")));
+  press(words.proceed);
+  assert.equal(shown().dataset.setup, "spend");
   assert.deepEqual(net.seen.find((r) => r.method === "PUT")?.body, {
     kind: "anthropic",
     key: "sk-ant-1",
@@ -494,7 +558,7 @@ test("Get Started: an open-model server is picked by name, in the format it spea
     "PUT /api/v1/model-providers/ollama": (body) => ({ name: "ollama", ...(body as object) }),
   });
   render(<GetStarted me={admin} step="provider" />);
-  fireEvent.click(await screen.findByRole("button", { name: words.provider.compatible }));
+  await choose(words.provider.compatible);
   const form = screen.getByRole("form", { name: "Model provider" });
   fireEvent.change(within(form).getByLabelText("Server"), { target: { value: "ollama" } });
   const base = within(form).getByLabelText(/^Base URL/) as HTMLInputElement;
@@ -535,7 +599,7 @@ test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload
     }),
   });
   render(<GetStarted me={admin} step="provider" />);
-  fireEvent.click(await screen.findByRole("button", { name: "Amazon Bedrock" }));
+  await choose("Amazon Bedrock");
   let form = screen.getByRole("form", { name: "Model provider" });
   fireEvent.change(within(form).getByLabelText("How the key is given"), {
     target: { value: "identity" },
@@ -555,7 +619,8 @@ test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload
       },
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Google Vertex AI" }));
+  press(words.back);
+  await choose("Google Vertex AI");
   form = screen.getByRole("form", { name: "Model provider" });
   // Vertex AI takes no key: the server's own account, or workload identity.
   const ways = within(form).getByLabelText("How the key is given") as HTMLSelectElement;
@@ -577,8 +642,8 @@ test("Get Started: Bedrock and Vertex AI are set up here, with a key or workload
 test("Get Started: a workspace that may not sign in as the server is offered no Vertex AI", async () => {
   net = newWorkspace();
   render(<GetStarted me={admin} step="provider" />);
-  assert.ok(await screen.findByRole("button", { name: "Amazon Bedrock" }));
-  assert.equal(screen.queryByRole("button", { name: "Google Vertex AI" }), null);
+  assert.ok(await screen.findByRole("radio", { name: "Amazon Bedrock" }));
+  assert.equal(screen.queryByRole("radio", { name: "Google Vertex AI" }), null);
 });
 
 /** A workspace whose provider is set up, and which has these built-in agents. */
@@ -614,28 +679,27 @@ test("Get Started: after the provider comes one coordinator, with the recommende
   await doneIs("agents", false);
   assert.equal(shown().dataset.setup, "agents", "the coordinator is what is next");
   assert.ok(boxOf("Approver").checked && boxOf("Housekeeper").checked);
+  fireEvent.click(screen.getByRole("button", { name: eye(words.agents.optional) }));
   for (const name of ["Writer", "Analyst", "Coder", "Security Reviewer", "Skill Runner"])
     assert.ok(!boxOf(name).checked, `${name} is not picked`);
-  assert.ok(
-    !net?.seen.some((r) => r.method === "POST"),
-    "nothing is added before Set Up Coordinator",
-  );
+  assert.ok(!net?.seen.some((r) => r.method === "POST"), "nothing is added before Continue");
   fireEvent.click(boxOf("Approver"));
   fireEvent.click(boxOf("Writer"));
-  fireEvent.click(screen.getByRole("button", { name: words.agents.setUp }));
+  press(words.proceed);
   await doneIs("agents", true);
   assert.equal(changed, 1);
   assert.deepEqual(
     workspace.pkg.agents.filter((a) => a.installed).map((a) => a.name),
     ["humagen", "writer", "housekeeper"],
   );
-  await waitFor(() => assert.equal(shown().dataset.setup, "session"));
+  await waitFor(() => assert.equal(shown().dataset.setup, "spend"));
 });
 
 test("Get Started: an agent a picked one calls comes along, and cannot be left out", async () => {
   withProvider();
   render(<GetStarted me={admin} step="agents" />);
   await doneIs("agents", false);
+  fireEvent.click(screen.getByRole("button", { name: eye(words.agents.optional) }));
   fireEvent.click(boxOf("Coder"));
   for (const name of ["Security Reviewer", "Architect Reviewer", "QA Reviewer"])
     assert.ok(boxOf(name).checked && boxOf(name).disabled, `${name} comes with Coder`);
@@ -685,7 +749,7 @@ test("a workspace with a provider and no agent is sent to the coordinator step, 
   assert.equal(screen.queryByRole("link", { name: home.setUp }), null);
 });
 
-test("Get Started: the spend limit starts at $50 a month, asks for approval when reached, and saves on Save Limit", async () => {
+test("Get Started: the spend limit starts at $50 a month, asks for approval when reached, and saves on Continue", async () => {
   let policies: unknown[] = [];
   net = newWorkspace({
     "GET /api/v1/policies": () => ({ policies }),
@@ -697,7 +761,7 @@ test("Get Started: the spend limit starts at $50 a month, asks for approval when
   render(<GetStarted me={admin} step="spend" />);
   const amount = (await screen.findByLabelText(words.spend.amount("month"))) as HTMLInputElement;
   assert.equal(amount.value, "50");
-  fireEvent.click(screen.getByRole("button", { name: words.spend.save }));
+  press(words.proceed);
   await doneIs("spend", true);
   const saved = net.seen.find((r) => r.method === "PUT")?.body as Record<string, unknown>;
   assert.equal(saved.max_grant, 5_000_000);
@@ -721,7 +785,7 @@ test("Get Started: a positive dollar cap is required and a custom cap is saved i
     defaultCopy.limitApproval.maxGrant,
   )) as HTMLInputElement;
   assert.equal(cap.value, "5");
-  const save = screen.getByRole("button", { name: words.spend.save }) as HTMLButtonElement;
+  const save = screen.getByRole("button", { name: words.proceed }) as HTMLButtonElement;
   for (const value of ["", "0", "-1", "1e999"]) {
     fireEvent.change(cap, { target: { value } });
     assert.equal(save.disabled, true);
@@ -757,7 +821,7 @@ for (const action of ["block", "approve"]) {
     ) as HTMLInputElement | null;
     assert.equal(cap?.value, action === "approve" ? "0.75" : undefined);
     fireEvent.change(spend, { target: { value: "25" } });
-    fireEvent.click(screen.getByRole("button", { name: words.spend.save }));
+    press(words.proceed);
     await waitFor(() => assert.ok(net?.seen.some((r) => r.method === "PUT")));
     const saved = net.seen.find((r) => r.method === "PUT")?.body as Record<string, unknown>;
     assert.equal(saved.spend_limit, 25_000_000);
@@ -768,7 +832,7 @@ for (const action of ["block", "approve"]) {
   });
 }
 
-test("Get Started: integrations are listed by category, and Slack's numbered form opens only when chosen", async () => {
+test("Get Started: integrations are listed by category, and Slack's numbered form is the next screen", async () => {
   let clients: unknown[] = [];
   net = newWorkspace({
     "GET /api/v1/agents": () => ({ agents: [{ spec: { name: "humagen" } }], jobs: {} }),
@@ -780,10 +844,10 @@ test("Get Started: integrations are listed by category, and Slack's numbered for
   });
   render(<GetStarted me={admin} step="integrations" />);
   await doneIs("integrations", false);
-  assert.ok(screen.getByRole("heading", { level: 4, name: words.integrations.categories.chat }));
-  assert.ok(screen.getByRole("heading", { level: 4, name: words.integrations.categories.code }));
+  assert.ok(screen.getByRole("heading", { level: 2, name: words.integrations.categories.chat }));
+  assert.ok(screen.getByRole("heading", { level: 2, name: words.integrations.categories.code }));
   assert.equal(screen.queryByRole("form"), null, "no form before a choice");
-  fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }));
+  await choose(words.integrations.slack);
   const form = screen.getByRole("form", { name: words.integrations.slack });
   assert.deepEqual(
     within(form)
@@ -792,7 +856,7 @@ test("Get Started: integrations are listed by category, and Slack's numbered for
     ["1", "2", "3", "4"],
   );
   assert.equal(screen.queryByRole("form", { name: words.integrations.github }), null);
-  const connect = within(form).getByRole("button", { name: words.integrations.connect });
+  const connect = within(form).getByRole("button", { name: words.proceed });
   assert.ok((connect as HTMLButtonElement).disabled);
   const fill = (label: string, value: string) =>
     fireEvent.change(within(form).getByLabelText(label), { target: { value } });
@@ -830,19 +894,17 @@ test("Get Started: where the workspace may install Slack itself, its form is the
     ],
   });
   render(<GetStarted me={admin} step="integrations" />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: new RegExp(`^${words.integrations.slack}`) }),
-  );
+  await choose(words.integrations.slack);
   assert.ok(screen.getByRole("button", { name: words.integrations.install("Slack") }));
   assert.equal(screen.queryByLabelText(words.integrations.token), null);
 });
 
 test("Get Started: Do This Later leads to New, and the guide stops opening by itself", async () => {
   net = newWorkspace();
-  const went: unknown[] = [];
+  const went: Route[] = [];
   render(<GetStarted me={admin} onNavigate={(r) => went.push(r)} />);
   fireEvent.click(await screen.findByRole("button", { name: words.later }));
-  assert.deepEqual(went, [{ page: "new" }]);
+  assert.deepEqual(went.at(-1), { page: "new" });
   assert.ok(setupLeft());
 });
 

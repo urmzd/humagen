@@ -90,6 +90,7 @@ export function FilesPage({
   signal,
   onNavigate,
   onOpenCorpus,
+  onNewCorpus,
   onOpenRun,
   onOpenThread,
   onOpenArtifact,
@@ -110,6 +111,8 @@ export function FilesPage({
   signal?: unknown;
   onNavigate: Go;
   onOpenCorpus: (name: string) => void;
+  /** Opens the guide that makes a knowledge base. */
+  onNewCorpus: () => void;
   onOpenRun: (id: string) => void;
   onOpenThread: (id: string) => void;
   onOpenArtifact?: (file: Stored) => void;
@@ -163,6 +166,7 @@ export function FilesPage({
     <KnowledgePage
       sources={sources}
       canWrite={can("knowledge:write")}
+      onNew={onNewCorpus}
       onOpen={onOpenCorpus}
       keep={keepCorpus(filter)}
       frame={list}
@@ -725,14 +729,19 @@ function MaterialsList({
       )}
 
       {knowledge && (knowledgeShown || unfiled) && (
-        <Section title={words.knowledge} count={knowledge.shown.length} actions={knowledge.graph}>
+        <Section
+          title={words.knowledge}
+          count={knowledge.shown.length}
+          hint={words.knowledgeHint}
+          actions={knowledge.graph}
+        >
           {knowledgeShown && knowledge.cards}
           {unfiled}
         </Section>
       )}
 
       {fileRows.length > 0 && (
-        <Section title={words.files} count={fileRows.length}>
+        <Section title={words.files} count={fileRows.length} hint={words.filesHint}>
           {revoking && (
             <Confirm
               question={words.revokeAsk(revoking.path, revoking.person ?? "")}
@@ -780,7 +789,11 @@ function MaterialsList({
       )}
 
       {deliverablesShown && (
-        <Section title={words.deliverables} count={store.hasMore ? undefined : store.files.length}>
+        <Section
+          title={words.deliverables}
+          count={store.hasMore ? undefined : store.files.length}
+          hint={words.deliverablesHint}
+        >
           <StoredList
             files={store.files}
             projectLabel={projectLabel}

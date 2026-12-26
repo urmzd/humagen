@@ -163,7 +163,7 @@ options. HTTP errors are returned with their status and server response.
 
 After creating a GitHub client, mention `@coder` on a pull request.
 `coder` is a built-in agent: when the workspace has not added it, the command
-says so first. Add it under Agents, Built-in in the console, or with
+says so first. Add it from the Agent Store in the console, or with
 `humagenctl builtin install coder`.
 For Slack, configure Slack's Events API endpoint and mention the app in Slack.
 See the [GitHub](github.md), [Slack](slack.md) and [client](clients.md) references
@@ -172,7 +172,7 @@ for app setup, webhook verification and routing.
 ## Add built-in agents
 
 `humagenctl builtin` lists, adds and removes the platform's own agents in a
-running workspace, through the same API as the console's Built-in page. Run
+running workspace, through the same API as the console's Agent Store. Run
 `humagenctl start` first. A workspace needs one agent, the coordinator; the
 others help it.
 
@@ -480,24 +480,24 @@ does not fall back, since an ordinary write would be refused too: the
 server's refusal says `you need knowledge:write`, and every session fails
 with that reason.
 
-When the corpus a run would file its sources in is another person's (one it
+When the knowledge base a run would file its sources in is another person's (one it
 may not read, or may not change), the sources go in the next one,
 `sessions-2` and so on, and no session is counted as failed. When every name
 up to `sessions-20` is another person's or full, the sources are left out of
-any corpus and the run says so once (`not_in_corpus`, with
-`not_in_corpus_reason`); a source already in a corpus it can read is not
-named. A corpus that fails (it cannot be read, made or added to) is
+any knowledge base and the run says so once (`not_in_corpus`, with
+`not_in_corpus_reason`); a source already in one it can read is not
+named. A knowledge base that fails (it cannot be read, made or added to) is
 reported on its own (`corpus_failed`, and `Could not file the sources in a
-corpus ...`): every session was sent, so it is not counted as a session not
+knowledge base ...`): every session was sent, so it is not counted as a session not
 added and does not change the exit code, which is 1 only when a session is
 not sent.
 
 A source holds at most 200 documents and 8 MiB, so a busy month continues in
-`sessions-TOOL-YYYY-MM-2` and so on. The sources are put in a corpus, titled
-Imported sessions and named as `--source` is, because the console's Knowledge
-page shows sources by corpus: without one they are counted there and cannot be
-opened. A corpus holds 50 sources, so a long history continues in `sessions-2`.
-To let an agent search the sessions, give it the corpus under Knowledge.
+`sessions-TOOL-YYYY-MM-2` and so on. The sources are put in a knowledge base,
+titled Imported sessions and named as `--source` is, because the console's
+Library shows sources by knowledge base: without one they are counted there and cannot be
+opened. One holds 50 sources, so a long history continues in `sessions-2`.
+To let an agent search the sessions, give it the knowledge base in the Library.
 
 With `--by-project`, a session that ran in a directory goes in a source named
 for that directory's last name (`sessions-in-my-repo`), whichever tool it came
@@ -515,10 +515,10 @@ and attaches it only when it says it is that directory's. A source of that
 name that says anything else, or says nothing, is not the run's: its sessions
 are named as failed, nothing is added to it, no document in it is replaced
 (with or without `--by-project`), it is not attached and it is put in no
-corpus. A source another writer makes while the run is making it is
+knowledge base. A source another writer makes while the run is making it is
 read first and held to the same rule, and what it says is never written over.
 A directory no project is named for is
-listed, and its sessions stay in the corpus; make the project and run the
+listed, and its sessions stay in the knowledge base; make the project and run the
 command again to attach them. A session from an export has no directory and is
 kept by month as before, unless `--project` names a project for it. A session already imported by month is not moved. One that changed
 since is replaced where it is, in its monthly source. Imported sessions are
@@ -657,7 +657,7 @@ An import that is not a dry run fails when the server cannot be reached.
 | `--match TEXT` | `sessions`: only sessions whose directory or title contains the text |
 | `--source PREFIX` | `sessions`: what the sources' names start with; defaults to `sessions` |
 | `--by-project` | `sessions`: keep each directory's sessions in a source of their own, `PREFIX-in-NAME`, and attach it to the project of that name |
-| `--corpus NAME` | `sessions`: the corpus the sources are put in; defaults to the `--source` prefix. `none` puts them in no corpus |
+| `--corpus NAME` | `sessions`: the knowledge base the sources are put in; defaults to the `--source` prefix. `none` puts them in none |
 | `--max-bytes N` | `sessions`: the most one document may be; defaults to 49152 |
 | `--children` | `sessions`: also add sessions another session started, such as a sub-agent's or a reviewer's |
 | `--home DIR` | `sessions`: the home directory the tools keep their sessions under |

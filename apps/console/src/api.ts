@@ -1037,6 +1037,7 @@ export interface ProjectCorpora {
 export interface CorpusBrief {
   name: string;
   title?: string;
+  description?: string;
 }
 
 /** A project in a path: `~` is the workspace, which is the project named "". */

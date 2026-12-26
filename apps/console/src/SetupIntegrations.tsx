@@ -1,19 +1,30 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronDownIcon, GitHubIcon, SlackIcon } from "@humagen/renderweb";
+import { GitHubIcon, SlackIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Step } from "./AgentIntegrations.tsx";
 import { ApiError, api, type Client, type ClientCreateInput } from "./api.ts";
 import { Pill } from "./cards.tsx";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
-import { button, field, Label, Problem, primary } from "./ui.tsx";
+import {
+  SetupActions,
+  SetupGroup,
+  SetupItem,
+  SetupPick,
+  SetupScreen,
+  setupFields,
+} from "./SetupScreen.tsx";
+import { boxedRows, button, field, Label, Problem } from "./ui.tsx";
 import { preferredWorker, readWorkers } from "./workers.ts";
 
 const words = defaultCopy.getStarted.integrations;
 
 type Surface = Client["surface"];
 
-/** The integrations Set up offers, by category. Each opens its own numbered form. */
+/** A form on a screen: its parts, then its actions. */
+const form = "flex min-w-0 flex-col gap-6";
+
+/** The integrations Get Started offers, by category. */
 const CATEGORIES: {
   title: string;
   items: { id: Surface; name: string; hint: string; icon: ReactNode }[];
@@ -35,88 +46,82 @@ const CATEGORIES: {
 const message = (error: unknown) => (error instanceof ApiError ? error.message : words.failed);
 
 /**
- * Set up's Integrations step: Slack and GitHub by category. Choosing one
- * opens its setup under it as numbered steps, and nothing of it shows until
- * then. Where the workspace may install the app by its own sign-in, that is
+ * Get Started's integrations, over two screens: which one, then its numbered
+ * steps. Where the workspace may install the app by its own sign-in, that is
  * the one step; elsewhere the app is made by hand and its details pasted.
  */
 export function SetupIntegrations({
+  part,
+  onPart,
   clients,
   presets,
+  onNext,
+  onSkip,
   onConnected,
 }: {
+  /** The integration being connected, or undefined while one is chosen. */
+  part?: string;
+  onPart: (id: string) => void;
   clients: Client[];
   /** The connection presets, or null when they could not be read: each is then set up by hand. */
   presets: ConnectionPreset[] | null;
+  onNext: () => void;
+  onSkip?: () => void;
   onConnected: () => void;
 }) {
-  const [open, setOpen] = useState<Surface | null>(null);
-  const id = useId();
+  const [picked, setPicked] = useState<string | null>(null);
+  const has = (id: Surface) => clients.some((c) => c.surface === id);
+  const item = CATEGORIES.flatMap((c) => c.items).find((i) => i.id === part);
+  if (item && !has(item.id))
+    return (
+      <SetupScreen title={words.connectTo(item.name)} hint={item.hint}>
+        <IntegrationForm
+          surface={item.id}
+          name={item.name}
+          preset={presets?.find((p) => p.id === item.id && p.available) ?? null}
+          onConnected={onConnected}
+        />
+      </SetupScreen>
+    );
   return (
-    <div className="flex flex-col gap-6">
-      {CATEGORIES.map((category) => (
-        <section key={category.title} aria-labelledby={`${id}-${category.title}`}>
-          <h4
-            id={`${id}-${category.title}`}
-            className="pb-2 font-medium text-aui-xs text-aui-muted"
-          >
-            {category.title}
-          </h4>
-          <ul className="flex flex-col divide-y divide-aui-border rounded-aui-lg border border-aui-border">
-            {category.items.map((item) => {
-              const connected = clients.some((c) => c.surface === item.id);
-              const expanded = open === item.id && !connected;
-              const head = (
-                <>
-                  <span aria-hidden className="flex size-8 shrink-0 items-center justify-center">
-                    {item.icon}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-aui-sm text-aui-fg">{item.name}</span>
-                    <span className="text-aui-xs text-aui-muted">{item.hint}</span>
-                  </span>
-                </>
-              );
-              return (
-                <li key={item.id} data-integration={item.id} className="flex flex-col">
-                  {connected ? (
-                    <div className="flex min-h-14 items-center gap-3 px-4 py-3">
-                      {head}
-                      <Pill tone="ok">{words.connected}</Pill>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      className="flex min-h-14 w-full items-center gap-3 rounded-aui-lg px-4 py-3 text-left transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent motion-reduce:transition-none"
-                      onClick={() => setOpen(expanded ? null : item.id)}
-                    >
-                      {head}
-                      <ChevronDownIcon
-                        size={16}
-                        aria-hidden
-                        className={`shrink-0 text-aui-muted ${expanded ? "rotate-180" : ""}`}
-                      />
-                    </button>
-                  )}
-                  {expanded && (
-                    <IntegrationForm
-                      surface={item.id}
-                      name={item.name}
-                      preset={presets?.find((p) => p.id === item.id && p.available) ?? null}
-                      onConnected={() => {
-                        setOpen(null);
-                        onConnected();
-                      }}
-                    />
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
+    <SetupScreen title={words.ask} hint={words.hint}>
+      <form
+        className={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (picked) onPart(picked);
+          else if (clients.length) onNext();
+        }}
+      >
+        {CATEGORIES.map((category) => (
+          <SetupGroup key={category.title} label={category.title}>
+            {category.items.map((i) =>
+              has(i.id) ? (
+                <SetupItem
+                  key={i.id}
+                  name={i.name}
+                  hint={i.hint}
+                  mark={i.icon}
+                  control={<Pill tone="ok">{words.connected}</Pill>}
+                />
+              ) : (
+                <SetupPick
+                  key={i.id}
+                  group="integration"
+                  value={i.id}
+                  name={i.name}
+                  hint={i.hint}
+                  mark={i.icon}
+                  picked={picked}
+                  onPick={setPicked}
+                />
+              ),
+            )}
+          </SetupGroup>
+        ))}
+        <SetupActions disabled={!picked && !clients.length} onSkip={onSkip} />
+      </form>
+    </SetupScreen>
   );
 }
 
@@ -155,17 +160,10 @@ function IntegrationForm({
         });
     };
     return (
-      <div className="flex flex-col gap-3 pb-3">
-        <ol className={stepList}>
-          <Step n={1} title={words.install(name)} hint={words.installHint(name)}>
-            <button type="button" className={primary} disabled={busy} onClick={install}>
-              {words.install(name)}
-            </button>
-          </Step>
-        </ol>
-        <div className="px-4">
-          <Problem message={problem} />
-        </div>
+      <div className={form}>
+        <p className="text-aui-fg text-aui-sm">{words.installHint(name)}</p>
+        <Problem message={problem} />
+        <SetupActions label={words.install(name)} disabled={busy} onNext={install} />
       </div>
     );
   }
@@ -231,9 +229,6 @@ function useConnect(onConnected: () => void) {
   return { busy, problem, connect };
 }
 
-const grid = "grid w-full min-w-0 gap-3 sm:grid-cols-2";
-const stepList = "flex flex-col divide-y divide-aui-border border-aui-border border-t";
-
 /** A Slack app made from the manifest and installed by hand, then its details pasted. */
 function SlackByHand({ onConnected }: { onConnected: () => void }) {
   const [team, setTeam] = useState("");
@@ -249,7 +244,7 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
   return (
     <form
       aria-label={words.slack}
-      className="flex flex-col gap-3 pb-3"
+      className={form}
       onSubmit={(e) => {
         e.preventDefault();
         if (!ready || busy) return;
@@ -268,7 +263,7 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
         });
       }}
     >
-      <ol className={stepList}>
+      <ol className={boxedRows}>
         <Step n={1} title={words.slackCreate} hint={words.slackCreateHint}>
           <a
             className={button}
@@ -281,7 +276,7 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
         </Step>
         <Step n={2} title={words.slackInstall} hint={words.slackInstallHint} />
         <Step n={3} title={words.details} hint={words.detailsHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <Label text={words.team}>
               <input
                 className={field}
@@ -313,17 +308,13 @@ function SlackByHand({ onConnected }: { onConnected: () => void }) {
           </div>
         </Step>
         <Step n={4} title={words.answers} hint={words.answersHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <AgentPick value={agent} onChange={setAgent} />
           </div>
-          <button type="submit" className={primary} disabled={!ready || busy}>
-            {busy ? words.connecting : words.connect}
-          </button>
         </Step>
       </ol>
-      <div className="px-4">
-        <Problem message={problem} />
-      </div>
+      <Problem message={problem} />
+      <SetupActions label={busy ? words.connecting : undefined} disabled={!ready || busy} />
     </form>
   );
 }
@@ -351,7 +342,7 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
   return (
     <form
       aria-label={words.github}
-      className="flex flex-col gap-3 pb-3"
+      className={form}
       onSubmit={(e) => {
         e.preventDefault();
         if (!ready || busy) return;
@@ -372,7 +363,7 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
         });
       }}
     >
-      <ol className={stepList}>
+      <ol className={boxedRows}>
         <Step n={1} title={words.githubCreate} hint={words.githubCreateHint}>
           <a
             className={button}
@@ -385,7 +376,7 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
         </Step>
         <Step n={2} title={words.githubInstall} hint={words.githubInstallHint} />
         <Step n={3} title={words.details} hint={words.detailsHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <Label text={words.account}>
               <input
                 className={field}
@@ -435,7 +426,7 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
           </div>
         </Step>
         <Step n={4} title={words.answers} hint={words.answersHint}>
-          <div className={grid}>
+          <div className={setupFields}>
             <Label text={words.login}>
               <input
                 className={field}
@@ -447,14 +438,10 @@ function GitHubByHand({ onConnected }: { onConnected: () => void }) {
             </Label>
             <AgentPick value={agent} onChange={setAgent} />
           </div>
-          <button type="submit" className={primary} disabled={!ready || busy}>
-            {busy ? words.connecting : words.connect}
-          </button>
         </Step>
       </ol>
-      <div className="px-4">
-        <Problem message={problem} />
-      </div>
+      <Problem message={problem} />
+      <SetupActions label={busy ? words.connecting : undefined} disabled={!ready || busy} />
     </form>
   );
 }

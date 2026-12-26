@@ -63,7 +63,7 @@ test("delete is offered only to someone who may delete, and asks before it delet
   const asking = text(
     html(<DeleteVersion version={3} confirming onAsk={noop} onDelete={noop} onKeep={noop} />),
   );
-  assert.match(asking, /Delete version 3 of this deliverable\? This cannot be undone\./);
+  assert.match(asking, /Delete version 3 of this artifact\? This cannot be undone\./);
   assert.match(asking, /Delete Version/);
   assert.match(asking, /Keep It/);
 });

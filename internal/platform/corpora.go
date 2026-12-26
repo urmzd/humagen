@@ -306,7 +306,7 @@ func (p *Platform) CorporaAs(who auth.Principal) ([]CorpusView, error) {
 func (p *Platform) CorpusAs(who auth.Principal, name string) (CorpusView, error) {
 	c, err := p.Corpora.Get(who.Tenant, name)
 	if err != nil || !p.corpusVisible(who, c) {
-		return CorpusView{}, fmt.Errorf("%w: corpus %q", corpora.ErrNotFound, name)
+		return CorpusView{}, fmt.Errorf("%w: knowledge base %q", corpora.ErrNotFound, name)
 	}
 	return p.corpusView(who, c), nil
 }
@@ -316,7 +316,7 @@ func (p *Platform) CorpusAs(who auth.Principal, name string) (CorpusView, error)
 func (p *Platform) ownCorpus(who auth.Principal, name string) (corpora.Corpus, error) {
 	c, err := p.Corpora.Get(who.Tenant, name)
 	if err != nil || !p.corpusVisible(who, c) {
-		return corpora.Corpus{}, fmt.Errorf("%w: corpus %q", corpora.ErrNotFound, name)
+		return corpora.Corpus{}, fmt.Errorf("%w: knowledge base %q", corpora.ErrNotFound, name)
 	}
 	if !who.Can(auth.KnowledgeWrite) || c.Owner != who.Subject {
 		return corpora.Corpus{}, fmt.Errorf("%w: only %s's owner may change it", ErrForbidden, name)
@@ -411,7 +411,7 @@ func (p *Platform) UpdateCorpus(who auth.Principal, name string, ch CorpusChange
 			return CorpusView{}, err
 		}
 		if _, err := p.People.Get(who.Tenant, owner); err != nil {
-			return CorpusView{}, fmt.Errorf("%w: hand a corpus to a person in the workspace", corpora.ErrInvalid)
+			return CorpusView{}, fmt.Errorf("%w: hand a knowledge base to a person in the workspace", corpora.ErrInvalid)
 		}
 		ch.Owner = &owner
 	}
@@ -580,7 +580,7 @@ func (p *Platform) InferOntology(who auth.Principal, name string) (CorpusView, e
 		}
 	}
 	if len(names) == 0 {
-		return CorpusView{}, fmt.Errorf("%w: an ontology is inferred from the warehouse tables a corpus holds, and %s holds none you can see", corpora.ErrInvalid, name)
+		return CorpusView{}, fmt.Errorf("%w: an ontology is inferred from the warehouse tables a knowledge base holds, and %s holds none you can see", corpora.ErrInvalid, name)
 	}
 	entries, err := p.CatalogStore.List(who.Tenant, names, catalog.MaxEntries)
 	if err != nil {
@@ -661,10 +661,10 @@ func restrictedGrant(who auth.Principal, before, after corpora.Corpus) error {
 		return nil
 	}
 	if !who.Can(auth.ClientsWrite) {
-		return fmt.Errorf("%w: granting a restricted corpus to an agent takes a workspace admin", ErrForbidden)
+		return fmt.Errorf("%w: granting a restricted knowledge base to an agent takes a workspace admin", ErrForbidden)
 	}
 	if strings.TrimSpace(after.Purpose) == "" {
-		return fmt.Errorf("%w: say why its agents may read a restricted corpus (purpose)", corpora.ErrInvalid)
+		return fmt.Errorf("%w: say why its agents may read a restricted knowledge base (purpose)", corpora.ErrInvalid)
 	}
 	return nil
 }

@@ -179,8 +179,9 @@ records that follow-on work.
 ## Corpora
 
 A corpus is a named body of knowledge, such as "HR policies", that holds the
-sources one useful body of knowledge comes from. People create and manage
-corpora in Agents > Knowledge, and add sources inside a corpus. `pkg/corpora`
+sources one useful body of knowledge comes from. On screen it is a
+**knowledge base** ([vocabulary](vocabulary.md#what-the-library-holds)). People
+make and manage them in the Library, and add sources inside one. `pkg/corpora`
 keeps each workspace's corpora on `pkg/state`, per request.
 
 | Field | Meaning |
@@ -188,7 +189,7 @@ keeps each workspace's corpora on `pkg/state`, per request.
 | `name`, `title`, `description` | The name is lower case letters, digits and dashes and never changes; the title is what people call it, such as "HR policies" |
 | `owner` | The person who manages it. Only the owner changes, hands off or deletes it |
 | `readers` | Who may read it: people by subject, everyone who sees a project, or the workspace. Default deny |
-| `members` | Up to 50 knowledge sources (`source`) and catalog connectors (`catalog`), by name |
+| `members` | Up to 50 sources (`source`) and catalog connectors (`catalog`), by name |
 | `agents` | The agents granted it. A run of one reads only as the person it acts for, who must be a reader too |
 | `links` | `isolated` (default) or `shared`: whether its part of the workspace graph links to other corpora |
 
@@ -215,8 +216,28 @@ or delete naming an old `version` answers 409.
 
 ### In the console
 
-Agents > Knowledge (`/knowledge`) lists the corpora a person may read by
-title, and each corpus has its own address (`/knowledge/{corpus}`, with its
+The Library (`/files`, or `/files?kind=knowledge` for these alone) lists the
+knowledge bases a person may read by title. New Knowledge Base opens a guide that
+asks one thing a screen (`/knowledge-setup/{corpus}/{step}`, `CorpusSetup.tsx`):
+its name, who can read it, how sensitive it is, its sources, the agents that can
+use it, and a first search. The first Continue makes it, so leaving keeps what was
+answered, and its page has Set Up while it holds no source. A project's own guide
+opens it with `?project=`, starts its readers as the project's people, and comes
+back with it picked.
+
+An agent needs two things to answer from one: the grant, and the `corpus_search`
+tool on the agent itself. The built-in coordinator comes with the tool
+(`entry.go`), so it answers from any it is given, or that its project attaches,
+and keeps its automatic updates. A turn is offered the tool only where the person
+asking may read at least one (`corpusOffered`). Otherwise the agent is told how
+it is given one. `corpus_query` is not built in, so giving the coordinator a
+knowledge base that holds a warehouse still changes the agent. Wherever agents are picked, the guide and the Access
+tab, someone with `agents:write` gives both at once (`corpusAgents.ts`), with
+`corpus_query` where it holds a warehouse. Changing a built-in agent ends its
+automatic updates, so the console says so before one is picked. Anyone else is
+told which agents cannot search yet.
+
+Each has its own address (`/knowledge/{corpus}`, with its
 Search tab at `/knowledge/{corpus}/search?q=` and its Access tab at
 `/knowledge/{corpus}/access`). Its owner adds sources there, existing or new
 (uploaded files, Google Drive, Notion, Amazon S3, Google Cloud Storage,
@@ -232,7 +253,7 @@ stale and why; whoever owns a row confirms, hands off or declines it, and the
 corpus's owner claims or hands on one nobody owns. The Types tab
 (`/knowledge/{corpus}/types`) lists the declared types, offers a proposal's
 types to accept or discard, and gives the owner Propose From Warehouse and the
-ontology as JSON. New Corpus and Edit ask for the label (a restricted corpus
+ontology as JSON. The guide and Edit ask for the label (a restricted corpus
 also asks for its purpose), and a card's pill is its label. A knowledge alert
 opens its corpus.
 
@@ -277,10 +298,9 @@ others. A member that fails or times out (20 s for a live search) is named in
 
 `GET /api/v1/corpora/{name}/search?q=` runs it for the caller (the Try a search
 box). The `corpus_search` tool runs it for a run's agent over every corpus
-granted to it that the person the run acts for may read, at most 8, only in
-that person's own private conversation, and keeps citation evidence for every
-source hit before the model reads it. Graph retrieval joins the fan-out once
-the workspace graph is built.
+granted to it or attached to the project, at most 8, that everyone its answer
+reaches may read (Sensitivity, above), and keeps citation evidence for every
+source hit before the model reads it.
 
 ### The workspace graph
 

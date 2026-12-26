@@ -1757,7 +1757,7 @@ one: the built-in coordinator, `humagen`, or an agent of the workspace's own.
 The approver and the housekeeper are recommended with the coordinator and
 start ticked. The writer, the analyst, the coder and its reviewers, and the
 skill runner are optional. Each is added and removed by itself, during setup,
-under Agents, Built-in, with `humagenctl builtin`, or by asking the
+in the Agent Store, with `humagenctl builtin`, or by asking the
 coordinator.
 
 `preinstall_builtins: true`, or `-preinstall-builtins` on `humagenctl serve`,

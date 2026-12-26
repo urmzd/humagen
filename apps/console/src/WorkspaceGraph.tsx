@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, type Corpus, type GraphNodeView, type GraphView } from "./api.ts";
-import { ProviderMark } from "./Corpora.tsx";
+import { ProviderMark } from "./CorpusForms.tsx";
 import { isDocumentNode, memberOfNode, titleOf } from "./corpora.ts";
 import { GraphNodeCards, graphHealthParts } from "./GraphNodes.tsx";
 import { href } from "./route.ts";

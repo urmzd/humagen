@@ -19,6 +19,7 @@ import {
   scheduleLine,
   validEvery,
 } from "./evalHealth.ts";
+import { Fold } from "./Fold.tsx";
 import { age } from "./format.ts";
 import {
   ago,
@@ -222,15 +223,19 @@ function Results({ run, onOpenRun }: { run: EvalRun; onOpenRun?: (id: string) =>
     <ul className="flex flex-col">
       {run.results.map((r) => (
         <li key={r.case_id} className="border-aui-border border-t py-2.5 first:border-t-0">
-          <details>
-            <summary className="flex cursor-pointer list-none items-center gap-3 text-aui-sm">
-              <Outcome status={r.passed ? "pass" : "fail"} />
-              <span className="min-w-0 flex-1 truncate text-aui-fg">{r.input}</span>
-              {r.rank !== undefined && r.rank > 0 && <Chip>Rank {r.rank}</Chip>}
-              <span className="shrink-0 text-aui-xs tabular-nums text-aui-muted">
-                {took(r.duration_ms)}
+          <Fold
+            spread
+            label={
+              <span className="flex min-w-0 items-center gap-3">
+                <Outcome status={r.passed ? "pass" : "fail"} />
+                <span className="min-w-0 flex-1 truncate">{r.input}</span>
+                {r.rank !== undefined && r.rank > 0 && <Chip>Rank {r.rank}</Chip>}
+                <span className="shrink-0 text-aui-muted text-aui-xs tabular-nums">
+                  {took(r.duration_ms)}
+                </span>
               </span>
-            </summary>
+            }
+          >
             <div className="flex flex-col gap-2 pt-2 pl-4 text-aui-xs">
               {r.error && <p className="text-aui-fg">{r.error}</p>}
               {r.output && (
@@ -267,7 +272,7 @@ function Results({ run, onOpenRun }: { run: EvalRun; onOpenRun?: (id: string) =>
                 </button>
               )}
             </div>
-          </details>
+          </Fold>
         </li>
       ))}
       {run.status === "running" && run.results.length < run.total && (

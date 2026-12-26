@@ -39,14 +39,14 @@ func TestTheEntryAgentNamesAMissingPackage(t *testing.T) {
 	}
 
 	hints := p.entryHints(ctx, "acme", "", "Write a one-page launch plan as a document", nil)
-	writer := "@" + BuiltinWriter + " is not installed: add it from Built-in to write documents, reports and tables"
+	writer := "@" + BuiltinWriter + " is not installed: add it from the Agent Store to write documents, reports and tables"
 	if !strings.Contains(hints, writer) || !strings.HasPrefix(hints, "<agents>") || !strings.HasSuffix(hints, "</agents>") {
 		t.Fatalf("a new workspace's hints for a document lack the writer:\n%s", hints)
 	}
 	if n := strings.Count(hints, "not installed: "); n != 1 {
 		t.Fatalf("%d agents are named:\n%s", n, hints)
 	}
-	if h := p.entryHints(ctx, "acme", "", "Review this pull request before I merge it", nil); !strings.Contains(h, "add it from Built-in to write, test and review code") {
+	if h := p.entryHints(ctx, "acme", "", "Review this pull request before I merge it", nil); !strings.Contains(h, "add it from the Agent Store to write, test and review code") {
 		t.Fatalf("hints for a review lack the code agent:\n%s", h)
 	}
 	// A weak match, one word only the writer's instructions hold, adds

@@ -17114,7 +17114,7 @@ components:
       description: One built-in agent, as the workspace has it.
       type: object
       additionalProperties: false
-      required: [name, description, part, installed, customized, update_available, taken, provider, model, fallbacks, tools, access, connectors, tool_servers]
+      required: [name, description, part, installed, customized, update_available, taken, provider, model, fallbacks, tools, tool_effects, access, connectors, tool_servers]
       properties:
         name: {type: string}
         description: {type: string}
@@ -17155,6 +17155,12 @@ components:
           description: The tools it is granted, as `AgentSpec.tools`. A tool group is one name, `mcp:<server>` or `mcp:<server>:write`. The agents it may call are in `access.spawn`, each an agent of the platform.
           type: array
           items: {type: string}
+        tool_effects:
+          description: What each of `tools` does, by its name, as the platform declares it. `read` changes nothing, `write` creates or changes something, and `destructive` can change what a later call cannot put back, such as a command or a push. A tool the platform does not declare is `write`.
+          type: object
+          additionalProperties:
+            type: string
+            enum: [read, write, destructive]
         access: {$ref: "#/components/schemas/AgentAccess"}
         connectors:
           description: The surfaces whose connection its tools act through (`github`, `slack`), sorted and worked out from `tools`. Such a tool works only once the workspace has connected one.

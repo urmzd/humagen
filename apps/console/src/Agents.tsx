@@ -283,22 +283,34 @@ export function Agents({
         </button>
       )
     ) : undefined;
+  // The other way to get an agent, beside writing one.
+  const store = (
+    <a
+      href={href({ page: "agent-store" })}
+      className={`${button} shrink-0`}
+      onClick={(event) => follow(event)}
+    >
+      {defaultCopy.navigation.store}
+    </a>
+  );
   return (
     <Page
       title={defaultCopy.navigation.agents}
       actions={
         agents.length > 0 || create ? (
-          // Finding an agent and making one sit together, at the right of the title.
-          <div className="flex w-full min-w-0 items-center gap-2 sm:w-auto sm:justify-end">
+          // Finding an agent, adding one from the store and making one sit together, at the
+          // right of the title.
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:flex-nowrap lg:justify-end">
             {agents.length > 0 && (
               <SearchField
                 label={words.search}
                 placeholder={words.searchAmong(agents.length)}
-                className="min-w-0 flex-1 sm:w-72 sm:flex-none"
+                className="w-full min-w-0 lg:w-72"
                 value={query}
                 onChange={setQuery}
               />
             )}
+            {agents.length > 0 && store}
             {create}
           </div>
         ) : undefined
@@ -306,7 +318,8 @@ export function Agents({
     >
       <Problem message={problem} />
       {agents.length === 0 ? (
-        <Empty title={table.empty} />
+        // Nothing here yet, so the one thing to do is in the page too, where the eye is.
+        <Empty title={table.empty} action={store} />
       ) : shown.length === 0 ? (
         <Empty
           title={table.noMatch(query.trim())}

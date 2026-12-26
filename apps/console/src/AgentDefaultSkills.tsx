@@ -6,6 +6,7 @@ import type {
   LibrarySkill,
 } from "../../../packages/client/src/generated/types.ts";
 import { api } from "./api.ts";
+import { ToolPill } from "./ToolPills.tsx";
 import { button, field, Label, Problem, textLink } from "./ui.tsx";
 
 // The picker only reads the library. Both an unsaved setup and an existing
@@ -205,14 +206,18 @@ export function PublishedSkillPicker({
                   <span>
                     {row.name} {copy.version(row.version)}
                     <span className="block text-aui-xs text-aui-muted">{row.description}</span>
-                    <span className="block text-aui-xs text-aui-muted">
-                      {copy.tools}:{" "}
-                      {row.tools === undefined
-                        ? copy.agentTools
-                        : row.tools.length
-                          ? row.tools.join(", ")
-                          : copy.noTools}
-                    </span>
+                    {row.tools?.length ? (
+                      <span className="mt-1 flex min-w-0 flex-wrap items-center gap-1 text-aui-muted text-aui-xs">
+                        {copy.tools}
+                        {row.tools.map((tool) => (
+                          <ToolPill key={tool} name={tool} />
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="block text-aui-xs text-aui-muted">
+                        {copy.tools}: {row.tools ? copy.noTools : copy.agentTools}
+                      </span>
+                    )}
                   </span>
                 </label>
               );

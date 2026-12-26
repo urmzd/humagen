@@ -218,18 +218,18 @@ const reviewedNotion = {
 };
 
 /**
- * Chooses one of a row's actions from the arrow beside its control, as a
- * person does once the item is theirs; returns the arrow, where focus goes back.
+ * Chooses one of a row's actions from its ⋮, as a person does once the item
+ * is theirs; returns the ⋮, where focus goes back.
  */
 async function choose(row: HTMLElement, name: string, action: string) {
   const more = within(row).getByRole("button", { name: `More for ${name}` });
   more.focus();
-  fireEvent.keyDown(more, { key: "Enter" });
+  fireEvent.click(more);
   fireEvent.click(await screen.findByRole("menuitem", { name: action }));
   return more;
 }
 
-/** Reviews Notion's tools from the arrow beside its Connected control; returns that arrow. */
+/** Reviews Notion's tools from its row's ⋮; returns that ⋮. */
 async function openToolReview() {
   const notion = await screen.findByRole("listitem", { name: "Notion" });
   return choose(notion, "Notion", "Review Tools");
@@ -452,6 +452,8 @@ test("a connection's card opens its sheet; its menu holds only what else it can 
   fireEvent.keyDown(more, { key: "ArrowDown" });
   const rows = (await screen.findAllByRole("menuitem")).map((r) => r.textContent);
   assert.equal(rows.includes("Details"), false, "the card itself is Details");
+  // Connected is a word, not a button with an arrow (DES-197).
+  assert.equal(within(card).queryByRole("button", { name: /Connected/ }), null);
   fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
   fireEvent.click(within(card).getByRole("button", { name: "issues" }));
   assert.ok(within(await sheet("issues")).getByLabelText(/^Reference/));

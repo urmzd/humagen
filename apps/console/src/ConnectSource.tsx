@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { api } from "./api.ts";
 import { sourceProblem } from "./SourceLifecycle.tsx";
 import { button, field, Label, Problem, primary } from "./ui.tsx";
@@ -12,12 +12,17 @@ export function ConnectSource({
   onCreated,
   onCancel,
   initialProvider = "drive",
+  initialName = "",
+  footer,
 }: {
   onCreated: (name: string) => void;
-  onCancel: () => void;
+  onCancel?: () => void;
+  initialName?: string;
+  /** The actions, where the form is a screen of a guide: what it connects is chosen by then. */
+  footer?: (busy: boolean) => ReactNode;
   initialProvider?: "drive" | "onedrive" | "notion" | "gcs" | "s3";
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [description, setDescription] = useState("");
   const [provider, setProvider] = useState<string>(initialProvider);
   const [origin, setOrigin] = useState("");
@@ -89,28 +94,30 @@ export function ConnectSource({
           onChange={(e) => setDescription(e.target.value)}
         />
       </Label>
-      <Label text={words.provider}>
-        <NativeSelect
-          aria-label={words.provider}
-          value={provider}
-          onChange={(e) => {
-            setProvider(e.target.value);
-            if (e.target.value === "gcs" || e.target.value === "s3") setMode("indexed");
-          }}
-        >
-          <NativeSelectOption value="gcs">Google Cloud Storage</NativeSelectOption>
-          <NativeSelectOption value="s3">Amazon S3</NativeSelectOption>
-          <NativeSelectOption value="drive">
-            {defaultCopy.sourceLifecycle.providers.drive}
-          </NativeSelectOption>
-          <NativeSelectOption value="onedrive">
-            {defaultCopy.sourceLifecycle.providers.onedrive}
-          </NativeSelectOption>
-          <NativeSelectOption value="notion">
-            {defaultCopy.sourceLifecycle.providers.notion}
-          </NativeSelectOption>
-        </NativeSelect>
-      </Label>
+      {!footer && (
+        <Label text={words.provider}>
+          <NativeSelect
+            aria-label={words.provider}
+            value={provider}
+            onChange={(e) => {
+              setProvider(e.target.value);
+              if (e.target.value === "gcs" || e.target.value === "s3") setMode("indexed");
+            }}
+          >
+            <NativeSelectOption value="gcs">Google Cloud Storage</NativeSelectOption>
+            <NativeSelectOption value="s3">Amazon S3</NativeSelectOption>
+            <NativeSelectOption value="drive">
+              {defaultCopy.sourceLifecycle.providers.drive}
+            </NativeSelectOption>
+            <NativeSelectOption value="onedrive">
+              {defaultCopy.sourceLifecycle.providers.onedrive}
+            </NativeSelectOption>
+            <NativeSelectOption value="notion">
+              {defaultCopy.sourceLifecycle.providers.notion}
+            </NativeSelectOption>
+          </NativeSelect>
+        </Label>
+      )}
       <Label text={words.mode}>
         <NativeSelect
           aria-label={words.mode}
@@ -197,14 +204,18 @@ export function ConnectSource({
             ))}
         </NativeSelect>
       </Label>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={primary} disabled={busy}>
-          {words.create}
-        </button>
-        <button type="button" className={button} onClick={onCancel}>
-          {words.cancel}
-        </button>
-      </div>
+      {footer ? (
+        <div className="sm:col-span-2">{footer(busy)}</div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={primary} disabled={busy}>
+            {words.create}
+          </button>
+          <button type="button" className={button} onClick={onCancel}>
+            {words.cancel}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

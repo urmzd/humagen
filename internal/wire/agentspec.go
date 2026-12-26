@@ -688,7 +688,7 @@ func (s AgentSpec) ValidateAccepting(providers []string, accept func(string) boo
 			return fmt.Errorf("%w: agent %q source %q has no uri", ErrInvalidAgent, c.Name, src.Name)
 		}
 		if _, dup := seen[src.Name]; dup {
-			return fmt.Errorf("%w: agent %q declares source %q twice; a source name is how the agent refers to a corpus and two corpora cannot answer to one name", ErrInvalidAgent, c.Name, src.Name)
+			return fmt.Errorf("%w: agent %q declares source %q twice; a source name is how the agent refers to it, and two sources cannot answer to one name", ErrInvalidAgent, c.Name, src.Name)
 		}
 		seen[src.Name] = struct{}{}
 	}

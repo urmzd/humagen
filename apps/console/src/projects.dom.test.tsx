@@ -196,7 +196,7 @@ test("a project page is one surface: a trail back to Projects and its menu at th
     "Manage connections",
     "Turn preview",
     "No instructions",
-    "No corpora",
+    "No knowledge bases",
     "Nothing scheduled",
     "No references linked",
   ])
@@ -221,33 +221,46 @@ test("a project page is one surface: a trail back to Projects and its menu at th
   assert.ok(!document.querySelector(".rounded-aui-lg.border"), "no boxed cards");
 });
 
-test("a new project leads with its setup as steps to get started, each done or not, with how many are done", async () => {
+test("a new project's setup is one Set Up button, which opens its guide, with what is set up already under it", async () => {
   const fresh = { ...globex, conversations: 0, description: "" };
-  open({ ...globexDetail, project: fresh });
-  assert.ok(await screen.findByRole("heading", { level: 2, name: "Get started" }));
+  const owner = {
+    routes: {
+      "GET /api/v1/memory/files": () => ({
+        entries: [],
+        proposals: [],
+        version: 0,
+        can_write: true,
+      }),
+    },
+  };
+  open({ ...globexDetail, project: fresh }, owner);
+  assert.ok(await screen.findByRole("heading", { level: 2, name: "Setup" }));
+  // Slack is not connected, so it is no step here; its memories never are one.
   await waitFor(() =>
-    assert.equal(document.querySelector("[data-progress]")?.textContent, "0 of 6 set up"),
+    assert.equal(document.querySelector("[data-progress]")?.textContent, "0 of 4 set up"),
   );
   assert.ok(!screen.queryByRole("heading", { name: "Recents" }), "nothing to resume yet");
   assert.ok(
     net.seen.every((r) => !r.path.startsWith("/api/v1/sessions")),
     "Recents is not read for a project with none",
   );
-  for (const name of [
-    "Instructions",
-    "Context",
-    "Memory",
-    "Files",
-    "Scheduled",
-    "External references",
-  ]) {
-    const li = await row(name);
-    assert.equal(li.dataset.done, "false", name);
-    assert.ok(within(li).getByText("Not set up"), `${name} says it is not set up`);
-    assert.equal(within(li).getByRole("button").textContent, "Add", `${name} says Add`);
-  }
-  assert.ok(!screen.queryByRole("button", { name: "Show" }), "steps never fold away");
-  // Partly set up: instructions and a note.
+  const side = screen.getByRole("complementary", { name: "Project settings" });
+  assert.ok(
+    within(side).getByText("Instructions, Knowledge bases, Files, Scheduled"),
+    "what is left",
+  );
+  assert.equal(
+    within(side).getByRole("link", { name: "Set Up" }).getAttribute("href"),
+    "/projects/Globex/setup",
+  );
+  assert.deepEqual(
+    within(side)
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+    ["Change"],
+    "no list of Add buttons",
+  );
+  // Partly set up: instructions, a note and a corpus.
   cleanup();
   net.restore();
   open(
@@ -255,17 +268,24 @@ test("a new project leads with its setup as steps to get started, each done or n
       ...globexDetail,
       project: { ...fresh, instructions: "Never promise dates.", notes: 1 },
     },
-    { routes: { "GET /api/v1/projects/Globex/corpora": () => globexCorpora } },
+    {
+      routes: {
+        ...owner.routes,
+        "GET /api/v1/projects/Globex/corpora": () => globexCorpora,
+      },
+    },
   );
   await waitFor(() =>
-    assert.equal(document.querySelector("[data-progress]")?.textContent, "3 of 6 set up"),
+    assert.equal(document.querySelector("[data-progress]")?.textContent, "2 of 4 set up"),
   );
-  assert.equal((await row("Instructions")).dataset.done, "true");
-  assert.ok(within(await row("Instructions")).getByText("Done"));
-  assert.match((await row("Instructions")).textContent ?? "", /Never promise dates\./);
-  assert.match((await row("Memory")).textContent ?? "", /1 kept/);
-  assert.match((await row("Context")).textContent ?? "", /1 corpus/);
-  assert.equal((await row("Scheduled")).dataset.done, "false");
+  const partly = screen.getByRole("complementary", { name: "Project settings" });
+  assert.ok(within(partly).getByText("Files, Scheduled"));
+  assert.deepEqual(
+    within(partly)
+      .getAllByRole("button")
+      .map((b) => b.getAttribute("aria-label")),
+    ["Edit Instructions", "Edit Knowledge Bases", "View Memory", "Change Access"],
+  );
 });
 
 test("once everything is set up the setup reads as a summary, with no count of steps", async () => {
@@ -309,7 +329,7 @@ test("once everything is set up the setup reads as a summary, with no count of s
   );
   assert.deepEqual(states, [
     "InstructionsNever promise dates.",
-    "Context1 corpus",
+    "Knowledge bases1 attached",
     "Memory2 kept",
     "Files1 file",
     "Scheduled1 schedule",
@@ -335,21 +355,18 @@ test("on a narrow page the summary folds away above Recents until Show opens it"
 });
 
 test("each row's action opens its own sheet beside the page, and closing it returns to the row", async () => {
-  open(
-    { ...globexDetail, project: { ...globex, conversations: 0 } },
-    {
-      routes: {
-        "GET /api/v1/projects/Globex/members": () => ({
-          version: 4,
-          members: [{ who: "*", role: "member" }],
-          inherited: [],
-        }),
-      },
+  open(globexDetail, {
+    routes: {
+      "GET /api/v1/projects/Globex/members": () => ({
+        version: 4,
+        members: [{ who: "*", role: "member" }],
+        inherited: [],
+      }),
     },
-  );
+  });
   const sheets: [string, string][] = [
     ["Add Instructions", "Instructions"],
-    ["Add Context", "Context"],
+    ["Add Knowledge Bases", "Knowledge bases"],
     ["Add Memory", "Memory"],
     ["Add Files", "Files"],
     ["Add Schedule", "Scheduled"],
@@ -593,7 +610,7 @@ test("Instructions: the row shows their first line, and Edit saves them as a who
   assert.ok(within(empty).getByRole("button", { name: "Add Instructions" }));
 });
 
-test("Context: the row counts the corpora, and the sheet saves the list as a whole", async () => {
+test("Knowledge bases: the row counts them, and the sheet saves the list as a whole", async () => {
   const puts: unknown[] = [];
   open(globexDetail, {
     routes: {
@@ -611,10 +628,10 @@ test("Context: the row counts the corpora, and the sheet saves the list as a who
       ),
     },
   });
-  const context = await row("Context");
-  await within(context).findByText("1 corpus");
-  fireEvent.click(within(context).getByRole("button", { name: "Edit Context" }));
-  const sheet = await screen.findByRole("dialog", { name: "Context" });
+  const context = await row("Knowledge bases");
+  await within(context).findByText("1 attached");
+  fireEvent.click(within(context).getByRole("button", { name: "Edit Knowledge Bases" }));
+  const sheet = await screen.findByRole("dialog", { name: "Knowledge bases" });
   const boxes = within(sheet)
     .getAllByRole("checkbox")
     .map((b) => [b.closest("label")?.textContent, (b as HTMLInputElement).checked]);
@@ -627,19 +644,19 @@ test("Context: the row counts the corpora, and the sheet saves the list as a who
   fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
   await waitFor(() => assert.equal(puts.length, 1));
   assert.deepEqual(puts[0], { version: 4, corpora: ["globex-contracts", "field-playbook"] });
-  await within(context).findByText("2 corpora");
+  await within(context).findByText("2 attached");
 });
 
-test("Context on a server without corpora is empty, with nothing to add", async () => {
+test("Knowledge bases on a server without any is empty, with nothing to add", async () => {
   open(globexDetail, {
     routes: {
       "GET /api/v1/projects/Globex/corpora": () => new Response("{}", { status: 404 }),
       "GET /api/v1/corpora": () => new Response("{}", { status: 404 }),
     },
   });
-  const context = await row("Context");
+  const context = await row("Knowledge bases");
   await waitFor(() => assert.ok(net.seen.some((r) => r.path === "/api/v1/corpora")));
-  assert.equal(context.textContent, "Context");
+  assert.equal(context.textContent, "Knowledge bases");
   assert.ok(!within(context).queryByRole("button"));
 });
 
@@ -682,7 +699,7 @@ test("Memory: the row counts what is kept and what waits, and an owner approves 
   assert.equal(within(over).getByTestId("detail-text").textContent, "Ships on Fridays.");
 });
 
-test("Scheduled lists only this project's schedules in words, and Add files a new one in it", async () => {
+test("Scheduled lists only this project's schedules in words, and its sheet files a new one in it", async () => {
   const posts: unknown[] = [];
   open(globexDetail, {
     routes: {
@@ -702,7 +719,7 @@ test("Scheduled lists only this project's schedules in words, and Add files a ne
     net.seen.some((r) => r.path === "/api/v1/schedules?project=Globex"),
     "it asks for this project's",
   );
-  fireEvent.click(within(scheduled).getByRole("button", { name: "Add Schedule" }));
+  fireEvent.click(within(scheduled).getByRole("button", { name: "View Schedules" }));
   const sheet = await screen.findByRole("dialog", { name: "Scheduled" });
   const listed = within(sheet).getByRole("list");
   assert.ok(within(listed).getByText("Weekly renewal check"));
@@ -759,7 +776,7 @@ test("External references: the row counts linked Slack channels; its sheet names
   });
   const slack = await row("External references");
   await within(slack).findByText("1 channel");
-  fireEvent.click(within(slack).getByRole("button", { name: "Add External Reference" }));
+  fireEvent.click(within(slack).getByRole("button", { name: "View External References" }));
   const sheet = await screen.findByRole("dialog", { name: "External references" });
   await within(sheet).findByText("#C0123 via Acme Slack");
   assert.ok(!within(sheet).queryByText(/general/), "a channel with no Slack binding is no link");
@@ -784,7 +801,7 @@ test("External references: the row counts linked Slack channels; its sheet names
     slack: { client: "acme-slack", channel: "C0456" },
   });
   await waitFor(() => assert.ok(!screen.queryByRole("dialog")));
-  fireEvent.click(within(slack).getByRole("button", { name: "Add External Reference" }));
+  fireEvent.click(within(slack).getByRole("button", { name: "View External References" }));
   const again = await screen.findByRole("dialog", { name: "External references" });
   fireEvent.click(await within(again).findByRole("button", { name: "Remove #C0123" }));
   await waitFor(() => assert.deepEqual(deletes, ["slack-c0123"]));
@@ -960,7 +977,7 @@ test("a reader who may not edit the project sees what it holds and no way to cha
   assert.ok(!within(sheet).queryByRole("button", { name: /^(Edit|Delete|Add Memory)$/ }));
 });
 
-test("a reader who may not edit the project still reads which corpora it attaches", async () => {
+test("a reader who may not edit the project still reads which knowledge bases it attaches", async () => {
   open(
     { ...globexDetail, project: projectView({ name: "Globex" }) },
     {
@@ -968,8 +985,8 @@ test("a reader who may not edit the project still reads which corpora it attache
       routes: { "GET /api/v1/projects/Globex/corpora": () => globexCorpora },
     },
   );
-  fireEvent.click(await screen.findByRole("button", { name: "View Context" }));
-  const sheet = await screen.findByRole("dialog", { name: "Context" });
+  fireEvent.click(await screen.findByRole("button", { name: "View Knowledge Bases" }));
+  const sheet = await screen.findByRole("dialog", { name: "Knowledge bases" });
   assert.ok(within(sheet).getByText("Globex contracts, 3 sources"));
   assert.equal(within(sheet).queryByRole("checkbox"), null, "nothing to change");
   assert.ok(!net.seen.some((r) => r.path === "/api/v1/corpora"), "the corpus list is an editor's");

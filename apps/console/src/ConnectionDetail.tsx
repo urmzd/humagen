@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { connectionApi, type ConnectionDetail as Detail } from "./connectionApi.ts";
+import { ToolPills } from "./ToolPills.tsx";
 import { card, Empty, Problem } from "./ui.tsx";
 
 export function ConnectionDetail({ provider }: { provider: string }) {
@@ -57,7 +58,12 @@ export function ConnectionDetail({ provider }: { provider: string }) {
                       : "None visible"}
                   </p>
                   {use.places.length > 0 && <p>Reply destinations: {use.places.join(", ")}</p>}
-                  {use.tools.length > 0 && <p>Approved tools: {use.tools.join(", ")}</p>}
+                  {use.tools.length > 0 && (
+                    <div className="mt-1 flex flex-col gap-1">
+                      <p>Approved tools</p>
+                      <ToolPills tools={use.tools} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

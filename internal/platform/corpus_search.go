@@ -310,7 +310,7 @@ func searchLimit(raw string) (int, error) {
 func (p *Platform) SearchCorpusAs(ctx context.Context, who auth.Principal, name, q, rawLimit string) (CorpusSearch, error) {
 	c, err := p.Corpora.Get(who.Tenant, name)
 	if err != nil || !p.corpusVisible(who, c) {
-		return CorpusSearch{}, fmt.Errorf("%w: corpus %q", corpora.ErrNotFound, name)
+		return CorpusSearch{}, fmt.Errorf("%w: knowledge base %q", corpora.ErrNotFound, name)
 	}
 	q = strings.TrimSpace(q)
 	if q == "" || len(q) > maxCorpusQuery {
@@ -328,13 +328,34 @@ func (p *Platform) SearchCorpusAs(ctx context.Context, who auth.Principal, name,
 	return out, nil
 }
 
+// corpusOffered leaves corpus_search out of a turn that has nothing to
+// search: no knowledge base given to its agent, or attached to its project,
+// that the person asking may read. One held back from this place still counts,
+// as the tool says so. The note is the same whether none exists or the person
+// may not read it, so it tells them of none.
+func (p *Platform) corpusOffered(turn *ToolTurn) error {
+	refused := &notOffered{err: corpora.ErrNotFound, note: "No knowledge base the person can read is given to you or attached to this project. Its owner gives you one from the Library, in its Access tab."}
+	a, err := p.corpusAudienceOf(turn.Request)
+	if err != nil {
+		return refused
+	}
+	shown, held, err := p.shownCorpora(turn.Request, a)
+	if err != nil {
+		return err
+	}
+	if len(shown)+held == 0 {
+		return refused
+	}
+	return nil
+}
+
 func (p *Platform) corpusSearchTool(req runtime.Request) sdktypes.Tool {
 	return &sdktypes.ToolFunc{
 		Def: sdktypes.ToolDef{Name: ToolCorpusSearch,
-			Description: "Search the corpora granted to this agent: indexed files by words and meaning, references live at their source, and warehouse tables by what they hold (never rows; read rows with corpus_query). It uses only what everyone the answer reaches may read: everything you may read in a direct conversation, corpora every member reads in a private channel, and workspace corpora that are not confidential in a public channel. It says when something was held back. Results merge across sources, name every source a passage came from, and say which sources could not be searched. Cite the title and URI.",
+			Description: "Search the knowledge bases granted to this agent: indexed files by words and meaning, references live at their source, and warehouse tables by what they hold (never rows; read rows with corpus_query). It uses only what everyone the answer reaches may read: everything you may read in a direct conversation, knowledge bases every member reads in a private channel, and workspace ones that are not confidential in a public channel. It says when something was held back. Results merge across sources, name every source a passage came from, and say which sources could not be searched. Cite the title and URI.",
 			Parameters: integers(schema([]string{"query"}, map[string]string{
 				"query":  "What you are looking for, at most 1000 characters",
-				"corpus": "One corpus's name; leave it out to search every corpus granted to this agent",
+				"corpus": "One knowledge base's name; leave it out to search every one granted to this agent",
 				"limit":  fmt.Sprintf("How many results, 1 to %d. Defaults to 8", MaxCorpusHits),
 			}), "limit")},
 		Fn: func(ctx context.Context, args map[string]any) (string, error) {
@@ -365,7 +386,7 @@ func (p *Platform) corpusSearchTool(req runtime.Request) sdktypes.Tool {
 				if note := corporaHeldBack(held); note != "" {
 					return corporaHeldBackAnswer(note), nil
 				}
-				return "", fmt.Errorf("%w: no corpus is granted to this agent that you may read", corpora.ErrNotFound)
+				return "", fmt.Errorf("%w: no knowledge base is granted to this agent that you may read", corpora.ErrNotFound)
 			}
 			if len(granted) > maxSearchedCorpora {
 				granted = granted[:maxSearchedCorpora]

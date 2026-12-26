@@ -52,8 +52,12 @@ test("Skills is a tab of Customize, its address keeps its selection, and deliver
       [nav.agents, "/agents", false],
       [nav.skills, "/library/skills", true],
       [nav.automations, "/automations", false],
-      [nav.store, "/agent-store", false],
     ],
+  );
+  // The Agent Store is opened from Agents: Customize is lit there, and it is no tab (DES-197).
+  assert.deepEqual(
+    hubTabs("customize", { page: "agent-store" }, () => true),
+    [],
   );
   // A deliverable opens the Library filtered to work made by agents, with that file chosen.
   const deliverable: Route = { page: "files", tab: "deliverables", artifact: "file-one" };
@@ -81,7 +85,7 @@ test("consolidated tabs retain native permissions and alert rule discovery", () 
     hubTabs("customize", { page: "new" }, (permission) => permission === "agents:read").map(
       (tab) => tab.label,
     ),
-    [nav.agents, nav.store],
+    [nav.agents],
   );
   assert.deepEqual(
     hubTabs(
@@ -130,7 +134,7 @@ test("Knowledge is a kind in Library, and a corpus and its sources sit under no 
     { page: "context", source: "handbook" },
   ] as Route[])
     assert.equal(workspaceHub(route), null);
-  const knowledge = new URL(href({ page: "knowledge" }), "http://localhost");
+  const knowledge = new URL(href({ page: "context" }), "http://localhost");
   assert.deepEqual(parse(knowledge.pathname, knowledge.search), {
     page: "files",
     kind: "knowledge",

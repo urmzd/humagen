@@ -24,8 +24,8 @@ are recorded in `packages/renderweb/THIRD_PARTY.md` and `SHADCN_LICENSE`.
 
 ## Navigation and reading order
 
-Library has one sidebar destination and Sources, Skills, Memory and Deliverables
-tabs. Agents groups its directory, network, assignments and controls. Operations
+Library has one sidebar destination and holds Files, Artifacts and Knowledge
+bases in one list ([vocabulary](vocabulary.md#what-the-library-holds)). Agents groups its directory, network, assignments and controls. Operations
 groups context health, integrations, policies, schedules, usage and audit.
 Notifications has one sidebar destination and one requests-and-updates feed,
 with Alert Rules as its permission-aware companion tab. One Filter popover

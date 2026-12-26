@@ -3,6 +3,7 @@ import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-s
 import { useEffect, useState } from "react";
 import { setAgentHome } from "./agentHome.ts";
 import { type AgentControl, api, type ProjectView, type Revision } from "./api.ts";
+import { Fold } from "./Fold.tsx";
 import { href } from "./route.ts";
 import { AgentMark, card, Empty, Problem, SkeletonRows } from "./ui.tsx";
 
@@ -127,8 +128,7 @@ export function PersonalAgents() {
                   Change scope
                 </a>
               ) : (
-                <details>
-                  <summary className="min-h-11 cursor-pointer">{copy.add}</summary>
+                <Fold label={copy.add}>
                   {/* biome-ignore lint/a11y/noLabelWithoutControl: NativeSelect renders the select. */}
                   <label className="block">
                     {copy.project}
@@ -181,7 +181,7 @@ export function PersonalAgents() {
                       {copy.review}
                     </button>
                   )}
-                </details>
+                </Fold>
               )}
             </li>
           ))}

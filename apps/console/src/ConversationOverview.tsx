@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { GitHubPull } from "../../../packages/client/src/generated/types.ts";
 import { adapter, type Run, turnOf } from "./adapter.ts";
 import { api, type Thread } from "./api.ts";
+import { Fold } from "./Fold.tsx";
 import { type GitHubRef, githubRef } from "./github-ref.ts";
 import { openPane, paneTabs } from "./pane.ts";
 import { type ConversationView, href } from "./route.ts";
@@ -27,18 +28,16 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <details open className="border-b border-aui-border py-3">
-      <summary className="flex min-h-9 cursor-pointer items-center gap-2 text-aui-xs font-medium list-none [&::-webkit-details-marker]:hidden group">
-        <span aria-hidden className="group-open:rotate-90">
-          ▸
-        </span>
-        <h3>{title}</h3>
-        <span className="ml-auto flex items-center gap-2 font-normal text-aui-muted">
-          {summary}
-        </span>
-      </summary>
+    <Fold
+      open
+      spread
+      label={<h3>{title}</h3>}
+      meta={summary}
+      className="border-b border-aui-border py-3"
+      summaryClassName="font-medium text-aui-xs"
+    >
       <div className="min-w-0 pt-2">{children}</div>
-    </details>
+    </Fold>
   );
 }
 

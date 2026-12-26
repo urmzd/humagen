@@ -1175,7 +1175,7 @@ test("MailboxView: an alert with recovery keeps diagnostic text behind a closed 
   const details = out.match(/<details\b([^>]*)>([\s\S]*?)<\/details>/);
   assert.ok(details, "long diagnostic text should not crowd out the available recovery");
   assert.doesNotMatch(details[1] ?? "", /\bopen(?:=|\s|$)/);
-  assert.match(details[2] ?? "", /<summary[^>]*>Technical Details<\/summary>/);
+  assert.match(details[2] ?? "", /<summary[^>]*><span[^>]*>Technical Details<\/span>/);
   assert.match(details[2] ?? "", /The provider returned 529 for each failed run\./);
   assert.match(out, />Retry</, "the explicit recovery remains available without opening details");
   assert.doesNotMatch(mailbox(alert.id), /<details/, "standalone alert bodies remain readable");
@@ -1241,7 +1241,7 @@ test("MailboxView: a failure that would only repeat says what helps in place of 
   const drawn = mailbox(mail.id, [mail]);
   assert.doesNotMatch(drawn, />Retry</);
   assert.match(drawn, /It ran out of steps\. Ask for less/);
-  assert.match(drawn, />Show details</);
+  assert.match(drawn, /aria-label="Show details"/);
   // The sentence says what to do, so nothing else does.
   assert.doesNotMatch(drawn, /can't be retried/);
 });
@@ -1761,7 +1761,7 @@ test("StorageUsed: a meter for capped storage and an amount for uncapped storage
   assert.match(under, /role="meter"/);
   assert.match(under, /data-usage="under"/);
   assert.match(under, /1\.7 MB of 5\.0 MB, 33%\. Under limit\./);
-  assert.match(under, /Stored, 4 deliverables/);
+  assert.match(under, /Stored, 4 artifacts/);
   assert.match(under, /Launch/);
   assert.match(under, /Workspace/);
   const over = html(<StorageUsed use={sampleUse({ used_bytes: 6 * 1024 ** 2 })} />);
@@ -1801,10 +1801,10 @@ test("StoredList: empty, no match, loading and failed each say what is going on"
         onSelect={() => {}}
       />,
     );
-  assert.match(list("ready"), /No deliverables yet/);
-  assert.match(list("ready", true), /No deliverables match/);
+  assert.match(list("ready"), /No artifacts yet/);
+  assert.match(list("ready", true), /No artifacts match/);
   assert.match(list("loading"), />Loading</);
-  assert.match(list("failed"), /Deliverables could not be loaded/);
+  assert.match(list("failed"), /Artifacts could not be loaded/);
 });
 
 test("StoredDetail: a text file shows its preview, its versions, and where it came from", () => {

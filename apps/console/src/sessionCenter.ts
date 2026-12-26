@@ -177,7 +177,6 @@ export function alertActionLabel(a: Alert): string {
   if (!page) return alertAction(a);
   if (page.page === "corpus" && page.tab === "graph") return words.openGraph;
   if (page.page === "corpus" && page.tab === "types") return words.openTypes;
-  if (page.page === "corpus" || page.page === "knowledge" || page.page === "context")
-    return words.openCorpus;
+  if (page.page === "corpus" || page.page === "context") return words.openCorpus;
   return "Open";
 }

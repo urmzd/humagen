@@ -59,11 +59,11 @@ function recorder({ fileContent = "" } = {}) {
   return { page, calls };
 }
 
-test("the canonical session suite keeps 81 unique states at all five widths", () => {
+test("the canonical session suite keeps 83 unique states at all five widths", () => {
   const screens = sessionScreens(ids);
-  assert.equal(screens.length, 81);
+  assert.equal(screens.length, 83);
   assert.equal(new Set(screens.map((screen) => screen.name)).size, screens.length);
-  assert.equal(screens.length * viewports().length, 405);
+  assert.equal(screens.length * viewports().length, 415);
   for (const [name, path] of Object.entries({
     new: "/",
     "home-next-actions": "/",
@@ -83,6 +83,8 @@ test("the canonical session suite keeps 81 unique states at all five widths", ()
     "app-capabilities": "/settings/apps/github/screens-github/capabilities",
     "settings-accounts-google-sign-in-failed": "/settings/plugins",
     artifacts: "/files?tab=deliverables",
+    "project-setup": "/projects/Launch/setup",
+    "corpus-setup": "/knowledge-setup",
     "get-started": "/get-started",
     people: "/settings/people",
     "people-waiting": "/settings/people/waiting",

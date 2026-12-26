@@ -436,6 +436,15 @@ test("a project's Scheduled sheet has an address, the one a weekly update sugges
   });
   // A sheet no page opens is no sheet, and opening one stays on the same screen.
   assert.deepEqual(at("/projects/Globex?sheet=other"), { page: "project", name: "Globex" });
+  // Its guide has an address for each screen, and a step's second one.
+  const setup = { page: "project-setup", name: "Q4 launch" } as const;
+  assert.equal(href(setup), "/projects/Q4%20launch/setup");
+  const own = { ...setup, step: "scheduled", part: "own" } as const;
+  assert.equal(href(own), "/projects/Q4%20launch/setup/scheduled/own");
+  assert.deepEqual(at("/projects/Q4%20launch/setup/scheduled/own"), own);
+  assert.equal(at("/projects/~/setup/files").page, "project-setup");
+  const unknown = at("/projects/Launch/setup/other/x");
+  assert.deepEqual(unknown, { page: "project-setup", name: "Launch" });
   assert.equal(screenOf(scheduled), screenOf({ page: "project", name: "Q4 launch" }));
 });
 test("the Projects page keeps its search, kind and sort in its address, last activity left out", () => {
@@ -631,6 +640,12 @@ test("Get Started, Limits with a spend limit filled in, and People waiting have 
   assert.deepEqual(at("/get-started/integrations"), step);
   assert.equal(screenOf(step), screenOf(guide), "a step changes in place");
   assert.deepEqual(at("/get-started/nothing"), guide);
+  // What a step connects has one too, so the browser's Back leaves it for the choice before.
+  const part = { ...step, part: "slack" } as const;
+  assert.equal(href(part), "/get-started/integrations/slack");
+  assert.deepEqual(at("/get-started/integrations/slack"), part);
+  assert.equal(screenOf(part), screenOf(guide));
+  assert.deepEqual(at("/get-started/integrations/No%20Such"), step);
   const draft = { page: "settings", section: "limits", draft: "spend" } as const;
   assert.equal(href(draft), "/settings/limits?draft=spend");
   assert.deepEqual(at(href(draft)), draft);
@@ -682,11 +697,11 @@ test("the browser tab names a place as its navigation does", () => {
   assert.equal(documentTitle({ page: "automations" }), "Automations - Humagen");
 });
 
-test("Built-in has one address, and a link to a package's former page opens it", () => {
+test("The Agent Store has one address, and a link to a package's former page opens it", () => {
   assert.equal(href({ page: "agent-store" }), "/agent-store");
   assert.deepEqual(at("/agent-store"), { page: "agent-store" });
   assert.deepEqual(at("/agent-store/humagen/review"), { page: "agent-store" });
-  assert.equal(documentTitle({ page: "agent-store" }), "Built-in - Humagen");
+  assert.equal(documentTitle({ page: "agent-store" }), "Agent Store - Humagen");
 });
 
 test("models are chosen per agent: old shared-chain addresses land on the agents", () => {
@@ -772,8 +787,7 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     { page: "context", source: "handbook", tab: "evals" },
   ];
   for (const route of routes) assert.deepEqual(at(href(route)), route, href(route));
-  // Knowledge is a kind in Library: its list opens there, filtered to it, never Connections.
-  assert.equal(href({ page: "knowledge" }), "/files?kind=knowledge");
+  // Knowledge bases are a kind in Library: their list opens there, filtered to them, never Connections.
   assert.equal(href({ page: "context" }), "/files?kind=knowledge");
   assert.equal(
     href({ page: "corpus", name: "hr-policies", tab: "sources" }),
@@ -826,7 +840,7 @@ test("Knowledge and each corpus have addresses, with tabs as paths, and old link
     ],
   ];
   for (const [url, route] of links) assert.deepEqual(at(url), route, url);
-  assert.equal(documentTitle({ page: "knowledge" }), "Knowledge - Humagen");
+  assert.equal(documentTitle({ page: "corpus-setup" }), "New Knowledge Base - Humagen");
   assert.equal(
     documentTitle({ page: "corpus", name: "hr-policies", tab: "access" }),
     "hr-policies - Humagen",

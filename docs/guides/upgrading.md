@@ -1,5 +1,71 @@
 # Upgrading
 
+## Knowledge bases, and one name for each thing
+
+The console calls the three kinds of thing in the Library **Files**, **Artifacts**
+and **Knowledge bases**. A knowledge base was called a corpus, Knowledge or Context,
+and an artifact was also called a deliverable. The server's messages, the tools'
+descriptions and `humagenctl import` say the same. API paths, fields, error codes,
+tool names, the `--corpus` flag, console addresses and copy keys are unchanged. If a
+script reads a message's words, read its `code` instead.
+
+New Knowledge Base opens a guide at `/knowledge-setup` that asks one thing a screen.
+Giving a knowledge base to an agent, there or in its Access tab, also gives the agent
+the `corpus_search` tool when the person may change agents. For a built-in agent that
+ends its automatic updates, and the console says so first.
+
+The built-in coordinator now comes with `corpus_search`. Workspaces that have not
+changed it get the tool with the update, and it then searches every knowledge base
+already given to it or attached to the project it is asked in, for people who may read
+it. One that was changed keeps its own tools. A turn with nothing to search is not
+offered the tool, for this and every other agent that has it.
+
+- `corpora.agents.hint`, `corpora.form.create`, `corpora.form.newTitle`, `corpora.form.noSources`,
+  `corpora.form.sources`, `corpora.form.sourcesHint` and
+  `projects.page.context.addSource` are gone from the console. The server still starts
+  with them in `branding.copy`, and their words are not shown.
+
+## A new project is set up one thing a screen
+
+A project with no sessions yet has one Set Up button in place of a list of Add
+buttons. It opens a guide at `/projects/<name>/setup`, which New Project opens too:
+instructions, context, files, a schedule and a Slack channel, each of which may be
+skipped. A project with sessions keeps its summary beside Recents.
+
+- `projects.page.setup.done`, `projects.page.setup.notDone` and
+  `projects.page.setup.steps` are gone from the console. The server still starts
+  with them in `branding.copy`, and their words are not shown.
+
+## Get Started asks one thing a screen
+
+The console's Get Started guide is no longer a list of steps. It fills the window
+and asks for a name, a model provider, its key, an agent and so on, one screen
+each, and ends at a first question. Its addresses are unchanged, and what is being
+connected has one too: `/get-started/provider/anthropic`.
+
+- These keys are gone from the console: `fold.setUp`, `getStarted.agents.setUp`,
+  `getStarted.first`, `getStarted.integrations.connect`, `getStarted.name.save`,
+  `getStarted.notifications.action`, `getStarted.provider.getKey`,
+  `getStarted.provider.paste`, `getStarted.spend.notSet`, `getStarted.spend.save`
+  and `getStarted.yours`. The server still starts with them in `branding.copy`, and
+  their words are not shown. The button they named is `getStarted.proceed`.
+
+## Built-in is the Agent Store
+
+The console's Built-in page is the **Agent Store**. It opens from Agents, beside
+New Agent, and is no longer a tab under Customize. Its address is still
+`/agent-store`, and `humagenctl builtin` and the API are unchanged.
+
+- A log line or a message that says to add an agent now says "add it from the
+  Agent Store" in place of "add it from Built-in". Change an alert or a script
+  that matches the old words.
+- `StoreAgent` in the API has a new required field, `tool_effects`: `read`,
+  `write` or `destructive` for each of `tools`.
+- `agentStore.details`, `agentStore.lede`, `agentStore.tools`,
+  `getStarted.agents.optionalHint`, `getStarted.agents.recommendedHint`,
+  `getStarted.lede` and `getStarted.provider.choose` are gone from the console. The server still starts with
+  them in `branding.copy`, and their words are not shown.
+
 ## Each Slack channel and GitHub repository gets a project
 
 A message in a Slack channel or on a GitHub repository that nobody linked to a
@@ -30,8 +96,9 @@ Slack app answered in channels without keeping anything. See
 
 ## Built-in agents
 
-The agent store is now one list, **Built-in**, and a workspace has the built-in
-agents someone chose. Workspaces you already have keep every agent they have.
+The **Agent Store**, opened from Agents, lists them all, and a workspace has the
+built-in agents someone chose. Workspaces you already have keep every agent they
+have.
 
 - **A new workspace starts with no agents.** After a model provider, Get Started
   asks for one: the built-in coordinator, `humagen`, or an agent of your own.

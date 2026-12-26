@@ -307,6 +307,9 @@ func TestMediaEvidenceAgentHearsAudio(t *testing.T) {
 // pathIn is a path under examples/ or docs/ as prose or a comment names it.
 var pathIn = regexp.MustCompile(`(?:examples|docs)/[A-Za-z0-9_./-]+`)
 
+// elsewhere is a link to another site, whose path may start the same way.
+var elsewhere = regexp.MustCompile(`https?://www\.saasframe\.io/\S+`)
+
 // namedPaths reports each path name names under examples/ or docs/ that does
 // not exist.
 func namedPaths(t *testing.T, file string, only func(string) bool) {
@@ -315,7 +318,7 @@ func namedPaths(t *testing.T, file string, only func(string) bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range pathIn.FindAllString(string(b), -1) {
+	for _, name := range pathIn.FindAllString(elsewhere.ReplaceAllString(string(b), ""), -1) {
 		name = strings.TrimRight(name, "./")
 		if !only(name) {
 			continue

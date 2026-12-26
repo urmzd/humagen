@@ -3,6 +3,7 @@ import { ActionId, canAct, type Resolution } from "@humagen/core";
 import { DownloadIcon, FileIcon } from "@humagen/renderweb";
 import type { PartRenderer } from "@humagen/web";
 import { useState } from "react";
+import { Fold } from "./Fold.tsx";
 import { limitWord, type PlatformMessage, reached, type Source, scopeName } from "./mail.ts";
 import { bytes, contentUrl, inlineType, kindWord } from "./storage.ts";
 import { counted, LimitField, type Period, UsageMeter } from "./UsageMeter.tsx";
@@ -108,14 +109,11 @@ export function platformParts(onOpen: (source: Source) => void): Record<string, 
           </div>
           {alert.body &&
             (message.parts.some((item) => item.type === "failure") ? (
-              <details className="min-w-0">
-                <summary className="min-h-10 cursor-pointer py-2 text-aui-sm text-aui-muted focus-visible:outline-2 focus-visible:outline-aui-accent">
-                  {defaultCopy.mailbox.technicalDetails}
-                </summary>
+              <Fold label={defaultCopy.mailbox.technicalDetails} summaryClassName="text-aui-muted">
                 <p className="mt-2 max-w-[68ch] break-words text-aui-sm leading-relaxed text-aui-muted">
                   {alert.body}
                 </p>
-              </details>
+              </Fold>
             ) : (
               <p className="max-w-[68ch] break-words text-aui-sm leading-relaxed text-aui-muted">
                 {alert.body}

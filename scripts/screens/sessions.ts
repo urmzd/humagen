@@ -1469,14 +1469,36 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       },
     },
     {
+      // DES-082: a project is set up the same way, a question a screen.
+      name: "project-setup",
+      path: "/projects/Launch/setup",
+      act: async (page) => {
+        await page.locator("[data-setup]").getByRole("heading", { level: 1 }).waitFor();
+        assert.equal(await page.getByRole("complementary", { name: "Navigation" }).count(), 0);
+      },
+    },
+    {
+      // DES-200: so is a knowledge base, starting with its name.
+      name: "corpus-setup",
+      path: "/knowledge-setup",
+      act: async (page) => {
+        await page.locator("[data-setup]").getByRole("heading", { level: 1 }).waitFor();
+        await page
+          .getByRole("textbox", { name: defaultCopy.corpora.setup.name.label, exact: true })
+          .waitFor();
+        assert.equal(await page.getByRole("complementary", { name: "Navigation" }).count(), 0);
+      },
+    },
+    {
       name: "get-started",
       path: "/get-started",
       act: async (page) => {
         const words = defaultCopy.getStarted;
-        await page.getByRole("heading", { level: 1, name: words.title, exact: true }).waitFor();
+        await page.locator("[data-setup]").getByRole("heading", { level: 1 }).waitFor();
         await page.locator('[data-step="session"]').waitFor();
-        // Its tip steps aside on the guide's own page.
-        assert.equal(await page.locator("[data-setup-tip]").count(), 0);
+        assert.ok(await page.getByRole("button", { name: words.later, exact: true }).isVisible());
+        // The guide has the window to itself.
+        assert.equal(await page.getByRole("complementary", { name: "Navigation" }).count(), 0);
       },
     },
     {

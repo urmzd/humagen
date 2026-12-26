@@ -62,6 +62,7 @@
 | [Slack agent delivery](reference/slack.md) | Reference | The Slack webhook connector and Slack app: configuration and behavior |
 | [GitHub agent delivery](reference/github.md) | Reference | The GitHub connector: mentions, labels, reviews and checks |
 | [Design requirements](reference/design-requirements.md) | Reference | Console design requirements (DES-NNN) and their implementation evidence |
+| [UI standards](reference/ui-standards.md) | Reference | The rules every console page is built to, on one page |
 | [Workspace design principles](reference/workspace-principles.md) | Reference | Principles for the console, with the reference each one applies |
 | [Design reference research](reference/design-reference-research.md) | Reference | Products and people chosen as references for the working interface |
 | [Board design rules](reference/board-design-rules.md) | Reference | Format, tokens, identity and navigation rules for the design boards |

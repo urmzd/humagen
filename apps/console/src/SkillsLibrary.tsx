@@ -927,8 +927,9 @@ export function SkillsLibrary({
                       </div>
                     )}
                   </FileBrowser>
-                  <details className="mt-5 text-sm">
-                    <summary className="cursor-pointer py-2 font-medium">{copy.tools}</summary>
+                  {/* What a skill may use is written out, never folded away (DES-196). */}
+                  <section className="mt-5 text-sm">
+                    <h3 className="font-medium">{copy.tools}</h3>
                     {selected?.via === "import" && !dirty && (
                       <p className="mt-2 text-muted-foreground">{copy.toolsFromSkillFile}</p>
                     )}
@@ -969,7 +970,7 @@ export function SkillsLibrary({
                         />
                       </label>
                     )}
-                  </details>
+                  </section>
                   {!mayWrite && (
                     <p className="mt-3 text-sm text-muted-foreground">{copy.readOnly}</p>
                   )}

@@ -86,7 +86,7 @@ func (p *Platform) corpusAudienceOf(req runtime.Request) (corpusAudience, error)
 	}
 	person := personOf(run.Actor)
 	if person == "" {
-		return corpusAudience{}, fmt.Errorf("%w: a corpus is read for a person", corpora.ErrInvalid)
+		return corpusAudience{}, fmt.Errorf("%w: a knowledge base is read for a person", corpora.ErrInvalid)
 	}
 	return p.threadAudience(req.Tenant, run.Thread, person)
 }
@@ -268,7 +268,7 @@ func corporaHeldBack(n int) string {
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%d corpora granted here could not be used in this conversation: their content is confidential or restricted, or not everyone it reaches may read them. Say so plainly, and suggest asking in a direct message, or in a private channel whose members may all read them.", n)
+	return fmt.Sprintf("%d of the knowledge bases granted here could not be used in this conversation: their content is confidential or restricted, or not everyone it reaches may read them. Say so plainly, and suggest asking in a direct message, or in a private channel whose members may all read them.", n)
 }
 
 // readCorpora records what a tool read: the run is marked private when its

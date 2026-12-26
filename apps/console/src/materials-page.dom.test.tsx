@@ -108,6 +108,7 @@ function page(
       agents={["writer"]}
       onNavigate={(next) => went.push(next)}
       onOpenCorpus={() => {}}
+      onNewCorpus={() => {}}
       onOpenRun={() => {}}
       onOpenThread={() => {}}
       {...more}
@@ -124,7 +125,7 @@ const wiki: Source = {
   updated_at: "2026-12-01T09:00:00Z",
 };
 
-test("one page holds knowledge, files and deliverables, each item tagged with where it lives", async () => {
+test("one page holds files, artifacts and knowledge bases, each item tagged with where it lives", async () => {
   serve();
   page();
   assert.ok(screen.getByRole("heading", { level: 1, name: nav.files }));
@@ -154,6 +155,10 @@ test("one page holds knowledge, files and deliverables, each item tagged with wh
     name: new RegExp(`^${words.deliverables}`),
   });
   assert.ok(within(deliverables).getByText("Board update.pptx"));
+  // Each group says in a line what agents do with it.
+  assert.ok(within(knowledge).getByText(words.knowledgeHint));
+  assert.ok(screen.getByText(words.filesHint));
+  assert.ok(within(deliverables).getByText(words.deliverablesHint));
   // No tabs: a search and three filters.
   assert.equal(screen.queryByRole("tablist"), null);
   assert.ok(screen.getByRole("searchbox", { name: words.search }));
@@ -161,13 +166,13 @@ test("one page holds knowledge, files and deliverables, each item tagged with wh
     assert.ok(screen.getByRole("combobox", { name: label }), label);
 });
 
-test("New Corpus is the header's main action, at its right, after Upload File", async () => {
+test("New Knowledge Base is the header's main action, at its right, after Upload File", async () => {
   serve();
   page();
   await screen.findByRole("listitem", { name: "Team handbook" });
   const header = screen.getByRole("heading", { level: 1, name: nav.files }).closest("header");
   const actions = within(header as HTMLElement)
-    .getAllByText(/New Corpus|Upload File/)
+    .getAllByText(/New Knowledge Base|Upload File/)
     .map((el) => el.textContent);
   assert.deepEqual(actions, [defaultCopy.savedFiles.upload, defaultCopy.corpora.newCorpus]);
 });

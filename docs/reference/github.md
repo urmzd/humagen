@@ -365,7 +365,7 @@ agent reviews it, on the pull request, else the client's default, its own or
 the one it [inherits](clients.md#the-default-a-client-inherits). With none the
 client may route to, nothing is reviewed. A default agent that is a built-in one the workspace has not
 added, such as `coder`, reviews nothing either: the delivery is taken, and
-the server logs `automatic review skipped` saying to add it from Built-in. It is off unless switched on, and labels start nothing:
+the server logs `automatic review skipped` saying to add it from the Agent Store. It is off unless switched on, and labels start nothing:
 
 ```json
 {"github":{"auto_review":{"enabled":true,"repositories":{"acme/handbook":false}}}}

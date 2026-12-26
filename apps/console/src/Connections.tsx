@@ -1,7 +1,6 @@
 import { defaultCopy } from "@humagen/components";
-import { CheckIcon, SearchIcon } from "@humagen/renderweb";
 import { toast } from "@humagen/renderweb/ui/sonner";
-import { Drawer, SplitButton } from "@humagen/web";
+import { Drawer } from "@humagen/web";
 import { type FormEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { LibrarySkill } from "../../../packages/client/src/generated/types.ts";
 import {
@@ -17,7 +16,7 @@ import { ConnectionDetail } from "./ConnectionDetail.tsx";
 import { ConnectionHealth } from "./ConnectionHealth.tsx";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
 import { ConnectionSection } from "./ConnectionSection.tsx";
-import { Pill, type Tone } from "./cards.tsx";
+import type { Tone } from "./cards.tsx";
 import { type ConnectionPreset, connectionApi } from "./connectionApi.ts";
 import {
   cannotConnect,
@@ -31,8 +30,8 @@ import {
 } from "./connections.ts";
 import { consentReturn } from "./consentReturn.ts";
 import { startConsent } from "./consentStart.ts";
-import { rowFill } from "./DataTable.tsx";
 import { href, type Route } from "./route.ts";
+import { StoreList, StoreRow } from "./StoreRow.tsx";
 import { AddToolServer, ToolList, YourToolServers } from "./ToolServers.tsx";
 import { credentialWords, hostOf, withoutToolServer } from "./toolServers.ts";
 import {
@@ -41,10 +40,11 @@ import {
   Empty,
   field,
   Label,
-  MoreMenu,
   Page,
+  type PageAction,
   Problem,
   primary,
+  SearchField,
   Segmented,
   Tabs,
 } from "./ui.tsx";
@@ -760,103 +760,49 @@ export function Connections({
     return <p className="text-aui-sm text-aui-muted">{reason}</p>;
   };
 
-  // A row's one control. Once the item is the person's, its status is the control
-  // ("Connected", "Installed"): pressing it manages it, and its arrow holds the rest
-  // (the row's own action, such as Review Tools, then Remove). Before that, the verb that
-  // makes it theirs (Connect, Enable, Install), with any other choices under its arrow.
-  const rowControl = (it: Item) => {
-    const choices = it.menu.map((m) => ({
-      label: m.label,
-      onSelect: m.run,
-      destructive: m.destructive,
-      disabled: busy && m.destructive,
-    }));
-    const manage = () => (it.go ? it.go() : open(it.id));
-    if (it.pill?.tone === "ok")
-      return (
-        <SplitButton
-          label={it.pill.text}
-          icon={<CheckIcon size={14} aria-hidden />}
-          onClick={manage}
-          menuLabel={`More for ${it.name}`}
-          choices={[
-            ...(it.action
-              ? [{ label: it.action.label, onSelect: it.action.run, disabled: it.action.disabled }]
-              : [{ label: "Manage", onSelect: manage }]),
-            ...choices,
-          ]}
-        />
-      );
-    if (it.action)
-      return (
-        <SplitButton
-          label={it.action.label}
-          onClick={it.action.run}
-          disabled={it.action.disabled}
-          menuLabel={`More for ${it.name}`}
-          choices={choices}
-        />
-      );
-    return choices.length > 0 ? <MoreMenu items={choices} label={`More for ${it.name}`} /> : null;
-  };
-
+  // A row as every store draws one (StoreRow): the verb that makes it the person's
+  // (Connect, Enable), or once it is theirs its status, with the rest under ⋮.
   const rows = (label: string, shown: Item[]) => (
-    <ul aria-label={label} className="grid min-w-0 grid-cols-1 gap-x-8 gap-y-1.5 @3xl:grid-cols-2">
-      {shown.map((it) => (
-        <li
-          key={it.id}
-          aria-label={it.name}
-          // In a narrow column the status and the action drop under the name rather than squeeze it out.
-          // A row whose menu is open rises over the rows after it, so the menu is not drawn
-          // under the next row and its items take the click.
-          // A soft rounded row, as DataTable draws one; the row whose sheet is open stays lit.
-          data-current={selected === it.id || undefined}
-          className={`group/row relative isolate flex min-h-16 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-aui-lg px-3 py-3 transition-colors hover:bg-aui-hover data-current:bg-aui-hover has-[[aria-expanded=true]]:z-20 motion-reduce:transition-none ${rowFill}`}
-        >
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-aui-lg border border-aui-border bg-aui-surface">
-            <ConnectionLogo id={it.logo} name={it.name} />
-          </span>
-          {/*
-            The whole row opens its details, so its other controls sit above it. The
-            button holds the name and the note, so it is itself as wide as its column
-            and as tall as a finger needs.
-          */}
-          <button
-            type="button"
-            aria-label={it.name}
-            onClick={() => (it.go ? it.go() : open(it.id))}
-            className={`flex min-h-6 min-w-28 flex-1 flex-col justify-center text-left outline-none after:absolute after:inset-0 after:rounded-aui-lg focus-visible:after:outline-2 focus-visible:after:outline-aui-accent pointer-coarse:min-h-11`}
-          >
-            <span className="w-full min-w-0 truncate font-medium text-aui-sm text-aui-fg">
-              {it.name}
-            </span>
-            {it.note && (
-              <span className="w-full min-w-0 truncate text-aui-muted text-aui-xs">{it.note}</span>
-            )}
-          </button>
-          {/*
-            A row's status and controls wrap as one, to the row's end, so its menu never
-            drops alone under the logo. The group takes no clicks: its gaps still open the row.
-            In a column narrower than the group it wraps inside the row, the status first, so the
-            menu still ends the row beside its action.
-          */}
-          {/*
-            One control at the row's end, as a person reads it: a verb to do the next thing
-            (Connect, Enable, Install), or, once it is theirs, "Connected" with what else they
-            can do (Manage, Replace, Remove) under its arrow. A status that needs attention
-            stays beside it; "Not enabled" beside an Enable says nothing more.
-          */}
-          <span className="relative z-10 ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-            {/* A status that is not the control: why it is off, or what needs attention. "Not
-                enabled" beside Enable says nothing more, so it is left out there. */}
-            {it.pill && it.pill.tone !== "ok" && !(it.action && it.pill.text === "Not enabled") && (
-              <Pill tone={it.pill.tone}>{it.pill.text}</Pill>
-            )}
-            {rowControl(it)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <StoreList label={label}>
+      {shown.map((it) => {
+        const manage = () => (it.go ? it.go() : open(it.id));
+        const theirs = it.pill?.tone === "ok";
+        const rest: PageAction[] = it.menu.map((m) => ({
+          label: m.label,
+          onSelect: m.run,
+          destructive: m.destructive,
+          disabled: busy && m.destructive,
+        }));
+        // The row's own press opens its details, so Manage is named only beside something else.
+        const first: PageAction[] = it.action
+          ? [{ label: it.action.label, onSelect: it.action.run, disabled: it.action.disabled }]
+          : rest.length > 0
+            ? [{ label: "Manage", onSelect: manage }]
+            : [];
+        return (
+          <StoreRow
+            key={it.id}
+            name={it.name}
+            mark={<ConnectionLogo id={it.logo} name={it.name} />}
+            note={it.note}
+            // "Not enabled" beside Enable says nothing more, so it is left out there.
+            status={it.action && it.pill?.text === "Not enabled" ? undefined : it.pill}
+            add={
+              !theirs && it.action
+                ? {
+                    label: it.action.label,
+                    onAdd: it.action.run,
+                    disabled: it.action.disabled,
+                  }
+                : undefined
+            }
+            menu={theirs ? [...first, ...rest] : rest}
+            current={selected === it.id}
+            onOpen={manage}
+          />
+        );
+      })}
+    </StoreList>
   );
   return (
     <Page
@@ -885,17 +831,13 @@ export function Connections({
         />
       )}
       <div className={kind === "mcps" ? "flex min-w-0 flex-wrap items-center gap-3" : "hidden"}>
-        <label className="flex h-9 min-w-0 flex-1 basis-56 items-center gap-2 rounded-aui border border-aui-border bg-aui-bg px-3 text-aui-muted transition-colors focus-within:border-aui-fg pointer-coarse:h-11">
-          <SearchIcon size={14} />
-          <input
-            type="search"
-            aria-label={words.search}
-            placeholder={words.search}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-aui-sm text-aui-fg outline-none placeholder:text-aui-muted"
-          />
-        </label>
+        <SearchField
+          label={words.search}
+          placeholder={words.search}
+          value={query}
+          onChange={setQuery}
+          className="min-w-0 flex-1 basis-56"
+        />
         <Segmented<"catalog" | "installed">
           label={words.view}
           value={tab}

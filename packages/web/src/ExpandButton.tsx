@@ -1,12 +1,17 @@
-import { ChevronDownIcon } from "@humagen/renderweb";
+import { EyeIcon, EyeOffIcon } from "@humagen/renderweb";
 import { cn } from "@humagen/renderweb/lib/utils";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { usePresence } from "./Presence.tsx";
 
+/** How a control that shows and hides something is drawn: its icon alone, no box. */
+export const showHide =
+  "inline-flex size-7 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11";
+
 /**
  * What opens the rest of a line: a row, a failure or a request says itself in
- * one line, and this chevron after it opens why, what to do next and its
- * facts under it (DES-176). It turns over while they show.
+ * one line, and this eye after it shows why, what to do next and its facts
+ * under it (DES-176). The eye is slashed while they show, and hides them. The
+ * same eye shows and hides everywhere (DES-196).
  */
 export function ExpandButton({
   open,
@@ -18,7 +23,7 @@ export function ExpandButton({
   open: boolean;
   /** The id of what it opens. */
   controls: string;
-  /** Names it, as the chevron says nothing to a screen reader. */
+  /** Names it, as the eye says nothing to a screen reader. */
   label: string;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label">) {
   return (
@@ -27,19 +32,11 @@ export function ExpandButton({
       aria-expanded={open}
       aria-controls={controls}
       aria-label={label}
-      className={cn(
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11",
-        className,
-      )}
+      title={label}
+      className={cn(showHide, className)}
       {...rest}
     >
-      <ChevronDownIcon
-        size={16}
-        className={cn(
-          "transition-transform duration-(--aui-dur-row) motion-reduce:transition-none",
-          open && "rotate-180",
-        )}
-      />
+      {open ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
     </button>
   );
 }
