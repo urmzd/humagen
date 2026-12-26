@@ -41,10 +41,16 @@ type pushingApp struct {
 	mu     sync.Mutex
 	pushes []github.PullPush
 	answer error
+	// head changes where the pull request's head is.
+	head func(*github.PullHead)
 }
 
 func (a *pushingApp) PullHead(_ context.Context, ref github.Ref) (github.PullHead, error) {
-	return github.PullHead{Number: ref.Number, State: "open", SHA: pullHeadSHA, Branch: "fix-ci", Repository: "acme/site", DefaultBranch: "main", Base: "acme/site"}, nil
+	at := github.PullHead{Number: ref.Number, State: "open", SHA: pullHeadSHA, Branch: "fix-ci", Repository: "acme/site", DefaultBranch: "main", Base: "acme/site"}
+	if a.head != nil {
+		a.head(&at)
+	}
+	return at, nil
 }
 
 func (a *pushingApp) PushPullHead(_ context.Context, ref github.Ref, push github.PullPush) (github.PushResult, error) {

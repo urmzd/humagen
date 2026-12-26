@@ -151,9 +151,10 @@ func (p *Platform) ciPushes(st *seat, c clients.Client, set reposettings.Setting
 		c.AllowsAction(ToolGitHubPushPR) && st.pusher != nil && st.repos != nil && p.cfg.Sandbox.Isolated()
 }
 
-// writerCheckTimeout bounds asking GitHub whether someone can write to the
-// repository, inside the delivery, which GitHub abandons after 10 seconds.
-const writerCheckTimeout = 3 * time.Second
+// watchReadTimeout bounds what is asked of GitHub before a watch starts, and
+// again for the CI it starts on, inside the delivery, which GitHub abandons
+// after 10 seconds.
+const watchReadTimeout = 3 * time.Second
 
 // pullCommand acts on "@humagen watch" and "@humagen stop", and reports
 // whether the delivery was one, which then asks no agent. by and byID are
@@ -187,7 +188,8 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 		s.say(st, c, cmd.Repository, cmd.Number, "@"+by+" I stopped watching this pull request's CI.")
 		return true, nil
 	}
-	if why := s.watchRefused(ctx, st, c, set, read, cmd, by, byID); why != "" {
+	why, head := s.watchRefused(ctx, st, c, set, read, cmd, by, byID)
+	if why != "" {
 		s.say(st, c, cmd.Repository, cmd.Number, "@"+by+" I am not watching this pull request's CI: "+why+".")
 		return true, nil
 	}
@@ -207,33 +209,80 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 	if s.p.ciPushes(st, c, set) {
 		does = fmt.Sprintf("push a small fix whose check passed, or explain what I found. I stop after %d fixes in a row", MaxCIFixes)
 	}
-	s.say(st, c, cmd.Repository, cmd.Number, "@"+by+" I am watching this pull request's CI. When a workflow fails I "+does+". Comment `@humagen stop` to end it.")
+	now := ""
+	if s.startOnRed(ctx, st, c, set, cmd, head) {
+		now = " CI already failed on the latest commit, so I am working on that now."
+	}
+	s.say(st, c, cmd.Repository, cmd.Number, "@"+by+" I am watching this pull request's CI."+now+" When a workflow fails I "+does+". Comment `@humagen stop` to end it.")
 	return true, nil
 }
 
-// watchRefused says why a pull request is not watched, "" when it may be.
-func (s *surface) watchRefused(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, read bool, cmd clients.PullCommand, by string, byID int64) string {
+// startOnRed starts on a failure the pull request's head already has. CI is
+// often red before anyone asks, and GitHub reports each failure once. A
+// commit already worked on is left alone. It reports whether work began: a
+// failure that cannot be read starts nothing, and the watch still holds.
+func (s *surface) startOnRed(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, cmd clients.PullCommand, head string) bool {
+	if st.workflows == nil || head == "" {
+		return false
+	}
+	owner, name, _ := strings.Cut(cmd.Repository, "/")
+	reads, cancel := context.WithTimeout(ctx, watchReadTimeout)
+	defer cancel()
+	page, err := st.workflows.WorkflowRuns(reads, github.Ref{Owner: owner, Repo: name, Number: cmd.Number}, head, 1)
+	if err != nil {
+		s.p.log.Warn("platform: a watched pull request's CI could not be read, so only its next failure is worked on", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "error", err)
+		return false
+	}
+	for _, run := range page.Runs {
+		if run.Status != "completed" || run.Conclusion != "failure" {
+			continue
+		}
+		_, _, fresh, err := s.workOn(ctx, st, c, set, clients.CIFailure{Repository: cmd.Repository, Number: cmd.Number, SHA: head, Workflow: run.ID, Attempt: run.Attempt})
+		if err != nil {
+			s.p.log.Warn("platform: a watched pull request's failure could not be worked on", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "error", err)
+		}
+		return fresh
+	}
+	return false
+}
+
+// watchRefused says why a pull request is not watched, "" when it may be,
+// and then its head commit, where GitHub could be asked.
+func (s *surface) watchRefused(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, read bool, cmd clients.PullCommand, by string, byID int64) (why, head string) {
 	switch {
 	case !read || set.CIFixes == "":
-		return "CI fixes are off for this repository. An admin turns them on in its settings in " + s.p.Names(c.Tenant).Product()
+		return "CI fixes are off for this repository. An admin turns them on in its settings in " + s.p.Names(c.Tenant).Product(), ""
+	case st.pusher == nil || st.repos == nil:
+		return "this GitHub connection is not a GitHub App, so I cannot read the code that failed", ""
 	case !c.AllowsEvent("workflow_run"):
-		return "this GitHub connection does not take workflow results. An admin allows them in its events"
+		return "this GitHub connection does not take workflow results. An admin allows them in its events", ""
 	case !s.p.mayWatch(c, by, byID):
-		return "your account may not start work here"
+		return "your account may not start work here", ""
 	}
 	if _, why := s.p.ciFixer(ctx, c); why != "" {
-		return why
+		return why, ""
 	}
+	owner, name, _ := strings.Cut(cmd.Repository, "/")
+	ref := github.Ref{Owner: owner, Repo: name, Number: cmd.Number}
+	ctx, cancel := context.WithTimeout(ctx, watchReadTimeout)
+	defer cancel()
+	// A read that fails refuses nothing: a failure's own event says whether
+	// it is a fork's, and every push checks who asked and the head again.
 	if writer, ok := st.pusher.(github.LinkedWriterAPI); ok {
-		owner, name, _ := strings.Cut(cmd.Repository, "/")
-		ctx, cancel := context.WithTimeout(ctx, writerCheckTimeout)
-		defer cancel()
-		// A check that fails refuses nothing: every push checks again.
-		if may, err := writer.CanWriteAs(ctx, github.Ref{Owner: owner, Repo: name, Number: cmd.Number}, byID); err == nil && !may {
-			return "only people who can write to the repository may ask for it"
+		if may, err := writer.CanWriteAs(ctx, ref, byID); err == nil && !may {
+			return "only people who can write to the repository may ask for it", ""
 		}
 	}
-	return ""
+	pull, err := st.pusher.PullHead(ctx, ref)
+	switch {
+	case err != nil:
+		return "", ""
+	case pull.State != "open":
+		return "it is not open", ""
+	case pull.Fork():
+		return "it comes from a fork, and I work only on branches of this repository", ""
+	}
+	return "", pull.SHA
 }
 
 // say posts a comment of the host's own on a pull request, beside the
@@ -321,17 +370,24 @@ func (p *Platform) planCIFix(c clients.Client, fail clients.CIFailure) (ciRound,
 	return out, err
 }
 
-// startCIFix starts the code agent on a failure of a watched pull request.
-// taken reports that the watch answers for the failure, so no event rule
-// comments on it as well, and started how many runs it raised.
+// startCIFix starts the code agent on a failure a delivery reports.
 func (s *surface) startCIFix(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, read bool, kind string, body []byte) (taken bool, started int64, err error) {
 	fail, ok := c.MatchCIFailure(kind, body)
 	if !ok || !read || set.CIFixes == "" {
 		return false, 0, nil
 	}
+	taken, started, _, err = s.workOn(ctx, st, c, set, fail)
+	return taken, started, err
+}
+
+// workOn starts the code agent on a failure of a watched pull request.
+// taken reports that the watch answers for the failure, so no event rule
+// comments on it as well, started how many runs it raised or joined, and
+// fresh that one of them is new.
+func (s *surface) workOn(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, fail clients.CIFailure) (taken bool, started int64, fresh bool, err error) {
 	w, on := s.p.PullWatchOf(c.Tenant, c.ID, fail.Repository, fail.Number)
 	if !on {
-		return false, 0, nil
+		return false, 0, false, nil
 	}
 	skip := func(why string) {
 		s.p.log.Info("platform: a watched pull request's failure was left alone", "tenant", c.Tenant, "client", c.ID, "repository", fail.Repository, "pull", fail.Number, "why", why)
@@ -342,31 +398,33 @@ func (s *surface) startCIFix(ctx context.Context, st *seat, c clients.Client, se
 	}
 	if why != "" {
 		skip(why)
-		return false, 0, nil
+		return false, 0, false, nil
 	}
 	round, err := s.p.planCIFix(c, fail)
 	if err != nil {
-		return true, 0, err
+		return true, 0, false, err
 	}
 	if round.id == "" {
 		if round.spent {
 			s.say(st, c, fail.Repository, fail.Number, fmt.Sprintf("@%s CI still fails after %d fixes in a row, so I stopped. Push a change, or comment `@humagen watch` to let me go on.", round.watch.By, MaxCIFixes))
 		}
 		skip("its fixes in a row are spent")
-		return true, 0, nil
+		return true, 0, false, nil
 	}
 	tag := ciFixTag(c, agent, fail, round, s.p.ciPushes(st, c, set))
 	admit := githubAdmission{kind: admittedCIFix, by: round.watch.By, userID: round.watch.ByID, repo: fail.Repository}
 	for _, raised := range s.stamp(ctx, st, tag, admit) {
-		if _, err := s.p.Invoke(ctx, raised); errors.Is(err, ErrNotAvailable) {
+		_, begun, err := s.p.invoke(ctx, raised)
+		if errors.Is(err, ErrNotAvailable) {
 			skip(err.Error())
 			continue
-		} else if err != nil {
-			return true, started, err
 		}
-		started++
+		if err != nil {
+			return true, started, fresh, err
+		}
+		started, fresh = started+1, fresh || begun
 	}
-	return true, started, nil
+	return true, started, fresh, nil
 }
 
 // ciFixTag asks the code agent to work on a failure. Its text holds only

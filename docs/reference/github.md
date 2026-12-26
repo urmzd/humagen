@@ -1120,7 +1120,8 @@ to watch. It is off by default, and two switches turn it on:
 `@humagen stop` ends the watch, and so does closing the pull request. Each
 command is the whole comment: `@humagen watch the cache` asks an agent.
 Humagen answers each command in a comment, and says why when it does not
-watch. Where nothing is watched, `@humagen stop` asks an agent, as before.
+watch: for example, a closed pull request, a fork's, or a connection that is
+not a GitHub App. Where nothing is watched, `@humagen stop` asks an agent, as before.
 
 ```text
 a GitHub Actions run fails on a watched pull request's head
@@ -1155,6 +1156,8 @@ request's own CI runs on the commit, and Humagen never approves or merges.
 
 The runs:
 
+- **It starts on what failed already.** When CI has failed on the latest commit,
+  `@humagen watch` starts work at once. It does not start twice on one commit.
 - **One commit is one run.** A second workflow that fails on the commit, a
   redelivery or a person's own rerun joins it. The agent lists every failed
   run of the commit.

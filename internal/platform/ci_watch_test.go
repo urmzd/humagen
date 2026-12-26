@@ -373,3 +373,67 @@ func TestAWatchLastsWhileItsAskerMayAsk(t *testing.T) {
 		t.Fatal("a failure was worked on for someone who may not ask")
 	}
 }
+
+// CI is often red before anyone asks, and GitHub reports each failure once, so
+// a watch starts on what failed already. Asking again on that commit starts
+// nothing more, and asking after the fixes ran out goes on.
+func TestAWatchStartsOnCIThatAlreadyFailed(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	ref := github.Ref{Owner: "acme", Repo: "site", Number: 7}
+	red := func(id int64, sha string) {
+		t.Helper()
+		if err := s.app.SeedWorkflow(ref, github.WorkflowRun{ID: id, HeadSHA: sha, Attempt: 1, Status: "completed", Conclusion: "failure"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.app.SeedWorkflow(ref, github.WorkflowRun{ID: 20, HeadSHA: pullHeadSHA, Attempt: 1, Status: "completed", Conclusion: "success"}); err != nil {
+		t.Fatal(err)
+	}
+	s.comment(t, 1, "@humagen watch")
+	if s.started(pullHeadSHA) || s.said(t, "CI already failed") != 0 {
+		t.Fatalf("green CI was worked on; said %q", s.says())
+	}
+	red(21, pullHeadSHA)
+	s.comment(t, 2, "@humagen watch")
+	s.comment(t, 3, "@humagen watch")
+	if !s.started(pullHeadSHA) || s.said(t, "CI already failed on the latest commit") != 1 {
+		t.Fatalf("red CI: started %v; said %q", s.started(pullHeadSHA), s.says())
+	}
+	_, req := s.ciTurn(t, pullHeadSHA)
+	for i := range platform.MaxCIFixes {
+		if _, err := s.push(t, req, map[string]any{"check": "true", "try": i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := strings.Repeat("e", 40)
+	s.app.head = func(h *github.PullHead) { h.SHA = last }
+	red(22, last)
+	s.fails(t, "f1", last, 22, 1)
+	if s.started(last) || s.said(t, "so I stopped") != 1 {
+		t.Fatalf("past the cap: started %v; said %q", s.started(last), s.says())
+	}
+	s.comment(t, 4, "@humagen watch")
+	if !s.started(last) {
+		t.Fatal("asking again after the fixes ran out started nothing")
+	}
+}
+
+// A pull request whose failures would start nothing is not said to be
+// watched: a fork's, whose repository may be gone, and a closed one.
+func TestAWatchThatCouldDoNothingIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		head func(*github.PullHead)
+		want string
+	}{
+		"a fork":     {func(h *github.PullHead) { h.Repository = "mallory/site" }, "it comes from a fork"},
+		"a closed":   {func(h *github.PullHead) { h.State = "closed" }, "it is not open"},
+		"a gone one": {func(h *github.PullHead) { h.Repository = "" }, "it comes from a fork"},
+	} {
+		s := watchStage(t, reposettings.CIFixesFix, nil)
+		s.app.head = tc.head
+		s.comment(t, 1, "@humagen watch")
+		if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok || s.said(t, tc.want) != 1 {
+			t.Errorf("%s: watched %v; said %q", name, ok, s.says())
+		}
+	}
+}
