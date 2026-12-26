@@ -1146,6 +1146,9 @@ for](#push-a-fix-to-a-pull-requests-branch), and these:
 | Check | The agent names the command that proves the fix (`check`). Humagen runs it in the sandbox before the push. A command that fails, or that changes the files, refuses the push. The commit names it |
 | In a row | At most 3 fixes with no push by a person between them. Then Humagen says so once and waits for a person's push or another `@humagen watch` |
 
+A workspace whose action policy asks before external messages or
+file writes holds the push or the rerun for that approval, in the session.
+
 Humagen judges by those checks, not by how sure the agent says it is. The
 agent chooses the command, so the check is evidence and not proof: the pull
 request's own CI runs on the commit, and Humagen never approves or merges.
