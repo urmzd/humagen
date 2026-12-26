@@ -87,15 +87,15 @@ export const demo = {
   ],
 } as const;
 
-/** The film. showcase/film-credits.md lists its footage. */
+/** The film. showcase/film-credits.md lists its footage and music. A changed film needs a new file name: the deploy caches media for a year. */
 export const film = {
   action: "Watch the Film",
   length: "0:30",
   title: "The Humagen film",
-  file: "/demo/film.mp4",
-  poster: "/demo/film.jpg",
+  file: "/demo/film-2.mp4",
+  poster: "/demo/film-2.jpg",
   summary:
-    "A line of light starts at a campfire. It follows a caravan, a mail rider, a ship, a steam engine, a telegraph and two aircraft, then the lights of cities. It opens into Humagen, where three agents plan a library on a street. It ends in a real library.",
+    "Calm piano music, and no words. A campfire, a camel caravan, a mail rider, a ship, a steam engine, a telegraph and a jet follow each other, then lines join the lights of cities. Someone types one message in Humagen, and three agents plan a library on a street. It ends in a real library, where one window becomes the Humagen mark.",
   credits: { label: "Film credits", href: doc("apps/site/showcase/film-credits.md") },
 };
 
