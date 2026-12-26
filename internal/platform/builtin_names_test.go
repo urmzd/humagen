@@ -70,7 +70,7 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 			// It writes and tests code, and leads a review: public facts from
 			// the web, turning a reply into a review, submitting it, and a
 			// skill, which runs read-only as skill-runner.
-			tools := append([]string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status",
+			tools := append([]string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status", platform.ToolGitHubCILog, platform.ToolGitHubRerunCI,
 				platform.ToolFileRead, platform.ToolFileList, "github_read_context", "github_read_file", platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill}, platform.WebTools()...)
 			slices.Sort(tools)
 			if r.Spec.Package == nil || r.Spec.Package.Name != platform.BuiltinPackage || !slices.Equal(r.Spec.Tools, tools) {

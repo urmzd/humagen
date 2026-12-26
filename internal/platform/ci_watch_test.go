@@ -1,0 +1,439 @@
+package platform_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/urmzd/humagen-sdk/orchestration/runtime"
+	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
+
+	"github.com/urmzd/humagen/internal/platform"
+	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/integrations/github"
+	"github.com/urmzd/humagen/pkg/operations"
+	"github.com/urmzd/humagen/pkg/reposettings"
+	"github.com/urmzd/humagen/pkg/runs"
+)
+
+// watchStage is stagePush with the code agent routed to and the
+// repository's CI fixes set to mode ("" leaves them off).
+func watchStage(t *testing.T, mode string, mutate func(*clients.Client)) *pushStage {
+	t.Helper()
+	s := stagePush(t, func(c *clients.Client) {
+		c.Agents = []string{platform.BuiltinCoder}
+		if mutate != nil {
+			mutate(c)
+		}
+	})
+	if mode != "" {
+		s.ciFixes(t, mode)
+	}
+	return s
+}
+
+func (s *pushStage) ciFixes(t *testing.T, mode string) {
+	t.Helper()
+	who := auth.Principal{Tenant: tenant, Subject: "ada", Kind: auth.User, Roles: []auth.Role{auth.Admin}}
+	at, err := s.p.GitHubRepository(t.Context(), tenant, "gh", "acme/site")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.p.SetGitHubRepository(t.Context(), who, "gh", "acme/site", reposettings.Settings{CIFixes: mode}, at.Version); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// comment posts a new comment on pull request #7 by ana, a collaborator.
+func (s *pushStage) comment(t *testing.T, id int, text string) {
+	t.Helper()
+	deliverGitHub(t, s.p, "issue_comment", fmt.Sprintf("comment-%d", id), fmt.Sprintf(`{"action":"created","installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":"ana","type":"User","id":583231},"issue":{"number":7,"pull_request":{"url":"x"}},"comment":{"id":%d,"body":%q,"user":{"login":"ana","id":583231},"author_association":"COLLABORATOR"}}`, id, text))
+	s.p.WaitLinkNotes()
+}
+
+// fails reports that a workflow failed on pull request #7 at sha, after a
+// commit of the app's own.
+func (s *pushStage) fails(t *testing.T, delivery, sha string, workflow, attempt int) {
+	t.Helper()
+	deliverGitHub(t, s.p, "workflow_run", delivery, fmt.Sprintf(`{"action":"completed","installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":"humagen[bot]","id":9,"type":"Bot"},"workflow_run":{"event":"pull_request","name":"Untrusted title","id":%d,"run_attempt":%d,"actor":{"login":"humagen[bot]","id":9,"type":"Bot"},"triggering_actor":{"login":"humagen[bot]","id":9,"type":"Bot"},"head_sha":%q,"head_repository":{"full_name":"acme/site"},"pull_requests":[{"number":7,"head":{"sha":%q}}],"conclusion":"failure"}}`, workflow, attempt, sha, sha))
+	s.p.WaitLinkNotes()
+}
+
+func (s *pushStage) pull(t *testing.T, delivery, action, sha, login, kind string) {
+	t.Helper()
+	deliverGitHub(t, s.p, "pull_request", delivery, fmt.Sprintf(`{"action":%q,"number":7,"after":%q,"installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":%q,"id":583231,"type":%q},"pull_request":{"number":7,"state":"open","draft":false,"user":{"login":"stranger","id":4},"author_association":"NONE","head":{"sha":%q}}}`, action, sha, login, kind, sha))
+}
+
+func ciRunID(round string) string {
+	return runtime.RunID(tenant, "cifix/gh/acme%2Fsite/7/"+round)
+}
+
+func (s *pushStage) started(round string) bool {
+	_, err := s.p.Runs.Get(tenant, ciRunID(round))
+	return err == nil
+}
+
+// says is what the host posted on the pull request.
+func (s *pushStage) says() []string {
+	var out []string
+	for _, c := range s.app.Comments() {
+		out = append(out, c.Body)
+	}
+	return out
+}
+
+func (s *pushStage) said(t *testing.T, want string) int {
+	t.Helper()
+	n := 0
+	for _, body := range s.says() {
+		if strings.Contains(body, want) {
+			n++
+		}
+	}
+	return n
+}
+
+// ciTurn is the completed run a failure at round started, and a turn of it.
+func (s *pushStage) ciTurn(t *testing.T, round string) (runs.Run, runtime.Request) {
+	t.Helper()
+	run := await(t, s.p, ciRunID(round), runs.Completed)
+	return run, runtime.Request{RunID: run.ID, Tenant: tenant, Definition: native.Revision{
+		Spec: native.Spec{Name: platform.BuiltinCoder, Tools: []string{platform.ToolShell, platform.ToolFileWrite, platform.ToolGitHubPushPR, platform.ToolGitHubCILog, platform.ToolGitHubRerunCI}}, Version: wire.VersionOf(1),
+	}}
+}
+
+// push writes the fixed script and pushes it with check. "try" makes it
+// another change.
+func (s *pushStage) push(t *testing.T, req runtime.Request, args map[string]any) (string, error) {
+	t.Helper()
+	ctx, claim := s.p.Claim(t.Context(), req)
+	defer func() { _ = claim.Release(context.WithoutCancel(ctx)) }()
+	script := passingScript
+	if n, ok := args["try"]; ok {
+		script += fmt.Sprintf("# try %v\n", n)
+	}
+	if _, err := useIn(t, ctx, s.p, req, platform.ToolFileWrite, map[string]any{"path": "pr/ci/check.sh", "content": script}); err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]any{"message": "fix: make the check pass", "dir": "pr", "paths": []any{"ci/check.sh"}}
+	for k, v := range args {
+		in[k] = v
+	}
+	return useIn(t, ctx, s.p, req, platform.ToolGitHubPushPR, in)
+}
+
+// Nothing watches a pull request until its repository allows it and someone
+// asks: a failure starts nothing, and the ask is answered with what is off.
+func TestCIFixesAreOffUntilBothSwitchesAreOn(t *testing.T) {
+	s := watchStage(t, "", nil)
+	s.comment(t, 1, "@humagen watch")
+	if s.said(t, "CI fixes are off for this repository") != 1 {
+		t.Fatalf("the refusal was not said: %q", s.says())
+	}
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	if s.started(pullHeadSHA) {
+		t.Fatal("a repository with CI fixes off had a failure worked on")
+	}
+	s.ciFixes(t, reposettings.CIFixesFix)
+	s.fails(t, "f2", pullHeadSHA, 21, 1)
+	if s.started(pullHeadSHA) {
+		t.Fatal("a pull request nobody asked to watch had a failure worked on")
+	}
+	s.comment(t, 2, "@humagen watch")
+	if s.said(t, "I am watching this pull request's CI") != 1 || s.said(t, "push a small fix") != 1 {
+		t.Fatalf("the watch was not said: %q", s.says())
+	}
+	s.fails(t, "f3", pullHeadSHA, 21, 1)
+	run := await(t, s.p, ciRunID(pullHeadSHA), runs.Completed)
+	if run.Agent != platform.BuiltinCoder || run.Actor.User != "" || !strings.Contains(run.Text, "@ana asked for this pull request's CI to be watched") || strings.Contains(run.Text, "Untrusted title") {
+		t.Fatalf("the run = %s for %q: %q", run.Agent, run.Actor.User, run.Text)
+	}
+}
+
+// A watched failure gets one small fix pushed for the person who asked, once
+// the command that proves it passes here. The commit names the check.
+func TestAWatchedFailuresFixIsPushedAfterItsCheckPasses(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.comment(t, 1, "@humagen watch")
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	s.fails(t, "f1-other", pullHeadSHA, 22, 1) // A second workflow on the commit joins.
+	run, req := s.ciTurn(t, pullHeadSHA)
+	if c := repoRecordAfter(t, s, req, run.ID); c.Commit != pullHeadSHA || c.Status != runs.RepoCheckedOut {
+		t.Fatalf("the checkout = %+v", c)
+	}
+	for name, args := range map[string]map[string]any{
+		"with no check": {}, "with a failing check": {"check": "echo still red; exit 3"}, "with a check that edits": {"check": "echo '# more' >> pr/ci/check.sh"},
+	} {
+		if _, err := s.push(t, req, args); !errors.Is(err, operations.ErrDenied) || !strings.Contains(err.Error(), "+exit 0") {
+			t.Fatalf("a fix %s = %v", name, err)
+		}
+	}
+	out, err := s.push(t, req, map[string]any{"check": "sh pr/ci/check.sh"})
+	if err != nil || !strings.Contains(out, pushedSHA) {
+		t.Fatalf("push = %q, %v", out, err)
+	}
+	s.app.mu.Lock()
+	defer s.app.mu.Unlock()
+	if len(s.app.pushes) != 1 {
+		t.Fatalf("pushed %d times", len(s.app.pushes))
+	}
+	push := s.app.pushes[0]
+	if push.Asker != "ana" || push.AskerID != 583231 || push.Expected != pullHeadSHA {
+		t.Fatalf("pushed as %+v", push)
+	}
+	if !strings.Contains(push.Body, "Fixes failing CI on acme/site#7, which @ana asked Humagen to watch.\nChecked with: sh pr/ci/check.sh") {
+		t.Fatalf("the commit's body = %q", push.Body)
+	}
+	if w, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); !ok || w.Fixes != 1 {
+		t.Fatalf("the watch = %+v, %v", w, ok)
+	}
+}
+
+// repoRecordAfter leases the run's instance once, so its checkout is made,
+// and returns its record.
+func repoRecordAfter(t *testing.T, s *pushStage, req runtime.Request, run string) runs.RepoCheckout {
+	t.Helper()
+	ctx, claim := s.p.Claim(t.Context(), req)
+	defer func() { _ = claim.Release(context.WithoutCancel(ctx)) }()
+	if out, err := useIn(t, ctx, s.p, req, platform.ToolShell, map[string]any{"command": "cat ../project/repos/acme/site/ci/check.sh"}); err != nil || !strings.Contains(out, "exit 1") {
+		t.Fatalf("the failing commit is not checked out: %q, %v", out, err)
+	}
+	return repoRecord(t, s.p, run, "acme/site")
+}
+
+// A push GitHub refuses is not counted, and gives the change as a patch.
+func TestARefusedFixIsNotCounted(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.comment(t, 1, "@humagen watch")
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	_, req := s.ciTurn(t, pullHeadSHA)
+	s.app.answer = &github.PushRefusal{Rule: github.PushWriteAccess, Reason: "@ana cannot write to acme/site, so the fix was not pushed."}
+	if _, err := s.push(t, req, map[string]any{"check": "true"}); !errors.Is(err, operations.ErrDenied) || !strings.Contains(err.Error(), "@ana cannot write") {
+		t.Fatalf("err = %v", err)
+	}
+	if w, _ := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); w.Fixes != 0 {
+		t.Fatalf("a refused fix was counted: %+v", w)
+	}
+}
+
+// After MaxCIFixes pushes in a row the watch waits and says so once. A
+// person's push, or asking again, lets it go on; the app's own does not.
+func TestFixesInARowAreCapped(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.comment(t, 1, "@humagen watch")
+	sha := func(i int) string { return fmt.Sprintf("%040x", i) }
+	s.fails(t, "f0", pullHeadSHA, 21, 1)
+	_, req := s.ciTurn(t, pullHeadSHA)
+	for i := range platform.MaxCIFixes {
+		for range 2 { // The same change tried again is one fix.
+			if _, err := s.push(t, req, map[string]any{"check": "true", "try": i}); err != nil {
+				t.Fatalf("fix %d: %v", i+1, err)
+			}
+		}
+		s.pull(t, fmt.Sprintf("own-%d", i), "synchronize", sha(i), "humagen[bot]", "Bot")
+	}
+	if _, err := s.push(t, req, map[string]any{"check": "true", "try": "more"}); !errors.Is(err, operations.ErrDenied) || !strings.Contains(err.Error(), "3 fixes in a row") {
+		t.Fatalf("a fourth fix in a row = %v", err)
+	}
+	s.fails(t, "f1", sha(10), 31, 1)
+	s.fails(t, "f2", sha(11), 32, 1)
+	if s.started(sha(10)) || s.started(sha(11)) || s.said(t, "CI still fails after 3 fixes in a row") != 1 {
+		t.Fatalf("past the cap: started %v %v, said %q", s.started(sha(10)), s.started(sha(11)), s.says())
+	}
+	// Whoever opened the pull request may not ask here; a person's push counts.
+	s.pull(t, "person", "synchronize", sha(12), "ana", "User")
+	s.fails(t, "f3", sha(12), 33, 1)
+	if !s.started(sha(12)) {
+		t.Fatal("a person's push did not let the watch go on")
+	}
+}
+
+// Stop ends the watch for a run already working too, a redelivered command
+// is answered once, and closing the pull request forgets it. Where nothing
+// is watched, "stop" is a request like any other.
+func TestAWatchEnds(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.comment(t, 1, "@humagen watch")
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	_, req := s.ciTurn(t, pullHeadSHA)
+	s.comment(t, 2, "@humagen stop")
+	s.comment(t, 2, "@humagen stop")
+	if s.said(t, "I stopped watching") != 1 {
+		t.Fatalf("said %q", s.says())
+	}
+	if _, err := s.push(t, req, map[string]any{"check": "true"}); !errors.Is(err, operations.ErrDenied) {
+		t.Fatalf("a run pushed after the watch ended: %v", err)
+	}
+	s.fails(t, "f2", strings.Repeat("c", 40), 22, 1)
+	if s.started(strings.Repeat("c", 40)) {
+		t.Fatal("a stopped watch worked on a failure")
+	}
+	s.comment(t, 3, "@humagen watch")
+	s.pull(t, "closed", "closed", pullHeadSHA, "ana", "User")
+	if w, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok {
+		t.Fatalf("a closed pull request is watched: %+v", w)
+	}
+	count := func() (n int) {
+		_ = s.p.Runs.Each(tenant, func(runs.Run) bool { n++; return true })
+		return n
+	}
+	before := count()
+	s.comment(t, 4, "@humagen stop")
+	eventually(t, "stop asks the agent where nothing is watched", func() bool { return count() > before })
+}
+
+// With suggest, the failing commit is checked out and nothing may be pushed.
+// Turning fixes down while a run works holds that run too.
+func TestSuggestPushesNothing(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesSuggest, nil)
+	s.comment(t, 1, "@humagen watch")
+	if s.said(t, "I push nothing here") != 1 {
+		t.Fatalf("said %q", s.says())
+	}
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	run, req := s.ciTurn(t, pullHeadSHA)
+	if !strings.Contains(run.Text, "do not push") {
+		t.Fatalf("the run was told %q", run.Text)
+	}
+	if c := repoRecordAfter(t, s, req, run.ID); c.Commit != pullHeadSHA {
+		t.Fatalf("the checkout = %+v", c)
+	}
+	if _, err := s.push(t, req, map[string]any{"check": "true"}); !errors.Is(err, operations.ErrDenied) || !strings.Contains(err.Error(), "explained, not fixed") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// A failure the change did not cause is rerun once. When the rerun fails too,
+// one more run reports it, and may not rerun again.
+func TestAnUnrelatedFailureIsRerunOnce(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	ref := github.Ref{Owner: "acme", Repo: "site", Number: 7}
+	if err := s.app.SeedWorkflow(ref, github.WorkflowRun{ID: 21, HeadSHA: pullHeadSHA, Attempt: 1, Status: "completed", Conclusion: "failure"}); err != nil {
+		t.Fatal(err)
+	}
+	s.comment(t, 1, "@humagen watch")
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	_, req := s.ciTurn(t, pullHeadSHA)
+	rerun := func(req runtime.Request) error {
+		_, err := useIn(t, t.Context(), s.p, req, platform.ToolGitHubRerunCI, map[string]any{"run_id": 21.0})
+		return err
+	}
+	if err := rerun(req); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.app.WorkflowRun(t.Context(), ref, 21); got.Attempt != 2 {
+		t.Fatalf("the workflow = %+v", got)
+	}
+	s.fails(t, "f2", pullHeadSHA, 21, 2)
+	run, again := s.ciTurn(t, pullHeadSHA+"/rerun")
+	if !strings.Contains(run.Text, "already rerun once") {
+		t.Fatalf("the second run was told %q", run.Text)
+	}
+	if err := s.app.SeedWorkflow(ref, github.WorkflowRun{ID: 21, HeadSHA: pullHeadSHA, Attempt: 2, Status: "completed", Conclusion: "failure"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := rerun(again); !errors.Is(err, operations.ErrDenied) || !strings.Contains(err.Error(), "already rerun") {
+		t.Fatalf("a second rerun = %v", err)
+	}
+}
+
+// A run a person's comment started has none of the tools for a failing check.
+func TestOnlyAWatchedFailureHasTheCITools(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	_, req := s.asked(t, "ask-1", "ana")
+	for name, args := range map[string]map[string]any{platform.ToolGitHubCILog: {"job_id": 5.0}, platform.ToolGitHubRerunCI: {"run_id": 21.0}} {
+		if _, err := useIn(t, t.Context(), s.p, req, name, args); !errors.Is(err, operations.ErrDenied) {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+}
+
+// Who asked for the watch decides: once the client no longer lets them ask,
+// failures are left alone and a run already working pushes nothing.
+func TestAWatchLastsWhileItsAskerMayAsk(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.comment(t, 1, "@humagen watch")
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	_, req := s.ciTurn(t, pullHeadSHA)
+	c, err := s.p.Clients.Get(tenant, "gh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.GitHub.Askers = []string{"rex"}
+	replaceGitHubClient(t, s.p, platform.ClientInput{Client: c})
+	if _, err := s.push(t, req, map[string]any{"check": "true"}); !errors.Is(err, operations.ErrDenied) {
+		t.Fatalf("pushed for someone who may not ask: %v", err)
+	}
+	s.fails(t, "f2", strings.Repeat("d", 40), 22, 1)
+	if s.started(strings.Repeat("d", 40)) {
+		t.Fatal("a failure was worked on for someone who may not ask")
+	}
+}
+
+// CI is often red before anyone asks, and GitHub reports each failure once, so
+// a watch starts on what failed already. Asking again on that commit starts
+// nothing more, and asking after the fixes ran out goes on.
+func TestAWatchStartsOnCIThatAlreadyFailed(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	ref := github.Ref{Owner: "acme", Repo: "site", Number: 7}
+	red := func(id int64, sha string) {
+		t.Helper()
+		if err := s.app.SeedWorkflow(ref, github.WorkflowRun{ID: id, HeadSHA: sha, Attempt: 1, Status: "completed", Conclusion: "failure"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.app.SeedWorkflow(ref, github.WorkflowRun{ID: 20, HeadSHA: pullHeadSHA, Attempt: 1, Status: "completed", Conclusion: "success"}); err != nil {
+		t.Fatal(err)
+	}
+	s.comment(t, 1, "@humagen watch")
+	if s.started(pullHeadSHA) || s.said(t, "CI already failed") != 0 {
+		t.Fatalf("green CI was worked on; said %q", s.says())
+	}
+	red(21, pullHeadSHA)
+	s.comment(t, 2, "@humagen watch")
+	s.comment(t, 3, "@humagen watch")
+	if !s.started(pullHeadSHA) || s.said(t, "CI already failed on the latest commit") != 1 {
+		t.Fatalf("red CI: started %v; said %q", s.started(pullHeadSHA), s.says())
+	}
+	_, req := s.ciTurn(t, pullHeadSHA)
+	for i := range platform.MaxCIFixes {
+		if _, err := s.push(t, req, map[string]any{"check": "true", "try": i}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := strings.Repeat("e", 40)
+	s.app.head = func(h *github.PullHead) { h.SHA = last }
+	red(22, last)
+	s.fails(t, "f1", last, 22, 1)
+	if s.started(last) || s.said(t, "so I stopped") != 1 {
+		t.Fatalf("past the cap: started %v; said %q", s.started(last), s.says())
+	}
+	s.comment(t, 4, "@humagen watch")
+	if !s.started(last) {
+		t.Fatal("asking again after the fixes ran out started nothing")
+	}
+}
+
+// A pull request whose failures would start nothing is not said to be
+// watched: a fork's, whose repository may be gone, and a closed one.
+func TestAWatchThatCouldDoNothingIsRefused(t *testing.T) {
+	for name, tc := range map[string]struct {
+		head func(*github.PullHead)
+		want string
+	}{
+		"a fork":     {func(h *github.PullHead) { h.Repository = "mallory/site" }, "it comes from a fork"},
+		"a closed":   {func(h *github.PullHead) { h.State = "closed" }, "it is not open"},
+		"a gone one": {func(h *github.PullHead) { h.Repository = "" }, "it comes from a fork"},
+	} {
+		s := watchStage(t, reposettings.CIFixesFix, nil)
+		s.app.head = tc.head
+		s.comment(t, 1, "@humagen watch")
+		if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok || s.said(t, tc.want) != 1 {
+			t.Errorf("%s: watched %v; said %q", name, ok, s.says())
+		}
+	}
+}

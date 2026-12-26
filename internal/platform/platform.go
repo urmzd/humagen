@@ -517,6 +517,9 @@ type Platform struct {
 	notes       sync.WaitGroup
 	// pullReviews keeps automatic review's count and pause per pull request.
 	pullReviews *state.Table[PullReview]
+	// pullWatches keeps the pull requests whose CI people asked to have
+	// watched (ci_watch.go).
+	pullWatches *state.Table[PullWatch]
 	// approvalClaims is where one approval of each commit is claimed, in
 	// the store every replica shares (pkg/integrations/github).
 	approvalClaims state.Store
@@ -1363,9 +1366,10 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 		switch {
 		case lookupErr != nil:
 			err = lookupErr
-		case github && wire.Meta(tag)[metaGitHubAdmitted] == admittedAutoReview:
-			// File the review with its PR, but keep each commit's inference
-			// separate from the PR discussion and earlier reviews.
+		case github && hostStarted(tag):
+			// File the review, or the work on a failing check, with its PR,
+			// but keep each commit's inference separate from the PR
+			// discussion and earlier runs.
 			acc, err = p.rt.AcceptOwn(ctx, tag, agent)
 		case github && !isTranscript:
 			// A GitHub run that is not the session's transcript keeps a

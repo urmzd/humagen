@@ -97,7 +97,7 @@ fails when the copy below differs from it.
 | Contents | Read and write | Checkouts and file reads. Write: [requested fixes](#requested-fixes) (`/fix`), [pushes to a pull request's branch](#push-a-fix-to-a-pull-requests-branch), [fix pull requests](#separate-fix-pull-requests), [drafts](#open-a-draft-from-a-coding-session) and [merges](#merge-from-a-private-session) |
 | Pull requests | Read and write | Reviews, review comments, fix pull requests and drafts |
 | Issues | Read and write | Answer comments and reactions on issues and pull requests |
-| Actions | Read and write | `github_workflow_status`. Write: `/check` reruns a workflow run ([Running and observing checks](#running-and-observing-checks)) |
+| Actions | Read and write | `github_workflow_status`, and failed job logs for [CI fixes](#ci-fixes). Write: `/check` reruns a workflow run ([Running and observing checks](#running-and-observing-checks)), and CI fixes rerun one |
 | Metadata | Read-only | Required by GitHub. Who may write to a repository |
 
 The manifest leaves out these permissions and events. Add one only for the feature that needs it:
@@ -114,10 +114,10 @@ The manifest leaves out these permissions and events. Add one only for the featu
 |-------|----------|
 | `issues` | Mentions in a new issue's body, and event rules on issues ([Event automations](#event-automations)) |
 | `issue_comment` | Mentions in comments on issues and pull requests |
-| `pull_request` | Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, event rules on pull requests, and dismissing the app's approvals of an earlier head after a push |
+| `pull_request` | A person's pushes to a watched pull request, and its closing ([CI fixes](#ci-fixes)). Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, event rules on pull requests, and dismissing the app's approvals of an earlier head after a push |
 | `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments |
 | `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)) |
-| `workflow_run` | Failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
+| `workflow_run` | [CI fixes](#ci-fixes) on watched pull requests, and failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
 
 The console installs the app and links the installer's account in one pass.
 That flow ends at the callback URL. `request_oauth_on_install` makes GitHub
@@ -930,6 +930,7 @@ even one of an account the client serves, answers 404.
 | Read before a run starts | `reads: [pull_diff, linked_issues]` | none | Before a run on a pull request or issue starts, Humagen reads the pull request's description and changed files (`pull_diff`), and the issues its description links in the same repository, at most 3 (`linked_issues`), within 24,000 characters and 3 seconds. A read that fails or runs out of time is named, not left out. |
 | Readable from other surfaces | `cross_surface_reads` | readable | When `false`, only runs on the repository's own issues and pull requests read it. Runs from Slack, the console or another repository are refused by `github_read_context`, `github_read_file`, `github_workflow_status` and `github_fix_base`, and a read of another repository that GitHub redirects to it is not followed, whatever `read_repositories` or the installation grants. The console does not show its source, issues or pull requests, and the session picker does not offer it. One client turning it off keeps the repository so in the whole workspace, through every client that covers it. Every client's view shows the workspace's answer, with the clients that keep it in `kept_by`. |
 | Reviews never approve | `approve: never` | each agent's [review policy](spec.md#review-policy) | No review here approves, whatever the reviewing agent's `review.approve` says. It only makes the policy stricter: `never` is its one value. A save that leaves `approve` out keeps it, and `approve: ""` removes it. The console does not set it yet, and keeps it when it saves; set it through the API. |
+| CI fixes | `ci_fixes: suggest` or `fix` | off | What Humagen does when CI fails on a pull request someone asked it to watch ([CI fixes](#ci-fixes)). A save that leaves it out turns it off. |
 
 What is read before a run is untrusted: anyone who can open a pull request
 writes its description and its patch. It is added to the run's text in one
@@ -1070,7 +1071,7 @@ branch as one commit. Anyone else gets the change as a patch in the reply.
 
 | Rule | Push only when |
 |------|----------------|
-| Who | The signed sender and the admitted asker have the same login. GitHub must confirm that the same user ID still holds that login and has write or admin permission on the repository (see [Who may ask](#who-may-ask)). A run with no recorded sender ID returns a patch. Automations and automatic reviews never push. When `github.askers` is set, they must be one of them |
+| Who | The signed sender and the admitted asker have the same login. GitHub must confirm that the same user ID still holds that login and has write or admin permission on the repository (see [Who may ask](#who-may-ask)). A run with no recorded sender ID returns a patch. Automations and automatic reviews never push. A run a failing check started pushes for the person who asked for the watch, under [more rules](#ci-fixes). When `github.askers` is set, they must be one of them |
 | Where | The pull request is open. GitHub explicitly reports the head branch as unprotected, and the branch differs from its repository's default branch. A fork's head only when its author allows edits from maintainers and the App's installation is on the fork's account |
 | How | One commit on top of the head the run checked out. GitHub refuses the commit if the branch moved (`expectedHeadOid`). If the commit response is lost, Humagen reads the head and its operation marker. An unconfirmed outcome requires checking the branch before retrying or applying a patch |
 | Switches | `github.push_pull_requests` is on, the `github_push_pr_branch` action is allowed (Events, links and actions), the connection routes to the agent, and the workspace's action policy allows the call (external messages and file writes). The connection signs in as a GitHub App |
@@ -1104,6 +1105,79 @@ repository alone, with `contents: write` and `metadata: read` (and
 `client.action` with the repository, the pull request, the asker and the head.
 The bounds are those of [Requested fixes](#requested-fixes): up to 20 UTF-8
 text files and 500,000 bytes.
+
+## CI fixes
+
+Humagen can work on failing CI by itself, on the pull requests people ask it
+to watch. It is off by default, and two switches turn it on:
+
+1. An admin sets **Failing CI** in the repository's
+   [settings](#repository-settings) to **Suggest a fix** or **Push small
+   fixes** (`ci_fixes`: `suggest` or `fix`).
+2. Someone who can write to the repository comments `@humagen watch` on a
+   pull request.
+
+`@humagen stop` ends the watch, and so does closing the pull request. Each
+command is the whole comment: `@humagen watch the cache` asks an agent.
+Humagen answers each command in a comment, and says why when it does not
+watch: for example, a closed pull request, a fork's, or a connection that is
+not a GitHub App. Where nothing is watched, `@humagen stop` asks an agent, as before.
+
+```text
+a GitHub Actions run fails on a watched pull request's head
+└─ one run of the code agent for that commit
+   ├─ the change caused it, and a small fix passes its check → pushed
+   ├─ the fix needs a choice, is large or was not checked → a reply that proposes it
+   └─ the change did not cause it → rerun once, and a reply
+```
+
+| Setting | What a failure gets |
+|---|---|
+| Left out | Nothing. `@humagen watch` is answered with where to turn it on |
+| `suggest` | The code agent explains the failure and proposes a fix. Nothing is pushed |
+| `fix` | It also pushes a small fix. This needs `github.push_pull_requests`, the `github_push_pr_branch` action and an isolated sandbox. Without one of them, fixes are only suggested |
+
+A pushed fix keeps every rule of [a push a person asks
+for](#push-a-fix-to-a-pull-requests-branch), and these:
+
+| Rule | Push only when |
+|---|---|
+| Who | The person who asked for the watch can still write to the repository, and may still start work here. The commit names them |
+| Size | At most 5 files and 200 added and removed lines, no file deleted, and nothing under `.github/` changed |
+| Check | The agent names the command that proves the fix (`check`). Humagen runs it in the sandbox before the push. A command that fails, or that changes the files, refuses the push. The commit names it |
+| In a row | At most 3 fixes with no push by a person between them. Then Humagen says so once and waits for a person's push or another `@humagen watch` |
+
+A workspace whose action policy asks before external messages or
+file writes holds the push or the rerun for that approval, in the session.
+
+Humagen judges by those checks, not by how sure the agent says it is. The
+agent chooses the command, so the check is evidence and not proof: the pull
+request's own CI runs on the commit, and Humagen never approves or merges.
+
+The runs:
+
+- **It starts on what failed already.** When CI has failed on the latest commit,
+  `@humagen watch` starts work at once. It does not start twice on one commit.
+- **One commit is one run.** A second workflow that fails on the commit, a
+  redelivery or a person's own rerun joins it. The agent lists every failed
+  run of the commit.
+- **Only pull requests from the same repository.** A fork's failure starts
+  nothing, nor does a failure of a commit that is no longer the head.
+- **Humagen's own commits count.** No event rule acts on them, so the count of
+  fixes in a row is what ends a loop.
+- **It acts for nobody.** The run holds none of the watcher's credentials. It
+  is filed with the pull request's session, with a conversation of its own.
+- **The code agent works on it** (`coder`). The connection must route to it.
+- **Two tools are offered only here.** `github_ci_log` reads the end of a
+  failed job's log. `github_rerun_ci` reruns a failed workflow run once for
+  each commit. If the rerun fails too, one more run reports it.
+- **Review comments and merge conflicts start nothing.** Ask with `@humagen`.
+
+A watched pull request's failure gets no failed-workflow comment as well
+([Event automations](#event-automations)). Watches are kept per pull request
+in the shared store (`pull_watches`), so every replica sees them. Subscribe the
+GitHub App to `workflow_run` and `pull_request`, and grant Actions read and
+write.
 
 ## Running and observing checks
 

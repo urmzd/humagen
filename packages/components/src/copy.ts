@@ -194,8 +194,18 @@ export const defaultCopy = {
         "import-count-limit": "Import count limit",
       },
     },
+    /** What Humagen does when CI fails on a pull request someone asked it to watch. */
+    ciFixes: {
+      off: "Off",
+      suggest: "Suggest a fix",
+      fix: "Push small fixes",
+    },
+    /** Small fixes are chosen, and the app may not push to a pull request. */
+    ciNoPush: "This app does not push, so fixes are only suggested",
+    openApp: "Open App Settings",
     form: {
       review: "Automatic review",
+      ciFixes: "Failing CI, after “@humagen watch”",
       agent: "Answers a mention that names no agent",
       instructions: "Instructions for runs here",
       guidance: "Repository guidance",
@@ -795,6 +805,8 @@ export const defaultCopy = {
       github_recent_merges: "See Recent Merges",
       github_workflow_status: "See Workflow Status",
       github_push_pr_branch: "Push to a Pull Request",
+      github_ci_log: "Read Failed CI Logs",
+      github_rerun_ci: "Rerun Failed CI",
       saved_file_context: "Read Saved Files",
       add_builtin_agent: "Add From the Agent Store",
       connect_connection: "Set Up a Connection",

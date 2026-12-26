@@ -41,10 +41,16 @@ type pushingApp struct {
 	mu     sync.Mutex
 	pushes []github.PullPush
 	answer error
+	// head changes where the pull request's head is.
+	head func(*github.PullHead)
 }
 
 func (a *pushingApp) PullHead(_ context.Context, ref github.Ref) (github.PullHead, error) {
-	return github.PullHead{Number: ref.Number, State: "open", SHA: pullHeadSHA, Branch: "fix-ci", Repository: "acme/site", DefaultBranch: "main", Base: "acme/site"}, nil
+	at := github.PullHead{Number: ref.Number, State: "open", SHA: pullHeadSHA, Branch: "fix-ci", Repository: "acme/site", DefaultBranch: "main", Base: "acme/site"}
+	if a.head != nil {
+		a.head(&at)
+	}
+	return at, nil
 }
 
 func (a *pushingApp) PushPullHead(_ context.Context, ref github.Ref, push github.PullPush) (github.PushResult, error) {
@@ -86,7 +92,7 @@ func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	cfg.GitHubAPI = func(string) github.API { return app }
 	cfg.Sandbox = isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}, Name: "test"}
 	cfg.Log = slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}, platform.BuiltinCoder: {say("Done.")}}}, cfg)
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "site"}); err != nil {
 		t.Fatal(err)
 	}

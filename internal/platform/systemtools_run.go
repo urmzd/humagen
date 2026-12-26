@@ -157,6 +157,10 @@ func (p *Platform) registerRunTools() error {
 		// A fix pushed to the pull request a run was asked on
 		// (github_push_tool.go).
 		{Name: ToolGitHubPushPR, Category: operations.ExternalMessages, Also: write, Destructive: true, Offered: p.githubPushOffered, Run: acting(p.githubPushTool)},
+		// Why a watched pull request's CI failed, and one rerun of it
+		// (ci_tools.go).
+		reads(SystemTool{Name: ToolGitHubCILog, Category: read, Offered: p.ciToolOffered, Run: of(p.ciLogTool)}),
+		{Name: ToolGitHubRerunCI, Category: operations.ExternalMessages, Offered: p.ciToolOffered, Run: acting(p.rerunCITool)},
 		reads(SystemTool{Name: ToolGitHubDraftBase, Category: read, ActsForPerson: true, Offered: p.slackDraftOffered, Run: of(p.slackDraftBaseTool)}),
 		reads(SystemTool{Name: ToolGitHubListPulls, Category: read, ActsForPerson: true, Offered: p.githubHistoryOffered, Run: of(p.githubListPullsTool)}),
 		reads(SystemTool{Name: ToolGitHubPersonalPulls, Category: read, ActsForPerson: true, Offered: p.githubHistoryOffered, Run: of(p.githubPersonalPullsTool)}),

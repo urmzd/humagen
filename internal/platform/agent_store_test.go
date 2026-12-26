@@ -620,7 +620,7 @@ func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 			// The code agent writes, and leads reviews: it looks up public
 			// facts on the web, may turn a reply into a review, and load a
 			// skill.
-			writes := []string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status"}
+			writes := []string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status", platform.ToolGitHubCILog, platform.ToolGitHubRerunCI}
 			granted = append(append(append(writes, granted...), platform.WebTools()...), platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill)
 		}
 		if !slices.Equal(a.Tools, granted) {

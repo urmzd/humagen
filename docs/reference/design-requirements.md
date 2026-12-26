@@ -1673,6 +1673,11 @@ control per job.
   switch per read, and a switch for reads from other surfaces. Save sends the
   version read; a conflict asks to reload. Use App Defaults removes the
   settings.
+- Failing CI is one select, Off first, whose label names the comment that turns
+  it on for a pull request (`@humagen watch`). When Push small fixes is chosen
+  and the app does not push, a Pill says that fixes are only suggested, beside
+  Open App Settings. Evidence: `github-repositories.dom.test.tsx`; captures at
+  1440x900 and 390x844, light and dark, against a local server.
 - Someone without `clients:write` sees the settings with the controls disabled.
 - Repository guidance has separate switches for reading instructions and
   offering skills. Both default to Off when the app has no guidance policy.

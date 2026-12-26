@@ -36,7 +36,7 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 	}
 	// A reader sees what the code agent would be granted, before anyone installs it.
 	lead := store[0].(map[string]any)["agents"].([]any)[3].(map[string]any)
-	if lead["name"] != platform.BuiltinCoder || lead["model"] != "offline" || len(lead["tools"].([]any)) != 13+len(platform.WebTools()) ||
+	if lead["name"] != platform.BuiltinCoder || lead["model"] != "offline" || len(lead["tools"].([]any)) != 15+len(platform.WebTools()) ||
 		len(lead["connectors"].([]any)) != 1 || lead["connectors"].([]any)[0] != "github" || len(lead["tool_servers"].([]any)) != 0 ||
 		len(lead["access"].(map[string]any)["spawn"].([]any)) != 3 {
 		t.Fatalf("the code agent's listing = %v", lead)

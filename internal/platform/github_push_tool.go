@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
+	"github.com/urmzd/humagen-sdk/orchestration/address"
 	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
@@ -25,6 +26,7 @@ import (
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/operations"
+	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
@@ -38,9 +40,10 @@ import (
 // on top of that head, on the pull request's own branch, with the GitHub
 // App's token. It pushes only:
 //
-//	who    the person whose comment started the turn (the asker stamp admitted,
-//	       githubAdmission), who can write to the repository now, and is one
-//	       of the connection's askers when it names them
+//	who    the person whose comment started the turn, or who asked for the
+//	       pull request's CI to be watched (stamp, githubAdmission), who can
+//	       write to the repository now, and is one of the connection's
+//	       askers when it names them
 //	where  the pull request's own head branch: never a default or protected
 //	       branch, and a fork's only when its author allows edits from
 //	       maintainers and the installation reaches it
@@ -49,6 +52,10 @@ import (
 //	when   the connection turns pushes on (github.push_pull_requests) and
 //	       allows the github_push_pr_branch action, and the workspace's
 //	       action policy allows the call
+//
+// A run a failing check started pushes under those rules and three more:
+// the repository's ci_fixes is fix, the change is small (ciFixAllowed), and
+// the command that proves it passes here first (ciCheck).
 //
 // Anyone else, and anything another rule refuses, gets the change as a
 // patch for the reply instead. The run stays in the connection's project
@@ -79,9 +86,18 @@ type pullSession struct {
 	api       github.PullPushAPI
 	reader    repoReader
 	ref       github.Ref
-	// asker is the GitHub login whose comment started the turn.
+	// asker is the GitHub login whose comment started the turn, or who
+	// asked for the watch.
 	asker   string
 	askerID int64
+	// watched is the commit whose CI failed, for a run a failing check
+	// started, and empty for any other. workflows and logs read and rerun
+	// that CI.
+	watched   string
+	workflows github.WorkflowAPI
+	logs      github.JobLogAPI
+	// pushes is nil when the run may push, else why it may not.
+	pushes error
 }
 
 func (s pullSession) repo() string { return s.ref.Owner + "/" + s.ref.Repo }
@@ -95,6 +111,20 @@ func pushDenied(reason string) error { return fmt.Errorf("%w: %s", operations.Er
 // pullSessionOf is the pull request session a run may push in, read now,
 // or why it may not. agent is the agent using the tool.
 func (p *Platform) pullSessionOf(tenant, runID, agent string) (pullSession, error) {
+	s, err := p.pullPlaceOf(tenant, runID, agent)
+	if err == nil {
+		err = s.pushes
+	}
+	if err != nil {
+		return pullSession{}, err
+	}
+	return s, nil
+}
+
+// pullPlaceOf is the pull request a run works on for a person who may have
+// it worked on, read now. A run that may work there may still not push
+// (pullSession.pushes).
+func (p *Platform) pullPlaceOf(tenant, runID, agent string) (pullSession, error) {
 	run, err := p.Runs.Get(tenant, runID)
 	if err != nil || run.Tenant != tenant {
 		return pullSession{}, errNoPullSession
@@ -121,19 +151,21 @@ func (p *Platform) pullSessionOf(tenant, runID, agent string) (pullSession, erro
 		return pullSession{}, pushDenied("the GitHub connection that took this run is gone")
 	}
 	c, enabled := p.currentInstallation(st.client)
-	switch {
-	case !enabled || c.Surface != clients.GitHub || c.GitHub == nil:
+	if !enabled || c.Surface != clients.GitHub || c.GitHub == nil {
 		return pullSession{}, pushDenied("the GitHub connection that took this run is off")
+	}
+	meta := wire.Meta(root.Tag())
+	asker, reason := meta[metaGitHubAdmittedBy], meta[metaGitHubAdmitted]
+	var pushes error
+	switch {
 	case !c.GitHub.PushPullRequests || !c.AllowsAction(ToolGitHubPushPR):
-		return pullSession{}, pushDenied("this GitHub connection does not push to pull request branches")
+		pushes = pushDenied("this GitHub connection does not push to pull request branches")
 	case !c.Routes(agent):
 		return pullSession{}, pushDenied("this GitHub connection does not route to @" + agent)
 	case st.pusher == nil || st.repos == nil:
 		return pullSession{}, pushDenied("this GitHub connection is not a GitHub App, so it does not push")
 	}
-	meta := wire.Meta(root.Tag())
-	asker := meta[metaGitHubAdmittedBy]
-	if meta[metaGitHubAdmitted] != admittedAsker || asker == "" {
+	if reason != admittedAsker && reason != admittedCIFix || asker == "" {
 		return pullSession{}, pushDenied("only the person whose comment started this turn may have a fix pushed, and an automation or an automatic review started it")
 	}
 	if len(c.GitHub.Askers) > 0 && !slices.ContainsFunc(c.GitHub.Askers, func(a string) bool { return strings.EqualFold(a, asker) }) {
@@ -146,7 +178,18 @@ func (p *Platform) pullSessionOf(tenant, runID, agent string) (pullSession, erro
 	}
 	owner, name, _ := strings.Cut(repo, "/")
 	askerID, _ := strconv.ParseInt(meta[metaGitHubAdmittedID], 10, 64)
-	return pullSession{askerID: askerID, run: run, root: root, client: c, api: st.pusher, reader: st.repos, ref: github.Ref{Owner: owner, Repo: name, Number: number}, asker: asker}, nil
+	out := pullSession{askerID: askerID, run: run, root: root, client: c, api: st.pusher, reader: st.repos, ref: github.Ref{Owner: owner, Repo: name, Number: number}, asker: asker, workflows: st.workflows, logs: st.jobLogs, pushes: pushes}
+	if reason == admittedCIFix {
+		at, err := address.Parse(root.Tag().Channel)
+		if err != nil || !transport.ValidSHA(at.Params["head_sha"]) {
+			return pullSession{}, errNoPullSession
+		}
+		out.watched = strings.ToLower(at.Params["head_sha"])
+		if set, read := p.repoSettingsOf(c, repo); out.pushes == nil && (!read || set.CIFixes != reposettings.CIFixesFix) {
+			out.pushes = pushDenied("this repository's settings have failing checks explained, not fixed")
+		}
+	}
+	return out, nil
 }
 
 // githubPushOffered offers the push to a turn that may push. Any other is
@@ -160,16 +203,20 @@ func (p *Platform) githubPushOffered(turn *ToolTurn) error {
 
 // pullCheckout checks the head of the pull request a run was asked on out
 // into the run's instance, when the run may push to it: at the commit the
-// run recorded, else at the head GitHub reports now. ok is false for any
-// other run, which checks nothing out.
+// run recorded, else at the head GitHub reports now. A run a failing check
+// started has the commit that failed, whether or not it may push. ok is
+// false for any other run, which checks nothing out.
 func (p *Platform) pullCheckout(ctx context.Context, run runs.Run, inst isolation.Instance, placed *int64) (runs.RepoCheckout, bool) {
-	s, err := p.pullSessionOf(run.Tenant, run.ID, run.Agent)
-	if err != nil {
+	s, err := p.pullPlaceOf(run.Tenant, run.ID, run.Agent)
+	if err != nil || s.pushes != nil && s.watched == "" {
 		return runs.RepoCheckout{}, false
 	}
 	want := SessionRepo{Repo: s.repo(), Ref: pullRef(s.ref.Number)}
 	if c, ok := pulledHead(run, want); ok {
 		return p.placeRepo(ctx, run.Tenant, want, c.Commit, inst, placed, s.reader, ""), true
+	}
+	if s.watched != "" {
+		return p.placeRepo(ctx, run.Tenant, want, s.watched, inst, placed, s.reader, ""), true
 	}
 	head, err := s.api.PullHead(ctx, s.ref)
 	if err != nil {
@@ -196,6 +243,7 @@ func (p *Platform) githubPushTool(req runtime.Request, action func(event.Action)
 	})
 	params.Properties["paths"] = sdktypes.PropertyDef{Type: sdktypes.SchemaArray, Description: "Repository paths you changed or added, each read from dir. At most 20 files in all", Items: &sdktypes.PropertyDef{Type: sdktypes.SchemaString}}
 	params.Properties["deleted"] = sdktypes.PropertyDef{Type: sdktypes.SchemaArray, Description: "Repository paths to delete", Items: &sdktypes.PropertyDef{Type: sdktypes.SchemaString}}
+	params.Properties["check"] = sdktypes.PropertyDef{Type: sdktypes.SchemaString, Description: "For a run a failing check started, and required there: the shell command that proves the fix, run from the working directory before the push. A command that fails refuses the push"}
 	return &sdktypes.ToolFunc{Def: sdktypes.ToolDef{
 		Name: ToolGitHubPushPR,
 		Description: "Push your tested change to the branch of the GitHub pull request this conversation was asked on, as one commit on top of its head under " +
@@ -211,15 +259,38 @@ func (p *Platform) githubPushTool(req runtime.Request, action func(event.Action)
 		if !ok || head.Status != runs.RepoCheckedOut {
 			return "", pushDenied("the pull request's head is not checked out in this run's sandbox, so there is nothing to push on top of. Give the person the change as a unified diff in your reply")
 		}
-		changes, patch, err := p.pullChanges(ctx, req, s, args)
+		change, err := p.pullChanges(ctx, req, s, args)
 		if err != nil {
 			return "", err
 		}
+		changes, patch := change.changes, change.patch
 		if s.askerID <= 0 {
 			return "", fmt.Errorf("%w: the run has no verified GitHub user ID for the asker.\n\n%s", operations.ErrDenied, p.patchForReply(ctx, req, patch))
 		}
 		info, _ := sdktypes.ToolCallInfoFromContext(ctx)
-		push := github.PullPush{Asker: s.asker, AskerID: s.askerID, Expected: head.Commit, Changes: changes, Body: p.pushBody(s), Operation: req.RunID + "/" + info.ID}
+		check := strings.TrimSpace(arg(args, "check"))
+		// One change on one head is one fix, however often it is tried.
+		fix := ciFixKey(req.RunID, head.Commit, patch)
+		push := github.PullPush{Asker: s.asker, AskerID: s.askerID, Expected: head.Commit, Changes: changes, Body: p.pushBody(s, check), Operation: req.RunID + "/" + info.ID}
+		if s.watched != "" {
+			err := ciFixAllowed(change)
+			if err == nil {
+				err = p.ciCheck(ctx, req, check)
+			}
+			if err == nil {
+				// What was checked is what is pushed.
+				var after pullChange
+				if after, err = p.pullChanges(ctx, req, s, args); err == nil && after.patch != patch {
+					err = pushDenied("its check changed the files it checks. Read them, then push again")
+				}
+			}
+			if err == nil {
+				err = p.claimCIFix(req.Tenant, s.client.ID, s.ref, fix)
+			}
+			if err != nil {
+				return "", fmt.Errorf("not pushed: %w\n\n%s", err, p.patchForReply(ctx, req, patch))
+			}
+		}
 
 		project, person := p.operationPlace(req)
 		actor := person
@@ -240,6 +311,9 @@ func (p *Platform) githubPushTool(req runtime.Request, action func(event.Action)
 		if err != nil {
 			if errors.Is(err, github.ErrPushUnconfirmed) {
 				return "", fmt.Errorf("%w. Check the pull request's commit history before retrying or applying a patch", err)
+			}
+			if s.watched != "" {
+				p.releaseCIFix(req.Tenant, s.client.ID, s.ref, fix)
 			}
 			reason := "GitHub did not take the commit (" + err.Error() + ")"
 			var refused *github.PushRefusal
@@ -263,11 +337,22 @@ func (p *Platform) githubPushTool(req runtime.Request, action func(event.Action)
 // short is a commit's first 12 characters.
 func short(sha string) string { return sha[:min(len(sha), 12)] }
 
+// maxPushCheck is the most of a check's command a commit names.
+const maxPushCheck = 300
+
 // pushBody is the commit message's body: who asked, on which pull
-// request, and the session it was made in, when GitHub posts may link to
-// the console.
-func (p *Platform) pushBody(s pullSession) string {
+// request, the check that passed first when a failing check started the
+// run, and the session it was made in, when GitHub posts may link to the
+// console.
+func (p *Platform) pushBody(s pullSession, check string) string {
 	body := fmt.Sprintf("Asked by @%s on %s#%d.", s.asker, s.repo(), s.ref.Number)
+	if s.watched != "" {
+		line, more := clipRead(strings.Join(strings.Fields(check), " "), maxPushCheck)
+		if more {
+			line += "…"
+		}
+		body = fmt.Sprintf("Fixes failing CI on %s#%d, which @%s asked Humagen to watch.\nChecked with: %s", s.repo(), s.ref.Number, s.asker, line)
+	}
 	if link := p.runSessionLink(s.root.Tenant, s.root.Tenant, s.root.ID); link != "" {
 		body += "\nSession: " + link
 	}
@@ -310,10 +395,17 @@ func savePushPatch(ctx context.Context, area fileArea, patch string) string {
 	return "Publish each saved patch part with publish_artifact. Give the links in this order and ask the person to concatenate the files in order before applying: " + strings.Join(paths, ", ")
 }
 
+// pullChange is a change to a pull request's head: what GitHub is sent, the
+// same change as a unified diff, and how many lines it adds and removes.
+type pullChange struct {
+	changes github.ChangeRequest
+	patch   string
+	lines   int
+}
+
 // pullChanges reads the files a push names from the run's working
-// directory and the head they go on top of from its checkout: the change
-// GitHub is sent, and the same change as a unified diff.
-func (p *Platform) pullChanges(ctx context.Context, req runtime.Request, s pullSession, args map[string]any) (github.ChangeRequest, string, error) {
+// directory and the head they go on top of from its checkout.
+func (p *Platform) pullChanges(ctx context.Context, req runtime.Request, s pullSession, args map[string]any) (pullChange, error) {
 	message := strings.TrimSpace(arg(args, "message"))
 	dir := strings.TrimSpace(arg(args, "dir"))
 	if dir == "" {
@@ -321,64 +413,89 @@ func (p *Platform) pullChanges(ctx context.Context, req runtime.Request, s pullS
 	}
 	paths, err := pushPaths(args["paths"], "paths")
 	if err != nil {
-		return github.ChangeRequest{}, "", err
+		return pullChange{}, err
 	}
 	deleted, err := pushPaths(args["deleted"], "deleted")
 	if err != nil {
-		return github.ChangeRequest{}, "", err
+		return pullChange{}, err
 	}
 	if len(paths)+len(deleted) == 0 {
-		return github.ChangeRequest{}, "", fmt.Errorf("%w: name the repository paths you changed (paths) or delete (deleted)", ErrSandbox)
+		return pullChange{}, fmt.Errorf("%w: name the repository paths you changed (paths) or delete (deleted)", ErrSandbox)
 	}
 	inst, area, err := p.pushArea(ctx, req)
 	if err != nil {
-		return github.ChangeRequest{}, "", err
+		return pullChange{}, err
 	}
 	defer func() { _ = area.close() }()
 
 	checkout := path.Join(RepoCheckoutDir, s.ref.Owner, s.ref.Repo)
 	changes := github.ChangeRequest{Message: message}
 	var patch strings.Builder
+	lines := 0
 	for _, name := range paths {
 		if slices.Contains(deleted, name) {
-			return github.ChangeRequest{}, "", fmt.Errorf("%w: %q is both changed and deleted", ErrSandbox, name)
+			return pullChange{}, fmt.Errorf("%w: %q is both changed and deleted", ErrSandbox, name)
 		}
 		clean, err := cleanPath(path.Join(dir, name))
 		if err != nil {
-			return github.ChangeRequest{}, "", err
+			return pullChange{}, err
 		}
 		after, err := area.read(ctx, clean)
 		if err != nil {
-			return github.ChangeRequest{}, "", err
+			return pullChange{}, err
 		}
 		before, found, err := readCheckout(ctx, inst.Project(), path.Join(checkout, name))
 		if err != nil {
-			return github.ChangeRequest{}, "", err
+			return pullChange{}, err
 		}
 		if found && string(before) == string(after) {
 			continue
 		}
 		changes.Files = append(changes.Files, github.FileEdit{Path: name, Content: string(after)})
 		patch.WriteString(filePatch(name, string(before), string(after), !found, false))
+		lines += changedLines(string(before), string(after))
 	}
 	for _, name := range deleted {
 		before, found, err := readCheckout(ctx, inst.Project(), path.Join(checkout, name))
 		if err != nil {
-			return github.ChangeRequest{}, "", err
+			return pullChange{}, err
 		}
 		if !found {
-			return github.ChangeRequest{}, "", fmt.Errorf("%w: %q is not in the checked-out head, so it cannot be deleted", ErrSandbox, name)
+			return pullChange{}, fmt.Errorf("%w: %q is not in the checked-out head, so it cannot be deleted", ErrSandbox, name)
 		}
 		changes.Files = append(changes.Files, github.FileEdit{Path: name, Delete: true})
 		patch.WriteString(filePatch(name, string(before), "", false, true))
+		lines += changedLines(string(before), "")
 	}
 	if len(changes.Files) == 0 {
-		return github.ChangeRequest{}, "", fmt.Errorf("%w: the files named are the same as the checked-out head, so there is nothing to push", ErrSandbox)
+		return pullChange{}, fmt.Errorf("%w: the files named are the same as the checked-out head, so there is nothing to push", ErrSandbox)
 	}
 	if err := transport.ValidateChanges(changes); err != nil {
-		return github.ChangeRequest{}, "", err
+		return pullChange{}, err
 	}
-	return changes, patch.String(), nil
+	return pullChange{changes: changes, patch: patch.String(), lines: lines}, nil
+}
+
+// changedLines is how many lines after adds and removes, whatever their
+// place. The patch shows one hunk from the first change to the last, so its
+// own lines would count what did not change between them.
+func changedLines(before, after string) int {
+	left := map[string]int{}
+	for _, l := range patchLines(before) {
+		left[l]++
+	}
+	added := 0
+	for _, l := range patchLines(after) {
+		if left[l] > 0 {
+			left[l]--
+		} else {
+			added++
+		}
+	}
+	for _, n := range left {
+		added += n
+	}
+	return added
 }
 
 // pushArea opens the current isolated working directory. Closing it
