@@ -86,7 +86,7 @@ func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	cfg.GitHubAPI = func(string) github.API { return app }
 	cfg.Sandbox = isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}, Name: "test"}
 	cfg.Log = slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}}}, cfg)
+	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}, platform.BuiltinCoder: {say("Done.")}}}, cfg)
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "site"}); err != nil {
 		t.Fatal(err)
 	}

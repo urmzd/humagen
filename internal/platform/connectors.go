@@ -117,6 +117,11 @@ type seat struct {
 	// pusher reads a pull request's head and pushes a fix to it
 	// (github_push_tool.go). Nil for a client that is no GitHub App.
 	pusher github.PullPushAPI
+	// workflows reads and reruns GitHub Actions runs, and jobLogs reads why
+	// a job failed, for a watched pull request (ci_tools.go). Nil for a
+	// surface without.
+	workflows github.WorkflowAPI
+	jobLogs   github.JobLogAPI
 	// guidance is the same GitHub client as the connector, for opted-in repository reads.
 	guidance repoguidance.GitHubAPI
 	// guard holds the client's writes to its surface to the egress policy
@@ -368,7 +373,7 @@ func (s *surface) stamp(ctx context.Context, st *seat, tag event.Envelope, admit
 	// An explicit repository automation already has an operator-selected
 	// identity. Conversational requests use the workspace coordinator.
 	entry := ""
-	if admit.kind != admittedAutomation && admit.kind != admittedAutoReview {
+	if admit.kind != admittedAutomation && admit.kind != admittedAutoReview && admit.kind != admittedCIFix {
 		entry = s.p.entryFor(ctx, c.Tenant, project, c.Routes)
 	}
 	// A request that holds the trigger and names no agent asks the default
@@ -499,7 +504,13 @@ func (p *Platform) mayRaise(c clients.Client, person, project string, bound bool
 // the client's work, and starts only where that person could file it. What
 // the repository's own automations and automatic reviews start there is
 // nobody's asking; whoever linked the repository chose where it goes.
+//
+// Work on a failing check is filed only where the person who asked for the
+// watch could file it, under either sign-in.
 func (p *Platform) mayRaiseFor(c clients.Client, person string, admit githubAdmission, project string, bound bool) error {
+	if person == "" && bound && admit.kind == admittedCIFix {
+		return p.mayRaise(c, p.watcherSubject(c, admit.by, admit.userID), project, bound)
+	}
 	if person == "" && bound && p.cfg.RequirePrimaryPerson && c.Surface == clients.GitHub {
 		switch admit.kind {
 		case admittedAutomation, admittedAutoReview:
@@ -851,6 +862,12 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 			if repo, number, head, ok := current.PullPushed(kind, body); ok {
 				s.dismissApprovalsBefore(st, repo, number, head)
 			}
+			// Who pushed or closed is not who asks, so a watched pull request
+			// hears of it before the asker check.
+			if err := s.p.watchedPull(current, kind, body); err != nil {
+				ciUnavailable(w)
+				return
+			}
 			// Only people who may ask are acted on (GitHubAskerResolved: write
 			// access, a linked account or the people map). A comment, a
 			// review or a pull request from anyone else starts nothing at
@@ -885,7 +902,18 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 						return
 					}
 				}
+				// A watched pull request's failure is worked on once, so no
+				// rule comments on it as well.
+				watched, begun, err := s.startCIFix(r.Context(), st, current, repoSet, repoRead, kind, body)
+				started += begun
+				if err != nil {
+					ciUnavailable(w)
+					return
+				}
 				for _, rule := range current.MatchAutomations(kind, body) {
+					if watched && kind == "workflow_run" {
+						continue
+					}
 					eventID := delivery
 					admission := githubAdmission{kind: admittedAutomation, by: rule.Name, repo: rule.Repository}
 					if kind == "workflow_run" {
@@ -916,6 +944,14 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 						http.Error(w, "automatic review could not resume", http.StatusServiceUnavailable)
 						return
 					}
+				}
+				if handled, err := s.pullCommand(r.Context(), st, current, repoSet, repoRead, kind, body, asker, clients.GitHubAskerID(kind, body)); err != nil {
+					ciUnavailable(w)
+					return
+				} else if handled {
+					s.logDelivery(r, body, current, http.StatusOK, 1)
+					w.WriteHeader(http.StatusOK)
+					return
 				}
 				// A reviewer from the store that the workspace has not
 				// installed reviews nothing; the delivery is still taken.

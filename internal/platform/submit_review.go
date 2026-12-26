@@ -126,6 +126,20 @@ func (p *Platform) withReviewReads(req runtime.Request) runtime.Request {
 	return req
 }
 
+// withCITools takes the tools for a failing check from every run but one a
+// failing check started, so no other agent is told of tools it never has.
+func (p *Platform) withCITools(req runtime.Request) runtime.Request {
+	ci := func(name string) bool { return name == ToolGitHubCILog || name == ToolGitHubRerunCI }
+	if !slices.ContainsFunc(req.Definition.Spec.Tools, ci) {
+		return req
+	}
+	if _, err := p.ciSessionOf(req.Tenant, req.RunID, req.Agent()); err == nil {
+		return req
+	}
+	req.Definition.Spec.Tools = slices.DeleteFunc(slices.Clone(req.Definition.Spec.Tools), ci)
+	return req
+}
+
 // rootIsReview reports whether the run at the root of req's calls is a
 // review, or cannot be read.
 func (p *Platform) rootIsReview(req runtime.Request) bool {

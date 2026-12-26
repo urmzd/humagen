@@ -39,7 +39,9 @@ type githubRepoBody struct {
 	RepoContext json.RawMessage `json:"repo_context"`
 	// Approve left out keeps what was set; "" removes it.
 	Approve *string `json:"approve"`
-	Version int64   `json:"version"`
+	// CIFixes left out is off.
+	CIFixes string `json:"ci_fixes"`
+	Version int64  `json:"version"`
 }
 
 func repoPath(r *http.Request) string { return r.PathValue("owner") + "/" + r.PathValue("repo") }
@@ -118,7 +120,7 @@ func (s *Server) putGitHubRepository(w http.ResponseWriter, r *http.Request, who
 	if !decode(w, r, &body) {
 		return
 	}
-	in := reposettings.Settings{AutoReview: body.AutoReview, Agent: body.Agent, Instructions: body.Instructions, Reads: body.Reads, CrossSurfaceReads: body.CrossSurfaceReads}
+	in := reposettings.Settings{AutoReview: body.AutoReview, Agent: body.Agent, Instructions: body.Instructions, Reads: body.Reads, CrossSurfaceReads: body.CrossSurfaceReads, CIFixes: body.CIFixes}
 	if body.RepoContext != nil {
 		dec := json.NewDecoder(bytes.NewReader(body.RepoContext))
 		dec.DisallowUnknownFields()

@@ -91,10 +91,10 @@ func githubTitle(tag event.Envelope, sf threads.Surface) string {
 // A thread named in the tag is never believed: the platform names it here.
 func (p *Platform) fileInGitHubSession(ctx context.Context, tag event.Envelope, project, client string) event.Envelope {
 	wire.DeleteMeta(&tag, runs.MetaThread)
-	// Live automatic reviews have a tenant source and a specific PR channel.
+	// Runs the host starts have a tenant source and a specific PR channel.
 	// Resolve only their filing address. Keep the original event and past runs intact.
 	filing := tag
-	if wire.Meta(tag)[metaGitHubAdmitted] == admittedAutoReview {
+	if hostStarted(tag) {
 		filing.Source = tag.Channel
 	}
 	place, sf, ok := githubPlace(filing, client)
@@ -327,7 +327,7 @@ func (p *Platform) openGitHubSession(ctx context.Context, tag event.Envelope, pr
 		ID: rec.ID, Project: project, Channel: ch.Name, Title: githubTitle(tag, sf), Visibility: threads.Private,
 		CreatedBy: person, Default: agent, Agents: []string{agent}, Surface: &sf,
 		Session: &threads.SessionIdentity{Agent: agent, Parent: rec.Key.Parent, Label: rec.Key.Label,
-			Automated: wire.Meta(tag)[metaGitHubAdmitted] == admittedAutoReview || wire.Meta(tag)[metaGitHubAdmitted] == admittedAutomation},
+			Automated: hostStarted(tag) || wire.Meta(tag)[metaGitHubAdmitted] == admittedAutomation},
 	}
 	created, err := p.Threads.Rehome(tag.Tenant, th, p.now())
 	if !errors.Is(err, threads.ErrExists) {

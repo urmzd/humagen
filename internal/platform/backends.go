@@ -407,6 +407,8 @@ func (p *Platform) openStores(cfg Config) error {
 		reviews = state.NewMemory()
 	}
 	p.pullReviews = state.NewTable[PullReview](reviews, "pull_reviews")
+	// So is a watch: without one kept, a cap on fixes would never be met.
+	p.pullWatches = state.NewTable[PullWatch](reviews, "pull_watches")
 	// Who was told how to link is kept with the reviews' count, in memory
 	// without a store, so a note is still sent once.
 	p.linkPrompts = state.NewTable[linkPrompt](reviews, "link_prompts")
