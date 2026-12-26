@@ -1,10 +1,8 @@
 ---
 import type { ImageMetadata } from "astro";
-import builderDark from "../assets/demo/builder-dark.png";
-import builderLight from "../assets/demo/builder-light.png";
 import Icon from "../components/Icon.astro";
 import Screen from "../components/Screen.astro";
-import { demo, docs, hero, journey, ownership, pages, site, team, together } from "../content/site";
+import { demo, features, hero, journey, pages, problem, site, start } from "../content/site";
 import Base from "../layouts/Base.astro";
 import { markIntro, outlineButton, primaryButton } from "../lib/console";
 import { ogImage } from "../lib/og";
@@ -18,17 +16,15 @@ const jsonLd = {
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Linux, macOS",
   license: "https://www.apache.org/licenses/LICENSE-2.0",
+  isAccessibleForFree: true,
   image: (await ogImage("home")).url,
   sameAs: site.repo,
 };
 
-const captures = import.meta.glob<ImageMetadata>(
-  "../assets/demo/{setup,result,together,signin}-*.png",
-  {
-    import: "default",
-    eager: true,
-  },
-);
+const captures = import.meta.glob<ImageMetadata>("../assets/demo/{setup,result,together}-*.png", {
+  import: "default",
+  eager: true,
+});
 const frame = (chapter: string, theme: string, size: string) => {
   const image = captures[`../assets/demo/${chapter}-${theme}-${size}.png`];
   if (!image) throw new Error(`Missing ${chapter} capture (${theme}, ${size})`);
@@ -46,94 +42,69 @@ const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(c
 <Base page={pages.home} jsonLd={jsonLd}>
   <div class="landing">
     <section id="overview" class="landing-intro" aria-labelledby="hero-title">
-      <div class="landing-copy">
-        <div class="landing-mark" aria-hidden="true" set:html={markIntro()} />
-        <h1 id="hero-title" class="humagen-display">{hero.title}</h1>
-        <p>{hero.lede}</p>
-        <a class={primaryButton} href="/demo/shift-lead.mp4" id="explore">
-          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M3 1 13 7 3 13Z"/></svg>
-          Explore the demo <span>0:33</span>
-        </a>
-      </div>
-      <a id="request" class="demo-preview" href="/demo/shift-lead.mp4" aria-label="Watch the Shift Lead demo">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset={builderDark.src} />
-          <img src={builderLight.src} width={builderLight.width} height={builderLight.height}
-            fetchpriority="high" alt={hero.alt} />
-        </picture>
-      </a>
-      <noscript><p>{demo.setup}</p></noscript>
+      <div class="landing-mark" aria-hidden="true" set:html={markIntro()} />
+      <h1 id="hero-title" class="humagen-display">{hero.title}</h1>
+      <p class="landing-lede">{hero.lede}</p>
+      <a class={primaryButton} href="#start" id="start-free">{hero.action}</a>
+      <p class="landing-note">{hero.note}</p>
+      <figure class="film">
+        <div class="film-frame">
+          <video controls playsinline muted preload="none" width="1640" height="1440"
+            poster="/demo/shift-lead.png" src="/demo/shift-lead.mp4" aria-label={demo.title}
+            aria-describedby="film-note"></video>
+          <button class="film-play" type="button" hidden>
+            <Icon name="play" size={20} /> Watch the Demo <span>{demo.length}</span>
+          </button>
+        </div>
+        <figcaption id="film-note">{demo.setup} <a class="site-link" href="/demo/shift-lead.gif">GIF</a></figcaption>
+      </figure>
+    </section>
+    <section id="why" aria-labelledby="why-title">
+      <h2 id="why-title">{problem.heading}</h2>
+      <p>{problem.body}</p>
     </section>
     <section id="steps" aria-labelledby="steps-title">
       <h2 id="steps-title">{journey.heading}</h2>
-      <div class="examples">
+      <ol>
         {chapters.map(({ id, title, body, takes, alt }) => (
-          <article id={id}>
-            <h3>{title}</h3>
-            <p id={`${id}-description`}>{body}</p>
+          <li id={id}>
+            <div>
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </div>
             <a class="tour-zoom" href={takes.light.wide.src} aria-label={`Enlarge screenshot: ${title}`} data-title={title}>
               <Screen {...takes} alt={alt} />
               <span class="tour-expand" aria-hidden="true"><Icon name="maximize" /></span>
             </a>
-          </article>
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
-    <section id="together" class="pair" aria-labelledby="together-title">
-      <div>
-        <h2 id="together-title">{together.heading}</h2>
-        <ul>
-          {together.points.map(({ title, body }) => (
-            <li>
-              <h3>{title}</h3>
-              <p>{body}</p>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <Screen {...takes("together")} alt={together.alt} />
-    </section>
-    <section id="team" class="pair" aria-labelledby="team-title">
-      <div>
-        <h2 id="team-title">{team.heading}</h2>
-        <ul>
-          {team.points.map(({ title, body }) => (
-            <li>
-              <h3>{title}</h3>
-              <p>{body}</p>
-            </li>
-          ))}
-        </ul>
-        <a class="site-link" href={team.link.href}>{team.link.label}</a>
-      </div>
-      <Screen {...takes("signin")} alt={team.alt} />
-    </section>
-    <section id="workspace" aria-labelledby="workspace-title">
-      <h2 id="workspace-title">{ownership.heading}</h2>
-      <div class="workspace-guide">
-        {ownership.choices.map(({ icon, title, body }) => (
-          <article>
+    <section id="features" aria-labelledby="features-title">
+      <h2 id="features-title">{features.heading}</h2>
+      <ul>
+        {features.items.map(({ icon, title, body }) => (
+          <li>
             <Icon name={icon} size={24} />
             <h3>{title}</h3>
             <p>{body}</p>
-          </article>
+          </li>
         ))}
+      </ul>
+    </section>
+    <section id="start" aria-labelledby="start-title">
+      <h2 id="start-title">{start.heading}</h2>
+      <p>{start.body}</p>
+      <div class="commands">
+        <pre tabindex="0" aria-label="Install and start commands"><code>{start.commands.join("\n")}</code></pre>
+        <button type="button" aria-label="Copy commands" hidden><Icon name="copy" size={18} /></button>
+        <span class="sr-only" role="status"></span>
       </div>
-      <p class="workspace-vision">{ownership.vision}</p>
-      <a class={outlineButton} href={docs.href}>Set Up Your Workspace</a>
+      <p class="landing-note">{start.systems}</p>
+      <a class={outlineButton} href={start.link.href}>{start.link.label}</a>
     </section>
   </div>
-  <dialog class="tour-viewer demo-player" aria-labelledby="demo-title">
-    <form method="dialog">
-      <h2 id="demo-title">{demo.title}</h2>
-      <button aria-label="Close demo" autofocus>×</button>
-    </form>
-    <video controls playsinline preload="none" width="1640" height="1440"
-      poster="/demo/shift-lead.png" src="/demo/shift-lead.mp4" aria-label={demo.title}
-      aria-describedby="film-note setup-description result-description"></video>
-    <p id="film-note">{demo.setup} <a class="site-link" href="/demo/shift-lead.gif">GIF</a></p>
-  </dialog>
-  <dialog class="tour-viewer screenshot-viewer" aria-labelledby="viewer-heading">
+  <dialog class="tour-viewer" aria-labelledby="viewer-heading">
     <form method="dialog">
       <h2 id="viewer-heading"></h2>
       <button aria-label="Close screenshot" autofocus>×</button>
@@ -141,27 +112,39 @@ const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(c
     <div class="tour-image"></div>
   </dialog>
   <script>
-    const player = document.querySelector<HTMLDialogElement>(".demo-player");
-    const film = player?.querySelector("video");
-    if (player?.showModal && film) {
-      for (const link of document.querySelectorAll<HTMLAnchorElement>(".landing-intro a")) {
-        link.setAttribute("aria-haspopup", "dialog");
-        link.addEventListener("click", (event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          player.showModal();
-          film.play().catch(() => film.focus());
-        });
-      }
-      player.addEventListener("close", () => {
-        film.pause();
-        film.currentTime = 0;
-      });
-      player.addEventListener("click", (event) => {
-        if (event.target === player) player.close();
+    // Without this script the film keeps its own controls and the commands stay selectable text.
+    const film = document.querySelector<HTMLVideoElement>(".film video");
+    const play = document.querySelector<HTMLButtonElement>(".film-play");
+    if (film && play) {
+      film.controls = false;
+      play.hidden = false;
+      play.addEventListener("click", () => {
+        play.hidden = true;
+        film.controls = true;
+        film.focus();
+        film.play().catch(() => {});
       });
     }
-    const viewer = document.querySelector<HTMLDialogElement>(".screenshot-viewer");
+    const box = document.querySelector(".commands");
+    const copy = box?.querySelector("button");
+    if (box && copy && navigator.clipboard) {
+      copy.hidden = false;
+      copy.addEventListener("click", async () => {
+        const said = box.querySelector("[role=status]")!;
+        try {
+          await navigator.clipboard.writeText(box.querySelector("code")!.textContent ?? "");
+          said.textContent = "Copied";
+        } catch {
+          said.textContent = "Could not copy. Select the text instead.";
+        }
+        said.classList.remove("sr-only");
+        setTimeout(() => {
+          said.textContent = "";
+          said.classList.add("sr-only");
+        }, 2500);
+      });
+    }
+    const viewer = document.querySelector<HTMLDialogElement>(".tour-viewer");
     if (viewer?.showModal) {
       const panel = viewer.querySelector(".tour-image")!;
       const heading = viewer.querySelector("#viewer-heading")!;

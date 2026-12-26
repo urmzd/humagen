@@ -5,14 +5,14 @@ import {
   deployment,
   doc,
   docs,
+  features,
   help,
   hero,
   journey,
-  ownership,
   pages,
+  problem,
   site,
-  team,
-  together,
+  start,
 } from "../content/site.ts";
 import { terms, termsDate } from "../content/terms.ts";
 
@@ -20,7 +20,7 @@ const url = (path: string) => new URL(path, site.url).href;
 
 export function llmsTxt(): string {
   const out: string[] = [];
-  out.push(`# ${site.name}`, "", `> ${site.summary}`, "", hero.lede, "", hero.status, "");
+  out.push(`# ${site.name}`, "", `> ${site.summary}`, "", hero.lede, "", hero.note, "");
 
   out.push("## Pages", "");
   out.push(`- [${pages.home.title}](${url(pages.home.path)}): ${pages.home.description}`);
@@ -37,27 +37,16 @@ export function llmsTxt(): string {
   out.push(`- [Documentation](${docs.href}): guides, architecture and reference`);
   out.push(`- [${help.label}](${help.href}): questions and bug reports`, "");
 
+  out.push(`## ${problem.heading}`, "", problem.body, "");
+
   out.push(`## ${journey.heading}`, "", demo.title, demo.setup, "");
-  for (const chapter of journey.chapters) {
-    out.push(`### ${chapter.title}`, chapter.body, "");
-  }
+  for (const { title, body } of journey.chapters) out.push(`### ${title}`, body, "");
 
-  out.push(`## ${together.heading}`, "");
-  for (const { title, body } of together.points) out.push(`### ${title}`, body, "");
+  out.push(`## ${features.heading}`, "");
+  for (const { title, body } of features.items) out.push(`### ${title}`, body, "");
 
-  out.push(`## ${team.heading}`, "");
-  for (const { title, body } of team.points) out.push(`### ${title}`, body, "");
-  out.push(`[${team.link.label}](${team.link.href})`, "");
-
-  out.push(
-    `## ${ownership.heading}`,
-    "",
-    ...ownership.choices.flatMap(({ title, body }) => [`### ${title}`, body, ""]),
-    "",
-    "### Our vision",
-    ownership.vision,
-    "",
-  );
+  out.push(`## ${start.heading}`, "", start.body, "", "```sh", ...start.commands, "```", "");
+  out.push(start.systems, "", `[${start.link.label}](${start.link.href})`, "");
   out.push(`## ${terms.heading}`, "", `${terms.changed} ${termsDate()}.`, "");
   out.push(...terms.intro.flatMap((p) => [p, ""]));
   for (const t of terms.sections) {

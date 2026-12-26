@@ -158,7 +158,7 @@ function layout(card: Card): ReactNode {
         },
       },
       h("span", {}, new URL(site.url).host),
-      h("span", {}, hero.status.replace(/\.$/, "")),
+      h("span", {}, hero.note),
     ),
   );
 }

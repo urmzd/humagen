@@ -2,7 +2,10 @@
 // icons (lucide geometry, 24px grid, 2px stroke), the Humagen mark, agent
 // initials and button classes. Nothing here ships JavaScript to the page.
 import {
+  BellIcon,
   BotIcon,
+  CodeIcon,
+  CopyIcon,
   DatabaseIcon,
   ExternalLinkIcon,
   EyeIcon,
@@ -11,6 +14,7 @@ import {
   LayersIcon,
   MaximizeIcon,
   MessageIcon,
+  PlayIcon,
   ScrollTextIcon,
   ServerIcon,
   ShieldIcon,
@@ -26,7 +30,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const icons = {
+  bell: BellIcon,
   bot: BotIcon,
+  code: CodeIcon,
+  copy: CopyIcon,
   database: DatabaseIcon,
   external: ExternalLinkIcon,
   eye: EyeIcon,
@@ -35,6 +42,7 @@ const icons = {
   layers: LayersIcon,
   maximize: MaximizeIcon,
   message: MessageIcon,
+  play: PlayIcon,
   scroll: ScrollTextIcon,
   server: ServerIcon,
   shield: ShieldIcon,

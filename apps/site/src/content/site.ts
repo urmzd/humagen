@@ -13,7 +13,7 @@ export const site = {
   releases: "https://github.com/urmzd/humagen/releases",
   tagline: "Build AI agents on your terms.",
   summary:
-    "Build agents around your team’s work with Humagen. Control their instructions, tools, permissions and models in one open-source workspace.",
+    "Humagen is a free, open source workspace where your team and its AI agents work in one session. Run it on your own machine or server.",
 };
 
 /** A link into the repository's docs on GitHub. */
@@ -31,7 +31,7 @@ export const pages = {
     description: site.summary,
     card: {
       title: site.tagline,
-      line: "Choose the tools, the data and where your models run.",
+      line: "Free and open source. Your team and its agents in one session.",
     },
   },
   terms: {
@@ -56,97 +56,95 @@ export const help = { label: "Ask on GitHub", href: `${site.repo}/issues` };
 
 export const hero = {
   title: site.tagline,
-  lede: "Give each agent a job. You choose how agents work together, what data they can use and where their models run.",
-  status: "Open source under Apache 2.0.",
-  alt: "Humagen’s New Agent screen with a blank agent and templates for research, writing and project coordination.",
-};
-
-/** docs/guides/computers.md, docs/guides/slack.md and docs/guides/push-notifications.md. */
-export const together = {
-  heading: "Work on it together",
-  points: [
-    {
-      title: "Share one session",
-      body: "Everyone sees the same answers. Tag an agent to ask it, or a person to hand something over.",
-    },
-    {
-      title: "Start in Slack or GitHub",
-      body: "Add Humagen to a channel or a repository. Each gets a project that keeps its conversations.",
-    },
-    {
-      title: "Answer from your phone",
-      body: "Turn on notifications to hear when work needs you. Reply or approve in the same session.",
-    },
-  ],
-  alt: "A shared session: Shift Lead marks the noon freezer check as unassigned, Leo takes it and Mia thanks him.",
-};
-
-/** docs/architecture/security.md, from "Configure sign-in" to "Take access away", and docs/reference/authorization.md#invites. */
-export const team = {
-  heading: "Bring in your team",
-  points: [
-    {
-      title: "Use the accounts you have",
-      body: "Sign in with Okta or another OpenID Connect provider. Add Google, GitHub, Slack or a one-time code by email.",
-    },
-    {
-      title: "Name who may come in",
-      body: "List your email domains, GitHub organizations and Slack workspaces. Nobody else gets in through them.",
-    },
-    {
-      title: "Give access, and take it back",
-      body: "Invite someone by email and choose their role. Disable them, and every way they sign in ends at once.",
-    },
-  ],
-  link: {
-    label: "How sign-in works",
-    href: doc("docs/architecture/security.md#other-ways-to-sign-in"),
-  },
-  alt: "Humagen’s sign-in screen: Continue with Okta, Google, GitHub, Slack or Email.",
-};
-
-export const ownership = {
-  heading: "Your workspace, your rules",
-  choices: [
-    {
-      icon: "shield",
-      title: "Set permissions",
-      body: "Choose which tools each agent can use, where it may work and when it must ask for approval.",
-    },
-    {
-      icon: "server",
-      title: "Choose where AI runs",
-      body: "Add a hosted model, or a compatible server of your own, in the console. Connected tools can still send data elsewhere.",
-    },
-    {
-      icon: "layers",
-      title: "Change the workflow",
-      body: "Review a run, then adjust the instructions or edit the open source code before the next one.",
-    },
-  ] as const,
-  vision: "Our goal is a workspace that learns from each run. Today, you decide what to change.",
+  lede: "Humagen is a free, open source workspace where your team and its AI agents work in one session.",
+  action: "Start Free",
+  note: "No account. No card. Bring any model.",
 };
 
 export const demo = {
   title: "Build a shift handoff agent",
+  length: "0:33",
   setup:
     "Qwen3 8B streamed the reply on a Mac, through Ollama and a custom adapter. We joined three clips and shortened pauses. The people and notes are fictional.",
 };
 
+export const problem = {
+  heading: "An AI chat belongs to one person. The work belongs to a team.",
+  body: "In a private chat, the next shift never sees what was found. Humagen keeps the agent, its answer and the people in the same session.",
+};
+
 export const journey = {
-  heading: "How Shift Lead catches a missed task",
+  heading: "How a team catches a missed task",
   chapters: [
     {
       id: "setup",
       title: "Set the rule once",
-      body: "Tell Shift Lead to list each task with its owner and deadline. If nobody has claimed it, mark it “Unassigned.”",
+      body: "Tell your agent, Shift Lead, to list each task with its owner and deadline. If nobody has claimed it, mark it “Unassigned.”",
       alt: "Shift Lead’s saved instructions in revision 2, including the rule for unassigned work.",
     },
     {
       id: "result",
-      title: "Spot the gap at handoff",
-      body: "The team pastes its notes. Shift Lead flags the noon freezer check as unassigned. A person still decides who takes it.",
+      title: "Spot the gap",
+      body: "Mia pastes the morning notes. Shift Lead flags the noon freezer check as unassigned.",
       alt: "Shift Lead lists Leo and Mia’s tasks and marks the noon freezer check as unassigned.",
     },
+    {
+      id: "together",
+      title: "Close it together",
+      body: "Leo sees the same answer and takes the task. A person decides, and the whole team can see it.",
+      alt: "In the same session, Leo takes the freezer check and Mia thanks him.",
+    },
   ],
+};
+
+/**
+ * What a team gets, each line from its guide: docs/guides/slack.md and github.md, push-notifications.md,
+ * docs/reference/openai-compatible.md, docs/reference/authorization.md (scopes and invites) and docs/architecture/security.md.
+ */
+export const features = {
+  heading: "Everything is included",
+  items: [
+    {
+      icon: "message",
+      title: "Slack and GitHub",
+      body: "Add Humagen to a channel or a repository. Each gets a project that keeps its conversations.",
+    },
+    {
+      icon: "bell",
+      title: "Your phone",
+      body: "Turn on notifications to hear when work needs you. Reply or approve in the same session.",
+    },
+    {
+      icon: "server",
+      title: "Any model",
+      body: "Add a hosted model, or run a compatible one yourself. Connected tools can still send data elsewhere.",
+    },
+    {
+      icon: "shield",
+      title: "Permissions",
+      body: "Choose which tools each agent can use, where it may work and when it must ask for approval.",
+    },
+    {
+      icon: "users",
+      title: "Team sign-in",
+      body: "Use Okta, Google, GitHub, Slack or an email code. Invite people by email and choose their role.",
+    },
+    {
+      icon: "code",
+      title: "All the source",
+      body: "Review a run, then change the instructions, or the code itself.",
+    },
+  ] as const,
+};
+
+/** docs/guides/install.md, "On your machine". */
+export const start = {
+  heading: "Free. All of it.",
+  body: "Every feature is in the open source code, under the Apache License 2.0. You pay only for the servers and AI models you choose.",
+  commands: [
+    "curl -fsSL https://raw.githubusercontent.com/urmzd/humagen/main/install.sh | sh",
+    "humagenctl start",
+  ],
+  systems: "For macOS and Linux. It opens in your browser.",
+  link: { label: "Read the Install Guide", href: `${docs.href}guides/install/` },
 };

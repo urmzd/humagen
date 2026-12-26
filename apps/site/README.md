@@ -20,7 +20,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="showcase/demo-dark.png">
-    <img src="showcase/demo-light.png" alt="The Humagen homepage: the headline beside the New Agent screen" width="80%">
+    <img src="showcase/demo-light.png" alt="The Humagen homepage: the headline, Start Free and the demo film" width="80%">
   </picture>
 </p>
 <p align="center"><em>The homepage preview in Chrome at 1280 × 800, light and dark.</em></p>
@@ -33,7 +33,7 @@
 - **Social previews drawn at build time.** Each page gets a 1200 × 630 card from its copy, the Humagen mark and the console's tokens.
 - **Agent ready.** `/llms.txt` is the same content in plain text, generated from the content module.
 - **The console's design system,** imported rather than copied: tokens, type, icons and buttons.
-- **No client framework.** The visitor starts the silent film. The instructions and checklist open at full size. See the [recording reference](showcase/recording.md).
+- **No client framework.** The visitor starts the silent film in the page. The steps' pictures open at full size. Without scripts, the film keeps its controls and the commands stay selectable. See the [recording reference](showcase/recording.md).
 ## Installation
 
 ### Prerequisites
@@ -74,10 +74,6 @@ Use the [recording reference](showcase/recording.md) to repeat them with synthet
 Capture the saved instructions, the actual reply and the shared session in both themes at widths of 390 and 820 CSS pixels, at 2x density.
 Update the poster, duration, disclosure, captures and tests together.
 
-The preview beside the headline (`src/assets/demo/builder-{light,dark}.png`) is the New Agent page of the current console, 820 × 720 CSS pixels at 2x density with the sidebar closed.
-The sign-in screen (`src/assets/demo/signin-*.png`) is the console's own card, cropped, at widths of 600 and 390.
-Capture it from a server started with `-auth=oidc` that names Okta and offers Google, GitHub, Slack and email ([Other ways to sign in](../../docs/architecture/security.md#other-ways-to-sign-in)). The `-auth=mock` provider can stand in as the issuer.
-
 The older `make showcase` command records a different release handoff.
 
 ### Follow the design
@@ -86,10 +82,11 @@ The older `make showcase` command records a different release handoff.
 - **Type** comes from `@humagen/renderweb/fonts.css`: IBM Plex Sans for text and IBM Plex Mono for code, both under the SIL Open Font License 1.1 (`public/licenses/`).
 - **Icons, the mark, agent initials and buttons** render to static markup at build time through `src/lib/console.ts`. React runs only during the build.
 - **Favicons** in `public/` are copies of `apps/console/public`. A test fails if they drift.
-- **The animated console mark stays inside its own space.** The headline and agent builder appear on first paint. Reduced motion shows the still mark.
-- **The flow.** Explore the demo opens the video. The example pairs a saved rule with the checklist it produced. The next section shows two people close the gap in the same session. The team section shows the sign-in screen beside who may come in and how access ends. The workspace section separates current choices from the vision.
+- **The animated console mark stays inside its own space.** The headline and Start Free appear on first paint. Reduced motion shows the still mark.
+- **The flow is a product launch** (owner, 2026-12-25: "make it more like a yc product launch page but obviously free"). What it is and that it is free, one action, the film, the problem, three steps with real screens, what is included, then the two commands that start it.
+- **Say free, never sell.** No price table, waitlist, invented customer or number. The last section says what a person does pay for: their own servers and models.
 - **No band behind a section.** No glow, gradient or second background behind the opening or any chapter. The glow behind the opening ended in a visible seam, and the owner called that split not clean (2026-12-03).
-- **How it works and Docs in the masthead.** GitHub stays in the footer. Keep "Explore the demo" as the only hero action.
+- **How it works and Docs in the masthead.** GitHub stays in the footer. "Start Free" is the only hero action. The film plays in the page.
 - **One filled primary button per page.** Use the console’s neutral primary colors. Use outline buttons or text links for secondary actions.
 - **Copy** follows `packages/components/src/copy.ts`: Title Case buttons, sentence case elsewhere.
 

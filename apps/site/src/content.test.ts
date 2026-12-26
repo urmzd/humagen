@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deployment, pages, site, team, together } from "./content/site.ts";
+import { deployment, features, journey, pages, site, start } from "./content/site.ts";
 import { terms, termsDate, termsFile } from "./content/terms.ts";
 import { llmsTxt } from "./lib/llms.ts";
 
@@ -35,21 +35,13 @@ test("llms.txt names every page and points to the published deployment guides", 
   assert.ok(txt.includes(deployment.privateVmHref));
 });
 
-test("what the site says of teamwork and sign-in is in llms.txt, and its link names a real heading", () => {
+test("what the page shows and includes, and how to start, is in llms.txt", () => {
   const txt = llmsTxt();
-  for (const { title, body } of [...together.points, ...team.points]) {
+  for (const { title, body } of [...journey.chapters, ...features.items]) {
     assert.ok(txt.includes(title), title);
     assert.ok(txt.includes(body), body);
   }
-  const [path = "", anchor = ""] = team.link.href.replace(`${site.repo}/blob/main/`, "").split("#");
-  const page = readFileSync(join(new URL("../../..", import.meta.url).pathname, path), "utf8");
-  const anchors = [...page.matchAll(/^#+ (.+)$/gm)].map((m) =>
-    (m[1] ?? "")
-      .toLowerCase()
-      .replace(/[^\w\s-]/g, "")
-      .replace(/\s/g, "-"),
-  );
-  assert.ok(anchors.includes(anchor), team.link.href);
+  for (const line of start.commands) assert.ok(txt.includes(line), line);
 });
 
 test("every page has its own title and description", () => {
