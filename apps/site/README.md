@@ -71,7 +71,8 @@ Edit the page's `card` in `src/content/site.ts`. `src/lib/og.ts` draws the card 
 ### Refresh the console screens
 
 The [recording reference](showcase/recording.md) says what is real and what is an example in each picture, and how to record it again.
-The film is `public/demo/film.mp4`. Its footage is in the [film credits](showcase/film-credits.md).
+The film is `public/demo/film-2.mp4`. Its footage and music are in the [film credits](showcase/film-credits.md).
+Give a changed film and its picture new file names. The deploy caches them as immutable, so a browser keeps an old one for a year.
 Update the pictures, the clips, the copy and the tests together.
 
 The older `make showcase` command records a different release handoff.
@@ -85,7 +86,7 @@ The older `make showcase` command records a different release handoff.
 - **The animated console mark stays inside its own space.** The headline and the two actions appear on first paint. Reduced motion shows the still mark.
 - **The page is a product launch** (owner, 2026-12-25: "make it more like a yc product launch page but obviously free", then "more practical", with "better examples and a more focused demonstration"). The order is: what a team gets and that it is free, agents answering a question, what changes for a team, how it works, a real finding, why it is free, and how to install it.
 - **Sell the team of agents.** The owner found the first versions "not really selling anything" (2026-12-26), and asked for "connecting people; connecting agents; one message sent and multiple agents working on it - something a user wants". The page once opened on pull request review. That is one job, so it is now the proof and not the pitch.
-- **The product is the first picture. The film is second** (owner, 2026-12-26: "this is a good secondary intro"). "Watch the Film" opens it over the page.
+- **The product is the first picture. The film is second** (owner, 2026-12-26: "this is a good secondary intro"). "Watch the Film" opens it over the page. It is calm: classical piano, slow dissolves on the notes, no words over the picture and no line that runs through the shots (owner, 2026-12-26).
 - **Questions a team asks.** Each example needs what several people know: numbers, code and customers. Shift Lead, an invented shift handoff, was rejected as something nobody would do.
 - **Say the gain first.** A heading says what the reader gets, and the picture or the fact under it says how. Requirements are beside the installation step that needs them.
 - **Plain copy.** No slogans, no "X, not Y", no invented customers or numbers. Example data is named as example data beside the picture. A button names its action. Say what Humagen needs, the data guard included.
