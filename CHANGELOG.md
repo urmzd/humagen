@@ -1,5 +1,19 @@
 # Changelog
 
+<!-- sr:release 0.341.0 -->
+## 0.341.0 (2026-12-26)
+
+### Features
+
+- **console**: ask one question at a time in setup, and make the Agent Store one store (#1029) ([b50e7d0](https://github.com/urmzd/humagen/commit/b50e7d001e874862deeff3500c3ef1a7d89b0b8b))
+
+### Misc
+
+- compare active-turn and next-turn compaction against full context (#1013) ([b6570b5](https://github.com/urmzd/humagen/commit/b6570b504e6b0660e9a00eb835085588a879c89c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.340.0...v0.341.0)
+
+
 <!-- sr:release 0.340.0 -->
 ## 0.340.0 (2026-12-25)
 
