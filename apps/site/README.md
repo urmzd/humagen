@@ -20,7 +20,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="showcase/demo-dark.png">
-    <img src="showcase/demo-light.png" alt="The Humagen homepage: the headline, Install Humagen and the film" width="80%">
+    <img src="showcase/demo-light.png" alt="The Humagen homepage: the headline, Install Humagen, Watch the Film, and three agents answering a question" width="80%">
   </picture>
 </p>
 <p align="center"><em>The homepage preview in Chrome at 1280 × 800, light and dark.</em></p>
@@ -33,7 +33,8 @@
 - **Social previews drawn at build time.** Each page gets a 1200 × 630 card from its copy, the Humagen mark and the console's tokens.
 - **Agent ready.** `/llms.txt` is the same content in plain text, generated from the content module.
 - **The console's design system,** imported rather than copied: tokens, type, icons and buttons.
-- **No client framework.** The visitor starts the silent film in the page. Without scripts, the film keeps its controls and the commands stay selectable. See the [recording reference](showcase/recording.md).
+- **No client framework.** A short script plays the recorded answers and opens the film. Without it, the page shows a finished answer, the film opens as a file and the commands stay selectable. See the [recording reference](showcase/recording.md).
+
 ## Installation
 
 ### Prerequisites
@@ -69,9 +70,9 @@ Edit the page's `card` in `src/content/site.ts`. `src/lib/og.ts` draws the card 
 
 ### Refresh the console screens
 
-The [film](public/demo/review.mp4) is drawn by code in [showcase/film](showcase/film/film.js). Run `node apps/site/showcase/film/render.mjs` to draw it again.
-The [recording reference](showcase/recording.md) says where each number comes from and how to capture the review card.
-Update the poster, duration, summary, captures and tests together.
+The [recording reference](showcase/recording.md) says what is real and what is an example in each picture, and how to record it again.
+The film is `public/demo/film.mp4`. Its footage is in the [film credits](showcase/film-credits.md).
+Update the pictures, the clips, the copy and the tests together.
 
 The older `make showcase` command records a different release handoff.
 
@@ -81,14 +82,16 @@ The older `make showcase` command records a different release handoff.
 - **Type** comes from `@humagen/renderweb/fonts.css`: IBM Plex Sans for text and IBM Plex Mono for code, both under the SIL Open Font License 1.1 (`public/licenses/`).
 - **Icons, the mark, agent initials and buttons** render to static markup at build time through `src/lib/console.ts`. React runs only during the build.
 - **Favicons** in `public/` are copies of `apps/console/public`. A test fails if they drift.
-- **The animated console mark stays inside its own space.** The headline and Install Humagen appear on first paint. Reduced motion shows the still mark.
-- **The page is a product launch** (owner, 2026-12-25: "make it more like a yc product launch page but obviously free", then "more practical", with "better examples and a more focused demonstration"). The order is: what a team gains and that it is free, the film, the work to give it, a real finding, why to use it, and how to install it.
-- **One real job, start to finish.** The film shows pull request 713. Shift Lead, an invented shift handoff, was rejected as something nobody would do.
-- **Say the gain first.** The owner found the first version was "not really selling anything" (2026-12-26). It opened on hosting and had a list of specifications. A heading now says what the reader gets, and the request or the fact under it says how. Requirements are beside the installation step that needs them.
-- **Plain copy.** No slogans, no "X, not Y", no invented customers or numbers. A button names its action. Say what Humagen needs, the data guard included.
-- **The film shows one thing at a time:** the hook, the build-up, the turn, the problem, the time it took, the review, the fix, the result, then the name.
+- **The animated console mark stays inside its own space.** The headline and the two actions appear on first paint. Reduced motion shows the still mark.
+- **The page is a product launch** (owner, 2026-12-25: "make it more like a yc product launch page but obviously free", then "more practical", with "better examples and a more focused demonstration"). The order is: what a team gets and that it is free, agents answering a question, what changes for a team, how it works, a real finding, why it is free, and how to install it.
+- **Sell the team of agents.** The owner found the first versions "not really selling anything" (2026-12-26), and asked for "connecting people; connecting agents; one message sent and multiple agents working on it - something a user wants". The page once opened on pull request review. That is one job, so it is now the proof and not the pitch.
+- **The product is the first picture. The film is second** (owner, 2026-12-26: "this is a good secondary intro"). "Watch the Film" opens it over the page.
+- **Questions a team asks.** Each example needs what several people know: numbers, code and customers. Shift Lead, an invented shift handoff, was rejected as something nobody would do.
+- **Say the gain first.** A heading says what the reader gets, and the picture or the fact under it says how. Requirements are beside the installation step that needs them.
+- **Plain copy.** No slogans, no "X, not Y", no invented customers or numbers. Example data is named as example data beside the picture. A button names its action. Say what Humagen needs, the data guard included.
+- **Motion ends.** Each recording plays once, for about five seconds, and leaves the finished answer. Reduced motion shows the answer at once. Characters move only as they do in the product.
 - **No band behind a section.** No glow, gradient or second background behind the opening or any chapter. The glow behind the opening ended in a visible seam, and the owner called that split not clean (2026-12-03).
-- **How it works and Docs in the masthead.** GitHub stays in the footer. "Install Humagen" is the only hero action. The film plays in the page.
+- **How it works and Docs in the masthead.** GitHub stays in the footer. "Install Humagen" is the only filled action.
 - **One filled primary button per page.** Use the console’s neutral primary colors. Use outline buttons or text links for secondary actions.
 - **Copy** follows `packages/components/src/copy.ts`: Title Case buttons, sentence case elsewhere.
 

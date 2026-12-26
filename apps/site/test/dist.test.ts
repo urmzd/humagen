@@ -7,14 +7,17 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   asks,
+  change,
   demo,
   deployment,
+  film,
   hero,
   install,
   pages,
   reasons,
   record,
   site,
+  steps,
 } from "../src/content/site.ts";
 import { terms, termsDate } from "../src/content/terms.ts";
 
@@ -140,43 +143,68 @@ const home = () => readFileSync(join(dist, "index.html"), "utf8");
 const section = (id: string) =>
   home().match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))?.[0] ?? "";
 
-test("the first screen says what it does, that it is free, and has one action and the film", () => {
+test("the first screen says what it does and that it is free, and shows agents at work", () => {
   const intro = section("overview");
   assert.match(intro, /class="landing-mark"[^>]*><div class="mark-intro"/);
   assert.ok(intro.includes(escaped(hero.title)));
-  assert.match(hero.lede, /\bfree and open source\b/);
+  assert.match(hero.lede, /\bfree and open source\b/i);
   assert.ok(intro.includes(escaped(hero.lede)));
-  // The film plays in the page, and its own controls work without the script.
-  assert.match(intro, /<video controls[^>]*src="\/demo\/review\.mp4"/);
-  assert.ok(intro.includes(demo.length));
-  // A person who cannot see the film can read it, and anyone can open its source.
-  assert.ok(intro.includes(escaped(demo.summary)));
-  assert.ok(intro.includes(`href="${demo.link.href}"`));
-  for (const file of ["demo/review.mp4", "demo/review.jpg"]) {
-    assert.ok(home().includes(`"/${file}"`));
-    assert.ok(existsSync(join(dist, file)), file);
+  // Each question has its finished answer as a picture, and a recording in each theme and size.
+  for (const { id, say, shows } of demo.items) {
+    assert.ok(intro.includes(`data-take="${id}"`), id);
+    assert.ok(intro.includes(escaped(say)) && intro.includes(escaped(shows)), say);
+    for (const theme of ["light", "dark"])
+      for (const size of ["wide", "phone"]) {
+        const file = `demo/${id}-${theme}-${size}.mp4`;
+        assert.ok(existsSync(join(dist, file)), file);
+      }
   }
-  assert.match(home(), /<header[\s\S]*?href="#ask">How it works<[\s\S]*?>Docs<\/a>/);
+  // The answers come from example data, so the page says so.
+  assert.match(demo.note, /example data/);
+  assert.ok(intro.includes(escaped(demo.note)));
+  // Without the script the first answer is in view, and the questions that need it are not.
+  assert.match(intro, /class="demo-asks"[^>]* hidden/);
+  assert.doesNotMatch(intro.match(/<div class="demo-take"[^>]*>/)?.[0] ?? "hidden", /hidden/);
+  assert.match(home(), /<header[\s\S]*?href="#how">How it works<[\s\S]*?>Docs<\/a>/);
   const header = home().match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
   assert.doesNotMatch(header, /\b(?:sticky|fixed)\b/);
   assert.match(header, /text-base/);
 });
 
-test("each job on the page is shown with the request and what comes back", () => {
-  const list = section("ask");
-  for (const { gain, place, say, does } of asks.items) {
-    assert.ok(list.includes(escaped(gain)), gain);
-    assert.ok(list.includes(place), place);
-    assert.ok(list.includes(escaped(say)), say);
-    assert.ok(list.includes(escaped(does)), does);
-  }
-  const shots = [...section("record").matchAll(/(?:srcset|src)="([^"]+)"/g)].map((m) => m[1] ?? "");
-  assert.equal(new Set(shots).size, 4);
-  for (const src of shots) assert.ok(existsSync(join(dist, src)), src);
-  assert.ok(section("record").includes(escaped(record.body)));
+test("the film is the second action, opens without the script and can be read", () => {
+  assert.match(section("overview"), new RegExp(`href="${film.file}" id="film-action"`));
+  const room = home().match(/<dialog id="film"[\s\S]*?<\/dialog>/)?.[0] ?? "";
+  assert.match(room, /<video controls[^>]*preload="none"/);
+  assert.ok(room.includes(escaped(film.summary)));
+  assert.ok(room.includes(`href="${film.credits.href}"`));
+  for (const file of [film.file, film.poster]) assert.ok(existsSync(join(dist, file)), file);
+  const credits = new URL("../showcase/film-credits.md", import.meta.url);
+  assert.ok(film.credits.href.endsWith("/apps/site/showcase/film-credits.md"));
+  assert.ok(existsSync(credits));
 });
 
-test("why to use it is on the page: free for everyone, and the code stays with the team", () => {
+test("what changes for a team, and how it works, are on the page", () => {
+  const table = section("change");
+  for (const text of [change.before, change.after, ...change.rows.flatMap((r) => Object.values(r))])
+    assert.ok(table.includes(escaped(text)), text);
+  const how = section("how");
+  for (const { name, value } of [steps.agent, steps.ask, steps.approve])
+    assert.ok(how.includes(escaped(name)) && how.includes(escaped(value)), name);
+  for (const { place, say } of asks)
+    assert.ok(how.includes(place) && how.includes(escaped(say)), say);
+});
+
+test("the proof is a real pull request, with its source", () => {
+  const proof = section("record");
+  assert.ok(proof.includes(escaped(record.body)));
+  assert.ok(proof.includes(`href="${record.link.href}"`));
+  assert.ok(proof.includes(escaped(record.note)));
+  for (const id of ["overview", "how", "record"])
+    for (const [, src = ""] of section(id).matchAll(/(?:srcset|src)="([^"]+)"/g))
+      assert.ok(existsSync(join(dist, src)), src);
+});
+
+test("why to use it is on the page: free for everyone, and the data stays with the team", () => {
   const list = section("why");
   assert.match(reasons.heading, /^Free\b/);
   for (const { name, value } of reasons.items) {

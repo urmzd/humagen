@@ -2,10 +2,12 @@
 // agent-readable summary cannot drift from the site.
 import {
   asks,
+  change,
   demo,
   deployment,
   doc,
   docs,
+  film,
   help,
   hero,
   install,
@@ -13,6 +15,7 @@ import {
   reasons,
   record,
   site,
+  steps,
 } from "../content/site.ts";
 import { terms, termsDate } from "../content/terms.ts";
 
@@ -37,13 +40,21 @@ export function llmsTxt(): string {
   out.push(`- [Documentation](${docs.href}): guides, architecture and reference`);
   out.push(`- [${help.label}](${help.href}): questions and bug reports`, "");
 
-  out.push(`## ${demo.title}`, "", demo.summary, demo.source, "");
-  out.push(`[${demo.link.label}](${demo.link.href})`, "");
+  out.push(`## ${demo.heading}`, "");
+  for (const { say, shows } of demo.items) out.push(`- "${say}" ${shows}`);
+  out.push("", demo.note, "", `[${film.title}](${url(film.file)}): ${film.summary}`, "");
 
-  out.push(`## ${asks.heading}`, "");
-  for (const { gain, place, say, does } of asks.items)
-    out.push(`- ${gain}. ${place}: \`${say}\`. ${does}`);
+  out.push(`## ${change.heading}`, "", `| | ${change.before} | ${change.after} |`, "|---|---|---|");
+  for (const { about, before, after } of change.rows)
+    out.push(`| ${about} | ${before} | ${after} |`);
+
+  out.push("", `## ${steps.heading}`, "");
+  for (const { name, value } of [steps.agent, steps.ask, steps.approve])
+    out.push(`- ${name}. ${value}`);
+  for (const { place, say } of asks) out.push(`- ${place}: \`${say}\``);
+
   out.push("", `## ${record.heading}`, "", record.body, "");
+  out.push(`[${record.link.label}](${record.link.href})`, "");
 
   out.push(`## ${reasons.heading}`, "");
   for (const { name, value } of reasons.items) out.push(`- ${name}. ${value}`);

@@ -11,9 +11,9 @@ export const site = {
   repo: "https://github.com/urmzd/humagen",
   license: "Apache-2.0",
   releases: "https://github.com/urmzd/humagen/releases",
-  tagline: "Catch the bugs your checks miss.",
+  tagline: "Give your team agents that work together.",
   summary:
-    "Humagen reviews pull requests, fixes failing checks and answers in Slack. It is free and open source, and it runs on your own server.",
+    "Ask once in Slack, GitHub or your browser. Your agents split the work and bring back one answer. Free and open source, in your own network.",
 };
 
 /** A link into the repository's docs on GitHub. */
@@ -31,7 +31,7 @@ export const pages = {
     description: site.summary,
     card: {
       title: site.tagline,
-      line: "AI agents for GitHub and Slack, on your own server.",
+      line: "Ask once in Slack, GitHub or your browser. Free, in your own network.",
     },
   },
   terms: {
@@ -55,61 +55,114 @@ export const deployment = {
 export const help = { label: "Ask on GitHub", href: `${site.repo}/issues` };
 
 export const hero = {
-  title: "Catch the bugs your checks miss",
-  lede: "Humagen reviews pull requests, fixes failing checks and answers in Slack. It is free and open source, and it runs on your own server.",
+  title: "Give your team agents that work together",
+  lede: site.summary,
   action: "Install Humagen",
 };
 
-/** showcase/recording.md says where each number in the film comes from. */
+/** Humagen answering three questions. showcase/recording.md says how each one was recorded. */
 export const demo = {
-  title: "17 checks passed. One hid a bug.",
-  length: "0:31",
-  play: "Play Film",
+  heading: "Three agents answer one question",
+  choose: "Choose a question",
+  note: "Recorded in Humagen with example data, and shown faster than it ran.",
+  items: [
+    {
+      id: "signups",
+      say: "Why did sign-ups drop on Tuesday?",
+      shows:
+        "Analyst finds when it dropped. Engineer checks what changed. Support reads what customers say. The answer: release 2.8 refuses email addresses with a plus sign.",
+    },
+    {
+      id: "renewal",
+      say: "Get me ready for the Acme renewal",
+      shows:
+        "Account reads the past meetings. Support lists their open requests. Finance checks the contract. The answer: start with the two requests that are still open.",
+    },
+    {
+      id: "library",
+      say: "Let’s open a library on our street",
+      shows:
+        "Builder finds a place. Librarian finds the books. Treasurer finds the money. The answer: a plan with three steps, to open in May.",
+    },
+  ],
+} as const;
+
+/** The film. showcase/film-credits.md lists its footage. */
+export const film = {
+  action: "Watch the Film",
+  length: "0:30",
+  title: "The Humagen film",
+  file: "/demo/film.mp4",
+  poster: "/demo/film.jpg",
   summary:
-    "A pull request passed 17 checks. One of them should have validated 162 Slack layouts, and validated none, because of one wrong name. Humagen’s review found it in 2 minutes and 39 seconds. One line fixed it.",
-  source:
-    "This is a real pull request to Humagen. Its numbers come from the public record, and the review is shown again in the current version.",
-  link: { label: "See the pull request", href: `${site.repo}/pull/713` },
+    "A line of light starts at a campfire. It follows a caravan, a mail rider, a ship, a steam engine, a telegraph and two aircraft, then the lights of cities. It opens into Humagen, where three agents plan a library on a street. It ends in a real library.",
+  credits: { label: "Film credits", href: doc("apps/site/showcase/film-credits.md") },
+};
+
+/** README.md, docs/architecture/overview.md (status) and docs/architecture/workbench.md. */
+export const change = {
+  heading: "Stop passing answers between chats",
+  before: "Everyone has their own AI",
+  after: "Your team shares Humagen",
+  rows: [
+    {
+      about: "What it knows",
+      before: "Each person adds their own files",
+      after: "Connect your files and code once, for everyone",
+    },
+    {
+      about: "The work",
+      before: "You copy from one chat to the next",
+      after: "Agents pass the work to each other",
+    },
+    {
+      about: "The answer",
+      before: "Stays with the person who asked",
+      after: "Stays in a session your team can open",
+    },
+    {
+      about: "The record",
+      before: "Spread over many accounts",
+      after: "Who asked, what each agent did and what it cost",
+    },
+  ],
 };
 
 /**
- * What a team gains, what to type, and what comes back. Each is in a guide: docs/reference/github.md
- * ("Automatic review" and "Push a fix to a pull request's branch"), docs/guides/background.md and
- * docs/guides/schedules-from-a-conversation.md.
+ * README.md, docs/guides/slack.md, docs/reference/github.md ("Automatic review"),
+ * docs/guides/schedules-from-a-conversation.md and the action policy in docs/architecture/overview.md.
  */
-export const asks = {
-  heading: "Work you can give to Humagen",
-  items: [
-    {
-      gain: "Get a first review in minutes",
-      place: "GitHub",
-      say: "@humagen review",
-      does: "It reads the change and says what to fix before you merge. Automatic review can cover every pull request.",
-    },
-    {
-      gain: "Fix a failing check from the pull request",
-      place: "GitHub",
-      say: "@humagen fix the failing check",
-      does: "It edits and tests the change in a sandbox. You get a patch, or a commit if you allow it to push.",
-    },
-    {
-      gain: "Stop checking if the release is out",
-      place: "Slack",
-      say: "@Humagen tell me when the release workflow on main passes",
-      does: "It checks every 15 minutes and tells you once, when it passes.",
-    },
-    {
-      gain: "Get the weekly update without writing it",
-      place: "Slack",
-      say: "@Humagen every Monday at 9, post what changed in this project",
-      does: "It drafts a schedule. After you approve it, the update arrives every week.",
-    },
-  ] as const,
+export const steps = {
+  heading: "How it works",
+  agent: {
+    name: "Make an agent for each job",
+    value:
+      "Start from a template or from nothing. Give it instructions, a model and the tools it may use.",
+    alt: "New Agent in Humagen: your own agent, with a goal, a name and a look, from scratch or from templates such as Document Writer and Researcher.",
+  },
+  ask: {
+    name: "Ask where you already work",
+    value: "Each message opens a session. Your team can read it, join it and ask what comes next.",
+  },
+  approve: {
+    name: "Choose what needs a yes",
+    value: "You set what an agent may do on its own. For anything else, it stops and asks.",
+    alt: "Engineer, an agent in Humagen, asks “Write this file?” with two buttons: Deny and Approve.",
+  },
 };
 
+export const asks = [
+  { place: "Slack", say: "@Humagen every Monday at 9, post what changed in this project" },
+  { place: "GitHub", say: "@humagen review" },
+  { place: "Browser", say: "Why did sign-ups drop on Tuesday?" },
+] as const;
+
+/** showcase/recording.md says where each number comes from. */
 export const record = {
-  heading: "See the line, the reason and the fix",
-  body: "Ask a follow-up in the same session. Your team can see what the agent read, what it did and what it cost.",
+  heading: "It found the bug that 17 checks missed",
+  body: "On December 4, a change to Humagen itself passed 17 checks. One of them had checked nothing. Humagen’s review found it in 2 minutes and 39 seconds, and one line fixed it.",
+  link: { label: "See the pull request", href: `${site.repo}/pull/713` },
+  note: "The review is shown again in the current version.",
   alt: "The review of pull request 713 in Humagen: changes requested, one error in package.json line 14 and two warnings.",
 };
 
@@ -122,7 +175,7 @@ export const reasons = {
       value: "There is no charge per person. You pay for your server and for the models you use.",
     },
     {
-      name: "Keep your code on your server",
+      name: "Keep your data in your network",
       value: "Only the model you choose and the tools you connect receive any of it.",
     },
     {

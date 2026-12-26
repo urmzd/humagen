@@ -1,0 +1,24 @@
+api_version: humagen/v1
+kind: System
+metadata: {name: home-page}
+spec:
+  server: {addr: '127.0.0.1:8092'}
+  auth: {kind: dev, tenant: {fixed: default}}
+  stores: {kind: memory}
+  sandbox: {kind: unisolated}
+  preinstall_builtins: true
+  execution: {concurrency: 24}
+---
+api_version: humagen/v1
+kind: Platform
+metadata: {name: default}
+spec:
+  agents:
+    - spec: {name: analyst, description: "Knows the numbers: sign-ups, use and revenue", provider: anthropic, model: claude-sonnet-5-5, system_prompt: "You are the analyst of this team."}
+    - spec: {name: engineer, description: "Knows the code and what was released", provider: anthropic, model: claude-sonnet-5-5, tools: [file_list, file_read, file_write], system_prompt: "You are the engineer of this team."}
+    - spec: {name: support, description: "Knows what customers write", provider: anthropic, model: claude-sonnet-5-5, system_prompt: "You are the support of this team."}
+    - spec: {name: account, description: "Knows every meeting with a customer", provider: anthropic, model: claude-sonnet-5-5, system_prompt: "You are the account of this team."}
+    - spec: {name: finance, description: "Knows contracts and bills", provider: anthropic, model: claude-sonnet-5-5, system_prompt: "You are the finance of this team."}
+    - spec: {name: builder, description: "Knows the buildings on our street", provider: anthropic, model: claude-sonnet-5-5, system_prompt: "You are the builder of this team."}
+    - spec: {name: librarian, description: "Knows books and who will lend them", provider: anthropic, model: claude-sonnet-5-5, system_prompt: "You are the librarian of this team."}
+    - spec: {name: treasurer, description: "Knows the money and the grants", provider: anthropic, model: claude-sonnet-5-5, system_prompt: "You are the treasurer of this team."}

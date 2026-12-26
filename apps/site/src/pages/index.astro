@@ -2,9 +2,21 @@
 import type { ImageMetadata } from "astro";
 import Icon from "../components/Icon.astro";
 import Screen from "../components/Screen.astro";
-import { asks, demo, hero, install, pages, reasons, record, site } from "../content/site";
+import {
+  asks,
+  change,
+  demo,
+  film,
+  hero,
+  install,
+  pages,
+  reasons,
+  record,
+  site,
+  steps,
+} from "../content/site";
 import Base from "../layouts/Base.astro";
-import { markIntro, primaryButton } from "../lib/console";
+import { markIntro, outlineButton, primaryButton } from "../lib/console";
 import { ogImage } from "../lib/og";
 
 const jsonLd = {
@@ -21,20 +33,23 @@ const jsonLd = {
   sameAs: site.repo,
 };
 
-const captures = import.meta.glob<ImageMetadata>("../assets/demo/review-*.png", {
-  import: "default",
-  eager: true,
-});
-const frame = (theme: string, size: string) => {
-  const image = captures[`../assets/demo/review-${theme}-${size}.png`];
-  if (!image) throw new Error(`Missing review capture (${theme}, ${size})`);
-  return image;
+const captures = import.meta.glob<ImageMetadata>(
+  "../assets/demo/{signups,renewal,library,agent,approve,review}-{light,dark}-{wide,phone}.png",
+  { import: "default", eager: true },
+);
+/** One screen in both themes, at both sizes. */
+const screen = (name: string) => {
+  const take = (theme: string, size: string) => {
+    const image = captures[`../assets/demo/${name}-${theme}-${size}.png`];
+    if (!image) throw new Error(`Missing capture: ${name} (${theme}, ${size})`);
+    return image;
+  };
+  return {
+    light: { wide: take("light", "wide"), phone: take("light", "phone") },
+    dark: { wide: take("dark", "wide"), phone: take("dark", "phone") },
+  };
 };
-const review = {
-  light: { wide: frame("light", "wide"), phone: frame("light", "phone") },
-  dark: { wide: frame("dark", "wide"), phone: frame("dark", "phone") },
-};
-const logo = { GitHub: "github", Slack: "slack" } as const;
+const logo = { GitHub: "github", Slack: "slack", Browser: "message" } as const;
 ---
 
 <Base page={pages.home} jsonLd={jsonLd}>
@@ -43,44 +58,74 @@ const logo = { GitHub: "github", Slack: "slack" } as const;
       <div class="landing-mark" aria-hidden="true" set:html={markIntro()} />
       <h1 id="hero-title" class="humagen-display">{hero.title}</h1>
       <p class="landing-lede">{hero.lede}</p>
-      <a class={primaryButton} href="#install" id="hero-action">{hero.action}</a>
-      <figure class="film">
-        <div class="film-frame">
-          <video controls playsinline muted preload="none" width="1920" height="1080"
-            poster="/demo/review.jpg" src="/demo/review.mp4" aria-label={demo.title}
-            aria-describedby="film-note"></video>
-          <button class="film-play" type="button" hidden>
-            <Icon name="play" size={20} /> <span class="film-label">{demo.play}</span> <span>{demo.length}</span>
-          </button>
+      <div class="hero-actions">
+        <a class={primaryButton} href="#install" id="hero-action">{hero.action}</a>
+        <a class={outlineButton} href={film.file} id="film-action">
+          <Icon name="play" size={18} /> {film.action} <span class="film-length">{film.length}</span>
+        </a>
+      </div>
+      <figure class="demo" aria-label={demo.heading}>
+        <div class="demo-asks" role="group" aria-label={demo.choose} hidden>
+          {demo.items.map(({ id, say }, i) => (
+            <button type="button" aria-pressed={i === 0 ? "true" : "false"} aria-controls={`demo-${id}`}>{say}</button>
+          ))}
         </div>
-        <figcaption id="film-note">
-          <span class="sr-only">{demo.summary}</span>
-          {demo.source} <a class="site-link" href={demo.link.href}>{demo.link.label}</a>
-        </figcaption>
+        {demo.items.map(({ id, say, shows }, i) => (
+          <div class="demo-take" id={`demo-${id}`} data-take={id} hidden={i > 0}>
+            <Screen {...screen(id)} alt={`${say} ${shows}`} eager={i === 0} />
+          </div>
+        ))}
+        <figcaption>{demo.note}</figcaption>
       </figure>
     </section>
-    <section id="ask" aria-labelledby="ask-title">
-      <h2 id="ask-title">{asks.heading}</h2>
-      <ul class="asks">
-        {asks.items.map(({ gain, place, say, does }) => (
-          <li>
-            <h3>{gain}</h3>
-            <div>
-              <p class="ask-say">
-                <Icon name={logo[place]} size={20} /><span class="sr-only">{place}: </span><span>{say}</span>
-              </p>
-              <p>{does}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+    <section id="change" aria-labelledby="change-title">
+      <h2 id="change-title">{change.heading}</h2>
+      <table class="change">
+        <thead>
+          <tr><td></td><th scope="col">{change.before}</th><th scope="col">{change.after}</th></tr>
+        </thead>
+        <tbody>
+          {change.rows.map(({ about, before, after }) => (
+            <tr>
+              <th scope="row">{about}</th>
+              <td>{before}</td>
+              <td>{after}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+    <section id="how" aria-labelledby="how-title">
+      <h2 id="how-title">{steps.heading}</h2>
+      <ol class="steps">
+        <li>
+          <div><h3>{steps.agent.name}</h3><p>{steps.agent.value}</p></div>
+          <Screen {...screen("agent")} alt={steps.agent.alt} />
+        </li>
+        <li>
+          <div><h3>{steps.ask.name}</h3><p>{steps.ask.value}</p></div>
+          <ul class="asks">
+            {asks.map(({ place, say }) => (
+              <li><Icon name={logo[place]} size={20} /><span class="sr-only">{place}: </span><span>{say}</span></li>
+            ))}
+          </ul>
+        </li>
+        <li>
+          <div><h3>{steps.approve.name}</h3><p>{steps.approve.value}</p></div>
+          <Screen {...screen("approve")} alt={steps.approve.alt} />
+        </li>
+      </ol>
     </section>
     <section id="record" aria-labelledby="record-title">
       <div class="record-words">
         <h2 id="record-title">{record.heading}</h2>
         <p>{record.body}</p>
+        <p class="record-source"><a class="site-link" href={record.link.href}>{record.link.label}</a></p>
       </div>
-      <Screen {...review} alt={record.alt} />
+      <figure>
+        <Screen {...screen("review")} alt={record.alt} />
+        <figcaption>{record.note}</figcaption>
+      </figure>
     </section>
     <section id="why" aria-labelledby="why-title">
       <h2 id="why-title">{reasons.heading}</h2>
@@ -115,18 +160,68 @@ const logo = { GitHub: "github", Slack: "slack" } as const;
       </ul>
     </section>
   </div>
+  <dialog id="film" aria-label={film.title} aria-describedby="film-summary">
+    <form method="dialog"><button type="submit" aria-label="Close"><Icon name="close" size={22} /></button></form>
+    <video controls playsinline preload="none" width="1600" height="900" poster={film.poster} src={film.file}></video>
+    <p id="film-summary" class="sr-only">{film.summary}</p>
+    <p class="film-credits"><a class="site-link" href={film.credits.href}>{film.credits.label}</a></p>
+  </dialog>
   <script>
-    // Without this script the film keeps its own controls and the commands stay selectable text.
-    const film = document.querySelector<HTMLVideoElement>(".film video");
-    const play = document.querySelector<HTMLButtonElement>(".film-play");
-    if (film && play) {
-      film.controls = false;
-      play.hidden = false;
-      play.addEventListener("click", () => {
-        play.hidden = true;
-        film.controls = true;
-        film.focus();
+    // Without this script the page shows the finished answers, the film opens as a file and the
+    // commands stay selectable text.
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const wide = matchMedia("(min-width: 48rem)");
+    const demo = document.querySelector<HTMLElement>(".demo");
+    if (demo) {
+      const asks = demo.querySelector<HTMLElement>(".demo-asks")!;
+      const takes = [...demo.querySelectorAll<HTMLElement>(".demo-take")];
+      // The recording plays once, over the picture of the finished answer, and then leaves it.
+      const play = (take: HTMLElement) => {
+        for (const old of demo.querySelectorAll("video")) old.remove();
+        if (still.matches) return;
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute("aria-hidden", "true");
+        video.src = `/demo/${take.dataset.take}-${dark.matches ? "dark" : "light"}-${wide.matches ? "wide" : "phone"}.mp4`;
+        const end = () => video.remove();
+        video.addEventListener("ended", end);
+        video.addEventListener("error", end);
+        take.append(video);
+        video.play().catch(end);
+      };
+      asks.hidden = false;
+      const buttons = [...asks.querySelectorAll("button")];
+      buttons.forEach((button, i) =>
+        button.addEventListener("click", () => {
+          buttons.forEach((b, n) => {
+            b.setAttribute("aria-pressed", String(n === i));
+            takes[n]!.hidden = n !== i;
+          });
+          play(takes[i]!);
+        }),
+      );
+      new IntersectionObserver(
+        ([seen], watch) => {
+          if (!seen?.isIntersecting) return;
+          watch.disconnect();
+          play(takes.find((t) => !t.hidden)!);
+        },
+        { threshold: 0.4 },
+      ).observe(demo);
+    }
+    const room = document.querySelector<HTMLDialogElement>("#film");
+    const film = room?.querySelector("video");
+    if (room && film) {
+      document.querySelector("#film-action")!.addEventListener("click", (event) => {
+        event.preventDefault();
+        room.showModal();
         film.play().catch(() => {});
+      });
+      room.addEventListener("close", () => film.pause());
+      room.addEventListener("click", (event) => {
+        if (event.target === room) room.close();
       });
     }
     for (const box of navigator.clipboard ? document.querySelectorAll(".commands") : []) {

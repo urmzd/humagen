@@ -21,6 +21,7 @@ import {
   ShieldIcon,
   UsersIcon,
   WrenchIcon,
+  XIcon,
 } from "@humagen/renderweb/icons";
 import { cn } from "@humagen/renderweb/lib/utils";
 import { buttonVariants } from "@humagen/renderweb/ui/button";
@@ -51,6 +52,7 @@ const icons = {
   slack: SlackIcon,
   users: UsersIcon,
   wrench: WrenchIcon,
+  close: XIcon,
 };
 
 export type IconName = keyof typeof icons;
@@ -68,6 +70,9 @@ export function markIntro(): string {
 }
 
 export { agentInitials };
+
+/** The console's quieter action, beside the primary one. */
+export const outlineButton = cn(buttonVariants({ size: "lg", variant: "outline" }), "site-btn");
 
 /** The console's neutral primary action. */
 export const primaryButton = cn(buttonVariants({ size: "lg" }), "site-btn");
