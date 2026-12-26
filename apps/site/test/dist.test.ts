@@ -9,10 +9,10 @@ import {
   asks,
   demo,
   deployment,
-  facts,
   hero,
   install,
   pages,
+  reasons,
   record,
   site,
 } from "../src/content/site.ts";
@@ -162,9 +162,10 @@ test("the first screen says what it does, that it is free, and has one action an
   assert.match(header, /text-base/);
 });
 
-test("each request on the page is shown with what comes back", () => {
+test("each job on the page is shown with the request and what comes back", () => {
   const list = section("ask");
-  for (const { place, say, does } of asks.items) {
+  for (const { gain, place, say, does } of asks.items) {
+    assert.ok(list.includes(escaped(gain)), gain);
     assert.ok(list.includes(place), place);
     assert.ok(list.includes(escaped(say)), say);
     assert.ok(list.includes(escaped(does)), does);
@@ -175,13 +176,13 @@ test("each request on the page is shown with what comes back", () => {
   assert.ok(section("record").includes(escaped(record.body)));
 });
 
-test("price and requirements are on the page, the data guard among them", () => {
-  const list = section("facts");
-  for (const { name, value } of facts.rows) {
+test("why to use it is on the page: free for everyone, and the code stays with the team", () => {
+  const list = section("why");
+  assert.match(reasons.heading, /^Free\b/);
+  for (const { name, value } of reasons.items) {
     assert.ok(list.includes(escaped(name)), name);
     assert.ok(list.includes(escaped(value)), value);
   }
-  assert.match(list, /data guard/);
 });
 
 test("one action on the page is filled: Install Humagen, which leads to the commands", () => {
@@ -191,18 +192,21 @@ test("one action on the page is filled: Install Humagen, which leads to the comm
     / bg-primary text-primary-foreground [^"]*" href="#install" id="hero-action"/,
   );
   const last = section("install");
-  for (const { commands } of install.steps)
-    for (const line of commands) assert.ok(last.includes(escaped(line)), line);
-  assert.equal(last.match(/<a /g)?.length, 1);
+  for (const line of install.start.commands) assert.ok(last.includes(escaped(line)), line);
+  for (const { title, body, links } of install.next) {
+    assert.ok(last.includes(escaped(title)) && last.includes(escaped(body)), title);
+    for (const { href } of links) assert.ok(last.includes(`href="${href}"`), href);
+  }
+  // A team that turns on sign-in cannot run agents without the data guard, so the page says so.
+  assert.match(last, /Team sign-in also needs the data guard/);
 });
 
-test("the commands are the guides' own", () => {
+test("the commands and the guides the page names are in the repository", () => {
   const guide = (name: string) =>
     readFileSync(new URL(`../../../docs/guides/${name}.md`, import.meta.url), "utf8");
-  const [start, github, slack] = install.steps.map((s) => s.commands.join("\n"));
-  assert.ok(guide("install").includes(start ?? "?"));
-  assert.ok(guide("github").includes(github ?? "?"));
-  assert.ok(guide("slack").includes(slack ?? "?"));
+  assert.ok(guide("install").includes(install.start.commands.join("\n")));
+  for (const { href } of install.next.flatMap((n) => n.links))
+    assert.ok(guide(href.match(/guides\/([^/]+)\/$/)?.[1] ?? "?"), href);
 });
 
 test("the page is marked free, and the footer has two links", () => {

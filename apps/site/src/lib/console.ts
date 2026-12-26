@@ -71,6 +71,3 @@ export { agentInitials };
 
 /** The console's neutral primary action. */
 export const primaryButton = cn(buttonVariants({ size: "lg" }), "site-btn");
-
-/** The console's everyday button (`button` in apps/console/src/ui.tsx). */
-export const outlineButton = cn(buttonVariants({ variant: "outline", size: "lg" }), "site-btn");

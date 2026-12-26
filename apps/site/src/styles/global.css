@@ -375,7 +375,7 @@ body:has(.landing) .site-header nav { margin-right: -0.5rem; }
   mask-image: radial-gradient(ellipse closest-side, black 78%, transparent);
   --mark-intro-size: 3.25rem;
 }
-.landing .landing-lede { max-width: 44ch; margin-top: 1rem; font-size: clamp(1.125rem, 1.6vw, 1.3125rem); line-height: 1.4; }
+.landing .landing-lede { max-width: 60ch; text-wrap: balance; margin-top: 1rem; font-size: clamp(1.125rem, 1.6vw, 1.3125rem); line-height: 1.4; }
 #hero-action { margin-top: 1.5rem; min-height: 3rem; padding-inline: 1.5rem; border-radius: 2rem; font-size: 1.0625rem; }
 .film { width: min(100%, 64rem); margin: clamp(2rem, 3vw, 2.5rem) 0 0; }
 .film-frame { position: relative; overflow: clip; border-radius: 1rem; }
@@ -403,13 +403,25 @@ body:has(.landing) .site-header nav { margin-right: -0.5rem; }
 .film-play span { font-variant-numeric: tabular-nums; }
 .film figcaption { margin-top: 1rem; color: var(--aui-muted); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
 
-/* Three columns on one grid: where, what you type, what comes back. */
+/* Two columns on one grid: what a team gains, then what to type and what comes back. */
 .asks { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
-.asks li { display: grid; grid-template-columns: 2.5rem 1fr; gap: 0.5rem 0.75rem; padding-block: 1.5rem; }
-.asks li + li, #facts dl > div + div { border-top: 1px solid var(--aui-border); }
-.ask-place { display: grid; place-items: center start; height: 1.75rem; }
-.landing .ask-say { color: var(--aui-fg); font-size: clamp(1.1875rem, 1.7vw, 1.375rem); font-weight: 500; line-height: 1.35; letter-spacing: -0.015em; }
-.asks li > p:last-child { grid-column: 2; }
+.asks li { display: grid; gap: 1rem 3rem; padding-block: 2rem; }
+.asks li + li { border-top: 1px solid var(--aui-border); }
+.asks h3 { font-size: clamp(1.375rem, 2.1vw, 1.75rem); line-height: 1.2; letter-spacing: -0.025em; }
+/* The request looks like the message a person sends. */
+.landing .ask-say {
+  display: flex;
+  gap: 0.75rem;
+  width: fit-content;
+  margin-bottom: 0.875rem;
+  padding: 0.75rem 1.125rem 0.75rem 1rem;
+  border: 1px solid var(--aui-border);
+  border-radius: 0.875rem;
+  background: var(--aui-surface);
+  color: var(--aui-fg);
+  font-weight: 500;
+}
+.ask-say svg { flex: none; margin-top: 0.1875rem; }
 
 #record { display: grid; gap: clamp(1.75rem, 4vw, 3rem); }
 .record-words p { max-width: 58ch; margin-top: 0.875rem; }
@@ -417,14 +429,14 @@ body:has(.landing) .site-header nav { margin-right: -0.5rem; }
 .landing-frame, .landing-frame img { display: block; width: 100%; height: auto; }
 .landing-frame { border: 1px solid var(--aui-border); }
 
-#facts dl { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
-#facts dl > div { display: grid; gap: 0.25rem 2rem; padding-block: 1.125rem; }
-#facts dt { font-size: 1.125rem; font-weight: 600; line-height: 1.5; letter-spacing: -0.015em; }
-#facts dd { margin: 0; }
+.pairs { display: grid; gap: 2.25rem 3rem; margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+.pairs p { max-width: 46ch; margin-top: 0.5rem; }
+.pairs .links { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
+.pairs .links a { padding-block: 0.625rem; }
 
 #install { scroll-margin-top: 1rem; }
-#install ol { display: grid; gap: 2rem; margin-top: clamp(1.5rem, 3vw, 2.5rem); }
-#install h3 { margin-bottom: 0.75rem; }
+.start { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+.start > p { margin-block: 0.5rem 1rem; }
 .commands { position: relative; background: var(--aui-surface); border: 1px solid var(--aui-border); border-radius: 0.875rem; }
 .commands pre { overflow-x: auto; padding: 1rem 4rem 1rem 1.25rem; border-radius: inherit; font-family: var(--font-aui-mono); font-size: 0.9375rem; line-height: 1.8; }
 .commands button {
@@ -442,14 +454,12 @@ body:has(.landing) .site-header nav { margin-right: -0.5rem; }
 .commands button[hidden] { display: none; }
 .commands button:hover { background: var(--aui-hover); }
 .commands [role="status"]:not(.sr-only) { position: absolute; top: calc(100% + 0.25rem); right: 0.5rem; font-size: 0.875rem; }
-#install > a { margin-top: 2rem; min-height: 3rem; padding-inline: 1.25rem; border-radius: 2rem; font-size: 1rem; }
 
 @media (min-width: 64rem) {
   /* The picture is shown at about the size it has in the console. */
   #record { grid-template-columns: 1fr 44rem; align-items: center; }
-  .asks li { grid-template-columns: 2.5rem 1.15fr 1fr; column-gap: 0.75rem; align-items: start; }
-  .asks li > p:last-child { grid-column: 3; padding-left: 2rem; line-height: 1.65; }
-  #facts dl > div { grid-template-columns: 14rem 1fr; }
+  .asks li, .pairs { grid-template-columns: 1fr 1fr; }
+  .asks h3 { max-width: 20ch; padding-top: 0.625rem; }
 }
 @media (max-width: 47.99rem) {
   /* The picture is small here: the button keeps to its corner, off the words. */

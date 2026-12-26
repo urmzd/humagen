@@ -2,9 +2,9 @@
 import type { ImageMetadata } from "astro";
 import Icon from "../components/Icon.astro";
 import Screen from "../components/Screen.astro";
-import { asks, demo, facts, hero, install, pages, record, site } from "../content/site";
+import { asks, demo, hero, install, pages, reasons, record, site } from "../content/site";
 import Base from "../layouts/Base.astro";
-import { markIntro, outlineButton, primaryButton } from "../lib/console";
+import { markIntro, primaryButton } from "../lib/console";
 import { ogImage } from "../lib/og";
 
 const jsonLd = {
@@ -62,11 +62,15 @@ const logo = { GitHub: "github", Slack: "slack" } as const;
     <section id="ask" aria-labelledby="ask-title">
       <h2 id="ask-title">{asks.heading}</h2>
       <ul class="asks">
-        {asks.items.map(({ place, say, does }) => (
+        {asks.items.map(({ gain, place, say, does }) => (
           <li>
-            <span class="ask-place"><Icon name={logo[place]} size={24} /><span class="sr-only">{place}</span></span>
-            <p class="ask-say">{say}</p>
-            <p>{does}</p>
+            <h3>{gain}</h3>
+            <div>
+              <p class="ask-say">
+                <Icon name={logo[place]} size={20} /><span class="sr-only">{place}: </span><span>{say}</span>
+              </p>
+              <p>{does}</p>
+            </div>
           </li>
         ))}
       </ul>
@@ -78,32 +82,37 @@ const logo = { GitHub: "github", Slack: "slack" } as const;
       </div>
       <Screen {...review} alt={record.alt} />
     </section>
-    <section id="facts" aria-labelledby="facts-title">
-      <h2 id="facts-title">{facts.heading}</h2>
-      <dl>
-        {facts.rows.map(({ name, value, link }) => (
-          <div>
-            <dt>{name}</dt>
-            <dd>{value}{link && <> <a class="site-link" href={link.href}>{link.label}</a></>}</dd>
-          </div>
+    <section id="why" aria-labelledby="why-title">
+      <h2 id="why-title">{reasons.heading}</h2>
+      <ul class="pairs">
+        {reasons.items.map(({ name, value }) => (
+          <li>
+            <h3>{name}</h3>
+            <p>{value}</p>
+          </li>
         ))}
-      </dl>
+      </ul>
     </section>
     <section id="install" aria-labelledby="install-title">
       <h2 id="install-title">{install.heading}</h2>
-      <ol>
-        {install.steps.map(({ title, commands }) => (
+      <div class="start">
+        <h3>{install.start.title}</h3>
+        <p>{install.start.body}</p>
+        <div class="commands">
+          <pre tabindex="0" aria-label={install.start.title}><code>{install.start.commands.join("\n")}</code></pre>
+          <button type="button" aria-label="Copy the commands" hidden><Icon name="copy" size={18} /></button>
+          <span class="sr-only" role="status"></span>
+        </div>
+      </div>
+      <ul class="pairs">
+        {install.next.map(({ title, body, links }) => (
           <li>
             <h3>{title}</h3>
-            <div class="commands">
-              <pre tabindex="0" aria-label={title}><code>{commands.join("\n")}</code></pre>
-              <button type="button" aria-label={`Copy: ${title}`} hidden><Icon name="copy" size={18} /></button>
-              <span class="sr-only" role="status"></span>
-            </div>
+            <p>{body}</p>
+            <p class="links">{links.map(({ label, href }) => <a class="site-link" href={href}>{label}</a>)}</p>
           </li>
         ))}
-      </ol>
-      <a class={outlineButton} href={install.link.href}>{install.link.label}</a>
+      </ul>
     </section>
   </div>
   <script>

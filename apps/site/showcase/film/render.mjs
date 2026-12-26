@@ -10,7 +10,7 @@ import { extname, join, normalize } from "node:path";
 const root = join(import.meta.dirname, "../../../..");
 const { chromium } = createRequire(join(root, "scripts/screens/package.json"))("playwright-core");
 const FPS = 30;
-const POSTER = 3.2;
+const POSTER = 3.9;
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
 const types = {
   ".html": "text/html",

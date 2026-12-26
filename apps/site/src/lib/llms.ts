@@ -6,11 +6,11 @@ import {
   deployment,
   doc,
   docs,
-  facts,
   help,
   hero,
   install,
   pages,
+  reasons,
   record,
   site,
 } from "../content/site.ts";
@@ -41,17 +41,20 @@ export function llmsTxt(): string {
   out.push(`[${demo.link.label}](${demo.link.href})`, "");
 
   out.push(`## ${asks.heading}`, "");
-  for (const { place, say, does } of asks.items) out.push(`- ${place}: \`${say}\`. ${does}`);
+  for (const { gain, place, say, does } of asks.items)
+    out.push(`- ${gain}. ${place}: \`${say}\`. ${does}`);
   out.push("", `## ${record.heading}`, "", record.body, "");
 
-  out.push(`## ${facts.heading}`, "");
-  for (const { name, value, link } of facts.rows)
-    out.push(`- ${name}: ${value}${link ? ` [${link.label}](${link.href})` : ""}`);
+  out.push(`## ${reasons.heading}`, "");
+  for (const { name, value } of reasons.items) out.push(`- ${name}. ${value}`);
 
+  const { start, next } = install;
   out.push("", `## ${install.heading}`, "");
-  for (const { title, commands } of install.steps)
-    out.push(`### ${title}`, "", "```sh", ...commands, "```", "");
-  out.push(`[${install.link.label}](${install.link.href})`, "");
+  out.push(`### ${start.title}`, "", start.body, "", "```sh", ...start.commands, "```", "");
+  for (const { title, body, links } of next) {
+    out.push(`### ${title}`, "", body, "");
+    for (const { label, href } of links) out.push(`[${label}](${href})`, "");
+  }
   out.push(`## ${terms.heading}`, "", `${terms.changed} ${termsDate()}.`, "");
   out.push(...terms.intro.flatMap((p) => [p, ""]));
   for (const t of terms.sections) {

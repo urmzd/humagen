@@ -1,17 +1,18 @@
 // The film is a pure function of time: seek(t) draws the exact frame at t seconds.
-// Order: hook, build-up, pivot, problem, the ask, the review, the fix, the result, the name.
+// Order: hook, build-up, pivot, problem, the ask, how long it took, the review, the fix, the result, the name.
 // Every number and line is from urmzd/humagen#713 and its public job logs. See ../recording.md.
 export const DURATION = 31;
 const at = {
   checks: 0,
-  one: 3.5,
-  zero: 6.1,
-  line: 9.9,
-  ask: 12.6,
-  review: 15.5,
-  fix: 21.2,
-  full: 23.9,
-  end: 26.7,
+  one: 4.2,
+  zero: 6.5,
+  line: 10,
+  ask: 12.5,
+  time: 15.2,
+  review: 17.3,
+  fix: 22.2,
+  full: 24.7,
+  end: 27.2,
 };
 const order = Object.keys(at);
 const $ = (q) => document.querySelector(q);
@@ -67,6 +68,7 @@ const draw = {
       if (t >= 0.33 + i * 0.125) n = i + 1;
     });
     $("#checks b").textContent = n;
+    show($("#checks .twist"), out(span(t, 2.75, 3.25)));
   },
   one(t) {
     show($("#one .row"), out(span(t, 0, 0.5)), 60);
@@ -98,6 +100,12 @@ const draw = {
     $("#ask .btn").style.scale = 1 - 0.07 * press;
     $("#ask .btn").style.opacity = t < 1.75 ? 0.4 : 1;
   },
+  time(t) {
+    // Asked at 02:52:47 and finished at 02:55:26: 2 minutes and 39 seconds.
+    const s = Math.round(159 * (1 - (1 - span(t, 0.1, 1.1)) ** 3));
+    $("#time .num").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    show($("#time .say"), out(span(t, 0.4, 0.9)));
+  },
   review(t) {
     // The whole card first. Then the camera goes to the one finding that matters.
     const p = both(span(t, 1.7, 2.6));
@@ -128,6 +136,7 @@ const draw = {
     });
     show($("#end .big"), out(span(t, 0.6, 1.1)));
     show($("#end .say"), out(span(t, 1.05, 1.6)));
+    show($("#end .free"), out(span(t, 1.5, 2.05)));
   },
 };
 

@@ -1,4 +1,4 @@
-# The film: 17 checks passed
+# The film: 17 checks passed. One hid a bug.
 
 The film tells what happened on [pull request 713](https://github.com/urmzd/humagen/pull/713) on December 4, 2026.
 It is drawn by code from the public record. Nothing in it is invented.
@@ -13,6 +13,7 @@ It is drawn by code from the public record. Nothing in it is invented.
 | `package.json`, line 14 | `git show 80aaa052:package.json` |
 | "No package has that name." | `apps/slacksandbox` was named `@humagen/slacksandbox` |
 | "@humagen review please" | The [comment](https://github.com/urmzd/humagen/pull/713#issuecomment-7399443261) that asked |
+| 2:39, from the request to the review | The request was posted at 02:52:47 UTC. Humagen's answer had its last edit at 02:55:26 UTC (`lastEditedAt` in GitHub's GraphQL API) |
 | The review | Humagen's [answer](https://github.com/urmzd/humagen/pull/713#issuecomment-7399445243). See below |
 | The one-line fix | `git diff 80aaa052 37556050 -- package.json` |
 | "Then it merged." | Humagen [checked the fix](https://github.com/urmzd/humagen/pull/713#issuecomment-7400183033) and approved. The pull request merged on December 4 |
