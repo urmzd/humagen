@@ -1,4 +1,4 @@
-import { EyeIcon, EyeOffIcon } from "@humagen/renderweb";
+import { SummaryMark } from "@humagen/renderweb";
 import type { ReactNode } from "react";
 
 /**
@@ -51,17 +51,8 @@ export function Fold({
             {meta}
           </span>
         )}
-        {/*
-          The summary is the control, and says whether it is open; its eye is for the eye.
-          Only the fold's own eye changes, never one inside or around it.
-        */}
-        <span
-          aria-hidden
-          className="flex size-6 shrink-0 items-center justify-center text-aui-muted [summary:hover>&]:text-aui-fg"
-        >
-          <EyeIcon size={16} className="[details[open]>summary_&]:hidden" />
-          <EyeOffIcon size={16} className="hidden [details[open]>summary_&]:block" />
-        </span>
+        {/* The summary is the control, and says whether it is open; its eye is for the eye. */}
+        <SummaryMark className="text-aui-muted [summary:hover>&]:text-aui-fg" />
       </summary>
       {children}
     </details>

@@ -1,4 +1,3 @@
-import { ChevronRightIcon } from "@humagen/renderweb";
 import { Drawer } from "@humagen/web";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { follow } from "./cards.tsx";
@@ -266,10 +265,7 @@ export function SettingLink({
       className={`${boxedRow} transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent`}
     >
       <span className={`${settingName} min-w-0 flex-1`}>{label}</span>
-      <span className="flex min-w-0 items-center gap-2 text-aui-sm text-aui-muted">
-        {now}
-        <ChevronRightIcon aria-hidden className="size-4 shrink-0" />
-      </span>
+      <span className="flex min-w-0 items-center gap-2 text-aui-sm text-aui-muted">{now}</span>
     </a>
   );
 }

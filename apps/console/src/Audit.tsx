@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, DownloadIcon, RefreshIcon } from "@humagen/renderweb";
+import { DownloadIcon, RefreshIcon } from "@humagen/renderweb";
 import { Badge } from "@humagen/renderweb/ui/badge";
 import { Button } from "@humagen/renderweb/ui/button";
 import { DateRangePicker } from "@humagen/renderweb/ui/date-range-picker";
@@ -290,10 +290,7 @@ export function Audit({
                     </Badge>
                     {resource(row) && (
                       <Button asChild variant="ghost" size="sm">
-                        <a href={resource(row)}>
-                          {copy.open}
-                          <ChevronRightIcon aria-hidden="true" />
-                        </a>
+                        <a href={resource(row)}>{copy.open}</a>
                       </Button>
                     )}
                   </div>

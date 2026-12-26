@@ -217,3 +217,35 @@ test("the jump button must clear every visible transcript line across layers", (
   assert.deepEqual(checks(thread(174)), ["overlap"]);
   assert.deepEqual(checks(thread(228)), []);
 });
+
+test("an eye stands 8px after its words or ends its row, and a list's eyes stand in one column", () => {
+  const eye = (label: string, right: number, gap: number, inset: number, list?: number) => ({
+    label,
+    box: box(right - 14, 100, 14, 14),
+    gap,
+    inset,
+    ...(list === undefined ? {} : { list }),
+  });
+  const eyes = (...all: ReturnType<typeof eye>[]) => checks({ ...good, eyes: all });
+  // After its words, wherever they end; and last in its row, whatever is before it.
+  assert.deepEqual(eyes(eye("Recent", 80, 8, 200), eye("Thought for 3s", 120, 8.6, 0)), []);
+  assert.deepEqual(eyes(eye("src", 360, 220, 10, 0), eye("app", 360, 190, 10, 0)), []);
+  // A gap of its own, floating in the row, or on top of the words.
+  assert.deepEqual(eyes(eye("Field", 80, 17, 200)), ["eye"]);
+  assert.deepEqual(eyes(eye("Setup", 300, 120, 40)), ["eye"]);
+  assert.deepEqual(eyes(eye("Steps", 80, 4, 0)), ["eye"]);
+  // Two rows of one list that end in different places; two lists may.
+  assert.deepEqual(eyes(eye("a.ts", 360, 90, 10, 0), eye("b.md", 338, 90, 12, 0)), ["eye"]);
+  assert.deepEqual(eyes(eye("a.ts", 360, 90, 10, 0), eye("b.md", 338, 90, 12, 1)), []);
+});
+
+test("the pictures and shapes that start a transcript's lines share one centre line", () => {
+  const mark = (label: string, center: number, column = "name") => ({ label, center, column });
+  const marks = (...all: ReturnType<typeof mark>[]) => checks({ ...good, marks: all });
+  // A 28px picture, a 15px file and a 16px bell, each centred on 30.
+  assert.deepEqual(marks(mark("Writer", 30), mark("Updated plan.md", 30.5), mark("Alert", 30)), []);
+  // A bell pushed over by the dot beside it.
+  assert.deepEqual(marks(mark("Writer", 30), mark("Alert", 36.8)), ["mark"]);
+  // Lines with no name over them keep to the text's edge, a column of their own.
+  assert.deepEqual(marks(mark("Writer", 30), mark("Searched", 24, "text")), []);
+});

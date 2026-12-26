@@ -10,7 +10,7 @@ export const GUTTER_PX = 16;
 
 /** How wide a strip's faded end is. A chosen item is never left under it. */
 export const FADE_PX = 32;
-/** How wide the end of a strip with `StripEdges` is: the chevron, and the fade before it. */
+/** How wide the end of a strip with `StripEdges` is: the arrow, and the fade before it. */
 export const EDGE_PX = 56;
 
 /** A span along one axis, in a strip's content: where it starts and ends. */

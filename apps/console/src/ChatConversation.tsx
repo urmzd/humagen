@@ -1,6 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { ActionId, type UiAction } from "@humagen/core";
-import { WebSurface } from "@humagen/renderweb";
+import { ArrowLeftIcon, ArrowRightIcon, WebSurface } from "@humagen/renderweb";
 import {
   AgentMessage,
   AgentNameContext,
@@ -199,7 +199,7 @@ function TurnView({
               onClick={() => onSwitch(siblings[index - 1]?.id ?? run.id)}
               className="inline-flex size-6 items-center justify-center rounded-aui hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-40"
             >
-              ‹
+              <ArrowLeftIcon size={14} />
             </button>
             <span
               className="tabular-nums"
@@ -214,7 +214,7 @@ function TurnView({
               onClick={() => onSwitch(siblings[index + 1]?.id ?? run.id)}
               className="inline-flex size-6 items-center justify-center rounded-aui hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent disabled:opacity-40"
             >
-              ›
+              <ArrowRightIcon size={14} />
             </button>
           </span>
         )}

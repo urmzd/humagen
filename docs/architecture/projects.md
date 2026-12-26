@@ -2084,7 +2084,7 @@ An unknown tab falls back to the default through `pick`. Names never hold
 
 - **Projects.** One `Page` titled Projects. Groups in words: Company-wide,
   Teams, Accounts, then custom kinds by title. At 390px the tree indents at
-  most one level of 16px, and deeper rows print their path ("in Field ›
+  most one level of 16px, and deeper rows print their path ("in Field /
   Globex"). Rows show the title, the kind in words, the customer,
   conversations, active, AgentMarks of the project's agents (phase 3) and a
   still dot for unread updates (phase 4). "New Project" opens an inline form
@@ -2124,7 +2124,7 @@ An unknown tab falls back to the default through `pick`. Names never hold
 - **Thread.** Today's conversation view, with:
   - human messages with the person's avatar and name, agent answers with
     their AgentMark, and replies to one message shown together;
-  - participants in the meta, and "Shared in Globex › #renewals" or
+  - participants in the meta, and "Shared in Globex / #renewals" or
     "Private" in words;
   - one chat bar, the same as Home's, with completion: `@` over available
     agents (AgentMark), people (never the person typing) and the

@@ -11,11 +11,11 @@ import {
   type SplitHumanActivity,
 } from "@humagen/core";
 import {
-  ChevronRightIcon,
   DiffIcon,
   FileIcon,
   HandIcon,
   MonitorIcon,
+  SummaryMark,
   TerminalIcon,
   XIcon,
 } from "@humagen/renderweb";
@@ -165,7 +165,7 @@ function Row({
           <summary className="flex min-h-9 cursor-pointer list-none items-start gap-2 rounded-aui py-1.5 hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 pointer-coarse:py-2.5 [&::-webkit-details-marker]:hidden">
             {line}
             <span className="flex h-6 shrink-0 items-center text-aui-muted">
-              <ChevronRightIcon size={14} aria-hidden className="group-open/row:rotate-90" />
+              <SummaryMark />
             </span>
           </summary>
           <pre data-testid="human-activity-detail" className={`${detailBox} mb-1.5`}>
@@ -336,23 +336,17 @@ export function HumanActivityNote({
       data-testid="human-activity-note"
       className={`group/byhand max-w-full text-aui-base text-aui-fg ${mine ? "sm:max-w-[70%]" : ""}`}
     >
-      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-        <ChevronRightIcon
-          size={14}
-          aria-hidden
-          className="shrink-0 transition-transform group-open/byhand:rotate-90 motion-reduce:transition-none"
-        />
+      <summary className="inline-flex min-h-7 cursor-pointer list-none items-center gap-2 rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg pointer-fine:-mx-1.5 pointer-fine:px-1.5 focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         {words.did(activity.count, mine)}
+        <SummaryMark />
       </summary>
-      <ul className="flex flex-col gap-2 py-1 pl-1.5 text-left">
+      <ul className="flex flex-col gap-2 py-1 text-left">
         {activity.entries.map((entry, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: A posted message's entries are fixed and may repeat.
           <Entry key={index} entry={entry} />
         ))}
       </ul>
-      {activity.omitted > 0 && (
-        <p className="pl-1.5 text-aui-muted">{words.omitted(activity.omitted)}</p>
-      )}
+      {activity.omitted > 0 && <p className="text-aui-muted">{words.omitted(activity.omitted)}</p>}
     </details>
   );
 }

@@ -1,7 +1,6 @@
 import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
 import {
-  ChevronRightIcon,
   CodeIcon,
   MarkdownHeadingContext,
   PencilIcon,
@@ -489,7 +488,6 @@ export function Scratchpads({
                   <span className="text-aui-xs text-aui-muted">{words.unsaved}</span>
                 )}
                 <span className="shrink-0 text-aui-xs text-aui-muted">{ago(pad.updated_at)}</span>
-                <ChevronRightIcon size={14} />
               </button>
             </li>
           ))}

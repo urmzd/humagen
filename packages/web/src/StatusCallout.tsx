@@ -62,10 +62,10 @@ export interface CalloutAction {
  * edge (DES-182). No box, no tint and no colored stripe: the shape and its
  * color say it once.
  *
- * Everything else is behind one chevron. With other things to do it is the
- * arrow of a split button beside the action, and its menu says first what to
- * do about it; with only more to read, it opens the rest under the line
- * (DES-176).
+ * Everything else is behind one control. With other things to do it is the ⋮
+ * of a split button beside the action, and its menu says first what to do
+ * about it; with only more to read, it is an eye that opens the rest under the
+ * line (DES-176, DES-196).
  */
 export function StatusCallout({
   tone,
@@ -94,11 +94,11 @@ export function StatusCallout({
   action?: CalloutAction;
   /** A control of the host's own in place of `action`, or before it. */
   aside?: ReactNode;
-  /** The other things to do, under the chevron. */
+  /** The other things to do, under the ⋮. */
   choices?: SplitChoice[];
-  /** Opens under the line from the chevron, such as each try's error. */
+  /** Opens under the line from the eye, such as each try's error. */
   details?: ReactNode;
-  /** Why the last thing asked here did not go through: said at once, never behind the chevron. */
+  /** Why the last thing asked here did not go through: said at once, never behind the ⋮. */
   problem?: ReactNode;
   /** The callout as a screen reader names it. */
   label?: string;
@@ -106,7 +106,7 @@ export function StatusCallout({
   busy?: boolean;
   /** Names its actions as a row of the turn, as `Actions` names one (`failure:<turn>`). */
   blockId?: string;
-  /** Attributes a host finds the callout by; they go on the chevron, which takes focus. */
+  /** Attributes a host finds the callout by; they go on the ⋮, which takes focus. */
   anchor?: Record<`data-${string}`, string>;
   copy?: Copy;
 }) {
@@ -162,8 +162,21 @@ export function StatusCallout({
           >
             {said}
           </p>
+          {/* A line of text: its eye follows the words, and only what does something is at the right. */}
+          {!menu && (note || details) && (
+            <ExpandButton
+              after
+              open={open}
+              controls={id}
+              label={open ? words.hideDetails : words.showDetails}
+              onClick={() => setOpen(!open)}
+              // Its touch area is taller than the line, which stays the words' height.
+              className="pointer-coarse:-my-2"
+              {...anchor}
+            />
+          )}
         </div>
-        {(action || aside || menu || note || details) && (
+        {(action || aside || menu) && (
           <div
             data-callout-actions=""
             data-aui-block-id={blockId}
@@ -192,15 +205,6 @@ export function StatusCallout({
                   anchor={anchor}
                 />
               )
-            )}
-            {!menu && (note || details) && (
-              <ExpandButton
-                open={open}
-                controls={id}
-                label={open ? words.hideDetails : words.showDetails}
-                onClick={() => setOpen(!open)}
-                {...anchor}
-              />
             )}
           </div>
         )}
@@ -368,7 +372,7 @@ function TriesList({ tries, copy }: { tries: Try[]; copy: Copy }) {
   );
 }
 
-/** A quiet line about tries that failed before one worked, each behind the chevron after it. */
+/** A quiet line about tries that failed before one worked, each behind the eye after it. */
 export function TriesDetails({
   tries,
   copy,
@@ -385,9 +389,10 @@ export function TriesDetails({
   if (tries.length === 0) return <span>{quiet}</span>;
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center">
         <span className="min-w-0 truncate">{quiet}</span>
         <ExpandButton
+          after
           open={open}
           controls={id}
           label={open ? words.hideDetails : words.showDetails}
@@ -409,9 +414,9 @@ export interface FailureHost {
   facts?: ReactNode[];
   /** The host's Retry in place of the built-in one; null where this reader has none. */
   retry?: { onClick: () => void; held?: boolean } | null;
-  /** What fixes the cause: the callout's button, with Retry then the first choice under the chevron. */
+  /** What fixes the cause: the callout's button, with Retry then the first choice under the ⋮. */
   fix?: ReactNode;
-  /** The other things to do, under the chevron. */
+  /** The other things to do, under the ⋮. */
   choices?: SplitChoice[];
   /** Why the last thing asked here did not go through. */
   problem?: ReactNode;

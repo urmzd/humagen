@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { FileIcon, XIcon } from "@humagen/renderweb";
+import { XIcon } from "@humagen/renderweb";
 import { Modal, QueuedMessages, QueueStrip } from "@humagen/web";
 import {
   createContext,
@@ -25,6 +25,7 @@ import {
 import type { ComposerProps, ComposerSeed } from "./composerTypes.ts";
 import { draft } from "./drafts.ts";
 import { LazyFrame, sparing, whenIdle } from "./lazy.tsx";
+import { PickedFile } from "./PickedFile.tsx";
 import { VoiceLevel } from "./pages.ts";
 import {
   insertTag,
@@ -963,28 +964,19 @@ export function Composer({
         )}
         {files.length > 0 && (
           <ul
-            className="humagen-attachments flex flex-wrap gap-1.5 px-2 pt-1"
+            className="humagen-attachments flex gap-2 overflow-x-auto px-2 pointer-coarse:px-3 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             aria-label="Attached files"
           >
             {files.map((f) => (
-              <li
-                key={f.id}
-                className="inline-flex min-h-8 pointer-coarse:min-h-11 max-w-60 items-center gap-1.5 rounded-full border border-aui-border pr-1 pl-2.5 text-aui-xs text-aui-fg"
-              >
-                <FileIcon size={12} className="text-aui-muted" />
-                <span className="truncate">{f.name}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${f.name}`}
-                  onClick={() => {
+              <li key={f.id} className="w-40 shrink-0">
+                <PickedFile
+                  file={f}
+                  onRemove={() => {
                     setFiles(files.filter((x) => x.id !== f.id));
                     setNotice(null);
                     input.current?.focus();
                   }}
-                  className="inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
-                >
-                  <XIcon size={12} />
-                </button>
+                />
               </li>
             ))}
           </ul>

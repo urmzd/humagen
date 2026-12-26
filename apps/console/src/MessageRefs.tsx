@@ -23,29 +23,12 @@ import { Chips } from "./refChips.tsx";
 import { type TraceLoader, traceSource } from "./responseSource.ts";
 import type { Chip, Reference } from "./trace.ts";
 import { AgentMark } from "./ui.tsx";
+import { useSeen } from "./useSeen.ts";
 
 export { Chips, inApp, OriginMark } from "./refChips.tsx";
 
 const words = defaultCopy.trace;
 const ENDED = new Set(["completed", "failed", "stopped"]);
-
-/** Seen: in view once (IntersectionObserver), or at once when `eager`. */
-function useSeen(eager = false) {
-  const at = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(eager);
-  useEffect(() => {
-    if (seen || !at.current || typeof IntersectionObserver === "undefined") return;
-    const watch = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        setSeen(true);
-        watch.disconnect();
-      }
-    });
-    watch.observe(at.current);
-    return () => watch.disconnect();
-  }, [seen]);
-  return { at, seen };
-}
 
 /** An ended run's response, folded from its source once it is seen. */
 function useRunResponse(run: Run, seen: boolean, loader?: TraceLoader) {

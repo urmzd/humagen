@@ -18,12 +18,11 @@ import {
 } from "react";
 import { ActionContext, Actions, Button, DenseContext, Menu } from "./buttons";
 import { CitationProvenance, Favicon, hostOf } from "./citations";
+import { OpenMark } from "./eye";
 import {
   BanIcon,
   BotIcon,
   CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   CircleIcon,
   HourglassIcon,
   ListChecksIcon,
@@ -186,7 +185,7 @@ function ItemSlot({ item }: { item: TurnItem | null }) {
 }
 
 /**
- * The slot sits over the row's right end, where its time and chevron are, and
+ * The slot sits over the row's right end, where its time and eye are, and
  * those step aside while it shows. No room is kept for it, so a row's time
  * lines up with the edge of the answer.
  */
@@ -266,13 +265,6 @@ function AgentItem({
     "group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-aui-sm px-1 py-0.5 text-left text-aui-sm";
   const live = `${cls} transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent`;
   const label = `${subagent.name}, ${agentStatus[status]}: ${summary}`;
-  const open = (
-    <ChevronRightIcon
-      size={12}
-      strokeWidth={2.5}
-      className="shrink-0 text-aui-muted opacity-60 group-hover:opacity-100"
-    />
-  );
   if (subagent.runId) {
     const target = subagent.runId;
     return (
@@ -285,7 +277,6 @@ function AgentItem({
         className={live}
       >
         {inner}
-        {open}
       </button>
     );
   }
@@ -293,7 +284,6 @@ function AgentItem({
     return (
       <a {...frame} href={subagent.url} target="_blank" rel="noreferrer" className={live}>
         {inner}
-        {open}
       </a>
     );
   }
@@ -527,11 +517,7 @@ export function TaskRow({
             className="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-aui-sm px-1 py-0.5 text-left text-aui-sm transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             {head}
-            <ChevronRightIcon
-              size={12}
-              strokeWidth={2.5}
-              className={`text-aui-muted opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none ${open ? "rotate-90 opacity-100" : ""}`}
-            />
+            <OpenMark open={open} className="text-aui-muted group-hover:text-aui-fg" />
           </button>
           <Collapse open={open}>
             <div className="ml-[0.4375rem] flex flex-col gap-1 border-aui-border border-l py-0.5 pr-1 pb-1.5 pl-[0.9375rem] text-aui-xs">
@@ -634,10 +620,7 @@ export function Plan({ title, children }: PrimitiveProps["Plan"]) {
             {done}/{total}
           </span>
         )}
-        <ChevronDownIcon
-          size={13}
-          className={`ml-auto shrink-0 text-aui-muted opacity-60 transition-transform duration-200 group-hover:opacity-100 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-        />
+        <OpenMark open={open} className="ml-auto text-aui-muted group-hover:text-aui-fg" />
       </button>
       <Collapse open={open}>
         <ul className="ml-[0.4375rem] flex flex-col border-aui-border border-l pt-0.5 pl-2.5">

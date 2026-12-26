@@ -2,7 +2,6 @@ import { defaultCopy } from "@humagen/components";
 import {
   BellIcon,
   BrainIcon,
-  ChevronRightIcon,
   ClockIcon,
   MessageIcon,
   MonitorIcon,
@@ -349,14 +348,12 @@ export function PersonalPreferences({
                       <a href="/connections">
                         <PlugIcon aria-hidden="true" />
                         {copy.connections}
-                        <ChevronRightIcon aria-hidden="true" className="ml-auto" />
                       </a>
                     </Button>
                     <Button asChild variant="outline" className="justify-start">
                       <a href="/library/memory">
                         <BrainIcon aria-hidden="true" />
                         {copy.memory}
-                        <ChevronRightIcon aria-hidden="true" className="ml-auto" />
                       </a>
                     </Button>
                   </div>
@@ -504,7 +501,6 @@ export function PersonalPreferences({
                     <a href="/library/memory">
                       <BrainIcon aria-hidden="true" />
                       {copy.memory}
-                      <ChevronRightIcon aria-hidden="true" />
                     </a>
                   </Button>
                 </div>

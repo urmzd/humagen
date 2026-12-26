@@ -1089,7 +1089,7 @@ function fit(strip: HTMLElement) {
       strip.style.setProperty("--choice-width", `${r.width}px`);
       strip.dataset.indicator = "";
     }
-    // A framed strip's ends hold a chevron as well as the fade (StripEdges.tsx).
+    // A framed strip's ends hold an arrow as well as the fade (StripEdges.tsx).
     const pad = strip.parentElement?.classList.contains("humagen-strip-frame") ? EDGE_PX : FADE_PX;
     const at = revealAt({ start, end: start + r.width }, viewOf(strip), pad);
     if (at !== strip.scrollLeft) strip.scrollLeft = at;

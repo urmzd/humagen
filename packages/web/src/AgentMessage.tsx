@@ -31,7 +31,6 @@ import {
   ActionContext,
   ActionsExtraContext,
   AtSignIcon,
-  ChevronRightIcon,
   FeedbackPromptContext,
   GitHubIcon,
   GitHubRefKindsContext,
@@ -42,15 +41,18 @@ import {
   ItemStopControl,
   type ItemStops,
   ItemStopsContext,
+  OpenMark,
   Rating,
   RedirectIcon,
   RefreshIcon,
   RequestBubble,
   Shimmer,
   ShimmerVerb,
+  SummaryMark,
   SuppressContext,
   THINKING_VERBS,
   TurnMetaContext,
+  UsersIcon,
   useVerbSequence,
 } from "@humagen/renderweb";
 import {
@@ -490,7 +492,9 @@ function AgentCall({
       className="min-w-0"
       {...tint}
     >
-      <div className="flex min-w-0 items-center gap-1 rounded-aui border border-aui-border pr-1">
+      <div
+        className={`flex min-w-0 items-center gap-1 rounded-aui border border-aui-border ${stop && stops ? "pr-1" : ""}`}
+      >
         <button
           type="button"
           {...(runId ? { "aria-haspopup": "dialog" as const } : { "aria-expanded": open })}
@@ -522,11 +526,7 @@ function AgentCall({
           {!live && ms !== undefined && ms > 0 && (
             <span className="shrink-0 text-aui-2xs text-aui-muted tabular-nums">{seconds(ms)}</span>
           )}
-          <ChevronRightIcon
-            size={12}
-            strokeWidth={2.5}
-            className={`shrink-0 text-aui-muted opacity-60 group-hover/call:opacity-100 ${!runId && open ? "rotate-90" : ""}`}
-          />
+          {!runId && <OpenMark open={open} />}
         </button>
         {stop && stops && <ItemStopControl stop={stop} words={stops.words} />}
       </div>
@@ -1100,14 +1100,17 @@ export function AgentMessage({
           calls.some(({ task }) => task.status === "in_progress" || task.status === "pending");
         nodes.push(
           <details key={b.key} className="aui-marked group/delegates text-aui-muted text-aui-sm">
-            <summary className="flex w-fit min-h-9 max-w-full cursor-pointer list-none items-center gap-1.5 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
-              {agents.slice(0, 3).map((name) => (
-                <DelegateMark key={name} name={name} size={16} />
-              ))}
-              {copy.conversation.delegatedWork(agents.length, live)}
-              <span aria-hidden className="group-open/delegates:rotate-90">
-                <ChevronRightIcon size={14} />
+            <summary className="flex w-fit min-h-7 max-w-full cursor-pointer list-none items-center gap-2 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+              {/* One shape, as every line has, so its words start where theirs do. */}
+              <span className="aui-mark -mr-2">
+                {agents.length === 1 ? (
+                  <DelegateMark name={agents[0] as string} size={16} />
+                ) : (
+                  <UsersIcon size={16} aria-hidden />
+                )}
               </span>
+              {copy.conversation.delegatedWork(agents.length, live)}
+              <SummaryMark />
             </summary>
             {calls.map(({ task, view }) => (
               <Fragment key={task.id}>{view}</Fragment>

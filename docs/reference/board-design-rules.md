@@ -43,7 +43,7 @@ Inheritance order: Workspace → Project → Agent → Personal (narrower wins o
 - search: <circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>
 - plus: <path d="M12 5v14M5 12h14"/>
 - close: <path d="M6 6l12 12M18 6L6 18"/>
-- chevron-down: <path d="M6 9l6 6 6-6"/>  chevron-right: <path d="M9 6l6 6-6 6"/>
+- eye (show): <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>  arrow-left (back): <path d="M12 19l-7-7 7-7M19 12H5"/>  (no chevrons, DES-196)
 - check: <path d="M5 12l5 5L20 7"/>
 - check-circle (decision): <circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/>
 - alert (attention): <path d="M12 3l9.5 17h-19z"/><path d="M12 10v4M12 17.5v.5"/>

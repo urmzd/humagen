@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from "@humagen/renderweb";
+import { EllipsisVerticalIcon } from "@humagen/renderweb";
 import { cn } from "@humagen/renderweb/lib/utils";
 import { Button } from "@humagen/renderweb/ui/button";
 import { ButtonGroup } from "@humagen/renderweb/ui/button-group";
@@ -11,7 +11,7 @@ import {
 } from "@humagen/renderweb/ui/dropdown-menu";
 import { type ReactNode, useId } from "react";
 
-/** One choice under a split button's arrow. */
+/** One choice under a split button's ⋮. */
 export interface SplitChoice {
   label: string;
   onSelect: () => void;
@@ -28,7 +28,7 @@ const compact =
   "h-7 min-w-0 rounded-aui px-2 text-aui-xs gap-1 has-[>svg]:px-2 pointer-coarse:h-8 pointer-coarse:min-h-0 pointer-coarse:min-w-0";
 
 /**
- * The chevron that holds what else a line has: a few words that say more,
+ * The ⋮ that holds what else a line has: a few words that say more,
  * then the other things to do. A line has one of these at its end and no
  * second control for more, so there is one place to look (DES-176).
  */
@@ -42,14 +42,14 @@ export function ChoiceMenu({
   anchor,
 }: {
   choices: SplitChoice[];
-  /** The chevron's name for assistive technology. */
+  /** Its name for assistive technology. */
   label: string;
   /** Read before the choices: what to do about it, and its facts. */
   note?: ReactNode;
   size?: "compact" | "sm" | "default";
   variant?: "ghost" | "outline" | "default";
   disabled?: boolean;
-  /** Attributes a host finds the line by; they go on the chevron, which takes focus. */
+  /** Attributes a host finds the line by; they go on the ⋮, which takes focus. */
   anchor?: Record<`data-${string}`, string>;
 }) {
   const said = useId();
@@ -63,14 +63,14 @@ export function ChoiceMenu({
           variant={variant}
           aria-label={label}
           disabled={disabled}
-          className={size === "compact" ? cn(compact, "w-7 px-0 pointer-coarse:w-8") : "px-2"}
+          className={cn(
+            size === "compact" ? cn(compact, "w-7 px-0 pointer-coarse:w-8") : "px-2",
+            // The filled halves have no edge of their own, so a line parts them.
+            variant === "default" && "border-l! border-l-primary-foreground/25!",
+          )}
           {...anchor}
         >
-          <ChevronDownIcon
-            size={14}
-            aria-hidden
-            className="transition-transform duration-(--aui-dur-row) motion-reduce:transition-none in-aria-expanded:rotate-180"
-          />
+          <EllipsisVerticalIcon size={16} aria-hidden />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -112,8 +112,8 @@ export function ChoiceMenu({
 
 /**
  * One action and the choices that go with it, as one control: the button does
- * the usual thing, the arrow beside it opens the rest. A secondary action is
- * never a second row of buttons. With nothing under the arrow it is a plain
+ * the usual thing, the ⋮ joined to it opens the rest. A secondary action is
+ * never a second row of buttons. With nothing under the ⋮ it is a plain
  * button.
  */
 export function SplitButton({
@@ -136,7 +136,7 @@ export function SplitButton({
   name?: string;
   onClick: () => void;
   choices?: SplitChoice[];
-  /** The arrow's name for assistive technology, such as "More for Review". */
+  /** The ⋮'s name for assistive technology, such as "More for Review". */
   menuLabel: string;
   /** Read before the choices: what to do about it, and its facts. */
   note?: ReactNode;
@@ -150,7 +150,7 @@ export function SplitButton({
   icon?: ReactNode;
   /** `compact` at the end of a line of text, `sm` in a row, `default` beside a page's search. */
   size?: "compact" | "sm" | "default";
-  /** Attributes a host finds the control by; they go on the arrow. */
+  /** Attributes a host finds the control by; they go on the ⋮. */
   anchor?: Record<`data-${string}`, string>;
 }) {
   const variant = primary ? "default" : "outline";

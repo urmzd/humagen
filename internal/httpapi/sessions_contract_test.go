@@ -113,6 +113,27 @@ func exerciseSessionContract(t *testing.T, c *contract) map[string]string {
 		download.header.Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("unexpected retained archive download: %v, %q", download.header, download.raw)
 	}
+	// Asked for inline, a picture is served as itself, and a type that could
+	// run or that no browser shows stays a download.
+	const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+	shown := c.call(token, "POST", "/api/v1/sessions", "/api/v1/sessions", fmt.Sprintf(`{"agent":"helper","project":"~","fresh":true,"text":"Keep these","uploads":[{"name":"capture.png","data":%q},{"name":"page.html","data":%q},{"name":"mark.svg","data":%q}]}`,
+		base64.StdEncoding.EncodeToString([]byte(png)),
+		base64.StdEncoding.EncodeToString([]byte("<!doctype html><script>alert(1)</script>")),
+		base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))), 201)
+	for n, want := range []struct{ served, disposition string }{
+		{"image/png", "inline;"},
+		{"application/octet-stream", "attachment;"},
+		{"application/octet-stream", "attachment;"},
+	} {
+		at := fmt.Sprintf("/api/v1/sessions/%s/messages/m-1/attachments/%d/content", shown.str("id"), n)
+		got := c.call(token, "GET", downloadRoute, at+"?inline=1", "", 200)
+		if got.header.Get("Content-Type") != want.served ||
+			!strings.HasPrefix(got.header.Get("Content-Disposition"), want.disposition) ||
+			got.header.Get("Content-Security-Policy") != "default-src 'none'; sandbox" ||
+			got.header.Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("file %d asked for inline: %v", n, got.header)
+		}
+	}
 	c.call(token, "PATCH", "/api/v1/alerts/{id}", "/api/v1/alerts/"+alert.str("id"), `{"state":"resolved"}`, 200)
 	// The session's own memory: kept, read, approved and removed.
 	kept := c.call(token, "POST", "/api/v1/sessions/{id}/memory", path+"/memory", `{"text":"The service runs in two regions.","kind":"fact"}`, 201)

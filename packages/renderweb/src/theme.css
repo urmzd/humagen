@@ -496,10 +496,16 @@
 .aui-marked {
   margin-inline-start: calc(-1 * var(--aui-hang, 0rem));
 }
+/*
+ * A 16px cell holds the shape, whatever its size, so a 14px file, a 16px
+ * warning and an 18px mascot share the centre of the picture above them.
+ */
 .aui-mark {
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: 1rem;
   align-items: center;
+  justify-items: center;
   width: var(--aui-mark, 1.5rem);
 }
 .aui-under-mark {
@@ -532,9 +538,11 @@
   overflow-wrap: anywhere;
 }
 .aui-decision-mark {
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: 1rem;
   align-items: center;
+  justify-items: center;
   align-self: flex-start;
   width: var(--decision-indent);
   height: calc(1lh + 0.5rem);
@@ -631,6 +639,8 @@
 .aui-decision-details > summary {
   display: flex;
   flex-wrap: wrap;
+  /* Taller for a finger, its mark and its words stay on one line. */
+  align-content: center;
   align-items: center;
   column-gap: 0;
   border-radius: var(--radius-aui-sm);
@@ -653,16 +663,12 @@
   place-items: center;
   width: 1.75rem;
   height: 1.75rem;
+  /* The eye is 8px after the words, as after every line of text. */
+  margin-inline-start: 1px;
   color: var(--aui-muted);
 }
 .aui-decision-details > summary:hover .aui-decision-more {
   color: var(--aui-fg);
-}
-.aui-decision-more > svg {
-  transition: transform var(--aui-dur-row);
-}
-.aui-decision-details[open] .aui-decision-more > svg {
-  transform: rotate(180deg);
 }
 /* A choice is a line of its own: its mark under the question's shape. */
 .aui-decision-option {
@@ -2089,7 +2095,7 @@
 }
 
 @layer components {
-  /* Split button: the button's right edge meets the Menu chevron. */
+  /* Split button: the button's right edge meets the Menu's ⋮. */
   [data-aui="button"]:has(+ [data-aui="menu"][data-split]) {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;

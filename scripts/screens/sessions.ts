@@ -9,6 +9,7 @@ import {
   FINDING_TITLE,
   REVIEW_TITLE,
   type SessionFixtures,
+  SHARED_FILES,
   SIDE_ASK,
   STEP_LIMIT_ANSWER,
 } from "./session-fixtures.ts";
@@ -588,7 +589,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: `/messages/${ids.stepLimitFailed.id}`,
       act: async (page) => {
         await readySession(page);
-        // One line says what happened, and its chevron what to do about it.
+        // One line says what happened, and its ⋮ what to do about it.
         const [short = ""] = defaultCopy.runFailure.because.max_iterations.split(/(?<=\.) /);
         await page.getByText(short, { exact: true }).first().waitFor();
         // Asked again it would run out of steps again, so there is no Retry on the line.
@@ -621,10 +622,78 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           .first();
         await message.scrollIntoViewIfNeeded();
         const uploads = message.getByRole("list", { name: defaultCopy.details.used.uploads });
-        const capture = uploads.getByRole("link", { name: "capture.png" });
-        const [download] = await Promise.all([page.waitForEvent("download"), capture.click()]);
-        assert.equal(download.suggestedFilename(), "capture.png");
+        // Each file shows what it looks like: the picture itself, and a text file's first line.
+        const drawn = uploads.locator('[data-thumb="image"] img');
+        await drawn.waitFor();
+        await page.waitForFunction(
+          (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+          await drawn.elementHandle(),
+        );
+        await uploads.getByText("Developer owns the briefing.").waitFor();
         await uploads.getByText("launch-notes.txt", { exact: true }).waitFor();
+        // Pressed, the picture opens whole, with its download beside it.
+        await uploads.getByRole("button", { name: "Open capture.png" }).click();
+        const dialog = page.getByRole("dialog", { name: "capture.png" });
+        await dialog.getByRole("img", { name: "capture.png" }).waitFor();
+        const [download] = await Promise.all([
+          page.waitForEvent("download"),
+          dialog.getByRole("link", { name: "Download" }).click(),
+        ]);
+        assert.equal(download.suggestedFilename(), "capture.png");
+        await dialog.getByRole("button", { name: "Close" }).click();
+        await dialog.waitFor({ state: "hidden" });
+      },
+    },
+    {
+      // Every kind of file shows what is in it: a Word file, a sheet and slides
+      // by their first lines, and a PDF by its first page, all read in the browser.
+      name: "session-file-previews",
+      path: `/messages/${ids.shared.id}`,
+      act: async (page) => {
+        await readySession(page);
+        const uploads = page.getByRole("list", { name: defaultCopy.details.used.uploads }).first();
+        await uploads.scrollIntoViewIfNeeded();
+        const [plan = "", sheet = "", slides = "", pdf = ""] = SHARED_FILES;
+        const card = (name: string) => uploads.getByRole("button", { name: `Open ${name}` });
+        for (const name of [plan, sheet, slides])
+          await card(name)
+            .locator('[data-thumb="text"]')
+            .filter({ hasText: /\w{3,}/ })
+            .waitFor();
+        await card(pdf).locator('[data-thumb="image"] img').waitFor();
+        // Pressed, the Word file opens as its words.
+        await card(plan).click();
+        const dialog = page.getByRole("dialog", { name: plan });
+        await dialog.getByText("Recommendation", { exact: true }).waitFor();
+        await dialog.getByRole("button", { name: "Close" }).click();
+        await dialog.waitFor({ state: "hidden" });
+        await uploads.scrollIntoViewIfNeeded();
+      },
+    },
+    {
+      // A PDF opens as its pages, on a phone too.
+      name: "session-file-pdf",
+      path: `/messages/${ids.shared.id}`,
+      act: async (page) => {
+        await readySession(page);
+        const pdf = SHARED_FILES.find((name) => name.endsWith(".pdf")) ?? "";
+        await page.getByRole("button", { name: `Open ${pdf}` }).click();
+        const first = page
+          .getByRole("dialog", { name: pdf })
+          .getByRole("listitem", { name: /^Page 1 of / });
+        // Its words are there for a reader who cannot see the page.
+        await first.getByText(/Recommendation/).waitFor({ state: "attached" });
+        await page.waitForFunction(
+          (canvas) => {
+            if (!(canvas instanceof HTMLCanvasElement)) return false;
+            const drawn = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height);
+            return (
+              !!drawn &&
+              drawn.data.some((value, i) => i % 4 !== 3 && value < 128 && drawn.data[i | 3] === 255)
+            );
+          },
+          await first.locator("canvas").elementHandle(),
+        );
       },
     },
     {
@@ -639,6 +708,40 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
         });
         await page.getByText("capture.png", { exact: true }).waitFor();
         await composer(page).fill("Inspect this screenshot.");
+      },
+    },
+    {
+      // Two scans read at once: a fax page and a JPEG 2000 one, each of which needs
+      // a decoder of its own and is a blank page without it.
+      name: "composer-file-previews",
+      path: "/",
+      act: async (page) => {
+        await composer(page).waitFor();
+        const scans = ["signed-quote.pdf", "receipt.pdf"];
+        await page.locator('input[type="file"]').setInputFiles(
+          scans.map((name) => ({
+            name,
+            mimeType: "application/pdf",
+            buffer: readFileSync(new URL(`scans/${name}`, import.meta.url)),
+          })),
+        );
+        const files = page.getByRole("list", { name: "Attached files" }).getByRole("listitem");
+        for (const name of scans) {
+          const picture = files.filter({ hasText: name }).locator('[data-thumb="image"] img');
+          await picture.waitFor();
+          const inked = await picture.evaluate(async (img) => {
+            if (!(img instanceof HTMLImageElement)) return false;
+            await img.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const pen = canvas.getContext("2d");
+            pen?.drawImage(img, 0, 0);
+            const seen = pen?.getImageData(0, 0, canvas.width, canvas.height).data ?? [];
+            return seen.some((value, i) => i % 4 === 0 && value < 128 && seen[i + 3] === 255);
+          });
+          assert.ok(inked, `${name} shows its first page, not a blank one`);
+        }
       },
     },
     {
@@ -1422,16 +1525,35 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
           route.fulfill({
             json: {
               artifacts: [
-                { title: "Release notes.md", project: personal, size: 36 * 1024, version: 7 },
-                { title: "Launch plan.md", project: "Launch", size: 2 * 1024, version: 1 },
+                {
+                  title: "Release notes.md",
+                  project: personal,
+                  size: 36 * 1024,
+                  version: 7,
+                  preview: "# Release notes\n\n- Previews for every file\n- Marks on one line",
+                },
+                {
+                  title: "Launch plan.md",
+                  project: "Launch",
+                  size: 2 * 1024,
+                  version: 1,
+                  preview: "# Launch plan\n\n- Keep November 12\n- Review the draft on Monday",
+                },
+                {
+                  title: "Launch plan.pdf",
+                  project: "Launch",
+                  size: 24 * 1024,
+                  version: 4,
+                  mime: "application/pdf",
+                },
               ].map((artifact, index) => ({
+                kind: "document",
+                mime: "text/markdown",
                 ...artifact,
                 id: `example-artifact-${index}`,
                 created_at: new Date(Date.now() - index * 60 * 60_000).toISOString(),
                 created_by: "dev",
                 agent: "screens-writer",
-                kind: "code",
-                mime: "text/markdown",
                 run: ids.work.id,
                 thread: ids.work.id,
                 sha256: "a".repeat(64),
@@ -1454,7 +1576,26 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
             },
           }),
         );
+        // A PDF has no text kept beside it, so its card reads the file.
+        await page.route("**/api/v1/artifacts/example-artifact-2/content", (route) =>
+          route.fulfill({
+            contentType: "application/pdf",
+            body: readFileSync(
+              new URL(
+                "../../docs/assets/workspace-prototype/exports/Launch-plan-v4.pdf",
+                import.meta.url,
+              ),
+            ),
+          }),
+        );
         await page.reload();
+        const cards = page.getByTestId("stored-row");
+        await cards
+          .locator('[data-thumb="text"]')
+          .filter({ hasText: "Keep November 12" })
+          .waitFor();
+        await cards.filter({ hasText: "Launch plan.pdf" }).scrollIntoViewIfNeeded();
+        await cards.locator('[data-thumb="image"] img').waitFor();
         const summary = page.getByTestId("storage-use");
         await summary.scrollIntoViewIfNeeded();
         const projects = summary.getByRole("list", { name: "Storage by project" });

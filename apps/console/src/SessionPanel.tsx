@@ -2,8 +2,8 @@ import { defaultCopy } from "@humagen/components";
 import { allTools, foldAll, type ResponseState } from "@humagen/core";
 import {
   ArchiveIcon,
+  ArrowLeftIcon,
   BrainIcon,
-  ChevronRightIcon,
   CodeIcon,
   DatabaseIcon,
   ExternalLinkIcon,
@@ -375,7 +375,7 @@ function SessionDetailsBody({
           onClick={back}
           className="inline-flex min-h-7 items-center gap-1 self-start rounded-aui px-1.5 text-aui-muted text-aui-xs hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
         >
-          <ChevronRightIcon size={12} aria-hidden className="rotate-180" />
+          <ArrowLeftIcon size={14} aria-hidden />
           {words.back}
         </button>
       )}

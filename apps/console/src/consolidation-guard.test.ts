@@ -242,7 +242,7 @@ test("facts are set apart by space, and no new button is drawn by hand", () => {
   atMost(
     "buttons with a shape of their own",
     /<button\b(?:[^>"{]|"[^"]*"|\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\})*?className=(?:"[^"]*\brounded|\{`[^`]*\brounded)/g,
-    139,
+    137,
     "Use Button from @humagen/renderweb, or a class string from ui.tsx (DES-176).",
   );
 });
@@ -261,7 +261,37 @@ test("what opens in place has an eye, and no arrow", () => {
     count(/\{[^{}\n]*\.(?:show|hide)(?:Details)?\b(?!\[)[^{}\n]*\}(?=\s*<\/)/),
     {},
   );
-  onlyAllowed("down arrows", count(/<ChevronDownIcon\b|[▸▾▼]/), DOWN_ARROWS);
+});
+
+test("no chevron is drawn anywhere, in the console, the shared packages or the site", () => {
+  // "no chevrons anywhere" (2026-12-26): the icons are gone, and this finds one drawn by hand,
+  // a › between words, and a browser triangle. An arrow with a shaft steps or goes back.
+  const chevron =
+    /Chevron(?:Down|Up|Left|Right)|PanelLeft(?:Open|Close)|[▸▾▴▼▲►◂◀‹›⌄⌃]|["'](?:[mM]\s?\d+[ ,]\d+\s?l?[ ,]?-?(\d)(?:[ ,]?-?\1){3})+["']/;
+  const root = join(src, "../../..");
+  const found: string[] = [];
+  for (const dir of [
+    "apps/console/src",
+    "apps/site/src",
+    "packages/web/src",
+    "packages/renderweb/src",
+    "packages/components/src",
+  ])
+    for (const file of readdirSync(join(root, dir), { recursive: true, encoding: "utf8" })) {
+      if (!/\.(?:tsx?|astro|css)$/.test(file) || file.includes(".test.")) continue;
+      readFileSync(join(root, dir, file), "utf8")
+        .split("\n")
+        .forEach((line, i) => {
+          // A comment may name a page by its path, "Settings › Events". Nothing draws it.
+          if (/^\s*(?:\/\/|\/?\*)/.test(line)) return;
+          if (chevron.test(line)) found.push(`${dir}/${file}:${i + 1}: ${line.trim()}`);
+        });
+    }
+  assert.deepEqual(
+    found,
+    [],
+    "End what opens in place in `OpenMark` or `SummaryMark`, a menu in ⋮, and a path in / (DES-196).",
+  );
 });
 
 test("a control never looks like a caption, and a list of tools is never a run of names", () => {
@@ -321,23 +351,12 @@ test("a store's things are StoreRow, and neither store has a fold or a tab", () 
 
 /** Muted words that are pressed and may stay so: a path, a tab, and what the transcript draws. */
 const CAPTIONS: Record<string, { n: number; why: string }> = {
-  "HomeDecisions.tsx": { n: 1, why: "a heading that is a link, with a right arrow to its page" },
   "Limits.tsx": { n: 1, why: "a fold's name, beside its eye" },
   "Projects.tsx": { n: 1, why: "the first part of a path" },
   "ResponseActivity.tsx": { n: 3, why: "a step of the transcript" },
   "Room.tsx": { n: 1, why: "a step of the transcript" },
   "Workspace.tsx": { n: 1, why: "the first part of a path" },
   "ui.tsx": { n: 1, why: "the first part of a page's path" },
-};
-
-/** Where an arrow still points down, and why each stays. None is on a page a person sets things up on. */
-const DOWN_ARROWS: Record<string, { n: number; why: string }> = {
-  "Sidebar.tsx": {
-    n: 1,
-    why: "Recent folds its list; the owner decides whether it keeps its mark",
-  },
-  "SessionSections.tsx": { n: 2, why: "a session's parts, in the Details pane" },
-  "WorkbenchChanges.tsx": { n: 1, why: "a file of a change opens, as in a file tree" },
 };
 
 /**

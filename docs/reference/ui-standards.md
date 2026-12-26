@@ -72,6 +72,10 @@ requirement behind it. The parts are listed in full under Console patterns in
 - **A form is its fields, then its actions under them.** Actions side by side or one
   under the other are the same width (`setupActions`).
 - **A helper line earns its place.** If a person can act without it, take it out.
+- **Marks share a centre line.** The picture, icon or bell that starts a line stands in
+  `aui-mark`, or is centred in a column as wide as the picture above it. What says a
+  mark's state is a dot on it, never a second mark that pushes it over. The
+  screens' `mark` check measures this in every transcript.
 
 ## Setting up
 
@@ -105,13 +109,48 @@ requirement behind it. The parts are listed in full under Console patterns in
 
 ## Showing and hiding
 
-- **No arrows on controls.** No chevron, no browser triangle, no ▸ beside a name
-  (DES-196). The owner has asked for this more than once.
+- **No chevrons anywhere** (DES-196), and no browser triangle or ▸. The owner has
+  asked for this many times, and then: "no chevrons anywhere, remove the last arrows"
+  (2026-12-26). In place of one:
+
+  | Where a chevron was | Now |
+  |---|---|
+  | A line that opens in place | An eye at its end: `OpenMark`, or `SummaryMark` in a `<summary>` |
+  | A dropdown, a filter or a setting's value | The words alone |
+  | The second half of a split button | ⋮, the same mark as every other menu |
+  | A row that leads somewhere | Nothing. The whole row is pressed |
+  | A path | `/` between its parts |
+  | Back, a step through a set, a strip that scrolls | An arrow with a shaft |
+  | Inside the sidebar's own icon | A plain panel. Its name says Open or Close |
+
 - **Write short things out.** The model, the tools, a status and a count are
   never folded. If a row has no room for them, they go in its drawer.
 - **Show is an eye, Hide is a slashed eye**, alone, with no box and no word:
   `ExpandButton`, `Fold` and `SetupGroup`. A button with a word does something.
+- **An eye has one size and two places.** The owner, of eyes that had landed wherever
+  an arrow used to be: "what's with the misalignment here?" (2026-12-26).
+
+  | What it opens | Where the eye is |
+  |---|---|
+  | A heading or a line of text: Recent, Setup, "Thought for 3s", a failure | 8px after the last word: `gap-2`, or `ExpandButton` with `after` |
+  | A row in a box, a list or a table: a changed file, a step, an alert | Last, at the row's right edge, after its count or time: `Fold` with `spread` |
+
+  The eyes of one list stand in one column, and so do its counts: a total stands over
+  the numbers it adds up. What starts a line starts at the same left edge as the
+  lines around it. The screens' `eye` check measures the eyes on every captured screen.
 - **Fold what is long and rarely needed** with `Fold`. A fold holds no fold.
+
+## A file
+
+- **A file shows what it looks like**, over its name: the picture, the first lines,
+  the first rows in their columns, or a PDF's first page. Its name alone, or a
+  download arrow, is not enough. The owner: "file previews are a must" (2026-12-26).
+- Draw it with `FileThumb`, or `FilePicture` where the bytes have to be read
+  first. Do not draw another. Its lines start on the name's edge, with no page
+  inside the card, and a long name is cut before its type.
+- Pressing it opens it here. Download is beside it once it is open, and is what
+  pressing does only for a file that cannot be shown.
+- The table of what each kind shows is DES-202.
 
 ## An empty page
 

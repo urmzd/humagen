@@ -1,5 +1,6 @@
 import { type Copy, defaultCopy } from "@humagen/components";
 import { type FileChange, type Task, turnChanges } from "@humagen/core";
+import { FileThumb, fileExcerpt, isCode, OpenMark } from "@humagen/renderweb";
 import { type MouseEvent, type ReactNode, useContext, useMemo, useState } from "react";
 import { Expand } from "./ExpandButton";
 import { FileLinkContext } from "./WorkSteps";
@@ -106,8 +107,9 @@ export function TurnChanges({
     e.preventDefault();
     links.open(path);
   };
-  const line = (f: FileChange) => {
+  const line = (f: FileChange, listed = false) => {
     const { name, dir } = split(f.path);
+    const excerpt = listed ? "" : fileExcerpt(f.text, { title: name });
     const href = links.href(f.path);
     const row = (
       <>
@@ -120,8 +122,40 @@ export function TurnChanges({
         <Lines added={f.added} removed={f.removed} />
       </>
     );
-    const rowClass =
-      "flex min-h-9 min-w-0 items-center gap-2 rounded-aui px-3 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent";
+    // Under the line with an eye, its counts stand below that line's own.
+    const rowClass = `${listed ? "pr-8.5 pl-3" : "px-3"} flex min-h-9 min-w-0 items-center gap-2 rounded-aui text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent`;
+    // One file alone shows its first lines too, and the whole box opens it.
+    if (excerpt) {
+      const box = (
+        <>
+          <span className="flex min-h-9 min-w-0 items-center gap-2 px-3 text-aui-sm">{row}</span>
+          {/* Under the name: past the box's edge, the file's mark and the gap after it. */}
+          <FileThumb
+            text={excerpt}
+            code={isCode({ title: name })}
+            edge="pr-3 pl-[35px]"
+            className="-mt-2 h-20"
+          />
+        </>
+      );
+      const boxClass =
+        "block overflow-hidden rounded-aui hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-accent";
+      return href ? (
+        <a
+          href={href}
+          onClick={go(f.path)}
+          title={f.path}
+          className={boxClass}
+          data-testid="turn-change"
+        >
+          {box}
+        </a>
+      ) : (
+        <span title={f.path} className={boxClass} data-testid="turn-change">
+          {box}
+        </span>
+      );
+    }
     return href ? (
       <a
         href={href}
@@ -147,40 +181,29 @@ export function TurnChanges({
       {files.length === 1 ? (
         line(first)
       ) : (
-        <div className="flex min-w-0 items-center gap-2 pr-1.5 pl-3">
+        <div className="relative flex min-w-0 items-center gap-2 px-3">
           <button
             type="button"
             aria-expanded={open}
             aria-label={open ? w.hide : w.show}
             onClick={() => setOpen(!open)}
-            className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-aui-sm text-left text-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            // Pressing anywhere on the line opens it.
+            className="static flex min-h-9 min-w-0 flex-1 items-center rounded-aui-sm pointer-coarse:min-h-11 text-left text-aui-sm after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             <span className="truncate text-aui-fg/90">{w.title(files.length)}</span>
-            <Lines added={added} removed={removed} />
-            <svg
-              aria-hidden="true"
-              focusable="false"
-              width={12}
-              height={12}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
           </button>
           {reviewHref && (
             <a
               href={reviewHref}
               onClick={go(first.path)}
               aria-label={w.reviewLabel(files.length)}
-              className="inline-flex h-7 shrink-0 items-center rounded-aui-sm px-2 text-aui-xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
+              className="relative z-[1] inline-flex h-7 shrink-0 items-center rounded-aui-sm px-2 text-aui-xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
             >
               {w.review}
             </a>
           )}
+          <Lines added={added} removed={removed} />
+          <OpenMark open={open} />
         </div>
       )}
       {files.length > 1 && (
@@ -188,7 +211,7 @@ export function TurnChanges({
           <ul className="flex min-w-0 flex-col border-aui-border border-t py-1">
             {files.map((f) => (
               <li key={f.path} className="min-w-0">
-                {line(f)}
+                {line(f, true)}
               </li>
             ))}
           </ul>

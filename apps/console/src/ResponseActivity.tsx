@@ -22,13 +22,13 @@ import {
 import {
   buttonClass,
   CheckIcon,
-  ChevronRightIcon,
   CopyIcon,
   DecisionOption,
   DecisionPanel,
   Fields,
   MaximizeIcon,
   Shimmer,
+  SummaryMark,
   smallButton,
 } from "@humagen/renderweb";
 import { cn } from "@humagen/renderweb/lib/utils";
@@ -508,34 +508,23 @@ function ToolPart({
       data-status={tool.status}
       data-focused={focused || undefined}
     >
-      <details open={urgent || graph !== null} className="group/part">
-        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1.5 rounded-aui text-aui-xs hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
-          <ChevronRightIcon
-            size={12}
-            aria-hidden
-            className="shrink-0 text-aui-muted transition-transform group-open/part:rotate-90"
-          />
+      <details open={urgent || graph !== null}>
+        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 rounded-aui text-aui-xs hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
           <span className="min-w-0 truncate text-aui-fg">{tool.title || tool.name}</span>
           <span className={`shrink-0 ${statusTone(tool)}`}>{meta}</span>
+          <SummaryMark className="ml-auto text-aui-muted" />
         </summary>
-        <div className="mt-1 flex flex-col gap-1.5 pl-4">
-          {/* The decision keeps to the message's own edge, not to this step's. */}
+        <div className="mt-1 flex flex-col gap-1.5">
           {isAwaiting(tool.status) && (
-            <div className="-ml-4">
-              <Ask tool={tool} messageId={messageId} onAnswered={onAnswered} />
-            </div>
+            <Ask tool={tool} messageId={messageId} onAnswered={onAnswered} />
           )}
           {graph && <ResultGraph graph={graph} words={words.graph} />}
           {Object.keys(tool.input).length > 0 &&
             !(isAwaiting(tool.status) && tool.question?.kind === "approval") && (
-              <details className="group/input">
-                <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 text-aui-2xs text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
-                  <ChevronRightIcon
-                    size={10}
-                    aria-hidden
-                    className="shrink-0 transition-transform group-open/input:rotate-90"
-                  />
+              <details>
+                <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-aui-2xs text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
                   {words.input}
+                  <SummaryMark />
                 </summary>
                 <div className="mt-0.5">
                   <Json value={tool.input} />
@@ -632,14 +621,6 @@ function Lane({
     (shown !== undefined && isAwaiting(shown));
   const line = (
     <>
-      {/* In an answer the line itself is the control: no chevron, and the mark leads. */}
-      {!root && !inMessage && (
-        <ChevronRightIcon
-          size={12}
-          aria-hidden
-          className="shrink-0 text-aui-muted transition-transform group-open/lane:rotate-90"
-        />
-      )}
       <StoppableMark small agent={agentShown(agent)} state={callOrb(shown)} stop={stop}>
         <AgentMark name={agent} size={18} />
       </StoppableMark>
@@ -651,7 +632,7 @@ function Lane({
           {words.delegated}
         </span>
       )}
-      {title && <span className="min-w-0 flex-1 truncate text-aui-muted text-aui-xs">{title}</span>}
+      <span className="min-w-0 flex-1 truncate text-aui-muted text-aui-xs">{title}</span>
       {shown && shown !== "done" && (
         <span
           className={`ml-auto shrink-0 text-aui-xs ${shown === "error" || shown === "denied" ? "text-aui-bad" : isAwaiting(shown) ? "text-aui-warn" : "text-aui-muted"}`}
@@ -691,18 +672,12 @@ function Lane({
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: a block's index is its identity in the stream.
               <li key={`t${i}`}>
-                <details className="group/think">
-                  <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1.5 text-aui-muted text-aui-xs hover:text-aui-fg">
-                    <ChevronRightIcon
-                      size={12}
-                      aria-hidden
-                      className="transition-transform group-open/think:rotate-90"
-                    />
+                <details>
+                  <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-aui-muted text-aui-xs hover:text-aui-fg">
                     {words.thinking}
+                    <SummaryMark className="ml-auto text-aui-muted" />
                   </summary>
-                  <p className="mt-1 whitespace-pre-wrap pl-4 text-aui-muted text-aui-xs">
-                    {b.text}
-                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-aui-muted text-aui-xs">{b.text}</p>
                 </details>
               </li>
             );
@@ -873,11 +848,12 @@ function Lane({
       aria-label={agent}
       className="scroll-mt-4"
     >
-      <details open={urgent} className="group/lane">
+      <details open={urgent}>
         <summary
           className={`-mx-1.5 flex min-h-9 pointer-coarse:min-h-11 min-w-0 cursor-pointer list-none items-center gap-2 rounded-aui px-1.5 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent [&::-webkit-details-marker]:hidden ${focused ? "bg-aui-hover" : ""}`}
         >
           {line}
+          <SummaryMark />
         </summary>
         <div className="mt-1 ml-1.5 flex flex-col gap-2 border-[var(--humagen-rule)] border-l pl-3">
           {body}
@@ -935,7 +911,6 @@ export function CallDetail({ tool, messageId }: { tool: ResponseTool; messageId?
             ? words.status[tool.status]
             : took(tool.elapsedMs)}
         </span>
-        <ChevronRightIcon size={14} className="shrink-0" />
       </button>
       <StopProblem stop={stop} />
       {side.mark}
@@ -1153,7 +1128,7 @@ export function ResponseActivityPanel({
                 </button>
                 {trail.map((t, i) => (
                   <span key={t.id} className="inline-flex items-center gap-1">
-                    <ChevronRightIcon size={12} aria-hidden />
+                    <span aria-hidden>/</span>
                     {i === trail.length - 1 ? (
                       <span
                         aria-current="page"

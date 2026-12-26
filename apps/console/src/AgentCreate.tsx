@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, PlusIcon, RefreshIcon } from "@humagen/renderweb";
+import { PlusIcon, RefreshIcon } from "@humagen/renderweb";
 import { AgentInitials, type BotLook, type MascotPersona, mascotPersonaOf } from "@humagen/web";
 import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { FallbackCondition } from "../../../packages/client/src/generated/types.ts";
@@ -275,7 +275,6 @@ function Goal({
           )}
           <button type="submit" className={primary}>
             {words.continue}
-            <ChevronRightIcon aria-hidden className="size-4" />
           </button>
         </div>
       </form>

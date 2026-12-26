@@ -201,8 +201,8 @@ export function liveEventSource(): {
 }
 
 /**
- * What a failure's line keeps behind its chevron: what to do about it and its
- * facts. The chevron opens them in place where there is only more to read,
+ * What a failure's line keeps at its end: what to do about it and its
+ * facts. An eye opens them in place where there is only more to read,
  * and as the note over a menu where there are other things to do too.
  */
 export async function calloutMore(root: ParentNode = document): Promise<string> {

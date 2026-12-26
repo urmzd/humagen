@@ -2488,6 +2488,7 @@ export interface ThreadMessage {
     alt?: string;
     media_type: string;
     digest?: string;
+    size?: number;
     unread?: string;
   }[];
   /** A command its author ran in the sandbox ("!"), and how it came out. */

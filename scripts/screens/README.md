@@ -84,7 +84,8 @@ upload location even when `pnpm --filter` runs the script from this package.
 Reports update after every state. A partial artifact is diagnostic evidence;
 acceptance requires `complete: true`, `passed: true`, the expected count for all
 five widths in both themes, and visual inspection of the final tested commit.
-The checks measure overflow, text overlap, drawer overlap, targets, gutters and field text size.
+The checks measure overflow, text overlap, drawer overlap, targets, gutters, field text size, where each eye that shows and hides stands, and whether
+the marks that start a transcript's lines share one centre line.
 They do not replace visual review or live-provider validation.
 
 The runner accepts `SCREENS_VIEWPORTS`, `SCREENS_COLOR_SCHEME`, `SCREENS_OUT` and

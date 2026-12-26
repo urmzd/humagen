@@ -5,6 +5,8 @@ export interface Attached {
   name: string;
   text: string;
   data?: string;
+  /** What the browser says it is. */
+  type?: string;
   saved?: QueuedUpload["saved"];
   kind?: string;
   bytes?: number;

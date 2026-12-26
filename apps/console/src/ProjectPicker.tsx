@@ -12,7 +12,7 @@ const words = defaultCopy.projects;
 const choice =
   "flex min-h-11 w-full items-center gap-3 rounded-aui px-2.5 py-2 text-left text-aui-sm text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent aria-pressed:bg-aui-hover";
 
-/** Where a project sits, in words under its title: "Account in Field › Globex". */
+/** Where a project sits, in words under its title: "Account in Field / Globex". */
 export function placeOf(p: ProjectView, kinds: ProjectKindSpec[]): string {
   const path = above(p);
   return [kindWord(p.kind, kinds), p.account?.customer, path.length > 0 ? words.within(path) : null]

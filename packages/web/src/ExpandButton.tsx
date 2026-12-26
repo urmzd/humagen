@@ -1,4 +1,4 @@
-import { EyeIcon, EyeOffIcon } from "@humagen/renderweb";
+import { OpenMark } from "@humagen/renderweb";
 import { cn } from "@humagen/renderweb/lib/utils";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { usePresence } from "./Presence.tsx";
@@ -17,6 +17,7 @@ export function ExpandButton({
   open,
   controls,
   label,
+  after = false,
   className,
   ...rest
 }: {
@@ -25,6 +26,8 @@ export function ExpandButton({
   controls: string;
   /** Names it, as the eye says nothing to a screen reader. */
   label: string;
+  /** It follows a heading or a line of text, 8px after the last word, and does not end a row. */
+  after?: boolean;
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "aria-label">) {
   return (
     <button
@@ -33,10 +36,10 @@ export function ExpandButton({
       aria-controls={controls}
       aria-label={label}
       title={label}
-      className={cn(showHide, className)}
+      className={cn(showHide, after && "ml-px justify-start pl-[7px]", className)}
       {...rest}
     >
-      {open ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+      <OpenMark open={open} className="" />
     </button>
   );
 }

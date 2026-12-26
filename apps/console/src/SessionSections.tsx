@@ -2,17 +2,17 @@ import { defaultCopy } from "@humagen/components";
 import type { ResponseState } from "@humagen/core";
 import {
   BrainIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
   DiffIcon,
   ExternalLinkIcon,
   FolderIcon,
   GaugeIcon,
   GitHubIcon,
   LayersIcon,
+  OpenMark,
   PlugIcon,
   ScrollTextIcon,
   ServerIcon,
+  SummaryMark,
   WrenchIcon,
 } from "@humagen/renderweb";
 import { type ReactNode, useEffect, useId, useState } from "react";
@@ -60,16 +60,15 @@ const row = `${menuRow()} justify-between px-(--row-x)!`;
 export const markSlot =
   "flex size-5 shrink-0 items-center justify-center text-aui-muted [&>svg]:max-h-5";
 
-/** Where a row leads, said when the pointer or the keyboard is on it. A finger has no use for it. */
+/** That a row leads out of humagen, said when the pointer or the keyboard is on it. A finger has no use for it. */
 const leads =
   "shrink-0 opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 pointer-coarse:hidden";
 
 /**
  * One row of the panel: a mark, what it is, and a short quiet value. A row is
  * one line; `sub` is for what a line cannot hold, such as why something
- * failed. An arrow always there means the row opens in place, under itself. One
- * that leads elsewhere shows its arrow, or the mark of a link out, on hover
- * and focus alone.
+ * failed. An eye means the row opens in place, under itself. One that leads
+ * out of humagen shows the mark of a link out, on hover and focus alone.
  */
 export function Row({
   mark,
@@ -116,18 +115,12 @@ export function Row({
           )}
         </span>
       </span>
-      <span className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-1 text-aui-muted text-aui-xs">
+      <span className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-2 text-aui-muted text-aui-xs">
         {value !== undefined && <span className="min-w-0 truncate">{value}</span>}
         {toggles ? (
-          <ChevronDownIcon
-            size={12}
-            aria-hidden
-            className={`shrink-0 transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`}
-          />
-        ) : leaves ? (
-          <ExternalLinkIcon size={12} aria-hidden className={leads} />
+          <OpenMark open={expanded} />
         ) : (
-          (link || onOpen) && <ChevronRightIcon size={12} aria-hidden className={leads} />
+          leaves && <ExternalLinkIcon size={12} aria-hidden className={leads} />
         )}
       </span>
     </>
@@ -667,20 +660,15 @@ export function ContextSection({
               <div className="flex flex-col">
                 <p className="text-aui-muted text-aui-xs">{words.contextByAgent}</p>
                 {report.agents.map((a) => (
-                  <details key={a.agent} className="group/agent">
-                    {/* The console's chevron, not the browser's triangle (DES-096). */}
+                  <details key={a.agent}>
                     <summary
                       data-agent-usage={a.agent}
                       className="-mx-1 flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-aui px-1 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
                     >
                       <span className="min-w-0 truncate">{agentShown(a.agent)}</span>
-                      <span className="flex shrink-0 items-center gap-1 text-aui-muted text-aui-xs">
+                      <span className="flex shrink-0 items-center gap-2 text-aui-muted text-aui-xs">
                         {usedShort(a.usage)}
-                        <ChevronDownIcon
-                          size={12}
-                          aria-hidden
-                          className="-rotate-90 shrink-0 group-open/agent:rotate-0"
-                        />
+                        <SummaryMark />
                       </span>
                     </summary>
                     <div className="pb-2">

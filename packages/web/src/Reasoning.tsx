@@ -2,6 +2,7 @@ import { Markdown } from "@humagen/primitives";
 import {
   BrainIcon,
   Collapse,
+  OpenMark,
   ShimmerVerb,
   Spinner,
   useDisclosure,
@@ -68,26 +69,13 @@ export function Reasoning({
         aria-expanded={open}
         aria-controls={id}
         onClick={toggle}
-        className="group inline-flex w-fit max-w-full items-center gap-2 rounded-aui-sm py-1 text-aui-muted text-aui-sm transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+        className="group inline-flex min-h-7 w-fit max-w-full items-center gap-2 rounded-aui-sm text-aui-muted text-aui-sm transition-colors hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
       >
         <span className="aui-mark -mr-2">
           {streaming ? <Spinner size={15} className="text-aui-accent" /> : <BrainIcon size={15} />}
         </span>
         {streaming ? <ShimmerVerb>{verb}</ShimmerVerb> : <span>{label}</span>}
-        <svg
-          aria-hidden="true"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={`transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-        >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+        <OpenMark open={open} />
       </button>
       <Collapse open={open} id={id}>
         <div

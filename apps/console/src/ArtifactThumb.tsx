@@ -1,51 +1,37 @@
-import { FileIcon } from "@humagen/renderweb";
-import { useState } from "react";
+import { FileThumb } from "@humagen/renderweb";
 import { previewText } from "./artifactThumb.ts";
+import { FilePicture } from "./FilePicture.tsx";
+import { shownAs } from "./filePreview.ts";
 import { contentUrl, kindWord, type Stored, showsInline } from "./storage.ts";
 
-const frame = "relative h-36 overflow-hidden bg-aui-hover";
-
-/**
- * What an artifact looks like before it is opened, at the top of its card:
- * the picture itself, the first lines of a text file on a small page, or
- * else its kind. It repeats what the card says in words, so
- * it is hidden from assistive technology.
- */
+/** What an artifact looks like before it is opened, at the top of its card. */
 export function ArtifactThumb({ file }: { file: Stored }) {
-  const [broken, setBroken] = useState(false);
-  if (file.kind === "image" && showsInline(file) && !broken)
-    return (
-      <div className={frame} aria-hidden="true" data-thumb="image">
-        {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: onError is a load failure, not an interaction */}
-        <img
-          src={contentUrl(file.id, true)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={() => setBroken(true)}
-          className="size-full object-cover"
-        />
-      </div>
-    );
   const text = previewText(file);
-  if (text)
+  const as = shownAs(file);
+  // A PDF, and an Office file with no lines kept beside it, is read from the file.
+  if (as === "pages" || (as === "lines" && !text))
     return (
-      <div className={frame} aria-hidden="true" data-thumb="text">
-        <div
-          className={`${file.kind === "code" || file.kind === "data" ? "font-aui-mono " : ""}absolute inset-x-5 top-4 bottom-0 overflow-hidden whitespace-pre-wrap break-words rounded-t-aui border border-[var(--humagen-rule)] border-b-0 bg-aui-bg px-3 pt-2.5 text-aui-muted text-aui-xs [mask-image:linear-gradient(to_bottom,black_65%,transparent)]`}
-        >
-          {text}
-        </div>
-      </div>
+      <FilePicture
+        className="h-36"
+        edge="px-4"
+        file={file}
+        size={file.size}
+        id={file.id}
+        bytes={async () => {
+          const { readPreviewBytes } = await import("./artifactPreview.ts");
+          return readPreviewBytes(await fetch(contentUrl(file.id), { credentials: "same-origin" }));
+        }}
+        label={kindWord[file.kind]}
+      />
     );
   return (
-    <div
-      className={`${frame} flex flex-col items-center justify-center gap-2 px-6 text-center text-aui-muted`}
-      aria-hidden="true"
-      data-thumb="kind"
-    >
-      <FileIcon size={28} />
-      <span className="line-clamp-2 text-aui-xs">{kindWord[file.kind]}</span>
-    </div>
+    <FileThumb
+      className="h-36"
+      edge="px-4"
+      src={file.kind === "image" && showsInline(file) ? contentUrl(file.id, true) : undefined}
+      text={text || undefined}
+      code={file.kind === "code" || file.kind === "data"}
+      label={kindWord[file.kind]}
+    />
   );
 }

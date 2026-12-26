@@ -161,7 +161,7 @@ function AssignAction({
 
 /**
  * One thing to do, on one line: what it is, a word only when it is not simply
- * open, and the chevron. Pressing the line opens where it came from, who has
+ * open, and the eye. Pressing the line opens where it came from, who has
  * it, and giving it to an agent.
  */
 function ActionItem({
@@ -204,7 +204,7 @@ function ActionItem({
           label={words.show(item.text)}
           onClick={onToggle}
           // Pressing anywhere on the line opens it.
-          className="static -mr-1.5 pointer-coarse:mr-0 pointer-coarse:w-7 pointer-coarse:justify-end after:absolute after:inset-0"
+          className="static -mr-[7px] pointer-coarse:mr-0 pointer-coarse:w-7 pointer-coarse:justify-end after:absolute after:inset-0"
         />
       </div>
       <Expand open={open} id={body} className="flex min-w-0 flex-col gap-2 *:last:mb-3">

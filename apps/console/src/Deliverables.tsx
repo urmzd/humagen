@@ -1,6 +1,13 @@
 import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
-import { ArtifactIcon, DiffIcon, PencilIcon, WebSurface } from "@humagen/renderweb";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArtifactIcon,
+  DiffIcon,
+  PencilIcon,
+  WebSurface,
+} from "@humagen/renderweb";
 import { ChangeReview, Inspector, type ReviewPin } from "@humagen/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ArtifactPromotion, type ArtifactPromotionAccess } from "./ArtifactPromotion.tsx";
@@ -9,7 +16,9 @@ import { canEditArtifact, copyArtifactToWorkspace } from "./artifact-copy.ts";
 import type { FilePreview } from "./artifactPreview.ts";
 import { BrandMark } from "./BrandMark.tsx";
 import { Fold } from "./Fold.tsx";
+import { LazyFrame } from "./lazy.tsx";
 import { PersonMark } from "./PersonMark.tsx";
+import { PdfPagesView } from "./pages.ts";
 import { problemDetail } from "./problem.ts";
 import { type ArtifactTab, type ConversationView, href } from "./route.ts";
 import { appendPage, contentUrl, type Stored } from "./storage.ts";
@@ -225,7 +234,7 @@ export function NativePreview({
             onClick={() => onSlide(slide - 1)}
             aria-label="Previous slide"
           >
-            ‹
+            <ArrowLeftIcon size={16} />
           </button>
           <span className="text-aui-xs text-aui-muted">
             Slide {slide + 1} of {preview.slides.length}
@@ -237,7 +246,7 @@ export function NativePreview({
             onClick={() => onSlide(slide + 1)}
             aria-label="Next slide"
           >
-            ›
+            <ArrowRightIcon size={16} />
           </button>
         </div>
         <div className="flex max-w-full gap-1 overflow-x-auto" aria-label="Slides">
@@ -443,12 +452,9 @@ export function NativePreview({
     );
   if (file.mime === "application/pdf")
     return (
-      <iframe
-        title={file.title}
-        src={file.inline}
-        sandbox=""
-        className="h-[65dvh] w-full rounded-aui border border-aui-border"
-      />
+      <LazyFrame bare fallback={<SkeletonRows count={4} />}>
+        <PdfPagesView src={file.content} />
+      </LazyFrame>
     );
   return (
     <p className="text-aui-sm text-aui-muted">
@@ -890,7 +896,6 @@ export function Deliverables({
                         v{item.version} {item.agent || item.created_by}
                       </span>
                     </span>
-                    <span aria-hidden>›</span>
                   </button>
                 </li>
               ))}

@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, PaperclipIcon, XIcon } from "@humagen/renderweb";
+import { ArrowLeftIcon, PaperclipIcon, XIcon } from "@humagen/renderweb";
 import {
   Fragment,
   type HTMLAttributes,
@@ -54,8 +54,6 @@ export interface PaneMenuRow {
   icon?: ReactNode;
   /** The current value, in muted text at the right. */
   value?: string;
-  /** Whether a chevron ends the row. Left out, a row that opens a pane has one. */
-  chevron?: boolean;
   pane?: PaneMenuPane;
   /** A setting that can be changed in the menu without opening a pane. */
   inline?: ReactNode;
@@ -337,9 +335,6 @@ export function PaneMenu({
             {row.icon}
             <span className="min-w-0 flex-1">{row.label}</span>
             {row.value && <span className="truncate text-aui-xs text-aui-muted">{row.value}</span>}
-            {(row.chevron ?? !!row.pane) && (
-              <ChevronRightIcon size={16} className="text-aui-muted" />
-            )}
           </button>
         )}
         {row.note && <p className="px-2.5 pb-2 text-aui-xs text-aui-muted">{row.note}</p>}
@@ -380,7 +375,7 @@ export function PaneMenu({
                   className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-aui px-2.5 py-2 text-aui-xs text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
                   onClick={back}
                 >
-                  <ChevronRightIcon size={16} className="rotate-180" />
+                  <ArrowLeftIcon size={16} />
                   {defaultCopy.chat.picker.back}
                 </button>
                 {pane.title && (

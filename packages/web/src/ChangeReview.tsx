@@ -1,11 +1,5 @@
 import { defaultCopy } from "@humagen/components/copy";
-import {
-  ChevronRightIcon,
-  CopyButton,
-  FileIcon,
-  MessageSquareIcon,
-  XIcon,
-} from "@humagen/renderweb";
+import { CopyButton, FileIcon, MessageSquareIcon, OpenMark, XIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import {
   type RefObject,
@@ -192,7 +186,7 @@ export function ChangeReview({
         className="min-w-0 border-aui-border border-b last:border-b-0"
       >
         {/* The name stays in view while its lines are read. */}
-        <header className="sticky top-0 z-[1] flex min-h-10 min-w-0 items-center gap-2 border-aui-border border-b bg-aui-surface px-2">
+        <header className="sticky top-0 z-[1] flex min-h-10 min-w-0 items-center gap-2 border-aui-border border-b bg-aui-surface px-3">
           {several ? (
             <button
               type="button"
@@ -204,12 +198,10 @@ export function ChangeReview({
                   return next;
                 })
               }
-              className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
+              // Pressing anywhere on the line opens it.
+              className="static flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
             >
-              <ChevronRightIcon
-                size={14}
-                className={`shrink-0 text-aui-muted transition-transform motion-reduce:transition-none ${shown ? "rotate-90" : ""}`}
-              />
+              <FileIcon size={14} className="shrink-0 text-aui-muted" />
               <DiffPath path={file.path} />
             </button>
           ) : (
@@ -218,8 +210,11 @@ export function ChangeReview({
               <DiffPath path={file.path} />
             </span>
           )}
-          <CopyButton text={file.path} label={words.copyPath(file.path)} />
+          <span className="relative z-[1] inline-flex shrink-0">
+            <CopyButton text={file.path} label={words.copyPath(file.path)} />
+          </span>
           {!file.binary && <DiffCounts additions={file.additions} deletions={file.deletions} />}
+          {several && <OpenMark open={shown} />}
         </header>
         {shown && renamed && (
           <p className="break-all border-aui-border border-b px-3 py-1.5 text-aui-muted text-aui-xs">
@@ -268,12 +263,14 @@ export function ChangeReview({
     <section
       ref={root}
       data-slot="change-review"
+      data-rows=""
       aria-label={words.review}
       // Clipped, not hidden: a hidden overflow would hold the file names from staying in view.
       className="flex min-w-0 flex-col overflow-clip rounded-aui border border-aui-border bg-aui-bg text-aui-fg"
     >
       {several && (
-        <header className="flex min-h-10 items-center gap-3 border-aui-border border-b px-3 text-aui-sm">
+        // Its counts stand over the files' own, short of their eyes.
+        <header className="flex min-h-10 items-center justify-between gap-3 border-aui-border border-b pr-8.5 pl-3 text-aui-sm">
           <span>{words.fileCount(diff.files.length)}</span>
           <DiffCounts
             additions={diff.files.reduce((sum, file) => sum + file.additions, 0)}

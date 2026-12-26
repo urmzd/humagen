@@ -237,14 +237,15 @@ export function SetupGroup({
   return (
     <section aria-label={label} className="flex min-w-0 flex-col gap-2">
       {label && (
-        <div className="flex min-h-5 items-center justify-between gap-4">
+        <div className="flex min-h-5 items-center">
           <h2 className="font-medium text-aui-muted text-aui-xs">{label}</h2>
           {onToggle && (
             <ExpandButton
+              after
               open={open}
               controls={id}
               label={`${label}, ${verb}`}
-              className="-my-1 mr-2.5 pointer-coarse:-my-3 pointer-coarse:mr-0.5"
+              className="-my-1 pointer-coarse:-my-3"
               onClick={onToggle}
             />
           )}

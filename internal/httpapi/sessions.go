@@ -67,7 +67,7 @@ func (s *Server) messageAttachment(download bool) handler {
 				return
 			}
 			defer func() { _ = file.Close() }()
-			serveFileHeaders(w, a.Label(), a.MediaType, a.Digest, a.Size, false)
+			serveFileHeaders(w, a.Label(), a.MediaType, a.Digest, a.Size, r.URL.Query().Get("inline") == "1")
 			_, _ = io.CopyN(w, file, a.Size)
 			return
 		}

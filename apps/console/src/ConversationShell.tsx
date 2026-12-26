@@ -1,5 +1,11 @@
 import { defaultCopy } from "@humagen/components";
-import { ArtifactOpenContext, LayersIcon, ShareIcon, UsersIcon } from "@humagen/renderweb";
+import {
+  ArtifactOpenContext,
+  FileLookContext,
+  LayersIcon,
+  ShareIcon,
+  UsersIcon,
+} from "@humagen/renderweb";
 import { Inspector } from "@humagen/web";
 import { type ReactNode, type RefObject, useContext, useEffect, useState } from "react";
 import type { SessionProgress } from "./ActiveRuns.tsx";
@@ -16,6 +22,7 @@ import { ConversationAccess } from "./ConversationAccess.tsx";
 import { follow } from "./cards.tsx";
 import { Fold } from "./Fold.tsx";
 import { ForkContext, ImportContext } from "./ForkConversation.tsx";
+import { fileLook } from "./fileLooks.tsx";
 import { SessionReferences } from "./MessageRefs.tsx";
 import { PersonMark } from "./PersonMark.tsx";
 import { ProjectContextPreview } from "./ProjectContextPreview.tsx";
@@ -230,7 +237,7 @@ export function ConversationPage({
           </>
         }
       >
-        {children}
+        <FileLookContext.Provider value={fileLook}>{children}</FileLookContext.Provider>
       </Page>
     </ArtifactOpenContext.Provider>
   );

@@ -400,7 +400,7 @@ test("a held try's steps it left unfinished are drawn still, say they have no re
   // Its line counts the calls left unfinished beside what it names as done.
   assert.equal(
     within(group as HTMLElement).getByTestId("unfinished-count").textContent,
-    `|${line.unfinishedCount(2)}`,
+    `${line.unfinishedCount(2)}`,
   );
   fireEvent.click((group as HTMLElement).querySelector("button[aria-expanded]") as HTMLElement);
   const row = within(group as HTMLElement)
@@ -502,7 +502,7 @@ test("a turn that ended with calls under way draws them still, with no result, n
     const group = within(answer).getByTestId("step-group");
     assert.equal(
       within(group).getByTestId("unfinished-count").textContent,
-      `|${line.unfinishedCount(2)}`,
+      `${line.unfinishedCount(2)}`,
       status,
     );
     // Open, each is an ordinary row that says it has no result.
@@ -615,7 +615,7 @@ test("an agent a turn that ended handed work to works on in its own thread, with
     assert.match(own.textContent ?? "", /^File write plan\.md/, status);
     assert.equal(
       within(own).getByTestId("unfinished-count").textContent,
-      `|${line.unfinished}`,
+      `${line.unfinished}`,
       status,
     );
     assert.equal(own.querySelectorAll('[data-testid="working-mark"]').length, 0, status);
@@ -657,7 +657,7 @@ test("a lone step an ended try or turn left unfinished is named by what it was, 
     const group = within(document.body).getByTestId("step-group");
     const lineButton = group.querySelector("button[aria-expanded]") as HTMLElement;
     // Its title and what it was pointed at, as its row reads, with "no result" beside it.
-    assert.equal(lineButton.textContent, `File write plan.md|${line.unfinished}`, turn.id);
+    assert.equal(lineButton.textContent, `File write plan.md${line.unfinished}`, turn.id);
     assert.doesNotMatch(group.textContent ?? "", /Changed|Wrote|Created|Updated|\+2/, turn.id);
     // Opened, its row says the same.
     fireEvent.click(lineButton);
@@ -807,7 +807,7 @@ test("a failure a later call recovered reads as retried, quietly, with its reaso
   show(<AgentMessage turn={retriedTurn()} disclaimer={false} />);
   const group = screen.getByTestId("step-group");
   assert.ok(group.textContent?.includes("Checked 2 sources"));
-  assert.equal(within(group).getByTestId("retried-count").textContent, `|${line.retried(1)}`);
+  assert.equal(within(group).getByTestId("retried-count").textContent, `${line.retried(1)}`);
   // Nothing failed that still stands: no failed count, and no alarm color on the line.
   assert.equal(within(group).queryByTestId("failed-count"), null);
   assert.equal(group.querySelector(".text-aui-bad"), null);

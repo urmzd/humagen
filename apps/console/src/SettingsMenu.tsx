@@ -181,7 +181,7 @@ export function SettingsMenu({
       label: c.picker.repos,
       value: chosen.repos.length === 0 ? setup.noRepos : setup.repos(chosen.repos.length),
       ...(reposFixed
-        ? { note: reposFixed, chevron: false }
+        ? { note: reposFixed }
         : {
             pane: {
               title: c.picker.repos,
@@ -236,7 +236,7 @@ export function SettingsMenu({
       label: words.image,
       value: !image || image.default ? words.defaultImage : image.name,
       ...(imageFixed
-        ? { note: imageFixed, chevron: false }
+        ? { note: imageFixed }
         : {
             pane: {
               title: words.image,

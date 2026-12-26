@@ -26,6 +26,7 @@ import {
 } from "./citations";
 import { CodeBlock, Terminal } from "./code";
 import { DocumentExcerpt } from "./document";
+import { OpenMark } from "./eye";
 import { Feedback } from "./feedback";
 import { FileTile } from "./file";
 import { Checkboxes } from "./form";
@@ -37,8 +38,6 @@ import {
   CheckIcon,
   ClockIcon,
   CopyIcon,
-  EyeIcon,
-  EyeOffIcon,
   InfoIcon,
 } from "./icons";
 import { markdownBlocks } from "./markdown-blocks";
@@ -378,14 +377,9 @@ function Callout({ tone, title, text, details }: PrimitiveProps["Callout"]) {
     >
       <span className={`mt-0.5 ${toneText[tone]}`}>{toneIcon[tone]}</span>
       <div className="flex min-w-0 flex-1 flex-col gap-1 text-aui-muted [&_a]:underline [&_code]:font-aui-mono [&_code]:text-[max(0.85em,var(--text-aui-2xs))]">
-        <p className="font-medium text-aui-fg">{title ?? toneLabel[tone]}</p>
-        {text && (
-          <p className="max-w-[68ch] break-words leading-relaxed">
-            <Inline text={text} />
-          </p>
-        )}
-        {details && (
-          <>
+        <div className="flex min-w-0 items-center">
+          <p className="min-w-0 font-medium text-aui-fg">{title ?? toneLabel[tone]}</p>
+          {details && (
             <button
               type="button"
               aria-expanded={open}
@@ -393,20 +387,25 @@ function Callout({ tone, title, text, details }: PrimitiveProps["Callout"]) {
               aria-label={open ? details.hide : details.show}
               title={open ? details.hide : details.show}
               onClick={() => setOpen(!open)}
-              className="-ml-1.5 inline-flex size-7 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:size-11"
+              className="-my-1 ml-px inline-flex size-7 shrink-0 items-center rounded-aui-sm pl-[7px] text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:-my-3 pointer-coarse:size-11"
             >
-              {open ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+              <OpenMark open={open} className="" />
             </button>
-            {open && (
-              <pre
-                id={detailId}
-                data-testid="callout-details"
-                className="m-0 max-h-64 overflow-auto whitespace-pre-wrap rounded-aui-sm bg-aui-hover px-2.5 py-1.5 font-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]"
-              >
-                {details.text}
-              </pre>
-            )}
-          </>
+          )}
+        </div>
+        {text && (
+          <p className="max-w-[68ch] break-words leading-relaxed">
+            <Inline text={text} />
+          </p>
+        )}
+        {details && open && (
+          <pre
+            id={detailId}
+            data-testid="callout-details"
+            className="m-0 max-h-64 overflow-auto whitespace-pre-wrap rounded-aui-sm bg-aui-hover px-2.5 py-1.5 font-mono text-aui-2xs text-aui-fg/85 [overflow-wrap:anywhere]"
+          >
+            {details.text}
+          </pre>
         )}
       </div>
     </div>

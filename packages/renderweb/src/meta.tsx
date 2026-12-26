@@ -90,6 +90,13 @@ export function useNow(everyMs = 30_000): number {
 /** Opens a file preview. The web package supplies a docked panel; without one, Open is a link. */
 export const ArtifactOpenContext = createContext<((file: FileProps) => void) | null>(null);
 
+/**
+ * How a host draws what a file looks like when nothing that came with it says,
+ * such as a PDF or a sheet, whose first page or rows are in the file itself. It
+ * returns nothing for one that cannot be drawn.
+ */
+export const FileLookContext = createContext<((file: FileProps) => ReactNode) | null>(null);
+
 /** "42m left", "3h left", "2d left"; null once past. */
 export function timeLeft(iso: string, now: number): { text: string; soon: boolean } | null {
   const ms = new Date(iso).getTime() - now;

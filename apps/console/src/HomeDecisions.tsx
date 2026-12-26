@@ -1,5 +1,4 @@
 import { approvalTitle, defaultCopy } from "@humagen/components";
-import { ChevronRightIcon } from "@humagen/renderweb";
 import { agentShown } from "./branding.ts";
 import { follow } from "./cards.tsx";
 import { href } from "./route.ts";
@@ -12,19 +11,18 @@ export default function HomeDecisions({ waiting }: { waiting: AgentSessionSummar
       className="mx-4 mb-3 flex flex-col gap-1"
     >
       <a
-        className="flex min-h-8 items-center gap-1 text-aui-muted text-aui-xs hover:text-aui-fg"
+        className="flex min-h-8 w-fit items-center text-aui-muted text-aui-xs underline underline-offset-4 hover:text-aui-fg"
         href={href({ page: "sessions", status: "needs" })}
         onClick={(event) => follow(event)}
       >
         {defaultCopy.supervision.needsYou}
-        <ChevronRightIcon size={13} />
       </a>
       {waiting.map(({ id, agent, conversation: t, title }) => (
         <a
           key={id}
           href={href({ page: "conversation", id })}
           onClick={(event) => follow(event)}
-          className="flex min-h-10 items-center gap-3 rounded-aui px-2 text-aui-sm hover:bg-aui-hover pointer-coarse:min-h-11"
+          className="flex min-h-10 items-center gap-2 rounded-aui text-aui-sm hover:bg-aui-hover pointer-coarse:min-h-11 pointer-fine:-mx-2 pointer-fine:px-2"
         >
           <span title={agentShown(agent)}>
             <AgentMark name={agent} size={20} state="waiting" />
@@ -39,7 +37,6 @@ export default function HomeDecisions({ waiting }: { waiting: AgentSessionSummar
               title ||
               agentShown(agent)}
           </span>
-          <ChevronRightIcon size={14} className="shrink-0 text-aui-muted" />
         </a>
       ))}
     </section>

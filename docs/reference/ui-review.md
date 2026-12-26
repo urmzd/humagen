@@ -360,8 +360,8 @@ agent. DES-012 records indexing coverage and limits.
 ## Composer context hierarchy
 
 The plus menu groups choices by what the person is adding: files, agents,
-projects or skills. Use one shared row size, semantic icon and trailing
-chevron for categories. Each pane has a clear title and Back control. Channel
+projects or skills. Use one shared row size and semantic icon, and nothing at
+the end of a row (DES-196). Each pane has a clear title and Back control. Channel
 choices belong inside their project and use the same full-width selected rows;
 a single default General channel remains internal. Existing conversations keep
 their locked project.

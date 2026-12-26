@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, SparkleIcon } from "@humagen/renderweb";
+import { SparkleIcon } from "@humagen/renderweb";
 import { useQueue } from "@humagen/web";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { AgentSession } from "../../../packages/client/src/generated/types.ts";
@@ -220,7 +220,6 @@ export function AgentHomeTab({
                         <span className="truncate text-aui-xs text-aui-muted">{st.line}</span>
                       )}
                     </span>
-                    <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-aui-muted" />
                   </a>
                 </li>
               ))}
