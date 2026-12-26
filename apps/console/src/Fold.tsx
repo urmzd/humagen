@@ -52,10 +52,7 @@ export function Fold({
           </span>
         )}
         {/* The summary is the control, and says whether it is open; its eye is for the eye. */}
-        <SummaryMark
-          size={16}
-          className="size-6 justify-center text-aui-muted [summary:hover>&]:text-aui-fg"
-        />
+        <SummaryMark className="text-aui-muted [summary:hover>&]:text-aui-fg" />
       </summary>
       {children}
     </details>

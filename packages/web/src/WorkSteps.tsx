@@ -481,7 +481,7 @@ function ToolRow({
             href={href}
             onClick={onOpen(links, edit.path)}
             aria-label={w.openFile(edit.path)}
-            className={rowClass}
+            className={`${rowClass} pr-0`}
           >
             {body}
           </a>
@@ -504,7 +504,7 @@ function ToolRow({
             aria-controls={detailId}
             aria-label={w.details(label)}
             onClick={() => setOpen(!open)}
-            className="flex size-7 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className="flex h-7 w-8 pointer-coarse:size-11 shrink-0 items-center justify-end rounded-aui-sm pr-2.5 text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             <OpenMark open={open} />
           </button>
@@ -796,14 +796,12 @@ export function StepGroup({
       {line.counts && !line.running && line.file && <Counts edit={line.file} />}
       {line.waiting && <span className="shrink-0 text-aui-warn">{w.waiting}</span>}
       {line.retried > 0 && !line.running && (
-        <span data-testid="retried-count" className="inline-flex shrink-0 items-center gap-1">
-          <span aria-hidden>|</span>
+        <span data-testid="retried-count" className="ml-1 shrink-0">
           {w.retried(line.retried)}
         </span>
       )}
       {line.unfinishedNote && (
-        <span data-testid="unfinished-count" className="inline-flex shrink-0 items-center gap-1">
-          <span aria-hidden>|</span>
+        <span data-testid="unfinished-count" className="ml-1 shrink-0">
           {line.unfinishedNote}
         </span>
       )}
@@ -871,10 +869,10 @@ export function StepGroup({
       </li>
     );
   const lineClass =
-    "flex max-w-full min-w-0 items-center gap-2 rounded-aui-sm py-0.5 text-left text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent";
+    "flex min-h-7 max-w-full min-w-0 items-center gap-2 rounded-aui-sm text-left text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent";
   return (
     <div className="aui-marked min-w-0" data-testid="step-group">
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div className="flex min-w-0 items-center gap-1">
         {href && line.file ? (
           <a
             href={href}
@@ -908,9 +906,8 @@ export function StepGroup({
               setToFailed(true);
               setOpen(true);
             }}
-            className="inline-flex min-h-6 pointer-coarse:min-h-11 shrink-0 items-center gap-1 rounded-aui-sm px-1 text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className="inline-flex min-h-7 pointer-coarse:min-h-11 shrink-0 items-center gap-2 rounded-aui-sm px-1 text-aui-muted text-aui-sm hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
-            <span aria-hidden>|</span>
             <span className="text-aui-bad/90">{w.failed(line.failed)}</span>
             {!href && <OpenMark open={shown} />}
           </button>
@@ -921,7 +918,7 @@ export function StepGroup({
             aria-expanded={shown}
             aria-label={w.details(line.text)}
             onClick={() => setOpen(!shown)}
-            className="flex size-6 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
+            className="flex size-7 shrink-0 items-center rounded-aui-sm pl-1 text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             <OpenMark open={shown} />
           </button>

@@ -517,10 +517,7 @@ export function TaskRow({
             className="group -mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-aui-sm px-1 py-0.5 text-left text-aui-sm transition-colors hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             {head}
-            <OpenMark
-              open={open}
-              className={`text-aui-muted transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none ${open ? "" : "opacity-0 pointer-coarse:opacity-100"}`}
-            />
+            <OpenMark open={open} className="text-aui-muted group-hover:text-aui-fg" />
           </button>
           <Collapse open={open}>
             <div className="ml-[0.4375rem] flex flex-col gap-1 border-aui-border border-l py-0.5 pr-1 pb-1.5 pl-[0.9375rem] text-aui-xs">

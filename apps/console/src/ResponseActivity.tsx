@@ -509,10 +509,10 @@ function ToolPart({
       data-focused={focused || undefined}
     >
       <details open={urgent || graph !== null}>
-        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1.5 rounded-aui text-aui-xs hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
+        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 rounded-aui text-aui-xs hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
           <span className="min-w-0 truncate text-aui-fg">{tool.title || tool.name}</span>
           <span className={`shrink-0 ${statusTone(tool)}`}>{meta}</span>
-          <SummaryMark />
+          <SummaryMark className="ml-auto text-aui-muted" />
         </summary>
         <div className="mt-1 flex flex-col gap-1.5">
           {isAwaiting(tool.status) && (
@@ -522,9 +522,9 @@ function ToolPart({
           {Object.keys(tool.input).length > 0 &&
             !(isAwaiting(tool.status) && tool.question?.kind === "approval") && (
               <details>
-                <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 text-aui-2xs text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
+                <summary className="flex min-h-6 cursor-pointer list-none items-center gap-2 text-aui-2xs text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent">
                   {words.input}
-                  <SummaryMark size={12} />
+                  <SummaryMark />
                 </summary>
                 <div className="mt-0.5">
                   <Json value={tool.input} />
@@ -632,7 +632,7 @@ function Lane({
           {words.delegated}
         </span>
       )}
-      {title && <span className="min-w-0 flex-1 truncate text-aui-muted text-aui-xs">{title}</span>}
+      <span className="min-w-0 flex-1 truncate text-aui-muted text-aui-xs">{title}</span>
       {shown && shown !== "done" && (
         <span
           className={`ml-auto shrink-0 text-aui-xs ${shown === "error" || shown === "denied" ? "text-aui-bad" : isAwaiting(shown) ? "text-aui-warn" : "text-aui-muted"}`}
@@ -673,9 +673,9 @@ function Lane({
               // biome-ignore lint/suspicious/noArrayIndexKey: a block's index is its identity in the stream.
               <li key={`t${i}`}>
                 <details>
-                  <summary className="flex min-h-7 cursor-pointer list-none items-center gap-1.5 text-aui-muted text-aui-xs hover:text-aui-fg">
+                  <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-aui-muted text-aui-xs hover:text-aui-fg">
                     {words.thinking}
-                    <SummaryMark />
+                    <SummaryMark className="ml-auto text-aui-muted" />
                   </summary>
                   <p className="mt-1 whitespace-pre-wrap text-aui-muted text-aui-xs">{b.text}</p>
                 </details>

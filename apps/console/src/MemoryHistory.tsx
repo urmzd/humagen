@@ -62,9 +62,10 @@ export function MemoryHistory({ note, tree }: { note: Note; tree?: MemoryTreeRef
   if (note.status !== "approved" || said.length < 2) return null;
   return (
     <div className="flex min-h-0 flex-col">
-      <div className="flex min-h-7 shrink-0 items-center gap-1 text-aui-muted text-aui-xs">
+      <div className="flex min-h-7 shrink-0 items-center text-aui-muted text-aui-xs">
         <span aria-hidden>{words.history}</span>
         <ExpandButton
+          after
           open={open}
           controls={id}
           label={words.history}

@@ -52,6 +52,19 @@ export interface Control {
   font?: number;
 }
 
+/** An eye that shows and hides something in place (`data-eye`, DES-196). */
+export interface Eye {
+  /** The words on its line, to say which one broke. */
+  label: string;
+  box: Box;
+  /** From the last words before it on its line. */
+  gap?: number;
+  /** From its right side to where its row's contents end, inside the row's padding. */
+  inset: number;
+  /** The list it is a row of. Eyes in one list stand in one column. */
+  list?: number;
+}
+
 export interface Snapshot {
   width: number;
   height: number;
@@ -63,9 +76,10 @@ export interface Snapshot {
   controls: Control[];
   /** The phone navigation button must keep the page controls beside it reachable. */
   drawerButton?: Box;
+  eyes?: Eye[];
 }
 
-export type Check = "overflow" | "gutter" | "target" | "title" | "overlap" | "zoom";
+export type Check = "overflow" | "gutter" | "target" | "title" | "overlap" | "zoom" | "eye";
 
 export interface Problem {
   check: Check;
@@ -90,6 +104,9 @@ export const PHONE: Rules = { gutter: 16, target: 44, fieldText: 16 };
 export const DESKTOP: Rules = { target: 24 };
 /** A phone on its side: as wide as a small desktop, still pressed with a finger. */
 export const LANDSCAPE: Rules = { target: 44, fieldText: 16 };
+
+/** An eye follows its words by this much, or ends its row: a 44px touch box around it takes 15px at most. */
+const EYE = { gap: 8, slack: 1.5, inset: 16 };
 
 /** Sub-pixel rounding is not a broken layout. */
 const SLACK = 0.5;
@@ -181,6 +198,26 @@ export function judge(s: Snapshot, rules: Rules): Problem[] {
     if (rules.fieldText !== undefined && c.font !== undefined && c.font + SLACK < rules.fieldText) {
       problems.push({ check: "zoom", detail: `field "${c.label}" has ${px(c.font)}px text` });
     }
+  }
+  // An eye is right after its words or last in its row, never somewhere between,
+  // and the rows of one list have theirs in one column.
+  const columns = new Map<number, { label: string; right: number }>();
+  for (const e of s.eyes ?? []) {
+    const after = e.gap !== undefined && Math.abs(e.gap - EYE.gap) <= EYE.slack;
+    if (!after && (e.inset < -SLACK || e.inset > EYE.inset || (e.gap ?? EYE.gap) < EYE.gap)) {
+      problems.push({
+        check: "eye",
+        detail: `the eye of "${e.label}" is ${e.gap === undefined ? "after no words" : `${px(e.gap)}px after its words`} and ${px(e.inset)}px from its row's end`,
+      });
+    }
+    if (after || e.list === undefined) continue;
+    const first = columns.get(e.list);
+    if (!first) columns.set(e.list, { label: e.label, right: e.box.right });
+    else if (Math.abs(first.right - e.box.right) > 1)
+      problems.push({
+        check: "eye",
+        detail: `the eyes of "${first.label}" and "${e.label}" end at ${px(first.right)} and ${px(e.box.right)}px in one list`,
+      });
   }
   // Lines of text in the main column never cover one another. Two lines that
   // only touch, as tight line heights make them, are not covering.
@@ -459,5 +496,59 @@ export function collect(): Snapshot {
     });
   }
 
-  return { width, height, scrollWidth: root.scrollWidth, titles, texts, controls, drawerButton };
+  const eyes: Eye[] = [];
+  const lists: Element[] = [];
+  for (const el of document.querySelectorAll("[data-eye]")) {
+    if (!shown(el)) continue;
+    const box = cut(el, el.getBoundingClientRect());
+    if (!box) continue;
+    const middle = (box.top + box.bottom) / 2;
+    let words: { text: string; right: number } | undefined;
+    // Its line is the nearest box around it with words in view: a label only a
+    // screen reader hears is not one.
+    let row = el.parentElement;
+    for (let said = false; row; row = row.parentElement) {
+      const lines = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      for (let n = lines.nextNode(); n; n = lines.nextNode()) {
+        const parent = n.parentElement;
+        if (!parent || !n.nodeValue?.trim() || !shown(parent)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        for (const r of range.getClientRects()) {
+          const b = cut(parent, r);
+          if (!b) continue;
+          said = true;
+          if (b.top > middle || b.bottom < middle || b.right > box.left + 1) continue;
+          if (!words || b.right > words.right) words = { text: n.nodeValue.trim(), right: b.right };
+        }
+      }
+      if (said) break;
+    }
+    // A box that only passes its parts on to its parent's grid has no sides of its own.
+    while (row && row.getBoundingClientRect().width === 0) row = row.parentElement;
+    if (!row) continue;
+    const list = el.closest("ul, ol, table, [role=list], [data-rows]");
+    if (list && !lists.includes(list)) lists.push(list);
+    eyes.push({
+      label: (words?.text ?? row.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 48),
+      box,
+      ...(words ? { gap: box.left - words.right } : {}),
+      inset:
+        row.getBoundingClientRect().right -
+        (Number.parseFloat(getComputedStyle(row).paddingRight) || 0) -
+        box.right,
+      ...(list ? { list: lists.indexOf(list) } : {}),
+    });
+  }
+
+  return {
+    width,
+    height,
+    scrollWidth: root.scrollWidth,
+    titles,
+    texts,
+    controls,
+    drawerButton,
+    eyes,
+  };
 }

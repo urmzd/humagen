@@ -631,6 +631,8 @@
 .aui-decision-details > summary {
   display: flex;
   flex-wrap: wrap;
+  /* Taller for a finger, its mark and its words stay on one line. */
+  align-content: center;
   align-items: center;
   column-gap: 0;
   border-radius: var(--radius-aui-sm);
@@ -653,6 +655,8 @@
   place-items: center;
   width: 1.75rem;
   height: 1.75rem;
+  /* The eye is 8px after the words, as after every line of text. */
+  margin-inline-start: 1px;
   color: var(--aui-muted);
 }
 .aui-decision-details > summary:hover .aui-decision-more {

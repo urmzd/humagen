@@ -123,6 +123,17 @@ requirement behind it. The parts are listed in full under Console patterns in
   never folded. If a row has no room for them, they go in its drawer.
 - **Show is an eye, Hide is a slashed eye**, alone, with no box and no word:
   `ExpandButton`, `Fold` and `SetupGroup`. A button with a word does something.
+- **An eye has one size and two places.** The owner, of eyes that had landed wherever
+  an arrow used to be: "what's with the misalignment here?" (2026-12-26).
+
+  | What it opens | Where the eye is |
+  |---|---|
+  | A heading or a line of text: Recent, Setup, "Thought for 3s", a failure | 8px after the last word: `gap-2`, or `ExpandButton` with `after` |
+  | A row in a box, a list or a table: a changed file, a step, an alert | Last, at the row's right edge, after its count or time: `Fold` with `spread` |
+
+  The eyes of one list stand in one column, and so do its counts: a total stands over
+  the numbers it adds up. What starts a line starts at the same left edge as the
+  lines around it. The screens' `eye` check measures the eyes on every captured screen.
 - **Fold what is long and rarely needed** with `Fold`. A fold holds no fold.
 
 ## An empty page

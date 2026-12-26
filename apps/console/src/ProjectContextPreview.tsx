@@ -97,27 +97,24 @@ export function ProjectContextPreview({
               key={`${layer.kind}:${layer.from}:${index}`}
               className="min-w-0 border-aui-border border-t pt-3"
             >
-              <h3 className="flex flex-wrap items-center gap-1 text-aui-sm font-medium text-aui-fg">
+              <h3 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-aui-sm font-medium text-aui-fg">
                 {words.kinds[layer.kind as keyof typeof words.kinds] ?? layer.kind}
                 {layer.from && (
                   <span className="inline-flex items-center gap-1">
-                    <span aria-hidden>|</span>
                     {layer.kind.startsWith("agent_") && <AgentMark name={layer.from} size={12} />}
                     {layer.from}
                   </span>
                 )}
               </h3>
               <p className="text-aui-xs text-aui-muted">
-                {words.usage(layer.used, layer.budget, layer.unit)}
-                {layer.omitted > 0 ? ` | ${words.omitted(layer.omitted)}` : ""}
-                {layer.preview_omitted > 0
-                  ? ` | ${words.previewOmitted(layer.preview_omitted)}`
-                  : ""}
-                {layer.kind === "skills"
-                  ? ` | ${words.available}`
-                  : !layer.sent
-                    ? ` | ${words.notSent}`
-                    : ""}
+                {[
+                  words.usage(layer.used, layer.budget, layer.unit),
+                  layer.omitted > 0 && words.omitted(layer.omitted),
+                  layer.preview_omitted > 0 && words.previewOmitted(layer.preview_omitted),
+                  layer.kind === "skills" ? words.available : !layer.sent && words.notSent,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </p>
               {layer.text && (
                 <p className="whitespace-pre-wrap break-words text-aui-sm text-aui-fg">

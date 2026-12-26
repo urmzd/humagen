@@ -115,7 +115,7 @@ export function Row({
           )}
         </span>
       </span>
-      <span className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-1 text-aui-muted text-aui-xs">
+      <span className="flex min-w-0 max-w-[55%] shrink-0 items-center gap-2 text-aui-muted text-aui-xs">
         {value !== undefined && <span className="min-w-0 truncate">{value}</span>}
         {toggles ? (
           <OpenMark open={expanded} />
@@ -666,7 +666,7 @@ export function ContextSection({
                       className="-mx-1 flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-aui px-1 text-aui-sm hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
                     >
                       <span className="min-w-0 truncate">{agentShown(a.agent)}</span>
-                      <span className="flex shrink-0 items-center gap-1 text-aui-muted text-aui-xs">
+                      <span className="flex shrink-0 items-center gap-2 text-aui-muted text-aui-xs">
                         {usedShort(a.usage)}
                         <SummaryMark />
                       </span>

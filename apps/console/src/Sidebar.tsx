@@ -330,7 +330,7 @@ function ProjectGroup({
           href={to}
           onClick={(event) => follow(event, onSelect)}
           aria-current={active ? "page" : !open && holdsCurrent ? "true" : undefined}
-          className="block min-h-8 min-w-0 truncate rounded-aui px-2.5 py-2 text-aui-xs font-semibold text-aui-fg hover:bg-aui-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current]:bg-aui-hover pointer-coarse:min-h-11 pointer-coarse:py-3"
+          className="block min-h-8 min-w-0 truncate rounded-aui py-2 pr-px pl-2.5 text-aui-xs font-semibold text-aui-fg hover:bg-aui-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current]:bg-aui-hover pointer-coarse:min-h-11 pointer-coarse:py-3"
         >
           {title}
         </a>
@@ -340,7 +340,7 @@ function ProjectGroup({
           aria-expanded={open}
           aria-controls={content}
           onClick={() => setChosen(!open)}
-          className="grid min-h-8 w-7 shrink-0 place-items-center rounded-aui text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 pointer-coarse:min-h-11 pointer-coarse:w-10"
+          className="flex min-h-8 w-7 shrink-0 items-center rounded-aui pl-[7px] text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 pointer-coarse:min-h-11 pointer-coarse:w-10"
         >
           <OpenMark open={open} className="" />
         </button>
@@ -893,7 +893,7 @@ function Label({
           data-fold
           aria-expanded={fold.open}
           onClick={fold.onToggle}
-          className="inline-flex min-h-7 min-w-0 items-center gap-1.5 rounded-aui px-2.5 text-aui-xs font-medium text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 pointer-coarse:min-h-11"
+          className="inline-flex min-h-7 min-w-0 items-center gap-2 rounded-aui px-2.5 text-aui-xs font-medium text-aui-muted transition-colors hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 pointer-coarse:min-h-11"
         >
           <span className="min-w-0 truncate">{children}</span>
           {count !== undefined && (

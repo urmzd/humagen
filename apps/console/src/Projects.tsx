@@ -713,17 +713,17 @@ function SetupHeading({
 }) {
   return (
     <div className="flex min-h-8 min-w-0 items-baseline justify-between gap-3">
-      <h2 id={id} className="text-aui-sm font-medium text-aui-muted">
-        {here.setup.title}
-      </h2>
-      <span className="flex shrink-0 items-baseline gap-3">
-        {done < of && (
-          <span data-progress className="text-aui-xs text-aui-muted tabular-nums">
-            {here.setup.progress(done, of)}
-          </span>
-        )}
+      <span className="flex min-w-0 items-center">
+        <h2 id={id} className="text-aui-sm font-medium text-aui-muted">
+          {here.setup.title}
+        </h2>
         {children}
       </span>
+      {done < of && (
+        <span data-progress className="shrink-0 text-aui-xs text-aui-muted tabular-nums">
+          {here.setup.progress(done, of)}
+        </span>
+      )}
     </div>
   );
 }
@@ -809,10 +809,11 @@ function Setup({ items, access }: { items: SetupPart[]; access: Access }) {
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
       <SetupHeading id={id} done={items.filter((i) => i.done).length} of={read ? items.length : 0}>
         <ExpandButton
+          after
           open={unfolded}
           controls={list}
           label={unfolded ? here.setup.hide : here.setup.show}
-          className="-my-2 self-center @3xl:hidden"
+          className="-my-2 @3xl:hidden"
           onClick={() => setUnfolded((v) => !v)}
         />
       </SetupHeading>

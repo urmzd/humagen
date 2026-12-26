@@ -678,8 +678,9 @@ export function AlertsPage({
                             label={words.triage.more(said)}
                             aria-describedby={where ? `alert-where-${a.id}` : undefined}
                             onClick={() => go({ ...route, alert: open ? undefined : a.id })}
-                            // In the table a row with nothing to add has none: its actions are in view.
-                            className={`order-1 @3xl:pointer-fine:order-none ${cause ? "" : "@3xl:pointer-fine:hidden"}`}
+                            // In the table it ends the title's cell, so every row's stands in one column. A row
+                            // with nothing to add has none: its actions are in view.
+                            className={`order-1 @3xl:pointer-fine:order-none @3xl:pointer-fine:ml-auto ${cause ? "" : "@3xl:pointer-fine:hidden"}`}
                           />
                         )}
                       </span>

@@ -55,10 +55,10 @@ export function Scroller({
           onScroll={measure}
           className="flex gap-2 overflow-x-auto motion-safe:scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {/* Margins of auto center the row while it fits and fall to zero once it overflows. */}
-          <li aria-hidden className="ml-auto" />
+          {/* Margins of auto center the row while it fits and fall to zero once it overflows. Each gives back the gap beside it, so the first item starts at the edge. */}
+          <li aria-hidden className="-mr-2 ml-auto" />
           {children}
-          <li aria-hidden className="mr-auto" />
+          <li aria-hidden className="mr-auto -ml-2" />
         </ul>
         {edges.start && (
           <>

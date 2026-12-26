@@ -3812,6 +3812,11 @@ little chevron drop down and should never have it - it looks weird".
   what stands in place of each.
 - **A fold is `Fold`**: its name, then an eye. A line that is itself the button ends in
   the same eye.
+- **An eye is 8px after its words, or last in its row.** A heading or a line of text has
+  it right after the last word. A row in a box, a list or a table has it at the right
+  edge, after any count or time, so the eyes of a list make a column and the counts
+  another. It is one size everywhere. Acceptance: the `eye` layout check in
+  `scripts/screens/checks.ts` passes on every captured screen.
 - **Show is an eye and Hide is a slashed eye**, with no box and no word. They change
   what is in view and nothing else, so they are never as loud as an action. What
   they show is in their label, for a screen reader and on hover.

@@ -64,14 +64,10 @@ export function FileTree({
               <CollapsibleTrigger className="group flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">
                 <FolderIcon size={16} />
                 <span className="min-w-0 flex-1 truncate">{name}</span>
-                <EyeIcon
-                  size={14}
-                  className="hidden text-muted-foreground group-data-[state=closed]:block"
-                />
-                <EyeOffIcon
-                  size={14}
-                  className="text-muted-foreground group-data-[state=closed]:hidden"
-                />
+                <span aria-hidden data-eye="" className="shrink-0 text-muted-foreground">
+                  <EyeIcon size={14} className="hidden group-data-[state=closed]:block" />
+                  <EyeOffIcon size={14} className="group-data-[state=closed]:hidden" />
+                </span>
               </CollapsibleTrigger>
               <CollapsibleContent className="ml-3 border-l border-border pl-2">
                 {branch(child)}

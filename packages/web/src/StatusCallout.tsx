@@ -162,8 +162,21 @@ export function StatusCallout({
           >
             {said}
           </p>
+          {/* A line of text: its eye follows the words, and only what does something is at the right. */}
+          {!menu && (note || details) && (
+            <ExpandButton
+              after
+              open={open}
+              controls={id}
+              label={open ? words.hideDetails : words.showDetails}
+              onClick={() => setOpen(!open)}
+              // Its touch area is taller than the line, which stays the words' height.
+              className="pointer-coarse:-my-2"
+              {...anchor}
+            />
+          )}
         </div>
-        {(action || aside || menu || note || details) && (
+        {(action || aside || menu) && (
           <div
             data-callout-actions=""
             data-aui-block-id={blockId}
@@ -192,15 +205,6 @@ export function StatusCallout({
                   anchor={anchor}
                 />
               )
-            )}
-            {!menu && (note || details) && (
-              <ExpandButton
-                open={open}
-                controls={id}
-                label={open ? words.hideDetails : words.showDetails}
-                onClick={() => setOpen(!open)}
-                {...anchor}
-              />
             )}
           </div>
         )}
@@ -385,9 +389,10 @@ export function TriesDetails({
   if (tries.length === 0) return <span>{quiet}</span>;
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 items-center">
         <span className="min-w-0 truncate">{quiet}</span>
         <ExpandButton
+          after
           open={open}
           controls={id}
           label={open ? words.hideDetails : words.showDetails}

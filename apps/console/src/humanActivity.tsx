@@ -336,19 +336,17 @@ export function HumanActivityNote({
       data-testid="human-activity-note"
       className={`group/byhand max-w-full text-aui-base text-aui-fg ${mine ? "sm:max-w-[70%]" : ""}`}
     >
-      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-aui px-1.5 text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex min-h-7 cursor-pointer list-none items-center gap-2 rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg pointer-fine:-mx-1.5 pointer-fine:px-1.5 focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
         {words.did(activity.count, mine)}
         <SummaryMark />
       </summary>
-      <ul className="flex flex-col gap-2 py-1 pl-1.5 text-left">
+      <ul className="flex flex-col gap-2 py-1 text-left">
         {activity.entries.map((entry, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: A posted message's entries are fixed and may repeat.
           <Entry key={index} entry={entry} />
         ))}
       </ul>
-      {activity.omitted > 0 && (
-        <p className="pl-1.5 text-aui-muted">{words.omitted(activity.omitted)}</p>
-      )}
+      {activity.omitted > 0 && <p className="text-aui-muted">{words.omitted(activity.omitted)}</p>}
     </details>
   );
 }

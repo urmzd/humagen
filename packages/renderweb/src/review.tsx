@@ -271,7 +271,7 @@ function EvidenceItem({
             className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-aui-sm border border-aui-border bg-aui-code px-1.5 font-aui-mono text-aui-2xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
             <span className="min-w-0 truncate">{e.source.label}</span>
-            <OpenMark open={open} size={12} />
+            <OpenMark open={open} />
           </button>
         ) : e.source.url ? (
           <a
@@ -536,7 +536,7 @@ export function Review(p: PrimitiveProps["Review"]) {
           className="flex min-h-10 items-center gap-2 border-t border-aui-border px-3.5 text-aui-sm hover:bg-aui-hover"
         >
           {total} {total === 1 ? "finding" : "findings"}
-          <OpenMark open={expanded} />
+          <OpenMark open={expanded} className="ml-auto text-aui-muted" />
         </button>
       )}
       {(!compact || expanded) &&

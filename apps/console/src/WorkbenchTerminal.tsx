@@ -623,6 +623,7 @@ export function WorkbenchTerminal({
           {staged.map((r) => (
             <div key={r.id} className="flex min-w-0 items-center gap-2">
               <Fold
+                spread
                 label={<span className="break-all font-aui-mono text-aui-xs">{r.summary}</span>}
                 className="flex-1"
               >

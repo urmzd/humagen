@@ -491,7 +491,9 @@ function AgentCall({
       className="min-w-0"
       {...tint}
     >
-      <div className="flex min-w-0 items-center gap-1 rounded-aui border border-aui-border pr-1">
+      <div
+        className={`flex min-w-0 items-center gap-1 rounded-aui border border-aui-border ${stop && stops ? "pr-1" : ""}`}
+      >
         <button
           type="button"
           {...(runId ? { "aria-haspopup": "dialog" as const } : { "aria-expanded": open })}
@@ -1097,7 +1099,7 @@ export function AgentMessage({
           calls.some(({ task }) => task.status === "in_progress" || task.status === "pending");
         nodes.push(
           <details key={b.key} className="aui-marked group/delegates text-aui-muted text-aui-sm">
-            <summary className="flex w-fit min-h-9 max-w-full cursor-pointer list-none items-center gap-1.5 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+            <summary className="flex w-fit min-h-7 max-w-full cursor-pointer list-none items-center gap-2 rounded-aui hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
               {agents.slice(0, 3).map((name) => (
                 <DelegateMark key={name} name={name} size={16} />
               ))}

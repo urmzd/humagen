@@ -298,7 +298,7 @@ export function Approvals({
                     label={defaultCopy.approvals.show(asks)}
                     onClick={() => setOpened(shown ? "none" : m.id)}
                     // Pressing anywhere on the line opens it.
-                    className="static after:absolute after:inset-0"
+                    className="static -mr-[7px] after:absolute after:inset-0 pointer-coarse:mr-0 pointer-coarse:justify-end"
                   />
                 </div>
                 <Expand
