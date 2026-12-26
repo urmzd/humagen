@@ -4744,7 +4744,7 @@ export const defaultCopy = {
     triage: {
       /** The panel a row opens: the facts, then the suggestion. */
       label: "Alert details",
-      /** An alert's chevron: its suggested triage, and on a phone its actions. */
+      /** An alert's eye: its suggested triage, and on a phone its actions. */
       more: (title: string) => `More about ${title}`,
       severity: { info: "Info", warning: "Warning", critical: "Critical" } as Record<
         "info" | "warning" | "critical",
@@ -6833,7 +6833,7 @@ export const defaultCopy = {
       bug: "Bug",
       reportedBy: (name: string, when: string) =>
         name ? `Reported by ${name} ${when}` : `Reported ${when}`,
-      /** A row's chevron: "More about Book the venue." */
+      /** A row's eye: "More about Book the venue." */
       show: (item: string) => `More about ${item}`,
       status: {
         /** An item nobody has started, which its row leaves unsaid. */
@@ -6881,8 +6881,8 @@ export const defaultCopy = {
     /** The workspace is the root of the tree. */
     workspace: "Workspace",
     workspaceHint: "Holds every project. Its instructions and notes reach every agent.",
-    /** Where a row sits when the row above it is not its parent: "in Field › Globex". */
-    within: (path: string[]) => `in ${path.join(" › ")}`,
+    /** Where a row sits when the row above it is not its parent: "in Field / Globex". */
+    within: (path: string[]) => `in ${path.join(" / ")}`,
     empty: "No projects yet",
     noMatch: "No project matches.",
     allProjects: "All projects",
@@ -8279,8 +8279,8 @@ export const defaultCopy = {
     viewerOnly:
       "You can view this project. Its members post here; you answer what you're asked from Notifications.",
     moreThreads: "See More",
-    /** Where a thread is, in its meta line: "Shared in Globex › #renewals". */
-    sharedIn: (project: string, channel: string) => `Shared in ${project} › #${channel}`,
+    /** Where a thread is, in its meta line: "Shared in Globex / #renewals". */
+    sharedIn: (project: string, channel: string) => `Shared in ${project} / #${channel}`,
     /** A thread only the people in it read, in its meta line and its row. */
     private: "Private",
     /** The control that starts a private thread instead of a shared one. */

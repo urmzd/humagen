@@ -105,8 +105,20 @@ requirement behind it. The parts are listed in full under Console patterns in
 
 ## Showing and hiding
 
-- **No arrows on controls.** No chevron, no browser triangle, no ▸ beside a name
-  (DES-196). The owner has asked for this more than once.
+- **No chevrons anywhere** (DES-196), and no browser triangle or ▸. The owner has
+  asked for this many times, and then: "no chevrons anywhere, remove the last arrows"
+  (2026-12-26). In place of one:
+
+  | Where a chevron was | Now |
+  |---|---|
+  | A line that opens in place | An eye at its end: `OpenMark`, or `SummaryMark` in a `<summary>` |
+  | A dropdown, a filter or a setting's value | The words alone |
+  | The second half of a split button | ⋮, the same mark as every other menu |
+  | A row that leads somewhere | Nothing. The whole row is pressed |
+  | A path | `/` between its parts |
+  | Back, a step through a set, a strip that scrolls | An arrow with a shaft |
+  | Inside the sidebar's own icon | A plain panel. Its name says Open or Close |
+
 - **Write short things out.** The model, the tools, a status and a count are
   never folded. If a row has no room for them, they go in its drawer.
 - **Show is an eye, Hide is a slashed eye**, alone, with no box and no word:

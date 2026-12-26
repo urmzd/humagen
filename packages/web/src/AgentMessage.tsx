@@ -31,7 +31,6 @@ import {
   ActionContext,
   ActionsExtraContext,
   AtSignIcon,
-  ChevronRightIcon,
   FeedbackPromptContext,
   GitHubIcon,
   GitHubRefKindsContext,
@@ -42,12 +41,14 @@ import {
   ItemStopControl,
   type ItemStops,
   ItemStopsContext,
+  OpenMark,
   Rating,
   RedirectIcon,
   RefreshIcon,
   RequestBubble,
   Shimmer,
   ShimmerVerb,
+  SummaryMark,
   SuppressContext,
   THINKING_VERBS,
   TurnMetaContext,
@@ -522,11 +523,7 @@ function AgentCall({
           {!live && ms !== undefined && ms > 0 && (
             <span className="shrink-0 text-aui-2xs text-aui-muted tabular-nums">{seconds(ms)}</span>
           )}
-          <ChevronRightIcon
-            size={12}
-            strokeWidth={2.5}
-            className={`shrink-0 text-aui-muted opacity-60 group-hover/call:opacity-100 ${!runId && open ? "rotate-90" : ""}`}
-          />
+          {!runId && <OpenMark open={open} />}
         </button>
         {stop && stops && <ItemStopControl stop={stop} words={stops.words} />}
       </div>
@@ -1105,9 +1102,7 @@ export function AgentMessage({
                 <DelegateMark key={name} name={name} size={16} />
               ))}
               {copy.conversation.delegatedWork(agents.length, live)}
-              <span aria-hidden className="group-open/delegates:rotate-90">
-                <ChevronRightIcon size={14} />
-              </span>
+              <SummaryMark />
             </summary>
             {calls.map(({ task, view }) => (
               <Fragment key={task.id}>{view}</Fragment>

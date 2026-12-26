@@ -61,8 +61,8 @@ function Menu({
         ),
       },
     },
-    { id: "owner", label: "Owner", value: "You", chevron: false },
-    { id: "more", label: "More", chevron: true },
+    { id: "owner", label: "Owner", value: "You" },
+    { id: "more", label: "More" },
     {
       id: "fruit",
       label: "Fruit",
@@ -115,19 +115,18 @@ function Menu({
   );
 }
 
-test("a row says its label and its value, and ends in a chevron when it opens a pane or asks for one", () => {
+test("a row says its label and its value, and nothing ends it", () => {
   const picked: string[] = [];
   render(<Menu picked={picked} />);
   assert.ok(screen.getByRole("dialog", { name: "Options" }));
   assert.equal(focused(), "Print", "focus starts on the first row");
   assert.equal(row("Size").textContent, "SizeMedium");
   assert.equal(row("Size").getAttribute("aria-haspopup"), "dialog");
-  assert.equal(row("Size").querySelectorAll("svg").length, 1);
+  assert.equal(row("Size").querySelectorAll("svg").length, 0, "no chevron, whatever it opens");
   assert.equal(row("Print").querySelectorAll("svg").length, 0);
   assert.equal(row("Print").getAttribute("aria-haspopup"), null);
   assert.equal(row("Owner").textContent, "OwnerYou");
-  assert.equal(row("Owner").querySelectorAll("svg").length, 0, "a fact has no chevron");
-  assert.equal(row("More").querySelectorAll("svg").length, 1, "a chevron that was asked for");
+  assert.equal(row("Owner").querySelectorAll("svg").length, 0);
   assert.equal(row("Fruit").nextElementSibling?.textContent, "Pick any number.");
   fireEvent.click(row("Print"));
   assert.deepEqual(picked, ["print"]);
@@ -338,20 +337,6 @@ test("the rows slide forward into a pane and back out of it", () => {
   assert.equal(direction(), "forward", "forward again into the next pane");
   fireEvent.click(screen.getByRole("button", { name: "Back" }));
   assert.equal(direction(), "back");
-});
-
-test("a row that opens a pane may leave its chevron out", () => {
-  render(
-    <PaneMenu
-      label="Options"
-      onClose={() => {}}
-      rows={[{ id: "quiet", label: "Quiet", chevron: false, pane: { title: "Quiet" } }]}
-    />,
-  );
-  assert.equal(row("Quiet").querySelectorAll("svg").length, 0);
-  assert.equal(row("Quiet").getAttribute("aria-haspopup"), "dialog");
-  fireEvent.click(row("Quiet"));
-  assert.equal(title(), "Quiet", "it opens its pane all the same");
 });
 
 test("Down from a field that lists no choice goes to Back", () => {

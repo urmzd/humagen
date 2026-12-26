@@ -3,16 +3,13 @@ import {
   ArchiveIcon,
   CalendarIcon,
   CheckIcon,
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
   EllipsisVerticalIcon,
   GitHubIcon,
   ListChecksIcon,
   LogOutIcon,
   MonitorIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
+  OpenMark,
+  PanelLeftIcon,
   PencilIcon,
   PinIcon,
   ProjectIcon,
@@ -245,11 +242,6 @@ function Choices<T extends string>({
       >
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <span className="truncate text-aui-muted">{current}</span>
-        <ChevronRightIcon
-          size={14}
-          aria-hidden
-          className={`shrink-0 text-aui-muted transition-transform ${open ? "rotate-90" : ""}`}
-        />
       </button>
       {open && (
         <div role="group" aria-label={title} className="flex flex-col pb-1 pl-2">
@@ -334,6 +326,14 @@ function ProjectGroup({
   return (
     <>
       <div className="flex min-w-0 items-center rounded-aui pr-10 pointer-coarse:pr-12">
+        <a
+          href={to}
+          onClick={(event) => follow(event, onSelect)}
+          aria-current={active ? "page" : !open && holdsCurrent ? "true" : undefined}
+          className="block min-h-8 min-w-0 truncate rounded-aui px-2.5 py-2 text-aui-xs font-semibold text-aui-fg hover:bg-aui-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current]:bg-aui-hover pointer-coarse:min-h-11 pointer-coarse:py-3"
+        >
+          {title}
+        </a>
         <button
           type="button"
           aria-label={`${open ? "Collapse" : "Expand"} ${title} conversations`}
@@ -342,20 +342,8 @@ function ProjectGroup({
           onClick={() => setChosen(!open)}
           className="grid min-h-8 w-7 shrink-0 place-items-center rounded-aui text-aui-muted hover:bg-aui-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 pointer-coarse:min-h-11 pointer-coarse:w-10"
         >
-          <ChevronRightIcon
-            size={12}
-            aria-hidden
-            className={`transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-          />
+          <OpenMark open={open} className="" />
         </button>
-        <a
-          href={to}
-          onClick={(event) => follow(event, onSelect)}
-          aria-current={active ? "page" : !open && holdsCurrent ? "true" : undefined}
-          className="block min-h-8 flex-1 truncate rounded-aui px-1.5 py-2 text-aui-xs font-semibold text-aui-fg hover:bg-aui-hover/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aui-fg/50 aria-[current]:bg-aui-hover pointer-coarse:min-h-11 pointer-coarse:py-3"
-        >
-          {title}
-        </a>
       </div>
       <div id={content} hidden={!open}>
         {children}
@@ -913,7 +901,7 @@ function Label({
               {count}
             </span>
           )}
-          {fold.open ? <ChevronDownIcon size={12} /> : <ChevronRightIcon size={12} />}
+          <OpenMark open={fold.open} className="" />
         </button>
       ) : (
         <p className="px-2.5 text-aui-xs text-aui-muted">{children}</p>
@@ -1625,11 +1613,7 @@ export function Sidebar({
             aria-label={open ? "Close sidebar" : "Open sidebar"}
             className={headButton}
           >
-            {open ? (
-              <PanelLeftCloseIcon size={18} strokeWidth={1.75} />
-            ) : (
-              <PanelLeftOpenIcon size={18} strokeWidth={1.75} />
-            )}
+            <PanelLeftIcon size={18} strokeWidth={1.75} />
           </button>
         </div>
 
@@ -2205,7 +2189,7 @@ export function DrawerButton({
       aria-label={inboxCount > 0 ? `Open sidebar, ${inboxCount} unread` : "Open sidebar"}
       className={`${barButton} ${glass ? "humagen-phone-glass" : ""} humagen-drawer-button relative md:hidden`}
     >
-      <PanelLeftOpenIcon size={20} />
+      <PanelLeftIcon size={20} />
       {inboxCount > 0 && (
         <span
           aria-hidden

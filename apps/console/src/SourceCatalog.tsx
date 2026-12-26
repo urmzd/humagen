@@ -1,6 +1,5 @@
 import { defaultCopy } from "@humagen/components";
 import {
-  ChevronRightIcon,
   CloudIcon,
   DatabaseIcon,
   FileIcon,
@@ -226,7 +225,6 @@ export function SourceCatalog({ onSelect }: { onSelect: (provider: SourceChoice)
                 {provider.description}
               </span>
             </span>
-            <ChevronRightIcon size={16} className="mt-1 shrink-0 text-aui-muted" />
           </button>
         ))}
       </section>

@@ -143,7 +143,7 @@ export function failureDetails(run: Run, turn: Turn): string {
 
 /**
  * A failed answer's part of its callout, in a conversation: Retry for
- * someone who may retry, or who may; under its chevron Open Run, Copy
+ * someone who may retry, or who may; under its ⋮ Open Run, Copy
  * Details, Report Issue and the alert it opened; and the Report Issue form.
  */
 export function useFailureCard({
@@ -239,7 +239,7 @@ export function useFailureCard({
         failed && ownRetry && retryable && !right.allowed ? right.line : null,
         alertState && words.alert[alertState],
       ],
-      // The header's way to the open alert lands on the callout's chevron (jumpToOpenAlert).
+      // The header's way to the open alert lands on the callout's ⋮ (jumpToOpenAlert).
       anchor: lead && {
         "data-alert-line": "",
         "data-alert-state": open.length ? "open" : (lead.state ?? "resolved"),

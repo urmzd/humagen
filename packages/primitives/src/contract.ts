@@ -154,7 +154,7 @@ export interface FileProps {
 }
 
 /**
- * Secondary choices behind a chevron, attached to the button before it (a split
+ * Secondary choices behind a ⋮, attached to the button before it (a split
  * button on the web, an `overflow` menu on Slack). Keep the visible set to 2-3.
  */
 export interface MenuProps {

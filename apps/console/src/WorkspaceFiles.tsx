@@ -1,7 +1,7 @@
 import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
 import {
-  ChevronLeftIcon,
+  ArrowLeftIcon,
   DiffIcon,
   DocumentText,
   DownloadIcon,
@@ -737,7 +737,7 @@ export function WorkspaceFiles({
           onClick={() => choose("")}
           className="-ml-2 inline-flex size-8 pointer-coarse:ml-0 pointer-coarse:w-5 shrink-0 items-center justify-center rounded-aui text-aui-muted hover:bg-aui-hover hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent @2xl/files:hidden"
         >
-          <ChevronLeftIcon size={18} aria-hidden />
+          <ArrowLeftIcon size={18} aria-hidden />
         </button>
         <h3 title={path} className="min-w-0 flex-1 truncate font-medium text-aui-fg text-aui-sm">
           {nameOf(path)}

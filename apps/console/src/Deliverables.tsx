@@ -1,6 +1,13 @@
 import { defaultCopy } from "@humagen/components";
 import { Markdown } from "@humagen/primitives";
-import { ArtifactIcon, DiffIcon, PencilIcon, WebSurface } from "@humagen/renderweb";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArtifactIcon,
+  DiffIcon,
+  PencilIcon,
+  WebSurface,
+} from "@humagen/renderweb";
 import { ChangeReview, Inspector, type ReviewPin } from "@humagen/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ArtifactPromotion, type ArtifactPromotionAccess } from "./ArtifactPromotion.tsx";
@@ -225,7 +232,7 @@ export function NativePreview({
             onClick={() => onSlide(slide - 1)}
             aria-label="Previous slide"
           >
-            ‹
+            <ArrowLeftIcon size={16} />
           </button>
           <span className="text-aui-xs text-aui-muted">
             Slide {slide + 1} of {preview.slides.length}
@@ -237,7 +244,7 @@ export function NativePreview({
             onClick={() => onSlide(slide + 1)}
             aria-label="Next slide"
           >
-            ›
+            <ArrowRightIcon size={16} />
           </button>
         </div>
         <div className="flex max-w-full gap-1 overflow-x-auto" aria-label="Slides">
@@ -890,7 +897,6 @@ export function Deliverables({
                         v{item.version} {item.agent || item.created_by}
                       </span>
                     </span>
-                    <span aria-hidden>›</span>
                   </button>
                 </li>
               ))}

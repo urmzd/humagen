@@ -1,6 +1,6 @@
 import { Slot } from "radix-ui";
 import type * as React from "react";
-import { ChevronRightIcon as ChevronRight, EllipsisIcon as MoreHorizontal } from "../icons.tsx";
+import { EllipsisIcon as MoreHorizontal } from "../icons.tsx";
 import { cn } from "../lib/utils.ts";
 
 function Breadcrumb({ ...props }: React.ComponentProps<"nav">) {
@@ -69,7 +69,7 @@ function BreadcrumbSeparator({ children, className, ...props }: React.ComponentP
       className={cn("[&>svg]:size-3.5", className)}
       {...props}
     >
-      {children ?? <ChevronRight />}
+      {children ?? "/"}
     </li>
   );
 }

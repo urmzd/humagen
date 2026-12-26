@@ -24,7 +24,7 @@ const pressureText: Record<Pressure, string> = {
 };
 
 /**
- * One statusline segment. Segments are separated by a slim chevron, like an
+ * One statusline segment. Segments are separated by a slim slanted rule, like an
  * editor's statusline, but flat: no filled blocks, just type and hairlines.
  */
 function Segment({

@@ -136,7 +136,7 @@ export function views(): { name: string; view: object }[] {
       name: "reply.mention@modal",
       view: replyModal(
         { inbox: "in-7", part: "p1" },
-        { context: "Dana mentioned you in Globex › #renewals" },
+        { context: "Dana mentioned you in Globex / #renewals" },
       ),
     },
     { name: "reply.question@modal", view: replyModal({ run: "r-1", question: "q-1" }) },

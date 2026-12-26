@@ -21,6 +21,7 @@ export {
 export { CodeBlock, CopyButton, Terminal } from "./code";
 export { DecisionOption, DecisionPanel } from "./decision";
 export { DocumentExcerpt, DocumentText, documentSet } from "./document";
+export { OpenMark, SummaryMark } from "./eye";
 export { Feedback, FeedbackPromptContext, Rating, RatingSelectionContext } from "./feedback";
 export { ArtifactIcon, FileTile, phaseLabel } from "./file";
 export { Checkboxes, FormContext, FormStore, useGroup } from "./form";

@@ -1,11 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  ClockIcon,
-  ListChecksIcon,
-  smallButton,
-} from "@humagen/renderweb";
+import { CheckIcon, ClockIcon, ListChecksIcon, smallButton } from "@humagen/renderweb";
 import { cn } from "@humagen/renderweb/lib/utils";
 import { Button } from "@humagen/renderweb/ui/button";
 import {
@@ -74,7 +68,7 @@ const failure = (error: unknown) =>
 /**
  * One set of tracks for the header and rows of the table. A row is one line
  * everywhere: what happened, how pressing, when. Why, what to do next and,
- * stacked, its actions open under it from the chevron (DES-176).
+ * stacked, its actions open under it from the eye (DES-176).
  */
 const alertTable =
   "@3xl:pointer-fine:grid-cols-[minmax(0,1fr)_6.5rem_4.25rem_5.5rem_11.75rem_2rem] @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-x-3 @3xl:pointer-fine:relative";
@@ -90,8 +84,6 @@ const cardSize =
 const cardAct = cn(button, smallButton, cardSize);
 /** The one thing most people press, filled as a primary action is. */
 const cardMain = cn(primary, smallButton, cardSize);
-/** It leads somewhere: said by a chevron where the bar has room for one. */
-const cardGoes = <ChevronRightIcon size={16} className="hidden @3xl:pointer-fine:block" />;
 /**
  * An open alert is a card: its line, what happened, then a bar of its own for
  * what to do. It is as wide as the fill a row takes under the pointer, so its
@@ -156,7 +148,7 @@ const alertTitleLines = (open: boolean) =>
 /**
  * Boxes are for choosing several: in the table they stand in the page's
  * gutter, on hover, focus or once one is ticked. Stacked they show only while
- * selecting, as wide as the chevron they stand in for, so a title keeps its
+ * selecting, as wide as the eye they stand in for, so a title keeps its
  * width and no row changes height.
  */
 const alertCheck = (selecting: boolean, card = false) =>
@@ -632,7 +624,7 @@ export function AlertsPage({
                           />
                         )}
                       </label>
-                      {/* Stacked, its parts are the row's own: the chevron ends the line, after the time. */}
+                      {/* Stacked, its parts are the row's own: the eye ends the line, after the time. */}
                       <span className="contents @3xl:pointer-fine:flex @3xl:pointer-fine:min-w-0 @3xl:pointer-fine:items-center @3xl:pointer-fine:gap-1">
                         {to ? (
                           // An alert with no session (maintenance before a workspace has a model) opens its page.
@@ -761,7 +753,6 @@ export function AlertsPage({
                                       ? words.openReview
                                       : words.review}
                                 </span>
-                                {card && cardGoes}
                               </button>
                             ) : (
                               <button
@@ -779,7 +770,6 @@ export function AlertsPage({
                                 }}
                               >
                                 <span className="min-w-0 truncate">{label}</span>
-                                {card && cardGoes}
                               </button>
                             )}
                             {canWrite && (

@@ -1,5 +1,6 @@
 import { type Copy, defaultCopy } from "@humagen/components";
 import { type FileChange, type Task, turnChanges } from "@humagen/core";
+import { OpenMark } from "@humagen/renderweb";
 import { type MouseEvent, type ReactNode, useContext, useMemo, useState } from "react";
 import { Expand } from "./ExpandButton";
 import { FileLinkContext } from "./WorkSteps";
@@ -157,19 +158,7 @@ export function TurnChanges({
           >
             <span className="truncate text-aui-fg/90">{w.title(files.length)}</span>
             <Lines added={added} removed={removed} />
-            <svg
-              aria-hidden="true"
-              focusable="false"
-              width={12}
-              height={12}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
+            <OpenMark open={open} />
           </button>
           {reviewHref && (
             <a

@@ -62,9 +62,6 @@ export const ShareIcon = icon(
   <path d="M12 16V3m-5 5 5-5 5 5M5 13v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7" />,
   "ShareIcon",
 );
-export const ChevronDownIcon = icon(<path d="m6 9 6 6 6-6" />, "ChevronDownIcon");
-export const ChevronLeftIcon = icon(<path d="m15 18-6-6 6-6" />, "ChevronLeftIcon");
-export const ChevronRightIcon = icon(<path d="m9 18 6-6-6-6" />, "ChevronRightIcon");
 export const CopyIcon = icon(
   <>
     <rect x="9" y="9" width="12" height="12" rx="2" />
@@ -166,6 +163,7 @@ export const BrainIcon = icon(
 );
 export const ArrowUpIcon = icon(<path d="m5 12 7-7 7 7M12 19V5" />, "ArrowUpIcon");
 export const ArrowLeftIcon = icon(<path d="m12 19-7-7 7-7M19 12H5" />, "ArrowLeftIcon");
+export const ArrowRightIcon = icon(<path d="m12 5 7 7-7 7M5 12h14" />, "ArrowRightIcon");
 export const ArrowDownIcon = icon(<path d="M12 5v14M19 12l-7 7-7-7" />, "ArrowDownIcon");
 export const PaperclipIcon = icon(
   <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />,
@@ -285,7 +283,6 @@ export const EyeOffIcon = icon(
   <path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.8 10.8 0 0 1 12 5c7 0 10 7 10 7a16.3 16.3 0 0 1-3.1 4.1M6.3 6.3A17.4 17.4 0 0 0 2 12s3 7 10 7a10.5 10.5 0 0 0 5.7-1.7" />,
   "EyeOffIcon",
 );
-export const ArrowUpDownIcon = icon(<path d="m7 15 5 5 5-5M7 9l5-5 5 5" />, "ArrowUpDownIcon");
 export const PencilIcon = icon(
   <path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />,
   "PencilIcon",
@@ -359,19 +356,13 @@ export const ColumnsIcon = icon(
   </>,
   "ColumnsIcon",
 );
-export const PanelLeftOpenIcon = icon(
+/** The sidebar, open or closed: its control's name says which. */
+export const PanelLeftIcon = icon(
   <>
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <path d="M9 3v18m4-12 3 3-3 3" />
+    <rect width="18" height="18" x="3" y="3" rx="2" />
+    <path d="M9 3v18" />
   </>,
-  "PanelLeftOpenIcon",
-);
-export const PanelLeftCloseIcon = icon(
-  <>
-    <rect x="3" y="3" width="18" height="18" rx="2" />
-    <path d="M9 3v18m7-12-3 3 3 3" />
-  </>,
-  "PanelLeftCloseIcon",
+  "PanelLeftIcon",
 );
 export const PanelRightIcon = icon(
   <>

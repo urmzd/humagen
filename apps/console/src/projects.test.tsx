@@ -307,10 +307,10 @@ test("the picker shows each project's path and kind, and searches its customer",
     <ProjectChoices projects={tree} value="Globex" onChange={noop} onCreated={noop} close={noop} />,
   );
   assert.match(out, /Account Globex Inc in Field engineering/);
-  assert.match(out, /Team in Field engineering › East › Retail/);
+  assert.match(out, /Team in Field engineering \/ East \/ Retail/);
   assert.match(out, />Field engineering</, "a project is shown by its title");
   assert.match(out, /Create Project/);
-  assert.equal(placeOf(renewals, []), "Team in Field engineering › Globex");
+  assert.equal(placeOf(renewals, []), "Team in Field engineering / Globex");
   assert.equal(placeOf(initech, []), "Account Initech LLC in Field engineering");
   assert.equal(placeOf(east, []), "Team in Field engineering");
   // Without projects:write it only chooses.

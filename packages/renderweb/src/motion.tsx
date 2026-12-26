@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { ChevronDownIcon } from "./icons";
+import { OpenMark } from "./eye";
 
 /** Muted text with a highlight sweep. Reduced motion shows it static. */
 export function Shimmer({ children, className }: { children: string; className?: string }) {
@@ -110,8 +110,8 @@ export function Collapse({
 }
 
 /**
- * A disclosure row: button header with a rotating chevron, collapsible body.
- * The header owns aria-expanded/aria-controls; the chevron is decorative.
+ * A disclosure row: button header that ends in an eye, collapsible body.
+ * The header owns aria-expanded/aria-controls; the eye is decorative.
  */
 export function Disclosure({
   header,
@@ -139,9 +139,9 @@ export function Disclosure({
         className={`group flex w-full min-w-0 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-aui-accent ${headerClassName ?? ""}`}
       >
         {header}
-        <ChevronDownIcon
-          size={14}
-          className={`ml-auto text-aui-muted transition-[color,rotate,transform] duration-(--aui-dur-row) group-hover:text-aui-fg motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+        <OpenMark
+          open={open}
+          className="ml-auto text-aui-muted transition-colors duration-(--aui-dur-row) group-hover:text-aui-fg motion-reduce:transition-none"
         />
       </button>
       <Collapse open={open} id={id}>

@@ -658,12 +658,6 @@
 .aui-decision-details > summary:hover .aui-decision-more {
   color: var(--aui-fg);
 }
-.aui-decision-more > svg {
-  transition: transform var(--aui-dur-row);
-}
-.aui-decision-details[open] .aui-decision-more > svg {
-  transform: rotate(180deg);
-}
 /* A choice is a line of its own: its mark under the question's shape. */
 .aui-decision-option {
   position: relative;
@@ -2089,7 +2083,7 @@
 }
 
 @layer components {
-  /* Split button: the button's right edge meets the Menu chevron. */
+  /* Split button: the button's right edge meets the Menu's ⋮. */
   [data-aui="button"]:has(+ [data-aui="menu"][data-split]) {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;

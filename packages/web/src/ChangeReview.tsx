@@ -1,11 +1,5 @@
 import { defaultCopy } from "@humagen/components/copy";
-import {
-  ChevronRightIcon,
-  CopyButton,
-  FileIcon,
-  MessageSquareIcon,
-  XIcon,
-} from "@humagen/renderweb";
+import { CopyButton, FileIcon, MessageSquareIcon, OpenMark, XIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import {
   type RefObject,
@@ -206,11 +200,9 @@ export function ChangeReview({
               }
               className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-aui-accent pointer-coarse:min-h-11"
             >
-              <ChevronRightIcon
-                size={14}
-                className={`shrink-0 text-aui-muted transition-transform motion-reduce:transition-none ${shown ? "rotate-90" : ""}`}
-              />
+              <FileIcon size={14} className="shrink-0 text-aui-muted" />
               <DiffPath path={file.path} />
+              <OpenMark open={shown} />
             </button>
           ) : (
             <span className="flex min-w-0 flex-1 items-center gap-2">

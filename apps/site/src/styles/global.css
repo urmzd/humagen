@@ -487,7 +487,10 @@ html:has(.tour-viewer[open]) { overflow: hidden; }
 }
 
 .terms-index { margin-top: 1rem; width: fit-content; }
-.terms-index summary { padding-block: 0.75rem; cursor: pointer; font-weight: 500; }
+.terms-index summary { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.75rem; cursor: pointer; font-weight: 500; list-style: none; }
+.terms-index summary::-webkit-details-marker { display: none; }
+.terms-index summary svg { color: var(--aui-muted); }
+.terms-index:not([open]) summary svg + svg, .terms-index[open] summary svg:first-of-type { display: none; }
 .terms-index nav { display: grid; gap: 0.125rem; border-left: 1px solid var(--aui-border); padding-left: 0.5rem; }
 .terms-index a { display: block; padding: 0.625rem 0.75rem; border-radius: var(--radius-aui); }
 @media (prefers-reduced-motion: no-preference) {

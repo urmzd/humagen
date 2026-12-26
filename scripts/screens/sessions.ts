@@ -588,7 +588,7 @@ export function sessionScreens(ids: SessionFixtures): SessionScreen[] {
       path: `/messages/${ids.stepLimitFailed.id}`,
       act: async (page) => {
         await readySession(page);
-        // One line says what happened, and its chevron what to do about it.
+        // One line says what happened, and its ⋮ what to do about it.
         const [short = ""] = defaultCopy.runFailure.because.max_iterations.split(/(?<=\.) /);
         await page.getByText(short, { exact: true }).first().waitFor();
         // Asked again it would run out of steps again, so there is no Retry on the line.

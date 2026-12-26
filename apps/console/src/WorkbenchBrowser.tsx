@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, ExternalLinkIcon } from "@humagen/renderweb";
+import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon } from "@humagen/renderweb";
 import { useEffect, useRef } from "react";
 import { type BrowserStep, browserNow } from "./browserSteps.ts";
 
@@ -96,9 +96,7 @@ function Steps({
             onClick={() => move(at - 1)}
             className={arrow}
           >
-            <span className="inline-flex rotate-180">
-              <ChevronRightIcon size={16} />
-            </span>
+            <ArrowLeftIcon size={16} />
           </button>
           <button
             type="button"
@@ -108,7 +106,7 @@ function Steps({
             onClick={() => move(at + 1)}
             className={arrow}
           >
-            <ChevronRightIcon size={16} />
+            <ArrowRightIcon size={16} />
           </button>
         </div>
       </div>

@@ -3,9 +3,10 @@
 // initials and button classes. Nothing here ships JavaScript to the page.
 import {
   BotIcon,
-  ChevronRightIcon,
   DatabaseIcon,
   ExternalLinkIcon,
+  EyeIcon,
+  EyeOffIcon,
   HistoryIcon,
   LayersIcon,
   MaximizeIcon,
@@ -26,9 +27,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 const icons = {
   bot: BotIcon,
-  chevron: ChevronRightIcon,
   database: DatabaseIcon,
   external: ExternalLinkIcon,
+  eye: EyeIcon,
+  eyeOff: EyeOffIcon,
   history: HistoryIcon,
   layers: LayersIcon,
   maximize: MaximizeIcon,

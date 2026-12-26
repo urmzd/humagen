@@ -15,7 +15,7 @@ import {
 } from "react";
 import { DecisionOption } from "./decision";
 import { useGroup } from "./form";
-import { AlertTriangleIcon, ChevronDownIcon, EllipsisVerticalIcon, RefreshIcon } from "./icons";
+import { AlertTriangleIcon, EllipsisVerticalIcon, RefreshIcon } from "./icons";
 import { cn } from "./lib/utils.ts";
 import { ActionsExtraContext, SuppressContext } from "./meta";
 import { buttonVariants } from "./ui/button.tsx";
@@ -347,7 +347,7 @@ function ConfirmPanel({
 
 /**
  * A Button followed by a Menu is one split button. They are kept in one box
- * that never wraps apart, so the chevron half can't land on the next line,
+ * that never wraps apart, so the ⋮ half can't land on the next line,
  * pulled out past the row's edge by the margin that joins it to its button.
  */
 function keepSplitsTogether(children: ReactNode): ReactNode[] {
@@ -497,10 +497,9 @@ export const smallButton =
   "h-7 px-2.5 py-0 text-aui-xs pointer-coarse:h-8 pointer-coarse:min-h-0 pointer-coarse:min-w-0";
 
 /**
- * Secondary choices. Right after a Button it attaches to it as a split button
- * (the chevron half); on its own it is a vertical "⋮" overflow menu. It is
- * the same menu every other row opens, so keys, focus and staying inside the
- * window are its own.
+ * Secondary choices, behind a vertical "⋮". Right after a Button it attaches
+ * to it as a split button. It is the same menu every other row opens, so keys,
+ * focus and staying inside the window are its own.
  */
 export function Menu({ label, items }: PrimitiveProps["Menu"]) {
   const onAction = useContext(ActionContext);
@@ -542,14 +541,7 @@ export function Menu({ label, items }: PrimitiveProps["Menu"]) {
                 : cn(buttonClass("ghost"), size, "w-7 px-0")
             }
           >
-            {split ? (
-              <ChevronDownIcon
-                size={14}
-                className="transition-transform duration-(--aui-dur-row) in-aria-expanded:rotate-180 motion-reduce:transition-none"
-              />
-            ) : (
-              <EllipsisVerticalIcon size={16} />
-            )}
+            <EllipsisVerticalIcon size={16} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

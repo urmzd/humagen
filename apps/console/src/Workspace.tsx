@@ -1,12 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import {
-  ChevronRightIcon,
-  ColumnsIcon,
-  FileIcon,
-  FolderIcon,
-  MaximizeIcon,
-  MinimizeIcon,
-} from "@humagen/renderweb";
+import { ColumnsIcon, FileIcon, FolderIcon, MaximizeIcon, MinimizeIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Inspector } from "@humagen/web";
 import {
@@ -163,7 +156,6 @@ export function Sandboxes({
                     {words.runFiles(r.files.length + (r.more ?? 0))}
                   </span>
                   <span className="shrink-0 text-aui-xs text-aui-muted">{ago(r.created_at)}</span>
-                  <ChevronRightIcon size={14} />
                 </button>
               </li>
             ))}

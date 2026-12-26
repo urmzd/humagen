@@ -4,13 +4,13 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from "r
 import ReactMarkdown from "react-markdown";
 import { ActionContext, Button, DenseContext } from "./buttons";
 import { CodeText } from "./CodeText";
+import { OpenMark } from "./eye";
 import { Feedback } from "./feedback";
 import { lineTokens, useHighlight } from "./highlight";
 import {
   AlertOctagonIcon,
   AlertTriangleIcon,
   CheckIcon,
-  ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
   FileIcon,
@@ -270,11 +270,8 @@ function EvidenceItem({
             onClick={() => setOpen((o) => !o)}
             className="inline-flex min-h-6 min-w-0 max-w-full items-center gap-1 rounded-aui-sm border border-aui-border bg-aui-code px-1.5 font-aui-mono text-aui-2xs text-aui-fg hover:bg-aui-hover focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
-            <ChevronRightIcon
-              size={11}
-              className={`shrink-0 text-aui-muted ${open ? "rotate-90" : ""}`}
-            />
             <span className="min-w-0 truncate">{e.source.label}</span>
+            <OpenMark open={open} size={12} />
           </button>
         ) : e.source.url ? (
           <a
@@ -538,8 +535,8 @@ export function Review(p: PrimitiveProps["Review"]) {
           onClick={() => setExpanded((v) => !v)}
           className="flex min-h-10 items-center gap-2 border-t border-aui-border px-3.5 text-aui-sm hover:bg-aui-hover"
         >
-          <ChevronRightIcon size={14} className={expanded ? "rotate-90" : ""} />
           {total} {total === 1 ? "finding" : "findings"}
+          <OpenMark open={expanded} />
         </button>
       )}
       {(!compact || expanded) &&

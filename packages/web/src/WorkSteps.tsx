@@ -36,6 +36,7 @@ import {
   type ItemStop,
   ItemStopControl,
   ItemStopsContext,
+  OpenMark,
   ShimmerVerb,
   useNow,
 } from "@humagen/renderweb";
@@ -173,24 +174,6 @@ function StepIcon({ kind }: { kind: LineKind | "file" }) {
       data-kind={kind}
     >
       {icons[kind]}
-    </svg>
-  );
-}
-
-function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      focusable="false"
-      width={12}
-      height={12}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      className={`shrink-0 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-    >
-      <path d="m9 18 6-6-6-6" />
     </svg>
   );
 }
@@ -511,7 +494,7 @@ function ToolRow({
             className={rowClass}
           >
             {body}
-            <Chevron open={open} />
+            <OpenMark open={open} />
           </button>
         )}
         {href && (
@@ -523,7 +506,7 @@ function ToolRow({
             onClick={() => setOpen(!open)}
             className="flex size-7 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
-            <Chevron open={open} />
+            <OpenMark open={open} />
           </button>
         )}
         {itemActions && (
@@ -668,7 +651,7 @@ function RepeatRow({
         )}
         {line.failed > 0 && <span className="shrink-0 text-aui-bad">{w.failed(line.failed)}</span>}
         <span className="flex-1" />
-        <Chevron open={open} />
+        <OpenMark open={open} />
       </button>
       {open && (
         <ul className="ml-4 flex min-w-0 flex-col divide-y divide-aui-border border-aui-border border-t border-l">
@@ -725,7 +708,7 @@ function withCalls(
  * that opens, and what was said, thought and asked of other agents between
  * them (`foldWork`). While it goes on the line says what runs now and how many
  * steps there are so far; once done, what was done. A run that wrote one file is that
- * file: the line opens it in the Workspace, and the chevron beside it lists
+ * file: the line opens it in the Workspace, and the eye beside it lists
  * the calls. A step waiting on a person keeps the run open. One still running
  * does not: the line names it and counts its time, and opens to what it runs.
  * A failed one is counted beside the line, and the count opens the card at the
@@ -912,7 +895,7 @@ export function StepGroup({
             className={lineClass}
           >
             {text}
-            {line.failed === 0 && <Chevron open={shown} />}
+            {line.failed === 0 && <OpenMark open={shown} />}
           </button>
         )}
         {line.failed > 0 && (
@@ -929,7 +912,7 @@ export function StepGroup({
           >
             <span aria-hidden>|</span>
             <span className="text-aui-bad/90">{w.failed(line.failed)}</span>
-            {!href && <Chevron open={shown} />}
+            {!href && <OpenMark open={shown} />}
           </button>
         )}
         {href && (
@@ -940,7 +923,7 @@ export function StepGroup({
             onClick={() => setOpen(!shown)}
             className="flex size-6 shrink-0 items-center justify-center rounded-aui-sm text-aui-muted hover:text-aui-fg focus-visible:outline-2 focus-visible:outline-aui-accent"
           >
-            <Chevron open={shown} />
+            <OpenMark open={shown} />
           </button>
         )}
         {stop && stops && <ItemStopControl stop={stop} words={stops.words} />}

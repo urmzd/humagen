@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, smallButton, XIcon } from "@humagen/renderweb";
+import { ArrowLeftIcon, smallButton, XIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { Modal } from "@humagen/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -101,7 +101,7 @@ export function ListWindow({
             onClick={() => onPick(null)}
             className="-ml-1 min-h-11 px-0 pr-2 font-semibold text-aui-fg text-aui-lg has-[>svg]:pl-0 sm:hidden"
           >
-            <ChevronRightIcon size={16} aria-hidden className="rotate-180 text-aui-muted" />
+            <ArrowLeftIcon size={16} aria-hidden className="text-aui-muted" />
             {title}
           </Button>
         )}

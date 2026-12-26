@@ -1,12 +1,13 @@
 import type { DecisionPanelProps } from "@humagen/primitives";
 import { type ReactNode, useId } from "react";
-import { CheckIcon, ChevronDownIcon, HandIcon } from "./icons";
+import { SummaryMark } from "./eye";
+import { CheckIcon, HandIcon } from "./icons";
 
 /**
  * Something that waits for a person, laid out as a failure's line is: a shape
  * and the words from the left edge, what to press at the right end. What it is
  * about sits under the words, on their edge, and the buttons then follow it.
- * Once settled it is one line, and its chevron opens what was decided on.
+ * Once settled it is one line, and its eye shows what was decided on.
  */
 export function DecisionPanel({
   kind,
@@ -45,7 +46,7 @@ export function DecisionPanel({
             {words}
             {meta && <div className="aui-decision-meta">{meta}</div>}
             <span className="aui-decision-more" title={detailsLabel}>
-              <ChevronDownIcon size={14} aria-hidden="true" />
+              <SummaryMark className="" />
               <span className="sr-only">{detailsLabel}</span>
             </span>
           </summary>

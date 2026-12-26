@@ -150,7 +150,7 @@ export function MessageFocus({
               </a>
               {path.map((r) => (
                 <span key={r.id} className="inline-flex items-center gap-x-1.5">
-                  <span aria-hidden>›</span>
+                  <span aria-hidden>/</span>
                   <a
                     href={href({ page: "message", id: r.id })}
                     onClick={(e) => open(e, { page: "message", id: r.id })}
@@ -160,7 +160,7 @@ export function MessageFocus({
                   </a>
                 </span>
               ))}
-              <span aria-hidden>›</span>
+              <span aria-hidden>/</span>
               <span aria-current="page" className="text-aui-fg">
                 {self.agent}
               </span>

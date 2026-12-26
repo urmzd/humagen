@@ -1,7 +1,7 @@
 import type { PromptConfig } from "@humagen/core";
 import {
   ArrowUpIcon,
-  ChevronDownIcon,
+  EllipsisVerticalIcon,
   FileIcon,
   ListChecksIcon,
   PaperclipIcon,
@@ -258,7 +258,7 @@ export function PromptInput({
                 onClick={() => setMenu(!menu)}
                 className="inline-flex h-8 items-center rounded-r-full border-aui-primary-fg/20 border-l bg-aui-primary pr-2 pl-1.5 text-aui-primary-fg shadow-aui-sm hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aui-accent"
               >
-                <ChevronDownIcon size={13} />
+                <EllipsisVerticalIcon size={14} />
               </button>
               {menu && (
                 <div

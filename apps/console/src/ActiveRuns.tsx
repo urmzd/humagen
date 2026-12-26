@@ -1,6 +1,5 @@
 import { approvalTitle, defaultCopy } from "@humagen/components";
 import { allTools, foldAll, type ResponseState, type ResponseTool, type Turn } from "@humagen/core";
-import { ChevronRightIcon } from "@humagen/renderweb";
 import { type OrbState, StoppableMark, turnRetryLabel } from "@humagen/web";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Run, turnOf } from "./adapter.ts";
@@ -371,7 +370,6 @@ export function ActiveRuns({
               >
                 {status}
               </span>
-              <ChevronRightIcon aria-hidden size={12} className="shrink-0 text-aui-muted" />
             </button>
           </li>
         );

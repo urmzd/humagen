@@ -161,7 +161,7 @@ function AssignAction({
 
 /**
  * One thing to do, on one line: what it is, a word only when it is not simply
- * open, and the chevron. Pressing the line opens where it came from, who has
+ * open, and the eye. Pressing the line opens where it came from, who has
  * it, and giving it to an agent.
  */
 function ActionItem({

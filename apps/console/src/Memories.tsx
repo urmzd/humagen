@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { BrainIcon, ChevronRightIcon } from "@humagen/renderweb";
+import { BrainIcon } from "@humagen/renderweb";
 import { Button } from "@humagen/renderweb/ui/button";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type {
@@ -248,7 +248,6 @@ export function Memories({
                         )}
                   </span>
                   <span className="shrink-0 text-aui-xs text-aui-muted">{ago(r.created_at)}</span>
-                  <ChevronRightIcon size={14} />
                 </button>
               </li>
             ))}
