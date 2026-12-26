@@ -8,16 +8,17 @@ name it or choose an image. Nobody else can connect to it.
 What you do on your computer stays out of the session. You share by writing
 in the session, or by asking its agent to use one of your side threads.
 
-| The session | Your computer |
-| --- | --- |
-| ![Expanded list of six specialists below a coordinator reply](../assets/private-computers/coordinator.png) | ![My Computer with Browser, Terminal and Files tabs, open on what was loaded from the session](../assets/private-computers/computer.png) |
+The session holds the conversation that everyone reads. A coordinator replies
+there and calls specialists. Your computer holds your own browser, terminal
+and files.
 
-The pictures use a recorded response and a test computer.
+![My Computer with Browser, Terminal and Files tabs, open on what was loaded from the session](../brand/private-computer.png){ width="360" }
+
+The picture uses a test computer.
 
 ## What is in it
 
-Open **My Computer** (the monitor in the session's header, or in the session
-menu on a phone). It has three tabs from the start:
+Open **My Computer** from the session menu. It has three tabs from the start:
 
 | Tab | What it is |
 | --- | --- |
@@ -69,7 +70,7 @@ There is no snapshot or automatic recovery.
 
 ## Branch off in a side thread
 
-A side thread is a branch of the session at one message. Choose **Side
+A side thread is a branch of the session at one message. Choose **Start Side
 Thread** on the message, the answer or the agent's work you want to go on
 from. It opens as a tab beside the session, and nothing is created until you
 send your first message.

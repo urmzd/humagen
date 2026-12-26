@@ -49,7 +49,7 @@ depend on it with `"@humagen/client": "link:../../packages/client"` and run
 | Path | What it is |
 |------|------------|
 | `packages/client/oag.yaml` | The generator's configuration. |
-| `packages/client/.oag/packs/node-client` | oag's `node-client` template pack, copied unchanged from oag v0.20.6. Without it oag fetches the pack from oag's main branch. |
+| `packages/client/.oag/packs/node-client` | oag's `node-client` template pack from oag v0.20.6, with one local fix for a variable name collision. Without it oag fetches the pack from oag's main branch. |
 | `packages/client/src/generated/` | oag's output. Committed, never edited. |
 | `packages/client/src/humagen.ts` | The hand-written layer over it. |
 

@@ -1,6 +1,6 @@
 # Values for `make kind`: humagen on a local cluster (kind, k3d, minikube,
-# Docker Desktop) with development sign-in, memory stores and an example
-# project, so it needs no identity provider, database or key.
+# Docker Desktop) with development sign-in and memory stores, so
+# it needs no identity provider, database or key.
 #
 # development.loopback puts the listener on the pod's own loopback, which
 # only `kubectl port-forward` reaches: `make kind` forwards
@@ -36,7 +36,7 @@ platforms:
       name: default
     spec: {}
 
-# An example project, as `make dev` seeds. Agents wait for an administrator
+# One alert rule, as `make dev` seeds. Agents wait for an administrator
 # to set up a model provider in Settings.
 extraArgs:
   - -seed

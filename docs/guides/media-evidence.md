@@ -42,7 +42,7 @@ chain and checks that a WAV reaches it as audio.
   it gives as an estimate and check it against the original recording.
 - **The one transcription path left is a cloud speech provider.** Uncomment
   `speech: {kind: groq}` in the profile and set `GROQ_API_KEY`, or set up
-  **Workspace settings › Voice** ([voice notes](voice.md)). Then every audio
+  **Settings › Voice** ([voice notes](voice.md)). Then every audio
   attachment on a message, M4A included, and every MP4 or WebM video, is
   transcribed before the run by that provider's model (Whisper by default)
   and put into the message's text, marked `[Voice note, <language>]`. It
@@ -66,7 +66,7 @@ trial. Every client reaching it is an administrator.
 
 ## Ask for pages, images and unknowns
 
-Attach the files to the message with **Attach** in the composer, or as
+Attach the files with **Attach Files** in the composer's plus menu, or as
 `uploads` on `POST /api/v1/sessions` ([attachments](attachments.md)). Name every
 file and ask for observations kept apart from claims:
 

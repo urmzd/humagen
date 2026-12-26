@@ -5,7 +5,7 @@ agent films one:
 
 > Show me a demo of adding an order.
 
-`humagen-coder` starts the app in its sandbox, presses and types in a real
+`coder` starts the app in its sandbox, presses and types in a real
 browser, and publishes a GIF. The GIF plays in the session, with a short
 caption under the page for each step.
 

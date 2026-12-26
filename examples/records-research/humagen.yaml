@@ -15,7 +15,7 @@
 # this way (attach it to a message instead, for a model that reads it);
 # file_write can write anywhere in the conversation's working directory, so
 # "only under out/" is an instruction, not a control; a native turn makes at
-# most 10 rounds of tool calls, so a large record set needs more than one turn.
+# most 16 rounds of tool calls, so a large record set needs more than one turn.
 #
 # Providers in order of preference: Anthropic, OpenAI, then Google, each with
 # its key from the shell (set at least one).

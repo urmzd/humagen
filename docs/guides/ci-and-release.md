@@ -1,6 +1,6 @@
 # CI and release
 
-Two workflows check and ship Humagen: CI (`.github/workflows/ci.yml`) on
+Two main workflows check and ship Humagen: CI (`.github/workflows/ci.yml`) on
 every pull request and push to main, and Release
 (`.github/workflows/release.yml`) on every push to main.
 

@@ -2757,6 +2757,8 @@ resolves itself once its cause is gone. There is no cap.
 | The day's housekeeping ceiling held a job, or the day's tally could not be read. Raised as the first job is held, once each time the ceiling holds the day; while the tally cannot be written, once in each server process. | `role:admin` | `/settings/workspace` | The UTC day ends, or the ceiling changes and the day is under it. |
 | Automatic review paused on a pull request in the last 7 days. | `role:admin` | The repository's settings | Review resumes on every paused pull request, or a week passes. |
 | Automatic review is on while the agent that reviews is a built-in agent the workspace has not added. | `role:admin` | `/agent-store` | The agent is added, or automatic review is off. |
+| A system event's group holds events it set aside after every try. One alert a day. | `role:admin` | `/automations/housekeeping` | No event is set aside. |
+| A system event's group is more than 5 minutes behind. | `role:admin` | `/automations/housekeeping` | It catches up. |
 
 One a person resolves while its cause stays returns after a day. A pass reads
 at most 200 pull requests of each GitHub app.

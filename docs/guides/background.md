@@ -41,9 +41,9 @@ settings' allowed tools (`run.ceilings.tools` in
 ## Commands
 
 A command that takes longer than a turn should wait can run in the background.
-Ask the agent to start it there, or choose **Run in Background** under a
-running command in the session's **Terminal** tab. The agent goes on without
-it, and you are told how it ends.
+Ask the agent to start it there. Or choose **Run in Background** under a
+running command in **Session Commands**, in the session menu. The agent goes
+on without it, and you are told how it ends.
 
 A command moves with its sandbox and the files as they were. The agent
 continues in a fresh sandbox, so it cannot reach a server the command starts.

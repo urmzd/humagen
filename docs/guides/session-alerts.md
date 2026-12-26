@@ -65,7 +65,7 @@ a reason, or answers on its current revision failed their online checks in
 the last 7 days. It is for the agent's manager in Agent controls, when that
 person may approve agent changes and sees the agent. Otherwise it is for
 `role:admin`. Its title names the agent and the number of flagged answers,
-such as "Humagen Writer: 2 flagged answers", and its body gives counts by
+such as "Writer: 2 flagged answers", and its body gives counts by
 reason, such as "Incomplete 1, Wrong 1". It never quotes a message. A count
 holds only the runs its reader may read in their own right.
 
@@ -142,6 +142,9 @@ session, counts in the badge and resolves itself once its cause is gone:
    `workspace.housekeeping` in the spec file.
 4. Automatic review paused on a pull request in the last week.
 5. Automatic review is on while the agent that reviews is not installed.
+6. A system event's group set events aside. It raises one alert a day while
+   any are held.
+7. A system event's group is more than 5 minutes behind.
 
 All but the first are for `role:admin`. One a person resolves while its cause
 stays returns after a day. See
