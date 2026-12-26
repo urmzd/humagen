@@ -1,6 +1,6 @@
 {
   "name": "@humagen/core",
-  "version": "0.342.1",
+  "version": "0.343.0",
   "private": true,
   "type": "module",
   "description": "Surface-agnostic agent UI model: turns, tool calls, approvals, notices, stream events.",

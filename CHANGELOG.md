@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.343.0 -->
+## 0.343.0 (2026-12-26)
+
+### Features
+
+- **site**: a launch page that sells a team of agents (#1032) ([51b1316](https://github.com/urmzd/humagen/commit/51b1316617aad40fd06a00f9b1c6b7b999c6c278))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.342.1...v0.343.0)
+
+
 <!-- sr:release 0.342.1 -->
 ## 0.342.1 (2026-12-26)
 
