@@ -56,9 +56,13 @@ func (p *Platform) ciSessionOf(tenant, runID, agent string) (pullSession, error)
 	return s, nil
 }
 
+// ciToolOffered offers the tools to a run a failing check started. The
+// platform's agents are not told of them in any other (withCITools).
 func (p *Platform) ciToolOffered(turn *ToolTurn) error {
-	_, err := p.ciSessionOf(turn.Request.Tenant, turn.Request.RunID, turn.Request.Agent())
-	return err
+	if _, err := p.ciSessionOf(turn.Request.Tenant, turn.Request.RunID, turn.Request.Agent()); err != nil {
+		return &notOffered{err: err, note: "Only a run a failing check started on a watched pull request has it."}
+	}
+	return nil
 }
 
 // ciLogTool reads why a job of the failed commit failed.
