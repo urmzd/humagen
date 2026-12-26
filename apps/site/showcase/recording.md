@@ -1,37 +1,41 @@
-# Shift Lead recording
+# The film: 17 checks passed
 
-The film uses the released Humagen v0.342.0 (8f80c78b6) with its console.
-It joins three Chrome captures of one local workspace. A script typed and clicked in the real UI, in the windows of two signed-in people.
-We shortened pauses and held the answer on screen. This is a selected example, not a timing or reliability test.
+The film tells what happened on [pull request 713](https://github.com/urmzd/humagen/pull/713) on December 4, 2026.
+It is drawn by code from the public record. Nothing in it is invented.
 
-## Setup
+## Where each line comes from
 
-Use an isolated, loopback-only server with memory storage and the development identity provider.
-It has two invented people, Mia (admin) and Leo (manager): `-auth=mock -mock-personas people.json`.
+| In the film | Source |
+|---|---|
+| 17 checks passed, and their names | The check runs on commit `80aaa052`: 17 succeeded and 2 deploy jobs were skipped |
+| "This check validates 162 Slack layouts." | The Slack Block Kit job on commit `37556050`, after the fix, printed 162 `ok` lines from `cli validate` |
+| "No projects matched the filters" | The same job on commit `80aaa052`, with the bug. `cli validate` checked nothing, and the job succeeded |
+| `package.json`, line 14 | `git show 80aaa052:package.json` |
+| "No package has that name." | `apps/slacksandbox` was named `@humagen/slacksandbox` |
+| "@humagen review please" | The [comment](https://github.com/urmzd/humagen/pull/713#issuecomment-7399443261) that asked |
+| The review | Humagen's [answer](https://github.com/urmzd/humagen/pull/713#issuecomment-7399445243). See below |
+| The one-line fix | `git diff 80aaa052 37556050 -- package.json` |
+| "Then it merged." | Humagen [checked the fix](https://github.com/urmzd/humagen/pull/713#issuecomment-7400183033) and approved. The pull request merged on December 4 |
 
-The replies come from Qwen3 8B in Ollama, on the same Mac.
-A loopback proxy forwarded each request to Ollama unchanged, except that it turned the model's thinking mode off and set the temperature to 0.2.
-We added the proxy as a compatible endpoint named `local` and declared streaming, tools and structured output for the model.
-The built-in coordinator was installed, because a new agent takes its model from there. It answers nothing in this film.
+The other tests in the Slack Block Kit job did run on both commits. Only its layout validation was empty.
+Job logs expire on GitHub after a while, so keep these numbers when the logs are gone.
 
-## Repeat the example
+## The review card
 
-1. Create a project named Morning shift.
-2. Open New Agent, start from scratch, name it Shift Lead, select Inspector and create it.
-3. In Settings, open Instructions. Save the following as revision 2.
+On December 4 Humagen wrote its review as a comment. Today a review is a card in the console.
+[replay-review.mjs](film/replay-review.mjs) is a local model that repeats the first three findings of that comment, in its words, with short titles added.
+The card in the film and on the page is the current console showing that replay. The page says so.
 
-> Turn shift notes into a checklist. Write one bullet for each open task: the owner in bold, the task, then the deadline. If nobody is assigned, write Unassigned. Skip completed work. Return only the checklist.
+1. Build the console, and build `scripts/screens/fixture-host`. Its GitHub is in memory.
+2. Run `node film/replay-review.mjs`. It listens on 127.0.0.1:8097.
+3. Start the fixture with `-auth=mock`, memory stores and a compatible model server at that address.
+4. Create an agent named `github-reviewer` with the `submit_review` tool. Start a session with it selected, and ask it to review the pull request.
+5. Capture the card up to its first finding, in both themes, at widths of 390 and 820 CSS pixels and 3x density. Copy the dark one at 820 wide and 2x density, with the page around it, to `film/review.png`.
 
-4. As Leo, start a shared session in Morning shift with Shift Lead selected to answer. Post "Morning handoff. Paste your notes here." without asking an agent.
-   The film's session was started through the API: `POST /api/v1/sessions?view=thread` with `agents: ["shift-lead"]` and `post_only: true`.
-5. As Mia, send these synthetic notes.
+## Draw the film again
 
-> Leo will count boxes by 2 pm. Nobody has claimed the noon freezer check. Mia will call the supplier by 10 am.
+```sh
+node apps/site/showcase/film/render.mjs
+```
 
-6. Check the reply against the notes. This take kept Leo and Mia and marked the noon freezer check unassigned.
-7. As Leo, reply "@mia I’ll take the freezer check." As Mia, reply "@leo Thanks. That covers the morning." A message that tags only a person starts no agent.
-
-In earlier trials the same model kept the freezer check unassigned after Leo claimed it, and wrote extra notes when it used a tool. Review results before acting.
-
-The agent generated its reply. It used no tools and changed no assignments. Leo and Mia's messages are scripted.
-The film does not demonstrate an approval, the coordinator or autonomous learning.
+It needs Chrome and ffmpeg. It writes `public/demo/review.mp4` and its poster. Open `film/film.html` from a server at the repository root to watch it live.

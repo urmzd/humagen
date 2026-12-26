@@ -6,15 +6,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  asks,
   demo,
   deployment,
-  features,
+  facts,
   hero,
-  journey,
+  install,
   pages,
-  problem,
+  record,
   site,
-  start,
 } from "../src/content/site.ts";
 import { terms, termsDate } from "../src/content/terms.ts";
 
@@ -127,78 +127,82 @@ test("the terms page shows the whole of its text, its links and the day it chang
   }
 });
 
-test("the terms index and every enlargeable demo step have destinations", () => {
-  const home = readFileSync(join(dist, "index.html"), "utf8");
+test("every line of the terms index has a destination", () => {
+  const _home = readFileSync(join(dist, "index.html"), "utf8");
   const legal = readFileSync(join(dist, "terms/index.html"), "utf8");
   for (const { id } of terms.sections) {
     assert.ok(legal.includes(`href="#${id}"`), id);
     assert.ok(legal.includes(`id="${id}"`), id);
   }
-  for (const { id } of journey.chapters) {
-    assert.ok(home.includes(`id="${id}"`), id);
-  }
-  assert.equal(home.match(/class="tour-zoom"/g)?.length, journey.chapters.length);
-  assert.ok(home.includes('<dialog class="tour-viewer"'));
 });
 
 const home = () => readFileSync(join(dist, "index.html"), "utf8");
 const section = (id: string) =>
   home().match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))?.[0] ?? "";
 
-test("the first screen says what it is, that it is free, and gives one action and the film", () => {
+test("the first screen says what it does, that it is free, and has one action and the film", () => {
   const intro = section("overview");
   assert.match(intro, /class="landing-mark"[^>]*><div class="mark-intro"/);
-  assert.ok(intro.includes(site.tagline));
-  assert.match(hero.lede, /\bfree, open source\b/);
+  assert.ok(intro.includes(escaped(hero.title)));
+  assert.match(hero.lede, /\bfree and open source\b/);
   assert.ok(intro.includes(escaped(hero.lede)));
-  assert.ok(intro.includes(escaped(hero.note)));
   // The film plays in the page, and its own controls work without the script.
-  assert.match(intro, /<video controls[^>]*src="\/demo\/shift-lead\.mp4"/);
+  assert.match(intro, /<video controls[^>]*src="\/demo\/review\.mp4"/);
   assert.ok(intro.includes(demo.length));
-  // Who wrote the reply, and through what, is said beside the film.
-  assert.match(intro, /<figcaption[\s\S]*?custom adapter/);
-  for (const ext of ["mp4", "png", "gif"]) {
-    const path = `demo/shift-lead.${ext}`;
-    assert.ok(home().includes(`"/${path}"`));
-    assert.ok(existsSync(join(dist, path)));
+  // A person who cannot see the film can read it, and anyone can open its source.
+  assert.ok(intro.includes(escaped(demo.summary)));
+  assert.ok(intro.includes(`href="${demo.link.href}"`));
+  for (const file of ["demo/review.mp4", "demo/review.jpg"]) {
+    assert.ok(home().includes(`"/${file}"`));
+    assert.ok(existsSync(join(dist, file)), file);
   }
-  assert.match(home(), /<header[\s\S]*?href="#steps">How it works<[\s\S]*?>Docs<\/a>/);
+  assert.match(home(), /<header[\s\S]*?href="#ask">How it works<[\s\S]*?>Docs<\/a>/);
   const header = home().match(/<header[\s\S]*?<\/header>/)?.[0] ?? "";
   assert.doesNotMatch(header, /\b(?:sticky|fixed)\b/);
   assert.match(header, /text-base/);
 });
 
-test("the problem, the three steps and what is included are on the page in full", () => {
-  assert.ok(section("why").includes(escaped(problem.heading)));
-  const steps = section("steps");
-  assert.equal(steps.match(/<li /g)?.length, 3);
-  for (const { title, body } of journey.chapters) {
-    assert.ok(steps.includes(escaped(title)), title);
-    assert.ok(steps.includes(escaped(body)), body);
+test("each request on the page is shown with what comes back", () => {
+  const list = section("ask");
+  for (const { place, say, does } of asks.items) {
+    assert.ok(list.includes(place), place);
+    assert.ok(list.includes(escaped(say)), say);
+    assert.ok(list.includes(escaped(does)), does);
   }
-  // A phone and a wide take in each theme for each step, each a file that was built.
-  const shots = [...steps.matchAll(/(?:srcset|src)="([^"]+)"/g)].map((m) => m[1] ?? "");
-  assert.equal(new Set(shots).size, 12);
+  const shots = [...section("record").matchAll(/(?:srcset|src)="([^"]+)"/g)].map((m) => m[1] ?? "");
+  assert.equal(new Set(shots).size, 4);
   for (const src of shots) assert.ok(existsSync(join(dist, src)), src);
-  const included = section("features");
-  for (const { title, body } of features.items) {
-    assert.ok(included.includes(escaped(title)), title);
-    assert.ok(included.includes(escaped(body)), body);
+  assert.ok(section("record").includes(escaped(record.body)));
+});
+
+test("price and requirements are on the page, the data guard among them", () => {
+  const list = section("facts");
+  for (const { name, value } of facts.rows) {
+    assert.ok(list.includes(escaped(name)), name);
+    assert.ok(list.includes(escaped(value)), value);
   }
+  assert.match(list, /data guard/);
 });
 
-test("one action on the page is filled: Start Free, which leads to the commands", () => {
+test("one action on the page is filled: Install Humagen, which leads to the commands", () => {
   assert.equal(home().match(/ bg-primary text-primary-foreground /g)?.length, 1);
-  assert.match(home(), / bg-primary text-primary-foreground [^"]*" href="#start" id="start-free"/);
-  const last = section("start");
-  for (const line of start.commands) assert.ok(last.includes(escaped(line)), line);
+  assert.match(
+    home(),
+    / bg-primary text-primary-foreground [^"]*" href="#install" id="hero-action"/,
+  );
+  const last = section("install");
+  for (const { commands } of install.steps)
+    for (const line of commands) assert.ok(last.includes(escaped(line)), line);
   assert.equal(last.match(/<a /g)?.length, 1);
-  assert.ok(last.includes(`href="${start.link.href}"`));
 });
 
-test("the commands are the install guide's own", () => {
-  const guide = readFileSync(new URL("../../../docs/guides/install.md", import.meta.url), "utf8");
-  assert.ok(guide.includes(start.commands.join("\n")));
+test("the commands are the guides' own", () => {
+  const guide = (name: string) =>
+    readFileSync(new URL(`../../../docs/guides/${name}.md`, import.meta.url), "utf8");
+  const [start, github, slack] = install.steps.map((s) => s.commands.join("\n"));
+  assert.ok(guide("install").includes(start ?? "?"));
+  assert.ok(guide("github").includes(github ?? "?"));
+  assert.ok(guide("slack").includes(slack ?? "?"));
 });
 
 test("the page is marked free, and the footer has two links", () => {

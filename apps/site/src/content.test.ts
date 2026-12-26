@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deployment, features, journey, pages, site, start } from "./content/site.ts";
+import { asks, deployment, facts, install, pages, site } from "./content/site.ts";
 import { terms, termsDate, termsFile } from "./content/terms.ts";
 import { llmsTxt } from "./lib/llms.ts";
 
@@ -35,13 +35,12 @@ test("llms.txt names every page and points to the published deployment guides", 
   assert.ok(txt.includes(deployment.privateVmHref));
 });
 
-test("what the page shows and includes, and how to start, is in llms.txt", () => {
+test("what to ask, what it needs and how to install it are in llms.txt", () => {
   const txt = llmsTxt();
-  for (const { title, body } of [...journey.chapters, ...features.items]) {
-    assert.ok(txt.includes(title), title);
-    assert.ok(txt.includes(body), body);
-  }
-  for (const line of start.commands) assert.ok(txt.includes(line), line);
+  for (const { say, does } of asks.items) assert.ok(txt.includes(say) && txt.includes(does), say);
+  for (const { value } of facts.rows) assert.ok(txt.includes(value), value);
+  for (const { commands } of install.steps)
+    for (const line of commands) assert.ok(txt.includes(line), line);
 });
 
 test("every page has its own title and description", () => {

@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import { Resvg } from "@resvg/resvg-js";
 import { createElement as h, type ReactNode } from "react";
 import satori from "satori";
-import { type Card, hero, type Page, pages, site } from "../content/site";
+import { type Card, type Page, pages, site } from "../content/site";
 import { mark } from "./console";
 
 export const OG_WIDTH = 1200;
@@ -158,7 +158,7 @@ function layout(card: Card): ReactNode {
         },
       },
       h("span", {}, new URL(site.url).host),
-      h("span", {}, hero.note),
+      h("span", {}, "Free and open source"),
     ),
   );
 }

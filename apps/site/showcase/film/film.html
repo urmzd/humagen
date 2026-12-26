@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<title>Humagen film: 17 checks passed</title>
+<style>
+  @font-face { font-family: Sans; font-weight: 100 700; src: url("/packages/renderweb/node_modules/@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2"); }
+  @font-face { font-family: Mono; font-weight: 400; src: url("/packages/renderweb/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2"); }
+  @font-face { font-family: Mono; font-weight: 500; src: url("/packages/renderweb/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2"); }
+  :root { --bg: oklch(0.18 0 0); --surface: oklch(0.23 0 0); --fg: #fff; --muted: oklch(0.72 0 0); --line: oklch(1 0 0 / 12%); --ok: oklch(0.74 0.14 152); --bad: oklch(0.7 0.18 25); }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--fg); font-family: Sans; -webkit-font-smoothing: antialiased; }
+  section { position: absolute; inset: 0; display: none; }
+  .big { font-size: 150px; font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
+  .say { font-size: 64px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.15; }
+  .mono { font-family: Mono; font-weight: 500; }
+  .mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; }
+  .tick { display: inline-grid; place-items: center; width: 1em; height: 1em; border-radius: 50%; background: var(--ok); }
+  .tick svg { width: 58%; }
+  /* 1: every check, in two columns on one edge */
+  #checks .count { position: absolute; left: 160px; top: 0; bottom: 0; display: grid; align-content: center; gap: 24px; }
+  /* A large digit has more space beside it than the words under it. */
+  #checks .count b { margin-left: -16px; font-size: 420px; font-weight: 600; letter-spacing: -0.06em; line-height: 0.8; font-variant-numeric: tabular-nums; }
+  #checks ul { position: absolute; left: 1010px; top: 0; bottom: 0; padding: 0; list-style: none; display: grid; align-content: center; gap: 15px; }
+  #checks li { display: flex; align-items: center; gap: 20px; font-size: 32px; line-height: 1.2; white-space: nowrap; }
+  #one .row { display: flex; align-items: center; gap: 44px; }
+  #zero .log { font-size: 50px; color: var(--muted); white-space: nowrap; }
+  #zero .num { font-size: 420px; font-weight: 600; letter-spacing: -0.06em; line-height: 0.85; }
+  #line .code, #fix .code { font-size: 50px; line-height: 1.7; white-space: pre; text-align: left; }
+  #line .file, #fix .file { font-size: 34px; color: var(--muted); margin-bottom: 26px; justify-self: start; }
+  #line mark { background: none; color: inherit; border-radius: 10px; padding: 4px 6px; margin: 0 -6px; }
+  #ask .box { width: 1240px; border: 2px solid var(--line); border-radius: 28px; background: var(--surface); padding: 52px 56px; text-align: left; }
+  #ask .text { font-size: 76px; font-weight: 500; letter-spacing: -0.03em; min-height: 96px; }
+  #ask .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 44px; color: var(--muted); font-size: 32px; }
+  #ask .foot span { display: flex; align-items: center; gap: 18px; }
+  #ask .btn { background: var(--fg); color: #111; font-weight: 600; font-size: 34px; padding: 18px 40px; border-radius: 18px; }
+  #ask .caret { display: inline-block; width: 5px; height: 78px; background: var(--fg); vertical-align: -12px; margin-left: 4px; }
+  /* The outer radius is the picture's own plus the gap around it. */
+  #review .card { position: absolute; left: 0; top: 0; width: 1391px; height: 769px; overflow: hidden; border-radius: 26px; transform-origin: 0 0; }
+  #review .card img { position: absolute; left: -202px; top: -319px; width: 1640px; }
+  #review .shade { position: absolute; inset: 0; background: var(--bg); }
+  #fix .bad, #fix .good { display: block; padding: 6px 34px; border-radius: 14px; }
+  #fix .bad { background: oklch(0.7 0.18 25 / 16%); } #fix .good { background: oklch(0.74 0.14 152 / 16%); }
+  #end .mark { width: 190px; height: 190px; position: relative; margin-bottom: 54px; }
+  #end .mark i { position: absolute; width: 78px; height: 78px; border-radius: 21.7px; background: var(--fg); }
+</style>
+<body>
+  <section id="checks"><div class="count"><b>0</b><div class="say">checks passed</div></div><ul></ul></section>
+  <section id="one"><div class="mid" style="gap:56px"><div class="row big"><span class="tick"></span><span>Slack Block Kit</span></div><div class="say" style="color:var(--muted)">This check validates 162 Slack layouts.</div></div></section>
+  <section id="zero"><div class="mid log-side"><div class="mono log"></div></div><div class="mid num-side" style="gap:52px"><div class="num">0</div><div class="say">layouts validated. It passed anyway.</div></div></section>
+  <section id="line"><div class="mid" style="gap:0"><div class="mono file">package.json, line 14</div><div class="mono code">"sandbox": "pnpm --silent --filter <mark>humagen-slacksandbox</mark> cli"</div><div class="say" style="margin-top:76px">No package has that name.</div></div></section>
+  <section id="ask"><div class="mid"><div class="box"><div class="text"><span class="typed"></span><span class="caret"></span></div><div class="foot"><span><svg width="40" height="40" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.1c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.23 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>urmzd/humagen #713</span><span class="btn">Comment</span></div></div></div></section>
+  <section id="review"><div class="card"><img src="review.png" alt="" /></div></section>
+  <section id="fix"><div class="mid" style="gap:0"><div class="mono file">package.json, line 14</div><div class="mono code"><span class="bad">- --filter humagen-slacksandbox cli</span><span class="good" style="margin-top:14px">+ --filter @humagen/slacksandbox cli</span></div><div class="say" style="margin-top:76px">One line fixed it.</div></div></section>
+  <section id="full"><div class="mid" style="gap:52px"><div class="num big" style="font-size:420px;letter-spacing:-.06em;line-height:.85;font-variant-numeric:tabular-nums">0</div><div class="say">layouts validated. Then it merged.</div></div></section>
+  <section id="end"><div class="mid"><div class="mark"><i></i><i></i><i></i><i></i></div><div class="big">Humagen</div><div class="say" style="margin-top:44px;color:var(--muted)">AI agents on your own server. Free and open source.</div></div></section>
+  <script type="module" src="film.js"></script>
+</body>
+</html>

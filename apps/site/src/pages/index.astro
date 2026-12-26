@@ -2,7 +2,7 @@
 import type { ImageMetadata } from "astro";
 import Icon from "../components/Icon.astro";
 import Screen from "../components/Screen.astro";
-import { demo, features, hero, journey, pages, problem, site, start } from "../content/site";
+import { asks, demo, facts, hero, install, pages, record, site } from "../content/site";
 import Base from "../layouts/Base.astro";
 import { markIntro, outlineButton, primaryButton } from "../lib/console";
 import { ogImage } from "../lib/og";
@@ -21,22 +21,20 @@ const jsonLd = {
   sameAs: site.repo,
 };
 
-const captures = import.meta.glob<ImageMetadata>("../assets/demo/{setup,result,together}-*.png", {
+const captures = import.meta.glob<ImageMetadata>("../assets/demo/review-*.png", {
   import: "default",
   eager: true,
 });
-const frame = (chapter: string, theme: string, size: string) => {
-  const image = captures[`../assets/demo/${chapter}-${theme}-${size}.png`];
-  if (!image) throw new Error(`Missing ${chapter} capture (${theme}, ${size})`);
+const frame = (theme: string, size: string) => {
+  const image = captures[`../assets/demo/review-${theme}-${size}.png`];
+  if (!image) throw new Error(`Missing review capture (${theme}, ${size})`);
   return image;
 };
-
-const takes = (chapter: string) => ({
-  light: { wide: frame(chapter, "light", "wide"), phone: frame(chapter, "light", "phone") },
-  dark: { wide: frame(chapter, "dark", "wide"), phone: frame(chapter, "dark", "phone") },
-});
-
-const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(chapter.id) }));
+const review = {
+  light: { wide: frame("light", "wide"), phone: frame("light", "phone") },
+  dark: { wide: frame("dark", "wide"), phone: frame("dark", "phone") },
+};
+const logo = { GitHub: "github", Slack: "slack" } as const;
 ---
 
 <Base page={pages.home} jsonLd={jsonLd}>
@@ -45,72 +43,69 @@ const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(c
       <div class="landing-mark" aria-hidden="true" set:html={markIntro()} />
       <h1 id="hero-title" class="humagen-display">{hero.title}</h1>
       <p class="landing-lede">{hero.lede}</p>
-      <a class={primaryButton} href="#start" id="start-free">{hero.action}</a>
-      <p class="landing-note">{hero.note}</p>
+      <a class={primaryButton} href="#install" id="hero-action">{hero.action}</a>
       <figure class="film">
         <div class="film-frame">
-          <video controls playsinline muted preload="none" width="1640" height="1440"
-            poster="/demo/shift-lead.png" src="/demo/shift-lead.mp4" aria-label={demo.title}
+          <video controls playsinline muted preload="none" width="1920" height="1080"
+            poster="/demo/review.jpg" src="/demo/review.mp4" aria-label={demo.title}
             aria-describedby="film-note"></video>
           <button class="film-play" type="button" hidden>
-            <Icon name="play" size={20} /> Watch the Demo <span>{demo.length}</span>
+            <Icon name="play" size={20} /> <span class="film-label">{demo.play}</span> <span>{demo.length}</span>
           </button>
         </div>
-        <figcaption id="film-note">{demo.setup} <a class="site-link" href="/demo/shift-lead.gif">GIF</a></figcaption>
+        <figcaption id="film-note">
+          <span class="sr-only">{demo.summary}</span>
+          {demo.source} <a class="site-link" href={demo.link.href}>{demo.link.label}</a>
+        </figcaption>
       </figure>
     </section>
-    <section id="why" aria-labelledby="why-title">
-      <h2 id="why-title">{problem.heading}</h2>
-      <p>{problem.body}</p>
-    </section>
-    <section id="steps" aria-labelledby="steps-title">
-      <h2 id="steps-title">{journey.heading}</h2>
-      <ol>
-        {chapters.map(({ id, title, body, takes, alt }) => (
-          <li id={id}>
-            <div>
-              <h3>{title}</h3>
-              <p>{body}</p>
-            </div>
-            <a class="tour-zoom" href={takes.light.wide.src} aria-label={`Enlarge screenshot: ${title}`} data-title={title}>
-              <Screen {...takes} alt={alt} />
-              <span class="tour-expand" aria-hidden="true"><Icon name="maximize" /></span>
-            </a>
-          </li>
-        ))}
-      </ol>
-    </section>
-    <section id="features" aria-labelledby="features-title">
-      <h2 id="features-title">{features.heading}</h2>
-      <ul>
-        {features.items.map(({ icon, title, body }) => (
+    <section id="ask" aria-labelledby="ask-title">
+      <h2 id="ask-title">{asks.heading}</h2>
+      <ul class="asks">
+        {asks.items.map(({ place, say, does }) => (
           <li>
-            <Icon name={icon} size={24} />
-            <h3>{title}</h3>
-            <p>{body}</p>
+            <span class="ask-place"><Icon name={logo[place]} size={24} /><span class="sr-only">{place}</span></span>
+            <p class="ask-say">{say}</p>
+            <p>{does}</p>
           </li>
         ))}
       </ul>
     </section>
-    <section id="start" aria-labelledby="start-title">
-      <h2 id="start-title">{start.heading}</h2>
-      <p>{start.body}</p>
-      <div class="commands">
-        <pre tabindex="0" aria-label="Install and start commands"><code>{start.commands.join("\n")}</code></pre>
-        <button type="button" aria-label="Copy commands" hidden><Icon name="copy" size={18} /></button>
-        <span class="sr-only" role="status"></span>
+    <section id="record" aria-labelledby="record-title">
+      <div class="record-words">
+        <h2 id="record-title">{record.heading}</h2>
+        <p>{record.body}</p>
       </div>
-      <p class="landing-note">{start.systems}</p>
-      <a class={outlineButton} href={start.link.href}>{start.link.label}</a>
+      <Screen {...review} alt={record.alt} />
+    </section>
+    <section id="facts" aria-labelledby="facts-title">
+      <h2 id="facts-title">{facts.heading}</h2>
+      <dl>
+        {facts.rows.map(({ name, value, link }) => (
+          <div>
+            <dt>{name}</dt>
+            <dd>{value}{link && <> <a class="site-link" href={link.href}>{link.label}</a></>}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+    <section id="install" aria-labelledby="install-title">
+      <h2 id="install-title">{install.heading}</h2>
+      <ol>
+        {install.steps.map(({ title, commands }) => (
+          <li>
+            <h3>{title}</h3>
+            <div class="commands">
+              <pre tabindex="0" aria-label={title}><code>{commands.join("\n")}</code></pre>
+              <button type="button" aria-label={`Copy: ${title}`} hidden><Icon name="copy" size={18} /></button>
+              <span class="sr-only" role="status"></span>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <a class={outlineButton} href={install.link.href}>{install.link.label}</a>
     </section>
   </div>
-  <dialog class="tour-viewer" aria-labelledby="viewer-heading">
-    <form method="dialog">
-      <h2 id="viewer-heading"></h2>
-      <button aria-label="Close screenshot" autofocus>×</button>
-    </form>
-    <div class="tour-image"></div>
-  </dialog>
   <script>
     // Without this script the film keeps its own controls and the commands stay selectable text.
     const film = document.querySelector<HTMLVideoElement>(".film video");
@@ -125,12 +120,11 @@ const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(c
         film.play().catch(() => {});
       });
     }
-    const box = document.querySelector(".commands");
-    const copy = box?.querySelector("button");
-    if (box && copy && navigator.clipboard) {
+    for (const box of navigator.clipboard ? document.querySelectorAll(".commands") : []) {
+      const copy = box.querySelector("button")!;
+      const said = box.querySelector("[role=status]")!;
       copy.hidden = false;
       copy.addEventListener("click", async () => {
-        const said = box.querySelector("[role=status]")!;
         try {
           await navigator.clipboard.writeText(box.querySelector("code")!.textContent ?? "");
           said.textContent = "Copied";
@@ -142,26 +136,6 @@ const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(c
           said.textContent = "";
           said.classList.add("sr-only");
         }, 2500);
-      });
-    }
-    const viewer = document.querySelector<HTMLDialogElement>(".tour-viewer");
-    if (viewer?.showModal) {
-      const panel = viewer.querySelector(".tour-image")!;
-      const heading = viewer.querySelector("#viewer-heading")!;
-      for (const link of document.querySelectorAll<HTMLAnchorElement>(".tour-zoom")) {
-        link.addEventListener("click", (event) => {
-          if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-          event.preventDefault();
-          heading.textContent = link.dataset.title ?? "";
-          const image = link.querySelector("img")!.cloneNode() as HTMLImageElement;
-          image.src = link.querySelector("img")!.currentSrc || link.href;
-          panel.replaceChildren(image);
-          viewer.showModal();
-          panel.scrollTo(0, 0);
-        });
-      }
-      viewer.addEventListener("click", (event) => {
-        if (event.target === viewer) viewer.close();
       });
     }
   </script>

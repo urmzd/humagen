@@ -1,18 +1,18 @@
 // Builds llms.txt from the same content module the pages render, so the
 // agent-readable summary cannot drift from the site.
 import {
+  asks,
   demo,
   deployment,
   doc,
   docs,
-  features,
+  facts,
   help,
   hero,
-  journey,
+  install,
   pages,
-  problem,
+  record,
   site,
-  start,
 } from "../content/site.ts";
 import { terms, termsDate } from "../content/terms.ts";
 
@@ -20,7 +20,7 @@ const url = (path: string) => new URL(path, site.url).href;
 
 export function llmsTxt(): string {
   const out: string[] = [];
-  out.push(`# ${site.name}`, "", `> ${site.summary}`, "", hero.lede, "", hero.note, "");
+  out.push(`# ${site.name}`, "", `> ${site.summary}`, "", hero.lede, "");
 
   out.push("## Pages", "");
   out.push(`- [${pages.home.title}](${url(pages.home.path)}): ${pages.home.description}`);
@@ -37,16 +37,21 @@ export function llmsTxt(): string {
   out.push(`- [Documentation](${docs.href}): guides, architecture and reference`);
   out.push(`- [${help.label}](${help.href}): questions and bug reports`, "");
 
-  out.push(`## ${problem.heading}`, "", problem.body, "");
+  out.push(`## ${demo.title}`, "", demo.summary, demo.source, "");
+  out.push(`[${demo.link.label}](${demo.link.href})`, "");
 
-  out.push(`## ${journey.heading}`, "", demo.title, demo.setup, "");
-  for (const { title, body } of journey.chapters) out.push(`### ${title}`, body, "");
+  out.push(`## ${asks.heading}`, "");
+  for (const { place, say, does } of asks.items) out.push(`- ${place}: \`${say}\`. ${does}`);
+  out.push("", `## ${record.heading}`, "", record.body, "");
 
-  out.push(`## ${features.heading}`, "");
-  for (const { title, body } of features.items) out.push(`### ${title}`, body, "");
+  out.push(`## ${facts.heading}`, "");
+  for (const { name, value, link } of facts.rows)
+    out.push(`- ${name}: ${value}${link ? ` [${link.label}](${link.href})` : ""}`);
 
-  out.push(`## ${start.heading}`, "", start.body, "", "```sh", ...start.commands, "```", "");
-  out.push(start.systems, "", `[${start.link.label}](${start.link.href})`, "");
+  out.push("", `## ${install.heading}`, "");
+  for (const { title, commands } of install.steps)
+    out.push(`### ${title}`, "", "```sh", ...commands, "```", "");
+  out.push(`[${install.link.label}](${install.link.href})`, "");
   out.push(`## ${terms.heading}`, "", `${terms.changed} ${termsDate()}.`, "");
   out.push(...terms.intro.flatMap((p) => [p, ""]));
   for (const t of terms.sections) {

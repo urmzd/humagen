@@ -1,6 +1,7 @@
 // The console's own pieces, rendered to static markup at build time: its
 // icons (lucide geometry, 24px grid, 2px stroke), the Humagen mark, agent
 // initials and button classes. Nothing here ships JavaScript to the page.
+import { GitHubIcon, SlackIcon } from "@humagen/renderweb";
 import {
   BellIcon,
   BotIcon,
@@ -36,6 +37,7 @@ const icons = {
   copy: CopyIcon,
   database: DatabaseIcon,
   external: ExternalLinkIcon,
+  github: GitHubIcon,
   eye: EyeIcon,
   eyeOff: EyeOffIcon,
   history: HistoryIcon,
@@ -46,6 +48,7 @@ const icons = {
   scroll: ScrollTextIcon,
   server: ServerIcon,
   shield: ShieldIcon,
+  slack: SlackIcon,
   users: UsersIcon,
   wrench: WrenchIcon,
 };

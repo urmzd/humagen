@@ -344,7 +344,7 @@ body:has(.landing) .site-frame, .landing {
 /* The masthead and the footer start and end where the page does. A masthead link pads its own words. */
 .landing, body:has(.landing) .site-frame { padding-inline: clamp(1.25rem, 4vw, 3rem); }
 body:has(.landing) .site-header nav { margin-right: -0.5rem; }
-.landing section { padding-block: clamp(3.5rem, 8vw, 7rem); }
+.landing section { padding-block: clamp(3.5rem, 7vw, 6rem); }
 .landing section + section { border-top: 1px solid var(--aui-border); }
 .landing h1, .landing h2, .landing h3 {
   font-weight: 600;
@@ -352,191 +352,111 @@ body:has(.landing) .site-header nav { margin-right: -0.5rem; }
   line-height: 1.07;
   letter-spacing: -0.04em;
 }
-.landing h1 { font-size: clamp(2.75rem, 7vw, 5.5rem); max-width: 13ch; line-height: 1; }
-.landing h2 { font-size: clamp(2rem, 4.2vw, 3.5rem); max-width: 22ch; }
-.landing h3 { font-size: clamp(1.25rem, 2vw, 1.625rem); letter-spacing: -0.025em; }
-.landing p {
+.landing h1 { font-size: clamp(2.5rem, 5vw, 4.5rem); }
+.landing h2 { font-size: clamp(1.875rem, 3.4vw, 2.75rem); }
+.landing h3 { font-size: 1.25rem; letter-spacing: -0.02em; }
+.landing p, .landing dd {
   color: color-mix(in oklab, var(--aui-fg) 75%, var(--aui-muted));
   font-size: clamp(1.0625rem, 1rem + 0.2vw, 1.125rem);
-  line-height: 1.55;
+  line-height: 1.5;
   text-wrap: pretty;
 }
+.landing .site-link { white-space: nowrap; }
 
-/* What it is, that it is free, one action, and the film. */
-.landing .landing-intro {
-  display: grid;
-  justify-items: center;
-  text-align: center;
-  padding-top: clamp(1.5rem, 4vw, 3.5rem);
-}
+/* The film is the one large thing on the first screen, and it starts above the fold on a small laptop. */
+.landing .landing-intro { display: grid; justify-items: center; text-align: center; padding-top: clamp(0.5rem, 1.5vw, 1.25rem); }
 .landing-mark {
   display: grid;
   place-items: center;
   overflow: clip;
   contain: paint;
-  width: 10rem;
-  height: 7.5rem;
+  width: 8rem;
+  height: 5.75rem;
   mask-image: radial-gradient(ellipse closest-side, black 78%, transparent);
-  --mark-intro-size: 4rem;
+  --mark-intro-size: 3.25rem;
 }
-.landing .landing-lede { max-width: 46ch; margin-top: 1.5rem; font-size: clamp(1.1875rem, 2vw, 1.5rem); line-height: 1.4; }
-#start-free { margin-top: 2rem; min-height: 3.25rem; padding-inline: 1.75rem; border-radius: 2rem; font-size: 1.125rem; }
-.landing .landing-note { margin-top: 1rem; font-size: 1rem; }
-.film { width: min(100%, 48rem); margin: clamp(2.5rem, 6vw, 4rem) 0 0; }
-.film-frame {
-  position: relative;
-  overflow: clip;
-  border: 1px solid var(--aui-border);
-  border-radius: 1rem;
-  box-shadow: 0 16px 40px -16px rgb(0 0 0 / 24%);
-}
-.film video { display: block; width: 100%; height: auto; }
-/* Below the answer, so the picture still shows what the film is about. */
+.landing .landing-lede { max-width: 44ch; margin-top: 1rem; font-size: clamp(1.125rem, 1.6vw, 1.3125rem); line-height: 1.4; }
+#hero-action { margin-top: 1.5rem; min-height: 3rem; padding-inline: 1.5rem; border-radius: 2rem; font-size: 1.0625rem; }
+.film { width: min(100%, 64rem); margin: clamp(2rem, 3vw, 2.5rem) 0 0; }
+.film-frame { position: relative; overflow: clip; border-radius: 1rem; }
+.film video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 .film-play {
   position: absolute;
-  top: 66%;
-  left: 50%;
-  translate: -50% 0;
-  white-space: nowrap;
+  bottom: clamp(0.75rem, 3vw, 2rem);
+  left: clamp(0.75rem, 8.33%, 8.33%);
   display: inline-flex;
   align-items: center;
   gap: 0.625rem;
   min-height: 3rem;
   padding-inline: 1.25rem;
-  border: 1px solid var(--aui-border);
   border-radius: 2rem;
-  background: var(--aui-bg);
-  color: var(--aui-fg);
-  box-shadow: var(--aui-shadow-md);
+  background: #fff;
+  color: #111;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 .film-play[hidden] { display: none; }
 /* The whole picture plays the film. */
-.film-play::before { content: ""; position: absolute; inset: -50rem; }
-.film-play:hover { background: var(--aui-surface); }
-.film-play span { color: var(--aui-muted); font-variant-numeric: tabular-nums; }
-.film figcaption { margin-top: 1rem; color: var(--aui-muted); font-size: 0.9375rem; line-height: 1.5; text-wrap: pretty; }
+.film-play::before { content: ""; position: absolute; inset: -60rem; }
+.film-play:hover { background: #e8e8e8; }
+.film-play span { font-variant-numeric: tabular-nums; }
+.film figcaption { margin-top: 1rem; color: var(--aui-muted); font-size: 1rem; line-height: 1.5; text-wrap: pretty; }
 
-#why h2 { max-width: 20ch; font-size: clamp(2.25rem, 5.4vw, 4.5rem); }
-#why p { max-width: 46ch; margin-top: 1.5rem; font-size: clamp(1.125rem, 1.8vw, 1.375rem); }
+/* Three columns on one grid: where, what you type, what comes back. */
+.asks { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+.asks li { display: grid; grid-template-columns: 2.5rem 1fr; gap: 0.5rem 0.75rem; padding-block: 1.5rem; }
+.asks li + li, #facts dl > div + div { border-top: 1px solid var(--aui-border); }
+.ask-place { display: grid; place-items: center start; height: 1.75rem; }
+.landing .ask-say { color: var(--aui-fg); font-size: clamp(1.1875rem, 1.7vw, 1.375rem); font-weight: 500; line-height: 1.35; letter-spacing: -0.015em; }
+.asks li > p:last-child { grid-column: 2; }
 
-/* Three steps, each beside its real screen. */
-#steps ol { counter-reset: step; display: grid; gap: clamp(3rem, 7vw, 6rem); margin-top: clamp(2.5rem, 5vw, 4rem); }
-#steps li { counter-increment: step; display: grid; align-items: center; gap: 1.5rem clamp(2rem, 5vw, 5rem); }
-#steps h3::before { content: counter(step); display: block; margin-bottom: 0.75rem; color: var(--aui-muted); font-size: 1rem; letter-spacing: 0; }
-#steps h3 { font-size: clamp(1.5rem, 2.6vw, 2.125rem); }
-#steps p { max-width: 38ch; margin-top: 0.75rem; }
+#record { display: grid; gap: clamp(1.75rem, 4vw, 3rem); }
+.record-words p { max-width: 58ch; margin-top: 0.875rem; }
+#record .landing-frame { overflow: clip; border-radius: 1rem; }
+.landing-frame, .landing-frame img { display: block; width: 100%; height: auto; }
+.landing-frame { border: 1px solid var(--aui-border); }
 
-#features ul { display: grid; gap: 1rem; margin-top: clamp(2rem, 4vw, 3rem); }
-#features li {
-  padding: clamp(1.25rem, 2vw, 2rem);
-  background: var(--aui-surface);
-  border: 1px solid var(--aui-border);
-  border-radius: 1rem;
-}
-#features h3 { margin-top: 1.25rem; }
-#features p { margin-top: 0.5rem; }
+#facts dl { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+#facts dl > div { display: grid; gap: 0.25rem 2rem; padding-block: 1.125rem; }
+#facts dt { font-size: 1.125rem; font-weight: 600; line-height: 1.5; letter-spacing: -0.015em; }
+#facts dd { margin: 0; }
 
-#start { display: grid; justify-items: center; text-align: center; scroll-margin-top: 1rem; }
-#start h2 { font-size: clamp(2.75rem, 7vw, 5.5rem); }
-#start > p { max-width: 54ch; margin-top: 1.25rem; }
-.commands {
-  position: relative;
-  width: min(100%, 48rem);
-  margin-top: 2rem;
-  background: var(--aui-surface);
-  border: 1px solid var(--aui-border);
-  border-radius: 1rem;
-  text-align: left;
-}
-.commands pre { overflow-x: auto; padding: 1.25rem 4rem 1.25rem 1.25rem; border-radius: inherit; font-family: var(--font-aui-mono); font-size: 0.875rem; line-height: 1.9; }
+#install { scroll-margin-top: 1rem; }
+#install ol { display: grid; gap: 2rem; margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+#install h3 { margin-bottom: 0.75rem; }
+.commands { position: relative; background: var(--aui-surface); border: 1px solid var(--aui-border); border-radius: 0.875rem; }
+.commands pre { overflow-x: auto; padding: 1rem 4rem 1rem 1.25rem; border-radius: inherit; font-family: var(--font-aui-mono); font-size: 0.9375rem; line-height: 1.8; }
 .commands button {
   position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
+  top: 0.375rem;
+  right: 0.375rem;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 0.625rem;
+  border-radius: 0.5rem;
   background: var(--aui-surface);
   cursor: pointer;
 }
 .commands button[hidden] { display: none; }
 .commands button:hover { background: var(--aui-hover); }
 .commands [role="status"]:not(.sr-only) { position: absolute; top: calc(100% + 0.25rem); right: 0.5rem; font-size: 0.875rem; }
-#start > a { margin-top: 1.5rem; min-height: 3rem; padding-inline: 1.25rem; border-radius: 2rem; font-size: 1rem; }
+#install > a { margin-top: 2rem; min-height: 3rem; padding-inline: 1.25rem; border-radius: 2rem; font-size: 1rem; }
 
-.landing .site-link { display: inline-flex; align-items: center; min-height: 24px; }
-.landing-frame, .landing-frame img { display: block; width: 100%; height: auto; border-radius: inherit; }
-.landing-frame { border: 1px solid var(--aui-border); }
-@media (min-width: 40rem) {
-  #features ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (min-width: 48rem) {
-  #steps li { grid-template-columns: 0.72fr 1.28fr; }
-}
 @media (min-width: 64rem) {
-  #features ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* The picture is shown at about the size it has in the console. */
+  #record { grid-template-columns: 1fr 44rem; align-items: center; }
+  .asks li { grid-template-columns: 2.5rem 1.15fr 1fr; column-gap: 0.75rem; align-items: start; }
+  .asks li > p:last-child { grid-column: 3; padding-left: 2rem; line-height: 1.65; }
+  #facts dl > div { grid-template-columns: 14rem 1fr; }
 }
 @media (max-width: 47.99rem) {
-  /* The long command wraps, so nothing hides past the edge of a phone. */
+  /* The picture is small here: the button keeps to its corner, off the words. */
+  .film-play { right: 0.625rem; bottom: 0.625rem; left: auto; min-height: 2.75rem; padding-inline: 0.875rem; }
+  .film-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* A long command wraps, so nothing hides past the edge of a phone. */
   .commands pre { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
-}
-
-.tour-viewer button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: var(--aui-fg);
-  cursor: pointer;
-}
-
-.tour-viewer button:hover, .terms-index a:hover {
-  background: var(--aui-hover);
-}
-
-.tour-zoom {
-  position: relative;
-  max-width: 100%;
-  border-radius: var(--radius-aui-lg);
-  cursor: zoom-in;
-}
-
-.tour-zoom:is(:hover, :focus-visible) .landing-frame {
-  border-color: var(--aui-muted);
-  box-shadow: var(--aui-shadow-md);
-}
-
-html:has(.tour-viewer[open]) { overflow: hidden; }
-
-.tour-viewer {
-  margin: auto;
-  width: min(94vw, 90rem);
-  max-height: 94dvh;
-  border: 1px solid var(--aui-border);
-  border-radius: var(--radius-aui-lg);
-  background: var(--aui-bg);
-  color: var(--aui-fg);
-}
-
-.tour-viewer::backdrop { background: rgb(0 0 0 / 65%); }
-.tour-viewer form {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.25rem 0.5rem 0.25rem 1rem;
-  font-weight: 500;
-}
-.tour-viewer button { flex-shrink: 0; font-size: 1.5rem; }
-.tour-image { overflow: auto; max-height: calc(94dvh - 5rem); }
-.tour-image img { width: 100%; height: auto; }
-@media (max-width: 47.99rem) {
-  .tour-image img { min-width: 32rem; }
 }
 
 .terms-index { margin-top: 1rem; width: fit-content; }
@@ -547,27 +467,7 @@ html:has(.tour-viewer[open]) { overflow: hidden; }
 .terms-index nav { display: grid; gap: 0.125rem; border-left: 1px solid var(--aui-border); padding-left: 0.5rem; }
 .terms-index a { display: block; padding: 0.625rem 0.75rem; border-radius: var(--radius-aui); }
 @media (prefers-reduced-motion: no-preference) {
-  .tour-viewer button, .terms-index a, .landing-frame {
+  .terms-index a {
     transition: background-color 130ms, border-color 130ms, box-shadow 160ms;
   }
-  .tour-viewer[open] { animation: aui-pop-in 160ms var(--aui-ease-arrive); }
-}
-
-.tour-expand {
-  position: absolute;
-  right: 0.5rem;
-  bottom: 0.5rem;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border: 1px solid var(--aui-border);
-  border-radius: 50%;
-  background: var(--aui-bg);
-  color: var(--aui-muted);
-}
-.tour-zoom:is(:hover, :focus-visible) .tour-expand { color: var(--aui-fg); }
-@media (max-width: 47.99rem) {
-  /* A phone's picture is already at full size. A tap still opens it. */
-  .tour-expand { display: none; }
 }
