@@ -9,14 +9,16 @@ import {
   WebSurface,
 } from "@humagen/renderweb";
 import { ChangeReview, Inspector, type ReviewPin } from "@humagen/web";
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ArtifactPromotion, type ArtifactPromotionAccess } from "./ArtifactPromotion.tsx";
 import { api } from "./api.ts";
 import { canEditArtifact, copyArtifactToWorkspace } from "./artifact-copy.ts";
 import type { FilePreview } from "./artifactPreview.ts";
 import { BrandMark } from "./BrandMark.tsx";
 import { Fold } from "./Fold.tsx";
+import { LazyFrame } from "./lazy.tsx";
 import { PersonMark } from "./PersonMark.tsx";
+import { PdfPagesView } from "./pages.ts";
 import { problemDetail } from "./problem.ts";
 import { type ArtifactTab, type ConversationView, href } from "./route.ts";
 import { appendPage, contentUrl, type Stored } from "./storage.ts";
@@ -176,8 +178,6 @@ function SlideView({
     </div>
   );
 }
-
-const PdfPages = lazy(() => import("./PdfPages.tsx").then((m) => ({ default: m.PdfPages })));
 
 /**
  * What a preview is drawn from: a saved artifact, or a working file. The one
@@ -452,9 +452,9 @@ export function NativePreview({
     );
   if (file.mime === "application/pdf")
     return (
-      <Suspense fallback={<SkeletonRows count={4} />}>
-        <PdfPages src={file.content} />
-      </Suspense>
+      <LazyFrame bare fallback={<SkeletonRows count={4} />}>
+        <PdfPagesView src={file.content} />
+      </LazyFrame>
     );
   return (
     <p className="text-aui-sm text-aui-muted">

@@ -3,7 +3,7 @@ import type { FileProps } from "@humagen/primitives";
 import { type CSSProperties, useContext, useId } from "react";
 import { fileExcerpt, isCode } from "./excerpt";
 import { DownloadIcon, EyeIcon } from "./icons";
-import { ArtifactOpenContext } from "./meta";
+import { ArtifactOpenContext, FileLookContext } from "./meta";
 import { FileThumb } from "./thumb";
 
 type Mark =
@@ -208,10 +208,14 @@ const iconTone: Record<ArtifactPhase, string> = {
   denied: "text-aui-muted",
 };
 
+/** The space beside a preview's lines that starts them under the file's name, past its icon. */
+export const FILE_TILE_EDGE = "pr-3 pl-[52px]";
+
 /** The File primitive: what the file looks like once it is ready, over one row with Open and Download. */
 export function FileTile(props: FileProps) {
   const { title, kind, phase, sizeBytes, version, url, downloadUrl, description, error } = props;
   const open = useContext(ArtifactOpenContext);
+  const lookOf = useContext(FileLookContext);
   const ready = phase === "ready";
   const busy = phase === "queued" || phase === "generating" || phase === "finalizing";
   const meta = [
@@ -234,14 +238,17 @@ export function FileTile(props: FileProps) {
       aria-busy={busy || undefined}
       className="group min-w-0 overflow-hidden rounded-aui border border-aui-border"
     >
-      {(picture || words) && (
+      {picture || words ? (
         <FileThumb
           src={picture}
           text={words}
           code={isCode({ title, kind })}
           whole
+          edge={FILE_TILE_EDGE}
           className={`border-aui-border border-b ${picture ? "h-56" : "h-28"}`}
         />
+      ) : (
+        ready && lookOf?.(props)
       )}
       <div className="flex min-w-0 items-center gap-2.5 px-2.5 py-1.5">
         <span

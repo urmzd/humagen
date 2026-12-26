@@ -1,11 +1,12 @@
 import { defaultCopy } from "@humagen/components";
 import { Modal } from "@humagen/web";
-import { lazy, Suspense, useState } from "react";
-import { FileName, FilePicture } from "./FilePicture.tsx";
+import { useState } from "react";
+import { FileName } from "./FileName.tsx";
+import { FilePicture } from "./FilePicture.tsx";
 import { shownAs } from "./filePreview.ts";
+import { LazyFrame } from "./lazy.tsx";
+import { FileBodyView } from "./pages.ts";
 import { button, SkeletonRows } from "./ui.tsx";
-
-const FileBody = lazy(() => import("./Deliverables.tsx").then((m) => ({ default: m.FileBody })));
 
 /** What the card reads of a file posted with a message. */
 export interface Attachment {
@@ -106,8 +107,8 @@ export function AttachedFile({
             </div>
           </div>
           <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto p-5 text-aui-sm">
-            <Suspense fallback={<SkeletonRows count={4} />}>
-              <FileBody
+            <LazyFrame bare fallback={<SkeletonRows count={4} />}>
+              <FileBodyView
                 file={{
                   title,
                   mime,
@@ -119,7 +120,7 @@ export function AttachedFile({
                 slide={slide}
                 onSlide={setSlide}
               />
-            </Suspense>
+            </LazyFrame>
           </div>
         </Modal>
       )}

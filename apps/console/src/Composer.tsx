@@ -4,7 +4,6 @@ import { Modal, QueuedMessages, QueueStrip } from "@humagen/web";
 import {
   createContext,
   type KeyboardEvent,
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -26,7 +25,8 @@ import {
 import type { ComposerProps, ComposerSeed } from "./composerTypes.ts";
 import { draft } from "./drafts.ts";
 import { LazyFrame, sparing, whenIdle } from "./lazy.tsx";
-import { PickedFile, VoiceLevel } from "./pages.ts";
+import { PickedFile } from "./PickedFile.tsx";
+import { VoiceLevel } from "./pages.ts";
 import {
   insertTag,
   matching,
@@ -969,16 +969,14 @@ export function Composer({
           >
             {files.map((f) => (
               <li key={f.id} className="w-40 shrink-0">
-                <Suspense fallback={<span className="aui-skeleton block h-28 rounded-aui" />}>
-                  <PickedFile
-                    file={f}
-                    onRemove={() => {
-                      setFiles(files.filter((x) => x.id !== f.id));
-                      setNotice(null);
-                      input.current?.focus();
-                    }}
-                  />
-                </Suspense>
+                <PickedFile
+                  file={f}
+                  onRemove={() => {
+                    setFiles(files.filter((x) => x.id !== f.id));
+                    setNotice(null);
+                    input.current?.focus();
+                  }}
+                />
               </li>
             ))}
           </ul>

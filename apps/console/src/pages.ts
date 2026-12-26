@@ -295,10 +295,19 @@ export const VoiceLevel = lazyView(
   () => import("./ComposerLight.tsx"),
   (m) => m.VoiceLevel,
 );
-// A file held in the composer, with its preview: read once one is attached.
-export const PickedFile = lazyView(
-  () => import("./PickedFile.tsx"),
-  (m) => m.PickedFile,
+// What a file held in the composer looks like: read once one is attached.
+export const PickedPicture = lazyView(
+  () => import("./PickedPicture.tsx"),
+  (m) => m.PickedPicture,
+);
+// A file opened over a session, and a PDF's pages in it.
+export const FileBodyView = lazyView(
+  () => import("./Deliverables.tsx"),
+  (m) => m.FileBody,
+);
+export const PdfPagesView = lazyView(
+  () => import("./PdfPages.tsx"),
+  (m) => m.PdfPages,
 );
 // Live voice over a session.
 export const LiveVoiceView = lazyView(
