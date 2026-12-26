@@ -136,7 +136,7 @@ test("the intro, headline and builder appear together with a direct video fallba
   const intro = home.match(/<section id="overview"[\s\S]*?<\/section>/)?.[0] ?? "";
   assert.match(intro, /class="landing-mark"[^>]*><div class="mark-intro"/);
   assert.ok(intro.includes(site.tagline));
-  assert.match(intro, /Explore the demo\s*<span>0:32/);
+  assert.match(intro, /Explore the demo\s*<span>0:33/);
   assert.equal(intro.match(/href="\/demo\/shift-lead.mp4"/g)?.length, 2);
   // The preview is the console in the reader's own theme.
   const preview =

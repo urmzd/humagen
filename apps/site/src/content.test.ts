@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { deployment, pages, site, team } from "./content/site.ts";
+import { deployment, pages, site, team, together } from "./content/site.ts";
 import { terms, termsDate, termsFile } from "./content/terms.ts";
 import { llmsTxt } from "./lib/llms.ts";
 
@@ -35,9 +35,9 @@ test("llms.txt names every page and points to the published deployment guides", 
   assert.ok(txt.includes(deployment.privateVmHref));
 });
 
-test("what the site says of sign-in is in llms.txt, and its link names a real heading", () => {
+test("what the site says of teamwork and sign-in is in llms.txt, and its link names a real heading", () => {
   const txt = llmsTxt();
-  for (const { title, body } of team.points) {
+  for (const { title, body } of [...together.points, ...team.points]) {
     assert.ok(txt.includes(title), title);
     assert.ok(txt.includes(body), body);
   }

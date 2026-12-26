@@ -20,7 +20,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="showcase/demo-dark.png">
-    <img src="showcase/demo-light.png" alt="The Shift Lead demo with its video player" width="80%">
+    <img src="showcase/demo-light.png" alt="The Humagen homepage: the headline beside the New Agent screen" width="80%">
   </picture>
 </p>
 <p align="center"><em>The homepage preview in Chrome at 1280 × 800, light and dark.</em></p>
@@ -69,12 +69,12 @@ Edit the page's `card` in `src/content/site.ts`. `src/lib/og.ts` draws the card 
 
 ### Refresh the console screens
 
-The [film](public/demo/shift-lead.mp4) and [GIF](public/demo/shift-lead.gif) show the same three steps.
+The [film](public/demo/shift-lead.mp4) and [GIF](public/demo/shift-lead.gif) show the same steps, on version 0.342.0.
 Use the [recording reference](showcase/recording.md) to repeat them with synthetic notes.
-Capture the saved instructions and the actual reply in both themes at widths of 390 and 820 CSS pixels, at 2x density.
+Capture the saved instructions, the actual reply and the shared session in both themes at widths of 390 and 820 CSS pixels, at 2x density.
 Update the poster, duration, disclosure, captures and tests together.
 
-The preview beside the headline (`src/assets/demo/builder-{light,dark}.png`) is the New Agent page of the current console, 820 × 720 CSS pixels at 2x density with the sidebar closed. The film was recorded on version 0.306.1 and still shows that interface.
+The preview beside the headline (`src/assets/demo/builder-{light,dark}.png`) is the New Agent page of the current console, 820 × 720 CSS pixels at 2x density with the sidebar closed.
 The sign-in screen (`src/assets/demo/signin-*.png`) is the console's own card, cropped, at widths of 600 and 390.
 Capture it from a server started with `-auth=oidc` that names Okta and offers Google, GitHub, Slack and email ([Other ways to sign in](../../docs/architecture/security.md#other-ways-to-sign-in)). The `-auth=mock` provider can stand in as the issuer.
 
@@ -87,7 +87,7 @@ The older `make showcase` command records a different release handoff.
 - **Icons, the mark, agent initials and buttons** render to static markup at build time through `src/lib/console.ts`. React runs only during the build.
 - **Favicons** in `public/` are copies of `apps/console/public`. A test fails if they drift.
 - **The animated console mark stays inside its own space.** The headline and agent builder appear on first paint. Reduced motion shows the still mark.
-- **The flow.** Explore the demo opens the video. The example pairs a saved rule with the checklist it produced. The team section shows the sign-in screen beside who may come in and how access ends. The workspace section separates current choices from the vision.
+- **The flow.** Explore the demo opens the video. The example pairs a saved rule with the checklist it produced. The next section shows two people close the gap in the same session. The team section shows the sign-in screen beside who may come in and how access ends. The workspace section separates current choices from the vision.
 - **No band behind a section.** No glow, gradient or second background behind the opening or any chapter. The glow behind the opening ended in a visible seam, and the owner called that split not clean (2026-12-03).
 - **How it works and Docs in the masthead.** GitHub stays in the footer. Keep "Explore the demo" as the only hero action.
 - **One filled primary button per page.** Use the console’s neutral primary colors. Use outline buttons or text links for secondary actions.

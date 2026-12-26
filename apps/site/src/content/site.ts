@@ -61,7 +61,27 @@ export const hero = {
   alt: "Humagen’s New Agent screen with a blank agent and templates for research, writing and project coordination.",
 };
 
-/** docs/architecture/security.md, from "Configure sign-in" to "Take access away". */
+/** docs/guides/computers.md, docs/guides/slack.md and docs/guides/push-notifications.md. */
+export const together = {
+  heading: "Work on it together",
+  points: [
+    {
+      title: "Share one session",
+      body: "Everyone sees the same answers. Tag an agent to ask it, or a person to hand something over.",
+    },
+    {
+      title: "Start in Slack or GitHub",
+      body: "Add Humagen to a channel or a repository. Each gets a project that keeps its conversations.",
+    },
+    {
+      title: "Answer from your phone",
+      body: "Turn on notifications to hear when work needs you. Reply or approve in the same session.",
+    },
+  ],
+  alt: "A shared session: Shift Lead marks the noon freezer check as unassigned, Leo takes it and Mia thanks him.",
+};
+
+/** docs/architecture/security.md, from "Configure sign-in" to "Take access away", and docs/reference/authorization.md#invites. */
 export const team = {
   heading: "Bring in your team",
   points: [
@@ -75,7 +95,7 @@ export const team = {
     },
     {
       title: "Give access, and take it back",
-      body: "A new person can open nothing until they have a role. Disable them, and every way they sign in ends at once.",
+      body: "Invite someone by email and choose their role. Disable them, and every way they sign in ends at once.",
     },
   ],
   link: {
@@ -91,12 +111,12 @@ export const ownership = {
     {
       icon: "shield",
       title: "Set permissions",
-      body: "Choose which tools each agent can use and when it must ask for approval.",
+      body: "Choose which tools each agent can use, where it may work and when it must ask for approval.",
     },
     {
       icon: "server",
       title: "Choose where AI runs",
-      body: "Use a hosted model or run a compatible one yourself. Connected tools can still send data elsewhere.",
+      body: "Add a hosted model, or a compatible server of your own, in the console. Connected tools can still send data elsewhere.",
     },
     {
       icon: "layers",
@@ -110,7 +130,7 @@ export const ownership = {
 export const demo = {
   title: "Build a shift handoff agent",
   setup:
-    "Apple’s on-device model streamed the reply through a custom adapter. We joined three clips and shortened pauses. The notes are fictional.",
+    "Qwen3 8B streamed the reply on a Mac, through Ollama and a custom adapter. We joined three clips and shortened pauses. The people and notes are fictional.",
 };
 
 export const journey = {

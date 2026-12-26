@@ -4,7 +4,7 @@ import builderDark from "../assets/demo/builder-dark.png";
 import builderLight from "../assets/demo/builder-light.png";
 import Icon from "../components/Icon.astro";
 import Screen from "../components/Screen.astro";
-import { demo, docs, hero, journey, ownership, pages, site, team } from "../content/site";
+import { demo, docs, hero, journey, ownership, pages, site, team, together } from "../content/site";
 import Base from "../layouts/Base.astro";
 import { markIntro, outlineButton, primaryButton } from "../lib/console";
 import { ogImage } from "../lib/og";
@@ -22,10 +22,13 @@ const jsonLd = {
   sameAs: site.repo,
 };
 
-const captures = import.meta.glob<ImageMetadata>("../assets/demo/{setup,result,signin}-*.png", {
-  import: "default",
-  eager: true,
-});
+const captures = import.meta.glob<ImageMetadata>(
+  "../assets/demo/{setup,result,together,signin}-*.png",
+  {
+    import: "default",
+    eager: true,
+  },
+);
 const frame = (chapter: string, theme: string, size: string) => {
   const image = captures[`../assets/demo/${chapter}-${theme}-${size}.png`];
   if (!image) throw new Error(`Missing ${chapter} capture (${theme}, ${size})`);
@@ -49,7 +52,7 @@ const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(c
         <p>{hero.lede}</p>
         <a class={primaryButton} href="/demo/shift-lead.mp4" id="explore">
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M3 1 13 7 3 13Z"/></svg>
-          Explore the demo <span>0:32</span>
+          Explore the demo <span>0:33</span>
         </a>
       </div>
       <a id="request" class="demo-preview" href="/demo/shift-lead.mp4" aria-label="Watch the Shift Lead demo">
@@ -76,7 +79,21 @@ const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(c
         ))}
       </div>
     </section>
-    <section id="team" aria-labelledby="team-title">
+    <section id="together" class="pair" aria-labelledby="together-title">
+      <div>
+        <h2 id="together-title">{together.heading}</h2>
+        <ul>
+          {together.points.map(({ title, body }) => (
+            <li>
+              <h3>{title}</h3>
+              <p>{body}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <Screen {...takes("together")} alt={together.alt} />
+    </section>
+    <section id="team" class="pair" aria-labelledby="team-title">
       <div>
         <h2 id="team-title">{team.heading}</h2>
         <ul>

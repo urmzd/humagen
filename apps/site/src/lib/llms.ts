@@ -12,6 +12,7 @@ import {
   pages,
   site,
   team,
+  together,
 } from "../content/site.ts";
 import { terms, termsDate } from "../content/terms.ts";
 
@@ -40,6 +41,9 @@ export function llmsTxt(): string {
   for (const chapter of journey.chapters) {
     out.push(`### ${chapter.title}`, chapter.body, "");
   }
+
+  out.push(`## ${together.heading}`, "");
+  for (const { title, body } of together.points) out.push(`### ${title}`, body, "");
 
   out.push(`## ${team.heading}`, "");
   for (const { title, body } of team.points) out.push(`### ${title}`, body, "");
