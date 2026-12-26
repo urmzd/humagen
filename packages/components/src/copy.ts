@@ -1202,9 +1202,6 @@ export const defaultCopy = {
         builtIn: "Built in: giving one the search tool ends its automatic updates",
         /** Over the ones that cannot search, for someone who may not change agents. */
         needsAdmin: "Cannot search until an admin gives them the tool",
-        /** Under one agent, in a list with no groups. */
-        updatesEnd: "Ends its automatic updates",
-        cannotSearch: "Cannot search yet",
         failed: "The agents could not be saved. Try again.",
       },
       search: {
@@ -1414,7 +1411,6 @@ export const defaultCopy = {
     agents: {
       title: "Agents",
       none: "No agents yet.",
-      hint: "Each one you add is given the tool to search it, if it has none yet.",
       add: "Add",
     },
     login: {
@@ -7112,7 +7108,7 @@ export const defaultCopy = {
         title: "Knowledge bases",
         /** The guide's screen. */
         ask: "What should agents know?",
-        /** Attaching one gives no agent the tool to search it, so this says which can. */
+        /** The coordinator can search them. Attaching one gives no other agent the tool. */
         hint: "Agents here that can search knowledge bases use the ones you pick.",
         /** How many it attaches: "3 attached". */
         count: (n: number) => `${n} attached`,

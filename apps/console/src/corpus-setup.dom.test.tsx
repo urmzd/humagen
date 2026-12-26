@@ -285,6 +285,40 @@ test("agents are grouped by what picking one does, the one that answers first, w
   }
 });
 
+test("the coordinator comes with the search, so picking it changes no agent, but for a warehouse's rows", async () => {
+  const humagen = agent("humagen", builtIn, ["corpus_search"]);
+  const at = { page: "corpus-setup", name: "hr-policies", step: "agents" } as const;
+  const { kept } = open({ at, agents: [humagen] });
+  await asks(ask.agents.ask);
+  assert.ok(screen.getByText(ask.agents.ready));
+  fireEvent.click(screen.getByRole("checkbox"));
+  press(guide.proceed);
+  await waitFor(() => assert.deepEqual(kept().agents, ["humagen"]));
+  assert.ok(!wrote().some((r) => r.path.startsWith("/api/v1/agents/")));
+  cleanup();
+  net?.restore();
+
+  const warehouse: CorpusMember = {
+    kind: "catalog",
+    name: "sales",
+    holds: "records",
+    provider: "bigquery",
+    items: 3,
+    status: "ready",
+  };
+  open({ at, agents: [humagen], kept: { members: [warehouse] } });
+  await asks(ask.agents.ask);
+  assert.ok(screen.getByText(ask.agents.builtIn), "reading rows takes a tool it does not have");
+  fireEvent.click(screen.getByRole("checkbox"));
+  press(guide.proceed);
+  await waitFor(() => assert.ok(wrote().some((r) => r.path === "/api/v1/agents/humagen")));
+  const put = wrote().find((r) => r.path === "/api/v1/agents/humagen");
+  assert.deepEqual((put?.body as { spec: { tools: string[] } }).spec.tools, [
+    "corpus_search",
+    "corpus_query",
+  ]);
+});
+
 test("a refused tool leaves the agent without the knowledge base, and says why", async () => {
   const { kept } = open({
     at: { page: "corpus-setup", name: "hr-policies", step: "agents" },

@@ -7,8 +7,9 @@ import { ApiError, api, type Corpus, type ProjectView } from "./api.ts";
 import { ConnectionLogo } from "./ConnectionLogo.tsx";
 import { connectionApi } from "./connectionApi.ts";
 import { namedReaders, nameOf, type ReaderMode, readerMode } from "./corpora.ts";
+import { type Pickable, PickMany } from "./PickMany.tsx";
 import { type Token, TokenField } from "./TokenField.tsx";
-import { button, field, Label, type Pickable, PickMany, Problem, primary } from "./ui.tsx";
+import { button, field, Label, Problem, primary } from "./ui.tsx";
 
 /*
  * The parts a knowledge base's page (Corpora.tsx) and its guide

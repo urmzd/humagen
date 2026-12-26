@@ -10,15 +10,8 @@ import { skillHref } from "./AgentDefaultSkills.tsx";
 import { withLoadable } from "./AgentReviewSettings.tsx";
 import { type AgentSpec, api } from "./api.ts";
 import { Tag } from "./cards.tsx";
-import {
-  button,
-  type Pickable,
-  PickMany,
-  Problem,
-  Section,
-  Segmented,
-  SkeletonRows,
-} from "./ui.tsx";
+import { type Pickable, PickMany } from "./PickMany.tsx";
+import { button, Problem, Section, Segmented, SkeletonRows } from "./ui.tsx";
 
 // One list of the skills an agent uses. Each row is a library skill and one
 // choice of how it is used:

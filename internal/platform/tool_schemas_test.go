@@ -45,6 +45,9 @@ func runToolDefs(t *testing.T, p *Platform) []sdktypes.ToolDef {
 			out = append(out, got.Definition())
 		}
 	}
+	// No knowledge base is given to lead, so its turn is not offered the
+	// search, which is held to the same rules.
+	out = append(out, p.corpusSearchTool(req).Definition())
 	if len(out) < 40 {
 		t.Fatalf("built %d run tools, want the registry's", len(out))
 	}

@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { ChevronRightIcon, DatabaseIcon, EyeOffIcon, FileIcon } from "@humagen/renderweb";
+import { DatabaseIcon } from "@humagen/renderweb";
 import { NativeSelect, NativeSelectOption } from "@humagen/renderweb/ui/native-select";
 import { toast } from "@humagen/renderweb/ui/sonner";
 import { Drawer, DrawerFooter } from "@humagen/web";
@@ -9,7 +9,6 @@ import {
   type RefObject,
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
 } from "react";
@@ -30,7 +29,6 @@ import {
 } from "./api.ts";
 import { BigQueryConnection } from "./BigQueryConnection.tsx";
 import { agentShown } from "./branding.ts";
-import { ConnectionLogo } from "./ConnectionLogo.tsx";
 import { ConnectSource } from "./ConnectSource.tsx";
 import { CorpusEvals } from "./CorpusEvals.tsx";
 import {
@@ -51,29 +49,24 @@ import {
   useDirectory,
 } from "./CorpusForms.tsx";
 import { ItemCard, itemGrid, Pill, Reference, type ReferenceKind, Tag } from "./cards.tsx";
-import { connectionApi } from "./connectionApi.ts";
 import {
   type CorpusLabel,
   holds,
   isDocumentNode,
   LABELS,
   memberOfNode,
-  namedReaders,
-  nameFromTitle,
   nameOf,
   type OntologyType,
   ontologyTypes,
   ownerChoices,
   providerItems,
   providerOfSource,
-  type ReaderMode,
-  readerMode,
   readersOf,
   safeLink,
   titleOf,
   unfiledSources,
 } from "./corpora.ts";
-import { canSearch, grantTo, searchers, updatesEnd } from "./corpusAgents.ts";
+import { grantTo, PICKING, pickingDoes, searchers } from "./corpusAgents.ts";
 import { Fold } from "./Fold.tsx";
 import {
   corpusFreshness,
@@ -83,10 +76,11 @@ import {
 } from "./freshness.ts";
 import { GraphNodeCards, graphHealthParts } from "./GraphNodes.tsx";
 import { reachOf } from "./materials.ts";
+import { type Pickable, PickMany } from "./PickMany.tsx";
 import { type CorpusTab, href } from "./route.ts";
 import { SetupGroup, SetupItem } from "./SetupScreen.tsx";
 import { addTextFiles } from "./sourceUpload.ts";
-import { type Token, TokenField } from "./TokenField.tsx";
+import { TokenField } from "./TokenField.tsx";
 import {
   AgentMark,
   ago,
@@ -97,8 +91,6 @@ import {
   field,
   Label,
   Page,
-  type Pickable,
-  PickMany,
   Problem,
   primary,
   rows,
@@ -1507,25 +1499,21 @@ function Access({
           : r.display || r.name || "",
   }));
   const granted = corpus.agents ?? [];
-  const agentOptions: Pickable[] = [
-    ...new Set([...agents.map((a) => a.spec.name), ...granted]),
-  ].map((name) => {
-    const agent = agents.find((a) => a.spec.name === name);
-    return {
-      value: name,
-      label: agentShown(name),
-      mark: <AgentMark name={name} size={16} />,
-      // What picking it changes, or what it still lacks, said before it is picked.
-      hint:
-        !agent || canSearch(agent)
-          ? undefined
-          : !canEditAgents
-            ? words.setup.agents.cannotSearch
-            : updatesEnd(agent)
-              ? words.setup.agents.updatesEnd
-              : undefined,
-    };
-  });
+  const everyAgent = [...new Set([...agents.map((a) => a.spec.name), ...granted])];
+  // Under the guide's labels, which say once what picking one does (DES-199).
+  const agentOptions: Pickable[] = PICKING.flatMap((does) =>
+    everyAgent
+      .filter((name) => {
+        const agent = agents.find((a) => a.spec.name === name);
+        return (agent ? pickingDoes(agent, corpus, canEditAgents) : "ready") === does;
+      })
+      .map((name) => ({
+        value: name,
+        label: agentShown(name),
+        mark: <AgentMark name={name} size={16} />,
+        group: words.setup.agents[does],
+      })),
+  );
   const heading = "text-aui-xs font-medium text-aui-muted";
 
   return (
@@ -1605,29 +1593,26 @@ function Access({
       <section aria-label={words.agents.title} className={`${card} flex flex-col gap-3`}>
         <h2 className={heading}>{words.agents.title}</h2>
         {owner ? (
-          <>
-            <PickMany
-              label={words.agents.title}
-              add={words.agents.add}
-              empty={words.agents.none}
-              disabled={busy}
-              options={agentOptions}
-              value={granted}
-              onChange={(next) =>
-                void keep(
-                  () =>
-                    grantTo(corpus, next, {
-                      agents,
-                      give: next.filter((name) => !granted.includes(name)),
-                      canEdit: canEditAgents,
-                      changed: onAgentsChanged,
-                    }),
-                  () => toast.success(words.form.saved),
-                )
-              }
-            />
-            {canEditAgents && <p className="text-aui-xs text-aui-muted">{words.agents.hint}</p>}
-          </>
+          <PickMany
+            label={words.agents.title}
+            add={words.agents.add}
+            empty={words.agents.none}
+            disabled={busy}
+            options={agentOptions}
+            value={granted}
+            onChange={(next) =>
+              void keep(
+                () =>
+                  grantTo(corpus, next, {
+                    agents,
+                    give: next.filter((name) => !granted.includes(name)),
+                    canEdit: canEditAgents,
+                    changed: onAgentsChanged,
+                  }),
+                () => toast.success(words.form.saved),
+              )
+            }
+          />
         ) : granted.length === 0 ? (
           <p className="text-aui-sm text-aui-muted">{words.agents.none}</p>
         ) : (

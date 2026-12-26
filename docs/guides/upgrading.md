@@ -14,7 +14,13 @@ Giving a knowledge base to an agent, there or in its Access tab, also gives the 
 the `corpus_search` tool when the person may change agents. For a built-in agent that
 ends its automatic updates, and the console says so first.
 
-- `corpora.form.create`, `corpora.form.newTitle`, `corpora.form.noSources`,
+The built-in coordinator now comes with `corpus_search`. Workspaces that have not
+changed it get the tool with the update, and it then searches every knowledge base
+already given to it or attached to the project it is asked in, for people who may read
+it. One that was changed keeps its own tools. A turn with nothing to search is not
+offered the tool, for this and every other agent that has it.
+
+- `corpora.agents.hint`, `corpora.form.create`, `corpora.form.newTitle`, `corpora.form.noSources`,
   `corpora.form.sources`, `corpora.form.sourcesHint` and
   `projects.page.context.addSource` are gone from the console. The server still starts
   with them in `branding.copy`, and their words are not shown.

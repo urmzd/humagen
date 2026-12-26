@@ -1,5 +1,5 @@
 import { defaultCopy } from "@humagen/components";
-import { DatabaseIcon, UserIcon, UsersIcon } from "@humagen/renderweb";
+import { UserIcon, UsersIcon } from "@humagen/renderweb";
 import {
   type FormEvent,
   type ReactNode,
@@ -49,7 +49,7 @@ import {
   readersOf,
   titleOf,
 } from "./corpora.ts";
-import { canSearch, grantTo, searchers, updatesEnd } from "./corpusAgents.ts";
+import { grantTo, PICKING, pickingDoes, searchers } from "./corpusAgents.ts";
 import { CORPUS_STEPS, type CorpusStep, type Route } from "./route.ts";
 import { SetupFiles } from "./SetupFiles.tsx";
 import {
@@ -722,22 +722,10 @@ function Agents({
     e instanceof ApiError ? refusal(e, corpus.label) : words.agents.failed,
   );
   // What picking one does is the group's label, not a line on each (DES-199).
-  const labelOf = (agent: Revision) =>
-    canSearch(agent)
-      ? words.agents.ready
-      : !canEdit
-        ? words.agents.needsAdmin
-        : updatesEnd(agent)
-          ? words.agents.builtIn
-          : words.agents.given;
-  const groups = [
-    words.agents.ready,
-    words.agents.given,
-    words.agents.builtIn,
-    words.agents.needsAdmin,
-  ]
-    .map((label) => [label, agents.filter((a) => labelOf(a) === label)] as const)
-    .filter(([, rows]) => rows.length > 0);
+  const groups = PICKING.map(
+    (does) =>
+      [words.agents[does], agents.filter((a) => pickingDoes(a, corpus, canEdit) === does)] as const,
+  ).filter(([, rows]) => rows.length > 0);
   return (
     <SetupScreen title={words.agents.ask}>
       <form

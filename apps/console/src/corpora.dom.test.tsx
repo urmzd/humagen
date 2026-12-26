@@ -1007,11 +1007,18 @@ test("the owner grants it to an agent, which is given the tool to search it; a r
   );
   const list = await screen.findByRole("region", { name: words.agents.title });
   assert.ok(within(list).getByText(words.agents.none));
-  assert.ok(within(list).getByText(words.agents.hint));
   const add = { name: `${words.agents.add}: ${words.agents.title}` };
   fireEvent.click(within(list).getByRole("button", add));
   // What giving a built-in agent the tool costs is said before it is picked.
-  assert.ok(await screen.findByText(words.setup.agents.updatesEnd));
+  const offered = [words.setup.agents.ready, words.setup.agents.given, words.setup.agents.builtIn];
+  assert.ok(
+    await screen.findByText(words.setup.agents.builtIn),
+    "once, over every one it is true of",
+  );
+  assert.deepEqual(
+    [...document.querySelectorAll("li > p")].map((label) => label.textContent).filter(Boolean),
+    offered.filter((label) => screen.queryByText(label)),
+  );
   fireEvent.click(await screen.findByRole("button", { name: "Payroll" }));
   await screen.findByText(words.form.saved);
   const wrote = net.seen.filter((r) => r.method !== "GET");

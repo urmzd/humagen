@@ -39,6 +39,7 @@ import { Evals } from "./Evals.tsx";
 import { Fold } from "./Fold.tsx";
 import { CallPolicyEditor, useReach } from "./Governance.tsx";
 import { chainProblem, defaultModel, ModelChain, POLICY } from "./ModelChain.tsx";
+import { PickMany } from "./PickMany.tsx";
 import { ASK_PERSON, approvable, withAsking } from "./people.ts";
 import { accessLabel, accessOf, homeName } from "./projects.ts";
 import { type AgentTab, href } from "./route.ts";
@@ -58,7 +59,6 @@ import {
   MoreMenu,
   type Option,
   Page,
-  PickMany,
   Problem,
   primary,
   Section,

@@ -26,15 +26,35 @@ export function searchers(agents: Revision[]): Revision[] {
     .sort((a, b) => Number(b.spec.name === first) - Number(a.spec.name === first));
 }
 
-/** Whether an agent can search the knowledge bases it is given. */
-export const canSearch = (agent: Revision) => !!agent.spec.tools?.includes(SEARCH);
+/** The tools an agent needs for a knowledge base and does not have. */
+function lacks(agent: Revision, corpus: Corpus): string[] {
+  const needs = corpus.members.some((m) => m.kind === "catalog") ? [SEARCH, QUERY] : [SEARCH];
+  return needs.filter((tool) => !agent.spec.tools?.includes(tool));
+}
 
-/** Changing one the platform keeps up to date ends its automatic updates (internal/platform/builtin.go). */
-export const updatesEnd = (agent: Revision) => !!agent.package && !agent.customized;
+/** What picking an agent can do, in the order the lists show them. */
+export const PICKING = ["ready", "given", "builtIn", "needsAdmin"] as const;
+
+/**
+ * What picking an agent for a knowledge base does: nothing more, as it can search
+ * already (`ready`); gives it the tool (`given`), which for one the platform keeps up
+ * to date ends its automatic updates (`builtIn`, internal/platform/builtin.go); or
+ * leaves it unable to search, as this person may not change agents (`needsAdmin`).
+ */
+export function pickingDoes(
+  agent: Revision,
+  corpus: Corpus,
+  canEdit: boolean,
+): (typeof PICKING)[number] {
+  const missing = lacks(agent, corpus);
+  if (missing.length === 0) return "ready";
+  if (!canEdit) return missing.includes(SEARCH) ? "needsAdmin" : "ready";
+  return agent.package && !agent.customized ? "builtIn" : "given";
+}
 
 /**
  * Gives a knowledge base to `picked` and to no other agent. Each of `give` that
- * cannot search is given the tool first, so a refusal leaves no agent with a
+ * lacks a tool it needs is given it first, so a refusal leaves no agent with a
  * knowledge base it cannot use. `changed` says an agent was changed.
  */
 export async function grantTo(
@@ -47,14 +67,13 @@ export async function grantTo(
     changed,
   }: { agents: Revision[]; give?: string[]; canEdit: boolean; changed?: () => void },
 ): Promise<Corpus> {
-  const tools = corpus.members.some((m) => m.kind === "catalog") ? [SEARCH, QUERY] : [SEARCH];
-  const lacking = agents.filter((a) => give.includes(a.spec.name) && !canSearch(a));
+  const lacking = agents.filter((a) => give.includes(a.spec.name) && lacks(a, corpus).length > 0);
   if (canEdit)
     try {
-      for (const { spec, rev } of lacking)
+      for (const agent of lacking)
         await api.reviseAgent(
-          { ...spec, tools: [...new Set([...(spec.tools ?? []), ...tools])] },
-          rev,
+          { ...agent.spec, tools: [...(agent.spec.tools ?? []), ...lacks(agent, corpus)] },
+          agent.rev,
         );
     } finally {
       if (lacking.length) changed?.();

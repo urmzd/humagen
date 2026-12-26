@@ -328,6 +328,27 @@ func (p *Platform) SearchCorpusAs(ctx context.Context, who auth.Principal, name,
 	return out, nil
 }
 
+// corpusOffered leaves corpus_search out of a turn that has nothing to
+// search: no knowledge base given to its agent, or attached to its project,
+// that the person asking may read. One held back from this place still counts,
+// as the tool says so. The note is the same whether none exists or the person
+// may not read it, so it tells them of none.
+func (p *Platform) corpusOffered(turn *ToolTurn) error {
+	refused := &notOffered{err: corpora.ErrNotFound, note: "No knowledge base the person can read is given to you or attached to this project. Its owner gives you one from the Library, in its Access tab."}
+	a, err := p.corpusAudienceOf(turn.Request)
+	if err != nil {
+		return refused
+	}
+	shown, held, err := p.shownCorpora(turn.Request, a)
+	if err != nil {
+		return err
+	}
+	if len(shown)+held == 0 {
+		return refused
+	}
+	return nil
+}
+
 func (p *Platform) corpusSearchTool(req runtime.Request) sdktypes.Tool {
 	return &sdktypes.ToolFunc{
 		Def: sdktypes.ToolDef{Name: ToolCorpusSearch,

@@ -226,7 +226,12 @@ opens it with `?project=`, starts its readers as the project's people, and comes
 back with it picked.
 
 An agent needs two things to answer from one: the grant, and the `corpus_search`
-tool on the agent itself. Wherever agents are picked, the guide and the Access
+tool on the agent itself. The built-in coordinator comes with the tool
+(`entry.go`), so it answers from any it is given, or that its project attaches,
+and keeps its automatic updates. A turn is offered the tool only where the person
+asking may read at least one (`corpusOffered`). Otherwise the agent is told how
+it is given one. `corpus_query` is not built in, so giving the coordinator a
+knowledge base that holds a warehouse still changes the agent. Wherever agents are picked, the guide and the Access
 tab, someone with `agents:write` gives both at once (`corpusAgents.ts`), with
 `corpus_query` where it holds a warehouse. Changing a built-in agent ends its
 automatic updates, so the console says so before one is picked. Anyone else is

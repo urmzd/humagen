@@ -18,6 +18,7 @@ var retiredCopyKeys = map[string]bool{
 	"conversation.decisionCard.contents":    true,
 	"conversation.decisionCard.file":        true,
 	"conversation.decisionCard.question":    true,
+	"corpora.agents.hint":                   true,
 	"corpora.form.create":                   true,
 	"corpora.form.newTitle":                 true,
 	"corpora.form.noSources":                true,
