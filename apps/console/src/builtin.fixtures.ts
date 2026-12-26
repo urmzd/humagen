@@ -76,6 +76,8 @@ export function builtinPackage(): StorePackage {
           "github_open_draft_pull_request",
           "github_push_pr_branch",
           "github_workflow_status",
+          "github_ci_log",
+          "github_rerun_ci",
           ...reading,
           "web_search",
           "web_fetch",

@@ -196,6 +196,7 @@ test("a repository's settings are saved with the version read, and reset to the 
       instructions: "Run make check.",
       reads: ["pull_diff"],
       cross_surface_reads: false,
+      ci_fixes: "off",
     });
     const reset = await within(form).findByRole("button", { name: words.form.reset });
     fireEvent.click(reset);
@@ -206,6 +207,34 @@ test("a repository's settings are saved with the version read, and reset to the 
       assert.equal(within(form).queryByRole("button", { name: words.form.reset }), null),
     );
     assert.equal((within(form).getByLabelText(words.form.review) as HTMLSelectElement).value, "");
+  } finally {
+    net.restore();
+  }
+});
+
+test("failing CI is off until chosen, and says when the app cannot push", async () => {
+  const { net, repos } = server();
+  try {
+    render(
+      <WebSurface>
+        <GitHubRepositories client="gh" repo="acme/api" canWrite onNavigate={() => {}} />
+      </WebSurface>,
+    );
+    const form = within(await screen.findByRole("form", { name: "acme/api" }));
+    const choice = form.getByLabelText<HTMLSelectElement>(words.form.ciFixes);
+    assert.equal(choice.value, "off");
+    fireEvent.change(choice, { target: { value: "suggest" } });
+    assert.equal(form.queryByText(words.ciNoPush), null);
+    fireEvent.change(choice, { target: { value: "fix" } });
+    await form.findByText(words.ciNoPush);
+    assert.equal(
+      form.getByRole("link", { name: words.openApp }).getAttribute("href"),
+      "/settings/apps/github/gh",
+    );
+    fireEvent.click(form.getByRole("button", { name: words.form.save }));
+    await waitFor(() => assert.equal(repos["acme/api"]?.version, 1));
+    const put = net.seen.find((s) => s.method === "PUT");
+    assert.equal((put?.body as { ci_fixes?: string }).ci_fixes, "fix");
   } finally {
     net.restore();
   }
