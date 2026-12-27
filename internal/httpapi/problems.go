@@ -168,6 +168,7 @@ var problemKinds = []problemKind{
 	{"cross_origin_refused", 403, "A browser sent a request that changes something from another origin. Bearer callers are not affected."},
 	{"cursor_invalid", 400, "The cursor is not one this server issued."},
 	{"default_image_only", 409, "This deployment runs only its default image."},
+	{"dev_token_required", 401, "A development server with `-sandbox-loopback` asks for its token: open the sign-in link it printed."},
 	{"draining", 503, "The server is stopping and starts no new turns. Try again: another server takes it. `Retry-After` says when."},
 	{"eval_busy", 409, "The suite is already running."},
 	{"eval_regression", 409, "The change did not pass its evaluation checks. Review its scores before trying again."},

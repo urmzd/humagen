@@ -27,7 +27,9 @@ import (
 const (
 	outsideAsk = "Run this command outside the sandbox, on your machine, in "
 
-	outsideNote      = " The sandbox has no network and cannot write .git, HEAD or editor and agent settings, so git add, commit, checkout and clone fail in it. When a command needs what the sandbox refuses, call shell again with outside set to \"true\": the person is asked to allow that exact command."
+	outsideNote      = " The sandbox cannot write .git, HEAD or editor and agent settings, so git add, commit, checkout and clone fail in it. When a command needs what the sandbox refuses, call shell again with outside set to \"true\": the person is asked to allow that exact command."
+	noNetworkNote    = " The sandbox has no network."
+	loopbackNote     = " The sandbox reaches this machine's loopback, for a test and its own server, and nothing beyond it."
 	outsideParameter = "Set to \"true\" to run the command outside the sandbox, after the person allows it. Use it only with command, and only when the sandbox refused what the command needs."
 )
 

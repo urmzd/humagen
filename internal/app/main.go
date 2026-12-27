@@ -460,6 +460,21 @@ func serve(o Options, args []string, d serveDefaults) error {
 		}
 	}
 
+	// Commands that reach the loopback reach this server: it must ask who
+	// calls.
+	signInLink := ""
+	if *sandboxing.loopback {
+		token, stopToken, err := openLoopback(sandboxing, *authMode, *addr, serves && role == platform.RoleAll, len(slack) > 0)
+		if err != nil {
+			return err
+		}
+		defer stopToken()
+		if token != "" {
+			authn.DevToken = token
+			signInLink = "/auth/login?token=" + token
+		}
+	}
+
 	refs, err := secretRefs(*secretRefsFlag, *tenant, getenv)
 	if err != nil {
 		return err
@@ -693,6 +708,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		HostWorkdirs:         workdirs,
 		SandboxOnHost:        sandboxing.onHost(),
 		SandboxConfined:      sandboxing.confined(),
+		SandboxLoopback:      *sandboxing.loopback,
 		SandboxImages:        sandboxing.images(),
 		Concurrency:          *concurrency,
 		ScheduleCatchUp:      *scheduleCatchUp,
@@ -921,7 +937,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 				base = strings.TrimSuffix(*publicURL, "/")
 			}
 			l := listening{
-				base: base, console: *webDir != "", inMemory: strings.TrimSpace(*stateKind.kind) != "postgres",
+				base: base, signIn: signInLink, console: *webDir != "", inMemory: strings.TrimSpace(*stateKind.kind) != "postgres",
 				ready:   func(ctx context.Context) platform.Readiness { return p.Readiness(ctx, *tenant) },
 				sandbox: func(context.Context) error { return nil },
 			}

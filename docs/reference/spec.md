@@ -385,6 +385,24 @@ and coding agents run from a project. So `git status`, `diff` and `log` work,
 and `git add`, `commit`, `checkout` and `clone` do not. The file tools refuse
 the same paths. There is no network and no background command.
 
+A test that starts its own server needs the loopback. `-sandbox-loopback`, or
+`sandbox.host.loopback: true`, opens it. It is off unless you set it, because it
+also opens everything else on this machine:
+
+- Every other service on the loopback is reachable, whether or not it asks who
+  calls: databases, debugger ports, other development servers. A proxy there is
+  a way to the internet.
+- A command that listens on every address can be reached from your network.
+
+With `-auth=dev` the server then asks every caller for a token. It prints a
+sign-in link at each start, and keeps the token in `dev-token-PORT` beside its
+configuration, which a command cannot read. The Go client reads that file
+itself. Browsers send a cookie to every port of `127.0.0.1`, so **do not open a
+`127.0.0.1` page that a command serves**: it would receive your sign-in.
+
+The flag needs one process with every role. It is refused with `mock`,
+`tailscale` and `iap` sign-in, and with `dev` sign-in beside a Slack app.
+
 When a command needs what the sandbox refuses, the agent asks to run it
 outside. A person at the console sees the exact command and directory, and
 allows or denies it. No policy, standing answer or approval agent answers for

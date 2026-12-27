@@ -187,8 +187,8 @@ func (c *Client) get(ctx context.Context, path string, auth bool) (*http.Respons
 	if err != nil {
 		return nil, err
 	}
-	if auth && c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token := c.bearer(); auth && token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	return c.http.Do(req)
 }
@@ -237,8 +237,8 @@ func (c *Client) ReplaceSettings(ctx context.Context, settings json.RawMessage) 
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token := c.bearer(); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -267,8 +267,8 @@ func (c *Client) RunSuite(ctx context.Context, name string) (json.RawMessage, er
 	if err != nil {
 		return nil, err
 	}
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token := c.bearer(); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

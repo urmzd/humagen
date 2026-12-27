@@ -23,6 +23,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen/internal/platform"
+	"github.com/urmzd/humagen/pkg/client"
 	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -32,7 +33,7 @@ import (
 type sandboxFlags struct {
 	kind, runtime, image, connectorsImage, workRoot, host, tlsDir *string
 	imageRegistries                                               *string
-	insecure                                                      *bool
+	insecure, loopback                                            *bool
 }
 
 func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFlags {
@@ -48,6 +49,7 @@ func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFla
 		host:            fs.String("sandbox-host", "", `with -sandbox=docker, a Docker daemon on a sandbox host ("tcp://sandbox:2376", "ssh://user@sandbox" or "unix:///path"), so this server holds no Docker socket. Empty is the local daemon`),
 		tlsDir:          fs.String("sandbox-tls-dir", "", "with -sandbox-host, the directory with ca.pem, cert.pem and key.pem; a tcp:// host requires it"),
 		imageRegistries: fs.String("sandbox-image-registries", "", `with -sandbox=docker, the registries a workspace may add images of its own from, comma-separated ("ghcr.io,registry.acme.dev"). A workspace's administrators may add more in the console`),
+		loopback:        fs.Bool("sandbox-loopback", false, "with -sandbox=host, let commands reach this machine's loopback, so a test can reach its own server. Every other service on the loopback is then reachable too; with -auth=dev the server asks callers for a token"),
 		workRoot:        fs.String("sandbox-work-root", "", "with -sandbox=docker, the host directory runs' work directories are made in; the Docker daemon must be able to mount it. With -sandbox=local, where instances are made. Empty means the system temporary directory"),
 	}
 }
@@ -124,9 +126,13 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 		if l.cfg.System.Spec.Sandbox.Kind == "host" {
 			b, _ = spec.Block[spec.HostSandbox](l.cfg.System.Spec.Sandbox)
 		}
-		d := host.Driver{Dir: sandboxWorkRoot(cmp.Or(strings.TrimSpace(*f.workRoot), b.Dir)), Read: b.Read, AllowUnenforcedLimits: true}
+		d := host.Driver{Dir: sandboxWorkRoot(cmp.Or(strings.TrimSpace(*f.workRoot), b.Dir)), Read: b.Read, Loopback: *f.loopback, AllowUnenforcedLimits: true}
+		if token := client.DevTokenPath("0"); token != "" {
+			// Where the dev server keeps its token (XDG_CONFIG_HOME).
+			d.Deny = append(d.Deny, filepath.Dir(token))
+		}
 		if home := strings.TrimSpace(os.Getenv("HUMAGEN_HOME")); filepath.IsAbs(home) {
-			d.Deny = []string{home}
+			d.Deny = append(d.Deny, home)
 		}
 		leaser, err := poolleaser.New(d, poolleaser.Config{Image: "host"})
 		if err != nil {

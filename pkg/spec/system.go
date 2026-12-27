@@ -783,6 +783,9 @@ type HostSandbox struct {
 	// Read are further paths commands may read, such as a toolchain kept
 	// in the home directory.
 	Read []string `json:"read,omitempty"`
+	// Loopback lets commands reach this machine's loopback, so a test can
+	// reach its own server. Every other service there is reachable too.
+	Loopback bool `json:"loopback,omitempty"`
 }
 
 // LocalSandbox is the local sandbox kind's block. Its instances are NOT

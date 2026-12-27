@@ -49,6 +49,7 @@ with the same status, and it does not change.
 | <a id="cross_origin_refused"></a>`cross_origin_refused` | `403` | A browser sent a request that changes something from another origin. Bearer callers are not affected. |
 | <a id="cursor_invalid"></a>`cursor_invalid` | `400` | The cursor is not one this server issued. |
 | <a id="default_image_only"></a>`default_image_only` | `409` | This deployment runs only its default image. |
+| <a id="dev_token_required"></a>`dev_token_required` | `401` | A development server with `-sandbox-loopback` asks for its token: open the sign-in link it printed. |
 | <a id="draining"></a>`draining` | `503` | The server is stopping and starts no new turns. Try again: another server takes it. `Retry-After` says when. |
 | <a id="eval_busy"></a>`eval_busy` | `409` | The suite is already running. |
 | <a id="eval_regression"></a>`eval_regression` | `409` | The change did not pass its evaluation checks. Review its scores before trying again. |

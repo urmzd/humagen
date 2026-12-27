@@ -311,6 +311,9 @@ type Config struct {
 	// command, the file tools refuse what the sandbox protects, and an
 	// agent may ask the person to run one command outside it.
 	SandboxConfined bool
+	// SandboxLoopback says a confined command reaches this machine's
+	// loopback, as the shell tells the model.
+	SandboxLoopback bool
 	// SandboxImages lets workspaces add images of their own for sessions
 	// to run in (images.go). Nil: every session runs Sandbox's own image.
 	SandboxImages *ImageConfig

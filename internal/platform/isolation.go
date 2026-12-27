@@ -531,7 +531,11 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 		},
 	}
 	if p.cfg.SandboxConfined && p.workdirNote(req.Tenant, req.RunID) != "" {
-		def.Def.Description += outsideNote
+		network := noNetworkNote
+		if p.cfg.SandboxLoopback {
+			network = loopbackNote
+		}
+		def.Def.Description += network + outsideNote
 		def.Def.Parameters.Properties["outside"] = sdktypes.PropertyDef{Type: "string", Description: outsideParameter}
 	}
 	return def

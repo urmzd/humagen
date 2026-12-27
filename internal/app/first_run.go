@@ -38,6 +38,8 @@ type welcome struct {
 type listening struct {
 	// base is where a browser on this machine reaches it.
 	base string
+	// signIn is the path that signs a browser in, when the server asks.
+	signIn string
 	// console is whether a console is served there.
 	console bool
 	// keyed are the model key variables the agents run on, in order. Empty
@@ -57,6 +59,9 @@ func (w welcome) say(ctx context.Context, l listening) {
 	var b strings.Builder
 	defer func() { _, _ = io.WriteString(w.out, b.String()) }()
 	fmt.Fprintf(&b, "\nHumagen is running at %s\n", l.base)
+	if l.signIn != "" {
+		fmt.Fprintf(&b, "  Open this link to sign in: %s%s\n", l.base, l.signIn)
+	}
 	// A run on a file checks nothing here: reading its keys may ask the
 	// person to unlock a keychain.
 	if !w.first && w.browse == nil {

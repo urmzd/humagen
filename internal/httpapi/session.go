@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -47,7 +48,11 @@ type Authn struct {
 	// Dev runs, read once at start. Set up offers it to the developer as the
 	// display name to keep (GET /api/me suggested_name). Empty when git
 	// has none, and unused without Dev.
-	DevName       string
+	DevName string
+	// DevToken, when set with Dev, is what a caller must present to be that
+	// developer: as a bearer token, or as the cookie the sign-in link sets.
+	// A server whose sandboxed commands reach the loopback sets it.
+	DevToken      string
 	proxy         *proxyAuth
 	primary       *primarySignIn
 	localMachines localMachines
@@ -280,6 +285,9 @@ func (a *Authn) verified(r *http.Request) (identity, error) {
 		return itself(a.localMachines.authenticate(r))
 	}
 	if a.Dev != nil {
+		if a.DevToken != "" && !a.holdsDevToken(r) {
+			return identity{}, auth.ErrUnauthenticated
+		}
 		return identity{Principal: *a.Dev}, nil
 	}
 	if a.proxy != nil {
@@ -320,6 +328,44 @@ func (a *Authn) verified(r *http.Request) (identity, error) {
 	return a.recall(s.Who)
 }
 
+// devCookie keeps the development token in the browser. It is named for the
+// port asked, so two servers on one machine keep their own.
+func (a *Authn) devCookie(r *http.Request) string {
+	_, port, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		port = ""
+	}
+	return a.cookieName("humagen_dev_" + port)
+}
+
+func (a *Authn) isDevToken(given string) bool {
+	return subtle.ConstantTimeCompare([]byte(given), []byte(a.DevToken)) == 1
+}
+
+func (a *Authn) holdsDevToken(r *http.Request) bool {
+	if raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		return a.isDevToken(raw)
+	}
+	c, err := r.Cookie(a.devCookie(r))
+	return err == nil && a.isDevToken(c.Value)
+}
+
+// devLogin signs a browser in to a development server: at once when it asks
+// for no token, else from the link the server printed.
+func (a *Authn) devLogin(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if a.DevToken != "" && !a.holdsDevToken(r) {
+		if !a.isDevToken(q.Get("token")) {
+			pageProblem(w, r, http.StatusUnauthorized, "dev_token_required", "open the sign-in link this server printed when it started")
+			return
+		}
+		_, port, _ := net.SplitHostPort(r.Host)
+		http.SetCookie(w, &http.Cookie{Name: a.cookieName("humagen_dev_" + port), Value: a.DevToken, Path: "/", HttpOnly: true, Secure: a.Secure, SameSite: http.SameSiteStrictMode})
+	}
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	http.Redirect(w, r, safeReturn(q.Get("return_to")), http.StatusFound)
+}
+
 // handleLogin starts a sign-in and redirects to the identity provider.
 func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if a.proxy != nil {
@@ -327,7 +373,7 @@ func (a *Authn) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.Dev != nil {
-		http.Redirect(w, r, "/", http.StatusFound)
+		a.devLogin(w, r)
 		return
 	}
 	q := r.URL.Query()

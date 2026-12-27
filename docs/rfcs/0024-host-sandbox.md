@@ -1,6 +1,6 @@
 # A host sandbox for local servers
 
-Status: proposed. Steps 1 and 2 are in review (urmzd/humagen-sdk#311 and the change that adds the `host` sandbox kind). Nothing else is built.
+Status: proposed. Steps 1 to 3 are in review (urmzd/humagen-sdk#311 and the change that adds the `host` sandbox kind). Nothing else is built.
 
 Checked in code on `origin/main` (`de84ca3c6`, humagen-sdk v0.90.1) on 2026-12-26. Seatbelt tests ran on macOS 26.3.1. Nothing was tested on Linux.
 
@@ -96,7 +96,7 @@ Three rules follow:
 
 1. **The profile starts with `deny default`.** A list of denials on top of `allow default` leaves system services open.
 2. **Commits and nested sandboxes need an approval.** Swift Package Manager and browsers use nested sandboxes.
-3. **Loopback stays closed until the dev server asks for a token.** Tests need loopback to reach their own servers. An open loopback also reaches the Humagen server, as an admin. The dev server must require a token kept in `~/.config/humagen`, which a command cannot read.
+3. **Loopback is opt-in, and the dev server then asks for a token.** Tests need loopback to reach their own servers. An open loopback also reaches the Humagen server, as an admin, so the server requires a token kept in `~/.config/humagen`, which a command cannot read. The token does not protect other loopback services. Seatbelt's `localhost` also covers listening on every address. A browser sends the sign-in cookie to every port of `127.0.0.1`.
 
 ## Linux
 
@@ -106,12 +106,12 @@ bubblewrap gives a read-only view of the system, writable binds for the director
 
 1. SDK: the `host` driver on macOS, with escape tests for every row of the policy table.
 2. Humagen: the `host` kind, the environment, protected paths in the file tools, the unconfined approval.
-3. Humagen: the dev server token. Then allow loopback.
+3. Humagen: the dev server token. Then allow loopback, as an opt-in.
 4. SDK: Linux.
 5. Humagen: make `host` the default of `start`. Offer it in the CLI's `/config`.
 6. Network through the egress gate.
 
-Until step 3, `go test` with a test server fails in the sandbox.
+Without loopback, `go test` with a test server fails in the sandbox.
 
 ## Open question
 
