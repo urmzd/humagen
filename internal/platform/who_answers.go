@@ -202,10 +202,9 @@ func (p *Platform) HandOff(ctx context.Context, who auth.Principal, id, agent st
 }
 
 // platformRoles are the platform's agents that do one job for it and take
-// no messages of their own: the approval agent, the housekeeper and
-// skill-runner. The platform's reviewers and writers are no roles: they
+// no messages of their own: the approval agent and the housekeeper. The platform's reviewers and writers are no roles: they
 // answer like any agent.
-var platformRoles = []string{BuiltinApprover, BuiltinHousekeeper, BuiltinSkillRunner}
+var platformRoles = []string{BuiltinApprover, BuiltinHousekeeper}
 
 // platformRole reports whether agent is one of the platformRoles in tenant,
 // as the platform wrote it. A workspace's own agent that held one of those

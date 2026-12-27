@@ -513,8 +513,11 @@ type Platform struct {
 	// transcripts keeps each session's summary of the oldest messages of its
 	// agent's own transcript (compaction.go).
 	transcripts *state.Table[transcriptRecord]
-	promptSweep promptSweeper
-	notes       sync.WaitGroup
+	// sessionSkills keeps the skills each session goes on with
+	// (session_skills.go).
+	sessionSkills *state.Table[sessionSkills]
+	promptSweep   promptSweeper
+	notes         sync.WaitGroup
 	// pullReviews keeps automatic review's count and pause per pull request.
 	pullReviews *state.Table[PullReview]
 	// approvalClaims is where one approval of each commit is claimed, in
@@ -1279,13 +1282,15 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 		return runs.Run{}, false, err
 	}
 	tag = p.pin(tag, edge, project, within, p.sourcesFor(tag, edge, project))
-	tag, err = p.pinAgentSkillDefaults(ctx, tag, edge, project)
+	// What a person named, before the agent's own skills and the session's
+	// join it: what the session is to keep (session_skills.go).
+	named, err := pinnedSkillsOf(wire.Meta(tag))
 	if err != nil {
 		return runs.Run{}, false, err
 	}
-	// The one other way a child is told a skill: the host's own use_skill
-	// call (use_skill.go).
-	if tag, err = p.pinLoadedSkill(ctx, tag, edge); err != nil {
+	named = append(named, requestedCommands...)
+	tag, err = p.pinAgentSkillDefaults(ctx, tag, edge, project)
+	if err != nil {
 		return runs.Run{}, false, err
 	}
 	if err := pinInvokedRepositorySkills(&tag, requestedCommands); err != nil {
@@ -1315,6 +1320,11 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 		} else {
 			wire.DeleteMeta(&tag, runs.MetaThread)
 		}
+	}
+	// The session is known now, whichever way the run was filed in it.
+	if err := p.carrySkills(ctx, &tag, edge, project); err != nil {
+		p.appendUsage(usage.Entry{Kind: usage.Ended, Tenant: tag.Tenant, RunID: runID, At: p.now()})
+		return runs.Run{}, false, err
 	}
 	if wire.Meta(tag)[MetaPersonalMemoryContext] == "true" || wire.Meta(tag)[MetaPrivateLibraryContext] == "true" {
 		if err := p.ContextFlags.Mark(tag.Tenant, runID); err != nil {
@@ -1432,6 +1442,9 @@ func (p *Platform) invoke(ctx context.Context, tag event.Envelope) (runs.Run, bo
 	// not let them approve their own calls.
 	p.Runs.PinRequesters(tag.Tenant, acc.RunID, p.resolveRequester(tag.Tenant, tag, client))
 	run, err := p.Runs.Get(tag.Tenant, acc.RunID)
+	if err == nil {
+		p.keepNamedSkills(run, named)
+	}
 	return run, true, err
 }
 
@@ -1555,15 +1568,7 @@ func (p *Platform) call(ctx context.Context, tenant, runID string, req call.Requ
 	if why := p.NotInstalled(ctx, tenant, req.Agent); why != "" {
 		return runs.Run{}, fmt.Errorf("%w: %s", ErrNotAvailable, why)
 	}
-	// A skill the host loads (use_skill.go) is the caller's spec's
-	// skills.loadable to allow, not its spawn allowlist: the call is to
-	// skill-runner, keyed as the load said, for a skill the pinned spec
-	// still names.
-	if l, loads := loadingOf(ctx); loads {
-		if req.Agent != BuiltinSkillRunner || l.tag != call.TagID(parent.Tag().ID, req.Key) || !rev.Spec.Loads(l.loaded.Name) {
-			return runs.Run{}, fmt.Errorf("%w: refused by the caller: %q may not load %q", ErrForbidden, parent.Agent, l.loaded.Name)
-		}
-	} else if !slices.Contains(rev.Spec.Access.Spawn, req.Agent) || sees != nil && !sees(req.Agent) {
+	if !slices.Contains(rev.Spec.Access.Spawn, req.Agent) || sees != nil && !sees(req.Agent) {
 		return runs.Run{}, fmt.Errorf("%w: refused by the caller: %q may not call %q, which its spec's spawn allowlist does not name", ErrForbidden, parent.Agent, req.Agent)
 	}
 	if err := p.entryMayCall(tenant, rev, parent, req.Agent); err != nil {

@@ -199,7 +199,7 @@ func (p *Platform) ensureBuiltinSkills(tenant string) error {
 			if latest.By != builtinSkillOwner {
 				continue
 			}
-			// A nil tool limit inherits grants. An empty limit denies all.
+			// A nil list says nothing of the tools it uses. An empty one says none.
 			same := latest.Description == want.Description && latest.Instructions == want.Instructions && latest.ArgumentHint == want.ArgumentHint &&
 				(latest.Tools == nil) == (want.Tools == nil) && slices.Equal(latest.Tools, want.Tools)
 			if same && !latest.PublishedAt.IsZero() {

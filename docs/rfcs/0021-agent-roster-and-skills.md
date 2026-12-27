@@ -2,6 +2,12 @@
 
 Status: proposed. Nothing described here is built by this RFC.
 
+> **Superseded in part (2026-12-27):** `use_skill` and the `skill-runner` agent are
+> gone. An agent loads a skill into its own turn with `load_skill`, no second agent
+> runs it, and a skill's tool list limits no run
+> ([spec](../reference/spec.md), [upgrade notes](../guides/upgrading.md#agents-load-skills-themselves)).
+> Where this document names either, read it as history.
+
 ## Goal
 
 Each built-in agent has one job that a person can name. Its methods live in skills that a workspace can read, test, change and share.

@@ -42,7 +42,6 @@ func TestEachAgentIsMarkedWithItsJob(t *testing.T) {
 		platform.BuiltinEntry:       platform.JobCoordinator,
 		platform.BuiltinApprover:    platform.JobSpecialist,
 		platform.BuiltinHousekeeper: platform.JobSpecialist,
-		platform.BuiltinSkillRunner: platform.JobSpecialist,
 		platform.BuiltinWriter:      platform.JobSpecialist,
 		platform.BuiltinCoder:       platform.JobSpecialist,
 		"biller":                    platform.JobCustom,

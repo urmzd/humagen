@@ -680,7 +680,7 @@ test("Get Started: after the provider comes one coordinator, with the recommende
   assert.equal(shown().dataset.setup, "agents", "the coordinator is what is next");
   assert.ok(boxOf("Approver").checked && boxOf("Housekeeper").checked);
   fireEvent.click(screen.getByRole("button", { name: eye(words.agents.optional) }));
-  for (const name of ["Writer", "Analyst", "Coder", "Security Reviewer", "Skill Runner"])
+  for (const name of ["Writer", "Analyst", "Coder", "Security Reviewer", "QA Reviewer"])
     assert.ok(!boxOf(name).checked, `${name} is not picked`);
   assert.ok(!net?.seen.some((r) => r.method === "POST"), "nothing is added before Continue");
   fireEvent.click(boxOf("Approver"));

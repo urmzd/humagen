@@ -1,5 +1,45 @@
 # Upgrading
 
+## Agents load skills themselves
+
+**Breaking.** An agent uses a library skill by loading it into its own turn with one
+tool, `load_skill`. The `use_skill` tool, which handed the skill to a second agent, and
+the built-in `skill-runner` agent that ran it are gone.
+
+What you may see change:
+
+- **Every agent can load a published library skill.** `skills.loadable` used to turn
+  loading on. Now it limits it: a list allows the skills it names, and an agent with no
+  list, or an empty one, may load any skill published where it runs. To keep an agent to
+  a few skills, list them. To turn loading off for a workspace or a project, leave
+  `load_skill` out of its `run.ceilings.tools`, or forbid reads in the action policy: a
+  `ceilings.tools` list you already have that names neither `use_skill` nor `load_skill`
+  keeps it off. The approval agent and the housekeeper load none.
+- **A skill's tool list no longer limits a run.** The list, and an imported folder's
+  `allowed-tools`, now only say which tools the skill uses. An agent that uses a skill
+  keeps its own tools, and its grants, approvals and action policy still decide each
+  call. If a skill's list was what kept an agent from a tool, take the tool from the
+  agent or have it ask first.
+- **A session keeps its skills.** A skill named with `/<name>` or loaded by the agent is
+  given to that agent again on the session's later turns, up to four skills an agent.
+- **A person's `/<name>` and `$<name>` answer an unknown skill by its name**, and
+  `/repo:<name>` names a repository's skill as `$repo:<name>` does.
+
+What happens to what you have:
+
+- A spec, a tool ceiling or a restriction that names `use_skill` is read as naming
+  `load_skill`. Nothing needs to be edited.
+- An installed `skill-runner` that nobody changed is retired at the next start. One that
+  someone changed stays as an agent of the workspace, and nothing hands skills to it.
+- A skill run handed to `skill-runner` that had not finished is refused, and the agent
+  that asked is told. Ask it again.
+- Finished runs of `use_skill` still read as they did.
+- The `skill.loaded` system event is gone, with its default handler.
+- `preferences.platformAgents.roles.skill-runner`, `skillsLibrary.limitTools`,
+  `skillsLibrary.toolsUnlimited` and `systemEvents.names.skill.loaded` are gone from the
+  console. The server still starts with them in `branding.copy`, and their words are not
+  shown.
+
 ## Knowledge bases, and one name for each thing
 
 The console calls the three kinds of thing in the Library **Files**, **Artifacts**

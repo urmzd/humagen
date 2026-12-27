@@ -489,6 +489,10 @@ func TestASlashCommandNamesASkill(t *testing.T) {
 	if got, err := threads.Parse("/review", newWorkspace()); err != nil || len(got) != 0 {
 		t.Fatalf("Parse(/review) on a surface = %+v, %v", got, err)
 	}
+	// A repository's skill is named the same way.
+	if got, err := threads.Parse("/repo:review it, not /repo:Review or /repo:a/b", nil); err != nil || len(got) != 1 || got[0].Name != "repo:review" {
+		t.Fatalf("Parse(/repo:review) = %+v, %v", got, err)
+	}
 	// Without lookups a slash command is kept unfound, so a check of whether
 	// a message tags anyone (postNeed) fails closed.
 	if got, _ := threads.Parse("/review", nil); len(got) != 1 || got[0].Refused == "" {

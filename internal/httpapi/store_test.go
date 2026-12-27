@@ -44,15 +44,15 @@ func TestTheStoreInstallsAndRemovesPackages(t *testing.T) {
 
 	want(t, f, reader, "POST", "/api/store/packages/built-in/install", "", http.StatusForbidden)
 	added := want(t, f, admin, "POST", "/api/store/packages/built-in/install", "", http.StatusOK)
-	if pkg := added["package"].(map[string]any); pkg["installed"] != true || len(added["added"].([]any)) != 10 {
+	if pkg := added["package"].(map[string]any); pkg["installed"] != true || len(added["added"].([]any)) != 9 {
 		t.Fatalf("install = %v", added)
 	}
-	if got := names(); !got[platform.BuiltinWriter] || !got[platform.BuiltinAnalyst] || len(got) != 10 {
+	if got := names(); !got[platform.BuiltinWriter] || !got[platform.BuiltinAnalyst] || len(got) != 9 {
 		t.Fatalf("after install the directory lists %v", got)
 	}
 	want(t, f, reader, "DELETE", "/api/store/packages/built-in", "", http.StatusForbidden)
 	removed := want(t, f, admin, "DELETE", "/api/store/packages/built-in", "", http.StatusOK)
-	if len(removed["retired"].([]any)) != 10 || removed["package"].(map[string]any)["installed"] != false {
+	if len(removed["retired"].([]any)) != 9 || removed["package"].(map[string]any)["installed"] != false {
 		t.Fatalf("remove = %v", removed)
 	}
 	if got := names(); len(got) != 0 {
@@ -78,7 +78,7 @@ func TestStoreReportsModelIssueBeforeInstall(t *testing.T) {
 	var issue string
 	for _, item := range agents {
 		a := item.(map[string]any)
-		if a["name"] == platform.BuiltinSkillRunner {
+		if a["name"] == platform.BuiltinApprover {
 			issue, _ = a["model_issue"].(string)
 		}
 	}
@@ -86,10 +86,10 @@ func TestStoreReportsModelIssueBeforeInstall(t *testing.T) {
 		t.Fatalf("issue %q", issue)
 	}
 	const install = "/api/store/packages/built-in/install"
-	want(t, f, who, "POST", install+"?agent="+platform.BuiltinSkillRunner, "", http.StatusConflict)
+	want(t, f, who, "POST", install+"?agent="+platform.BuiltinApprover, "", http.StatusConflict)
 	// The rest go in without it.
 	added := want(t, f, who, "POST", install, "", http.StatusOK)["added"].([]any)
-	if len(added) == 0 || slices.Contains(added, any(platform.BuiltinSkillRunner)) {
+	if len(added) == 0 || slices.Contains(added, any(platform.BuiltinApprover)) {
 		t.Fatalf("installed %v", added)
 	}
 }
@@ -98,7 +98,7 @@ func TestPrivateModelCapabilitiesBeforeStoreInstall(t *testing.T) {
 	f := newFixtureWith(t, platform.Config{ConfiguredModelsOnly: true, ShipBuiltins: true})
 	who := f.machine(t, "acme", everything...)
 	const provider = "/api/v1/model-providers/private"
-	const install = "/api/v1/store/packages/built-in/install?agent=skill-runner"
+	const install = "/api/v1/store/packages/built-in/install?agent=approver"
 	const setup = `{"kind":"openai","base_url":"http://localhost:8000/v1","model":"gpt-4.1-private"`
 	put := func(extra string, status int) map[string]any {
 		t.Helper()

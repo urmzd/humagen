@@ -2,7 +2,6 @@ package platform
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -53,13 +52,13 @@ func TestPinnedRepositorySkillProvidesOnlyItsVerifiedSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := runtime.Request{Tenant: "tenant-a", RunID: "parent", Repository: &turn.RepositoryContext{Digest: pin.Digest, Skills: offers}}
-	req.Definition.Spec.Tools = []string{ToolUseSkill, "file_read", "github_comment"}
+	req.Definition.Spec.Tools = []string{ToolLoadSkill, "file_read", "github_comment"}
 	s, err := p.pinRepositorySkill(ctx, req, "repo:review")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Tools == nil || !slices.Equal(*s.Tools, []string{"file_read"}) {
-		t.Fatalf("skill widened its caller's tools: %v", s.Tools)
+	if s.Instructions != "Read the relevant code.\n" {
+		t.Fatalf("the skill reads %q", s.Instructions)
 	}
 	pkg, err := p.pinnedPackage("tenant-a", s)
 	if err != nil {
@@ -82,5 +81,36 @@ func TestPinnedRepositorySkillProvidesOnlyItsVerifiedSnapshot(t *testing.T) {
 	if loaded.Text != ask || loaded.Repository == nil || len(loaded.Repository.Instructions) != 1 ||
 		loaded.Repository.Instructions[0].Text != "Read the relevant code.\n" {
 		t.Fatalf("repository skill did not reach the untrusted context layer: %+v", loaded.Repository)
+	}
+
+	// One a session goes on with is found by name at the commit its run is
+	// pinned to, and a run at a commit without it goes on without it.
+	carried, ok := carriedRepositorySkill(tag, sessionSkill{Name: "repo:review"})
+	if !ok || carried.Repository.Path != "" || carried.Instructions != "" {
+		t.Fatalf("carried = %+v, %v", carried, ok)
+	}
+	gone, ok := carriedRepositorySkill(tag, sessionSkill{Name: "repo:gone"})
+	if !ok {
+		t.Fatal("a run with the repository's guidance carried no skill of it")
+	}
+	carried.Carried, gone.Carried = true, true
+	if raw, err = json.Marshal([]pinnedSkill{carried, gone}); err != nil {
+		t.Fatal(err)
+	}
+	next, err := p.withRepositorySkill(runtime.Request{Tenant: "tenant-a", Text: ask, Meta: map[string]string{runs.MetaSkills: string(raw)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	told, err := pinnedSkillsOf(next.Meta)
+	if err != nil || len(told) != 1 || told[0].Name != "repo:review" || len(told[0].Resources) != 1 || len(next.Repository.Instructions) != 1 {
+		t.Fatalf("the turn goes on with %+v, %v", told, err)
+	}
+	// One asked for in this turn is never dropped quietly.
+	gone.Carried, gone.Repository.Path, gone.Repository.Hash = false, ".agents/skills/gone/SKILL.md", "0"
+	if raw, err = json.Marshal([]pinnedSkill{gone}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.withRepositorySkill(runtime.Request{Tenant: "tenant-a", Text: ask, Meta: map[string]string{runs.MetaSkills: string(raw)}}); err == nil {
+		t.Fatal("a turn asked for a skill the repository does not have, and was not told")
 	}
 }

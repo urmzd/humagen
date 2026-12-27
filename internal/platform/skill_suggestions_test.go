@@ -21,7 +21,7 @@ import (
 )
 
 // suggesting is a platform with three workspace skills, one of ada's own,
-// and two agents: mine may load any skill, plain loads none.
+// and an agent, mine, that may load any skill.
 func suggesting(t *testing.T) *platform.Platform {
 	t.Helper()
 	p := loading(t, &cast{}, map[string][]string{"mine": {wire.AnySkill}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
@@ -130,10 +130,11 @@ func TestAnAgentThatLoadsSkillsIsToldWhichMayFit(t *testing.T) {
 	c := &cast{says: map[string][][]sdktypes.Delta{
 		"mine":  {say("Done."), say("Done."), say("Done.")},
 		"plain": {say("Done.")},
-	}, tools: map[string][]string{"plain": {}}}
+	}}
 	// Test a standalone skill loader. A specialist called by the
-	// coordinator must never inherit the caller's personal skills.
-	c.shape = map[string]func(*wire.AgentSpec){"mine": func(s *wire.AgentSpec) { s.Skills = &wire.Skills{Loadable: []string{wire.AnySkill}} }}
+	// coordinator must never inherit the caller's personal skills. plain may
+	// load one skill, which is not published.
+	c.shape = map[string]func(*wire.AgentSpec){"plain": func(s *wire.AgentSpec) { s.Skills = &wire.Skills{Loadable: []string{"unpublished"}} }}
 	p := stage(t, c, platform.Config{})
 	publishSuggestionSkills(t, p)
 	ask := func(text string) runs.Run {
@@ -158,8 +159,8 @@ func TestAnAgentThatLoadsSkillsIsToldWhichMayFit(t *testing.T) {
 	if !strings.Contains(sent, "<skills>") || !strings.Contains(sent, "- secure-review") || !strings.Contains(sent, "- token-audit") || strings.Contains(sent, "release-notes") {
 		t.Fatalf("the agent was told %s", sent)
 	}
-	if got := pinnedNames(t, run); len(got) != 0 || len(skillRunners(t, p, run.ID)) != 0 {
-		t.Fatalf("a hint pinned %v or loaded a skill", got)
+	if got := pinnedNames(t, run); len(got) != 0 || strings.Contains(sent, "Look for leaked tokens, secrets and unsafe logging") {
+		t.Fatalf("a hint pinned %v or loaded a skill: %s", got, sent)
 	}
 	// The same, once the conversation is shared: her own skills are left out.
 	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Text: "@mine hello"})

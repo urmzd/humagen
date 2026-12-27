@@ -63,11 +63,13 @@ const toolSearchResults = 3
 //     and a review's wrap-up step offers submit_review alone, which it can
 //     do only when submit_review is sent.
 //   - ask_person: a question to the person.
+//   - load_skill: its description is where the model reads which skills
+//     there are, so one it was not sent would never be thought of.
 //
 // The person's own plugin tools are pinned too when they fit (pinnedOf).
 var pinnedTools = []string{
 	ToolGetContext, ToolAgent, ToolWebSearch, ToolWebFetch, ToolSearchConversations, ToolReadSideThread,
-	ToolStartReview, ToolSubmitReview, toolAskPerson,
+	ToolStartReview, ToolSubmitReview, toolAskPerson, ToolLoadSkill,
 }
 
 // toolSearchDescription is what tool_search tells the model, before the
