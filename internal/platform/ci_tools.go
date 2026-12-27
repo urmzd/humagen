@@ -198,7 +198,11 @@ func positiveArg(args map[string]any, name string) (int64, error) {
 // small, with nothing deleted and no change to how CI itself runs.
 func ciFixAllowed(c pullChange) error {
 	if len(c.changes.Files) > MaxCIFixFiles || c.lines > MaxCIFixLines {
-		return pushDenied(fmt.Sprintf("it changes %d files and %d lines, and a fix nobody asked for by hand changes at most %d files and %d lines", len(c.changes.Files), c.lines, MaxCIFixFiles, MaxCIFixLines))
+		lines := strconv.Itoa(c.lines)
+		if c.lines > MaxCIFixLines {
+			lines = "more than " + strconv.Itoa(MaxCIFixLines)
+		}
+		return pushDenied(fmt.Sprintf("it changes %d files and %s lines, and a fix nobody asked for by hand changes at most %d files and %d lines", len(c.changes.Files), lines, MaxCIFixFiles, MaxCIFixLines))
 	}
 	for _, f := range c.changes.Files {
 		if f.Delete {

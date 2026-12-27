@@ -396,7 +396,8 @@ func savePushPatch(ctx context.Context, area fileArea, patch string) string {
 }
 
 // pullChange is a change to a pull request's head: what GitHub is sent, the
-// same change as a unified diff, and how many lines it adds and removes.
+// same change as a unified diff, and how many lines it adds and removes
+// (changedLines).
 type pullChange struct {
 	changes github.ChangeRequest
 	patch   string
@@ -476,26 +477,33 @@ func (p *Platform) pullChanges(ctx context.Context, req runtime.Request, s pullS
 	return pullChange{changes: changes, patch: patch.String(), lines: lines}, nil
 }
 
-// changedLines is how many lines after adds and removes, whatever their
-// place. The patch shows one hunk from the first change to the last, so its
-// own lines would count what did not change between them.
+// changedLines is how many lines the shortest diff from before to after
+// removes and adds, so a line that moved counts twice. Past MaxCIFixLines it
+// stops counting and is one more. The patch shows one hunk from the first
+// change to the last, so its own lines would count what did not change
+// between them.
 func changedLines(before, after string) int {
-	left := map[string]int{}
-	for _, l := range patchLines(before) {
-		left[l]++
-	}
-	added := 0
-	for _, l := range patchLines(after) {
-		if left[l] > 0 {
-			left[l]--
-		} else {
-			added++
+	a, b := patchLines(before), patchLines(after)
+	// Myers' greedy diff: reach[mid+k] is the furthest line of a that n
+	// changes get to where k more lines of a than of b are behind.
+	const mid = MaxCIFixLines + 1
+	var reach [2*mid + 1]int
+	for n := 0; n <= MaxCIFixLines; n++ {
+		for k := -n; k <= n; k += 2 {
+			x := reach[mid+k-1] + 1
+			if k == -n || k != n && reach[mid+k-1] < reach[mid+k+1] {
+				x = reach[mid+k+1]
+			}
+			for x < len(a) && x-k < len(b) && a[x] == b[x-k] {
+				x++
+			}
+			if x >= len(a) && x-k >= len(b) {
+				return n
+			}
+			reach[mid+k] = x
 		}
 	}
-	for _, n := range left {
-		added += n
-	}
-	return added
+	return MaxCIFixLines + 1
 }
 
 // pushArea opens the current isolated working directory. Closing it
