@@ -220,14 +220,14 @@ spec:
     # use enabled providers and their configured models. execution.builtin is no longer
     # read: a file that sets it still starts, with a load note.
 
-  sandbox:                  # slot: docker | kubernetes | local | unisolated. Where a run's tools execute
+  sandbox:                  # slot: docker | kubernetes | host | local | unisolated. Where a run's tools execute
     kind: docker            # the default: an instance per run, destroyed when the run ends
     docker:
       runtime: runsc        # gVisor, the default; runc shares the host's kernel and is for trusted tools
       insecure_development_runtime: false   # true accepts runc; without it runc is refused
       image: python:3.13-alpine           # the shell and the file tools; needs sh and sleep
       connectors_image: node:22-alpine    # stdio MCP servers; empty is image
-      computers_image: ghcr.io/urmzd/humagen-computer:v0.335.0   # people's own computers, with a browser; empty is image, which has none
+      computers_image: ghcr.io/urmzd/humagen-computer:v0.340.0   # people's own computers, with a browser; empty is image, which has none
       image_registries: [ghcr.io]   # where a workspace may add images of its own; empty allows none
       computer_classes:    # optional sizes for interactive computers
         - {name: development, cpu_millis: 2000, memory_mib: 4096, disk_mib: 1024, pids: 512}
@@ -380,10 +380,15 @@ follow-up turn sees what the last one wrote.
 humagenctl start -sandbox=host
 ```
 
-A command in it cannot write `.git`, a file named `HEAD`, or the files editors
-and coding agents run from a project. So `git status`, `diff` and `log` work,
-and `git add`, `commit`, `checkout` and `clone` do not. The file tools refuse
-the same paths. There is no network and no background command.
+A command in it cannot write what git, an editor or a coding agent would later
+run as you: `.git`, a file named `HEAD`, a repository kept under another name,
+the hooks `core.hooksPath` names, and settings such as `.vscode` and `.claude`.
+So `git status`, `diff` and `log` work, and `git add`, `commit`, `checkout` and
+`clone` do not. The file tools refuse the same paths. In part of a repository,
+a command reads that repository's history but not the files beside the
+session's directory. Where git is missing, or cannot read a repository's
+configuration, no command starts. There is no network and no background
+command.
 
 A test that starts its own server needs the loopback. `-sandbox-loopback`, or
 `sandbox.host.loopback: true`, opens it. It is off unless you set it, because it
@@ -405,14 +410,17 @@ The flag needs one process with every role. It is refused with `mock`,
 `tailscale` and `iap` sign-in, and with `dev` sign-in beside a Slack app.
 
 When a command needs what the sandbox refuses, the agent asks to run it
-outside. A person at the console sees the exact command and directory, and
+outside (`outside: "true"` on the `shell` call; `"false"` or nothing is an
+ordinary call). A person at the console sees the exact command and directory, and
 allows or denies it. No policy, standing answer or approval agent answers for
 them. Only a session with a directory can ask, and not from Slack, a schedule
 or an evaluation. The command outside gets the person's `PATH`, `HOME` and
 signing agent, not the server's keys.
 
 `sandbox.host.read` adds paths commands may read, such as a toolchain in the
-home directory. `sandbox.host.dir` is where instance directories are made.
+home directory. `sandbox.host.dir` is where instance directories are made. In
+both, `~/` is your home directory. The server does not start when a path to
+read is relative or missing.
 Stdio MCP servers do not run in this sandbox.
 
 A person's own command, from a session's Terminal tab, runs only on the
@@ -1472,7 +1480,7 @@ spec:
         fallbacks: [{provider: openai, model: gpt-6.2-sol}]
         system_prompt: You coordinate work.
         access: {spawn: [helper]}
-        skills: {loadable: [secure-review]}   # library skills it may load mid-run with use_skill, or [*]; none when left out
+        skills: {loadable: [secure-review]}   # the library skills it may load itself with load_skill; any published one when left out
         max_steps: 32           # model calls one turn may make while it calls tools, 1 to 64. Left out: 16
     - spec: {name: helper, provider: local, model: YOUR_LOCAL_MODEL, system_prompt: Do one task well.}
     - spec:
@@ -1605,7 +1613,7 @@ A turn uses the native tool only when all of these hold:
 1. The agent is granted the tool (`tools: [web_search]`). An agent without the grant gets no search of either kind.
 2. Every model the turn may call, its own and each fallback, runs on a block that lists the tool.
 3. The Humagen SDK's model catalog says each model supports the tool and lists USD prices for the model and its search fee. The provider's adapter can send the tool.
-4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, a corpus tool, or calls to other agents, including those started by mentions. `use_skill` does not take the native search away: in a turn whose models search natively, it loads only the skills of the project chain, never a person's own.
+4. Nothing would hold a call for a person. A native search runs inside the model call, so it cannot wait. The turn keeps Humagen's tool when the agent asks approval for `web_search`, when the operations policy asks before reads or forbids them, and when the run carries, or could gain, a person's private context: grounding sources, a tool that reads with a person's account, a tool group, a corpus tool, or calls to other agents, including those started by mentions. `load_skill` does not take the native search away: in a turn whose models search natively, it loads only the skills of the project chain, never a person's own.
 
 Otherwise the turn keeps Humagen's own `web_search`, which searches from
 the server. A native search leaves no tool call and no source in the
@@ -1797,8 +1805,8 @@ which comes first.
 A new workspace has no agents. After a model provider, Get Started asks for
 one: the built-in coordinator, `humagen`, or an agent of the workspace's own.
 The approver and the housekeeper are recommended with the coordinator and
-start ticked. The writer, the analyst, the coder and its reviewers, and the
-skill runner are optional. Each is added and removed by itself, during setup,
+start ticked. The writer, the analyst, and the coder and its reviewers are
+optional. Each is added and removed by itself, during setup,
 in the Agent Store, with `humagenctl builtin`, or by asking the
 coordinator.
 
@@ -2012,7 +2020,7 @@ thinking. A model of kind `openai`, `groq` or `google` answers at its default.
 
 An agent's step limit is `max_steps`: the most model calls one turn makes
 while it calls tools, from 1 to 64. Left out, or 0, it is the platform's
-default of 16. The reviewers and the skill runner ship with 32 and the analyst
+default of 16. The reviewers ship with 32 and the analyst
 with 20, because they read many files or summaries before they answer. Each
 step is a model call that sends the turn's whole context again, so a higher
 limit costs more per turn; a workspace's spending limits still apply. An
@@ -2045,39 +2053,57 @@ answer, checked against the whole schema, is kept on the run as `output`. An
 `.agent.md` file sets it in metadata, `humagen_output_schema`, as the schema in
 a JSON string.
 
-An agent may load library skills mid-run: `skills: {loadable: [<name>, ...]}`,
-or `[*]` for any published skill of the run's project chain. Left out, it
-loads none. The list grants `use_skill`: each turn of an agent that lists at
-least one skill is offered the tool, whether or not its `tools` name it, and
-the stored revision does not change. A run's tool ceiling that leaves
-`use_skill` out, a pinned skill's tool limit that leaves it out, and an action
-policy of `never` for calling agents still take it away. Each load runs the skill as a
-subagent, the built-in `skill-runner`, under the same depth,
-fan-out and budget limits as the agent tool. The host pins that one skill on
-it and narrows its tools as the skill says; the model only names the skill.
-Its place is its caller's, so it reads the caller's repository as its own. It
-answers with findings in the review report's shape, each with
-`found_by: skill-runner#<skill>`. With `[*]`, a run a person asked for may
-also load that person's own published personal skills, but only where they
-alone read the conversation: their own private conversation in the console,
-or a direct message with a surface's app. A skill of the run's project chain
-always comes first, so a personal skill never stands in for one of the same
-name, and a listed name loads only from the chain. Loading a personal skill
-marks the run and its subagent private, as a personal skill named in a
-message does. A run another agent called acts for nobody and loads no
-personal skill, and no run loads another person's. An
-`.agent.md` file sets the list in metadata, `humagen_skills_loadable`, as one
-comma-separated string.
+Every agent loads library skills itself, with one tool, `load_skill`. It
+needs no grant: a turn is offered it whenever a skill it may load is published
+where it runs. The tool lists each skill's name and description, and nothing
+more of a skill reaches the model until it loads one. The skill's instructions
+are then the call's result, and the agent follows them in the same turn, with
+the tools it already has. A skill gives an agent no tool and takes none away.
+Loading one is a read: an action policy that forbids reads or asks before them
+holds it, a run's tool ceiling that leaves `load_skill` out takes it away, and
+`approvals: [load_skill]` has each load wait for a person. The approval agent,
+the housekeeper, the platform's own jobs and a skill's own test load none.
 
-A repository skill has the name `repo:<name>`. An agent can load one when
-its pinned spec names it or `repo:*`, which grants `use_skill`, and the repository
-settings offer skills. The agent can list repository selectors alongside
-library selectors. The run uses the skill from its pinned repository commit.
-The repository's `allowed-tools` can restrict the subagent within the caller's
-tools. Supporting files come from the same snapshot. A person can invoke a
-person-only repository command with `$repo:<name>` when the repository offers
-skills. Humagen uses the pinned command's prompt as untrusted guidance. The
-command does not grant tools or execute files.
+`skills: {loadable: [<name>, ...]}` limits an agent to the skills it names.
+Left out, empty, or `[*]`, it may load any published skill of the run's
+project chain. A person may name any skill in a message with `/<name>` or
+`$<name>` whatever the list says, and its instructions go ahead of that
+message.
+
+A session goes on with its skills. One a person named or an agent loaded is
+given to that agent again on each later turn of the session, after a restart,
+on another replica and after older messages are summarized, and the agent is
+told which skills it already had and which the message asks for now. Each turn
+reads the skill as it is then: its latest published revision, where the
+session is, and for one the agent loaded, only while `loadable` still allows
+it. A session keeps the newest four skills for each agent, and a turn is sent
+at most 64,000 characters of them, the newest first. A side thread starts with
+its session's skills. Deleting the session removes them.
+
+An agent that may load any skill may also load a person's own published
+personal skills in a run that person asked for, but only where they alone read
+the conversation: their own private conversation in the console, or a direct
+message with a surface's app. A skill of the run's project chain always comes
+first, so a personal skill never stands in for one of the same name, and a
+listed name loads only from the chain. Loading a personal skill marks the run
+private, as a personal skill named in a message does. A run another agent
+called acts for nobody and loads no personal skill, and no run loads another
+person's. An `.agent.md` file sets the list in metadata,
+`humagen_skills_loadable`, as one comma-separated string.
+
+A repository skill has the name `repo:<name>`. An agent can load one when its
+pinned spec names it or `repo:*`, and the repository settings offer skills:
+neither an empty list nor `[*]` includes them. An agent that lists only
+repository skills may still load any library skill. The run uses the skill from
+its pinned repository commit, as the repository's words and not the
+platform's, and its supporting files come from the same snapshot. A person can
+invoke a person-only repository command with `/repo:<name>` or `$repo:<name>`
+when the repository offers skills, and is told when it does not. Humagen uses
+the pinned command's prompt as untrusted guidance. The command does not grant
+tools or execute files.
+
+A saved spec, tool ceiling or restriction that names `use_skill`, the tool
+that ran a skill as an agent of its own, is read as naming `load_skill`.
 
 The approval agent ships with a schema of `decision` (allow, ask or deny),
 `reason` and `references`. A workspace may give it its own, which must keep
@@ -2983,7 +3009,7 @@ when a run uses it, so there is nothing to read or pass when deploying:
 | `system.blobs` | disk, memory, s3, gcs | a `blob.Store` |
 | `system.bus` | memory, postgres | a `bus.Bus` |
 | `system.knowledge.embedder` | none, hashing, openai, vertex | a `knowledge.Embedder` |
-| `system.sandbox` | docker, local, unisolated | an `isolation.Leaser` |
+| `system.sandbox` | docker, kubernetes, host, local, unisolated | an `isolation.Leaser` |
 | `system.speech` | none, groq, openai | a `speech.Transcriber` |
 | `system.realtime` | none, openai | a `realtime.Provider` |
 | `system.extensions[]` | none | something with `Run(ctx) error`, run beside the server |

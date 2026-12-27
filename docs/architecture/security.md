@@ -216,7 +216,9 @@ no permission, grants nothing.
   daemon on a separate sandbox host over mutual TLS, so Humagen's own host
   holds no socket; the client certificate is still root on the sandbox host.
   A Kubernetes driver, where Humagen asks for instances without holding root
-  anywhere, is not built. `unisolated` and `local` run tools with Humagen's own
+  anywhere, is not built. `host` runs commands on
+  Humagen's own machine inside its operating system's sandbox, for one person's
+  local server only. `unisolated` and `local` run tools with Humagen's own
   privileges, and the shell is refused under `unisolated`.
 - **Tenant is never taken from a request.** It comes from the deployment or a
   verified token claim. A body that carries a `tenant` field is rejected.

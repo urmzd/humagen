@@ -46,7 +46,6 @@ const (
 	EventTurnEnded      = "turn.ended"
 	EventSummaryDue     = "summary.due"
 	EventAlertOpened    = "alert.opened"
-	EventSkillLoaded    = "skill.loaded"
 	EventScheduleFired  = "schedule.fired"
 	EventPullMerged     = "pull_request.merged"
 	EventMaintenance    = "maintenance"
@@ -148,9 +147,6 @@ func SystemEvents() []EventInfo {
 			Produces: "A label: cause, severity, next step and related alerts", DefaultNote: "The rules, with no model", Pick: true, Switch: true, Many: true,
 			Housekeeping: HousekeepingTriage, Bus: true,
 			Contract: EventContract{Tools: "none", Model: "any", Output: "The triage shape", Reads: "The alert, its run's error and related alerts"}},
-		{Key: EventSkillLoaded, Name: "A skill is loaded", Job: "Skills", Type: "an agent call",
-			Produces: "Findings", Default: BuiltinSkillRunner,
-			Contract: EventContract{Tools: "read", Model: "structured", Output: "Findings", Reads: "The task and the skill"}},
 		{Key: EventScheduleFired, Name: "A schedule fires", Job: "Schedules", Type: "cron.tick.v1",
 			Produces: "A session", DefaultNote: "Each schedule's own agent", Many: true,
 			Contract: EventContract{Tools: "own", Model: "any", Output: "Free text", Reads: "The schedule's request"}},

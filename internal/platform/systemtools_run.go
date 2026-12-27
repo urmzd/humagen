@@ -134,9 +134,9 @@ func (p *Platform) registerRunTools() error {
 		// (submit_review.go).
 		{Name: ToolSubmitReview, Category: other, Run: of(p.submitReviewTool)},
 		{Name: ToolShell, Category: write, Destructive: true, Approval: ToolApproval{PerCall: p.shellApproval}, Run: acting(p.shellTool)},
-		// A library skill run as a subagent (use_skill.go): an agent call
-		// the host makes, to skill-runner.
-		{Name: ToolUseSkill, Category: operations.CallAgents, Parallel: true, Run: acting(p.useSkillTool)},
+		// A skill's instructions, loaded into the run that asks
+		// (load_skill.go).
+		reads(SystemTool{Name: ToolLoadSkill, Category: read, Run: of(p.loadSkillTool)}),
 		{Name: orchestration.ToolName, Category: operations.CallAgents, Offered: workflowOffered, Run: p.workflowTool},
 
 		// The public web, read from the server (pkg/webtools).

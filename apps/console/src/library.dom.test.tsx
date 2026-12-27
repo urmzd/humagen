@@ -673,10 +673,10 @@ test("a skill that does not limit tools says so and saves without a tool list", 
   render(<SkillsLibrary />);
   fireEvent.click(await screen.findByRole("button", { name: /unlimited.*Version 1/s }));
   await skillTab("Contents");
-  await screen.findByText(defaultCopy.skillsLibrary.toolsUnlimited);
+  await screen.findByText(defaultCopy.skillsLibrary.toolsNotListed);
   await screen.findByText(defaultCopy.skillsLibrary.toolsFromSkillFile);
-  const limit = screen.getByLabelText(defaultCopy.skillsLibrary.limitTools) as HTMLInputElement;
-  assert.equal(limit.checked, false);
+  const listed = screen.getByLabelText(defaultCopy.skillsLibrary.listTools) as HTMLInputElement;
+  assert.equal(listed.checked, false);
   fireEvent.click(screen.getByRole("button", { name: "Source" }));
   const editor = (await screen.findByLabelText("File Contents")) as HTMLTextAreaElement;
   fireEvent.change(editor, { target: { value: editor.value.replace("Before", "After") } });

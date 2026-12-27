@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -226,11 +227,14 @@ func TestASlackCommandNamedForASkillUsesIt(t *testing.T) {
 		t.Fatalf("the command's run was pinned %v", got)
 	}
 	// A command that is no skill's, or a skill the client offers no
-	// command for, is text.
+	// command for, is text: the session only goes on with the first's.
 	for i, text := range []string{"/deploy now", "/deploy-notes now"} {
 		got, err := p.StartThread(t.Context(), machine, fromSlack("D0ANA", "1700000000.000100", "1700000000.00020"+string(rune('0'+i)), text))
-		if err != nil || len(got.Runs) != 1 || len(pinned(t, await(t, p, got.Runs[0].ID, runs.Completed))) != 0 {
+		if err != nil || len(got.Runs) != 1 {
 			t.Fatalf("%q = %+v, %v", text, got, err)
+		}
+		if run := await(t, p, got.Runs[0].ID, runs.Completed); !slices.Equal(pinnedNames(t, run), []string{"review"}) || !slices.Equal(carriedNames(t, run), []string{"review"}) {
+			t.Fatalf("%q was given %v", text, pinnedNames(t, run))
 		}
 	}
 	got, err := p.StartThread(t.Context(), machine, fromSlack("D0ANA", "1700000000.000100", "1700000000.000300", "and $ghost"))

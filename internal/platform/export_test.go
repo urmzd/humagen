@@ -369,6 +369,23 @@ func (p *Platform) LoadableSkillNames(req runtime.Request) []string {
 	return out
 }
 
+// KeptSkillNames is the skills a session keeps for one agent, the newest
+// last, and ForgetConversation removes what the platform keeps of one.
+func (p *Platform) KeptSkillNames(tenant, session, agent string) []string {
+	var out []string
+	for _, s := range p.keptSkills(tenant, session, agent) {
+		out = append(out, s.Name)
+	}
+	return out
+}
+
+func (p *Platform) ForgetConversation(tenant, thread string) error {
+	return p.forgetConversation(tenant, thread)
+}
+
+// MetaLoadedSkill marked a run skill-runner made of a skill.
+const MetaLoadedSkill = metaLoadedSkill
+
 func NativeProvider(provider string) string { return nativeRef([]string{"web_search"}, provider) }
 
 // UsedOutsideTools reports whether a turn reached outside the workspace with

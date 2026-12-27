@@ -1433,6 +1433,7 @@ func (p *Platform) carryOut(ctx context.Context, poster auth.Principal, tenant s
 			startCtx = withDeciding(startCtx, th.Answering())
 		}
 		started, err := p.answerMessage(startCtx, tenant, th, m, via, agent, d.Among, routedBy, actor, answerTagID(th.ID, revisionID(m), agent), keeps, sees)
+		refuseCommands(mentions, err)
 		for _, run := range started {
 			out.Runs = append(out.Runs, run)
 			answered = append(answered, threads.Participant{Kind: threads.Agent, Name: run.Agent, AddedBy: m.By})

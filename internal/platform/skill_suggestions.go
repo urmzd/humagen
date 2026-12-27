@@ -26,12 +26,11 @@ import (
 // only where they alone read the conversation, and never in place of a
 // chain skill of the same name.
 //
-// An agent that may load skills (skills.loadable, and use_skill on its turn) answering
-// such a person's message that names no skill is told the same shortlist,
-// drawn from what its pinned revision may load where it runs
-// (loadablePinned), as hints ahead of the message, at the executor seam
-// (withSkillHints). It loads one only by calling use_skill, which checks
-// the load as it checks any other.
+// An agent whose turn has load_skill answering such a person's message that
+// names no skill is told the same shortlist, drawn from what its pinned
+// revision may load where it runs (loadablePinned), as hints ahead of the
+// message, at the executor seam (withSkillHints). It loads one only by
+// calling load_skill, which checks the load as it checks any other.
 
 // MaxSkillSuggestions bounds the skills suggested for one message.
 const MaxSkillSuggestions = join.Shortlist
@@ -131,16 +130,16 @@ func (p *Platform) skillMatches(tenant, project, person, text string, cs []pinne
 
 // withSkillHints puts ahead of a run's text the skills that may fit the
 // message it answers, for a run a person who turned suggestions on asked,
-// whose message names no skill, and whose pinned revision may load skills
-// (skills.loadable) with the use_skill its turn is still offered once its
-// limits are applied: the shortlist among what it may load where it runs
-// (loadablePinned). Nothing is pinned or loaded by it.
+// whose message names no skill, and whose turn is still offered load_skill
+// once its limits are applied: the shortlist among what it may load where it
+// runs (loadablePinned), less what the session already goes on with. Nothing
+// is pinned or loaded by it.
 func (p *Platform) withSkillHints(req runtime.Request) runtime.Request {
-	if req.Meta[runs.MetaMessage] == "" || req.Meta[runs.MetaSkills] != "" {
+	if req.Meta[runs.MetaMessage] == "" || !slices.Contains(req.Definition.Spec.Tools, ToolLoadSkill) {
 		return req
 	}
-	spec, err := p.pinnedSpec(req)
-	if err != nil || spec.Skills == nil || !slices.Contains(req.Definition.Spec.Tools, ToolUseSkill) {
+	pinned, err := pinnedSkillsOf(req.Meta)
+	if err != nil || slices.ContainsFunc(pinned, func(s pinnedSkill) bool { return !s.Carried }) {
 		return req
 	}
 	run, err := p.runRecordOf(req.Tenant, req.RunID)
@@ -154,7 +153,10 @@ func (p *Platform) withSkillHints(req runtime.Request) runtime.Request {
 	project, _ := p.operationPlace(req)
 	// Drawn from what the turn may load once its models are named as they
 	// will run (withNativeTools): a native turn loads no person's own skill.
-	found := p.skillMatches(req.Tenant, project, person, req.Meta[runs.MetaAsk], p.loadablePinned(p.withNativeTools(req)))
+	loadable := slices.DeleteFunc(p.loadablePinned(p.withNativeTools(req)), func(s pinnedSkill) bool {
+		return slices.ContainsFunc(pinned, func(have pinnedSkill) bool { return have.Name == s.Name })
+	})
+	found := p.skillMatches(req.Tenant, project, person, req.Meta[runs.MetaAsk], loadable)
 	if len(found) == 0 {
 		return req
 	}
@@ -165,7 +167,7 @@ func (p *Platform) withSkillHints(req runtime.Request) runtime.Request {
 // skillHints is the skills block an agent is given with a message.
 func skillHints(found []skillMatch) string {
 	var b strings.Builder
-	b.WriteString("<skills>\nSkills that may fit this message, best first. Load one with " + ToolUseSkill + " only when it helps; none is loaded unless you call it:\n")
+	b.WriteString("<skills>\nSkills that may fit this message, best first. Load one with " + ToolLoadSkill + " only when it helps; none is loaded unless you call it:\n")
 	for _, s := range found {
 		line := "- " + s.Name
 		if d := strings.Join(strings.Fields(s.Description), " "); d != "" {

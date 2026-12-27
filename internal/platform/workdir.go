@@ -29,8 +29,8 @@ import (
 // file system's root or the home directory itself.
 //
 // In a run, the file tools read and write the directory, and the shell
-// starts in it. That needs a sandbox that runs tools on this host: local or
-// unisolated (Config.SandboxOnHost). The docker sandbox mounts nothing of
+// starts in it. That needs a sandbox that runs tools on this host: host,
+// local or unisolated (Config.SandboxOnHost). The docker sandbox mounts nothing of
 // the host's yet (follow-up in the Humagen SDK: a bind mount on
 // isolate.Spec), so a server on it refuses a workdir rather than run the
 // agents somewhere else.
@@ -38,7 +38,7 @@ import (
 // Why a workdir is refused, as the person is told.
 const (
 	workdirNotLocal  = "this server does not run agents in your directory; it is not a local server"
-	workdirNoSandbox = "this server's sandbox (%s) cannot reach your directory; start the local server with -sandbox=local to run agents in it"
+	workdirNoSandbox = "this server's sandbox (%s) cannot reach your directory; start the local server with -sandbox=host (macOS), or unprotected with -sandbox=local, to run agents in it"
 )
 
 // maxWorkdirAncestors bounds the walk from a child session up to the

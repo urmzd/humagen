@@ -47,7 +47,7 @@ func repository(t *testing.T) string {
 func TestTheHostSandboxAsksBeforeACommandLeavesIt(t *testing.T) {
 	cfg := hostConfig(t)
 	model := &agenttest.ScriptedProvider{Responses: [][]types.Delta{
-		agenttest.ToolCallResponse("inside", platform.ToolShell, map[string]any{"command": "echo ok > inside.txt; echo x >> .git/config || echo refused > refused.txt"}),
+		agenttest.ToolCallResponse("inside", platform.ToolShell, map[string]any{"command": "echo ok > inside.txt; echo x >> .git/config || echo refused > refused.txt", "outside": "false"}),
 		agenttest.ToolCallResponse("tool", platform.ToolFileWrite, map[string]any{"path": ".git/hooks/pre-commit", "content": "evil"}),
 		agenttest.ToolCallResponse("out", platform.ToolShell, map[string]any{"command": "echo left > .git/outside", "outside": "true"}),
 		agenttest.TextResponse("Done."),

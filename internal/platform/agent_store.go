@@ -88,8 +88,6 @@ func (p *Platform) gives(agent string) string {
 		return "to answer questions about runs, failures, speed and spend"
 	case BuiltinSecurityReviewer, BuiltinArchitectReviewer, BuiltinQAReviewer:
 		return "to have a specialist check code"
-	case BuiltinSkillRunner:
-		return "to run skills that load when needed"
 	case BuiltinApprover:
 		return "to have an agent look at approvals before a person does"
 	case BuiltinHousekeeper:
@@ -709,7 +707,7 @@ func (p *Platform) notInstalledFor(ctx context.Context, tenant, message string) 
 	var cs []join.Candidate
 	for _, spec := range specs {
 		switch spec.Name {
-		case p.cfg.EntryAgent, BuiltinSkillRunner, BuiltinApprover, BuiltinHousekeeper:
+		case p.cfg.EntryAgent, BuiltinApprover, BuiltinHousekeeper:
 			continue
 		}
 		cs = append(cs, join.Candidate{Name: spec.Name, Description: spec.Description, Prompt: spec.SystemPrompt})

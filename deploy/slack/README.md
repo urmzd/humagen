@@ -27,7 +27,7 @@ slack app link --app "$SLACK_APP_ID" --team "$SLACK_TEAM_ID" --environment local
 store in `.envrc.local`. They are never committed.
 
 `SLACK_REDIRECT_URL` is required: the deployment's `https://HOST/connections/callback`
-(production: `https://platform.withhumagen.com/connections/callback`). `make slack-diff`,
+(for example `https://humagen.example.com/connections/callback`). `make slack-diff`,
 `make slack-push` and the `get-manifest` hook build the manifest with
 `-require-redirect-url -redirect-url "$SLACK_REDIRECT_URL"`. When it is unset, or is not an https URL
 with a path and no user, query or fragment, they stop before anything reaches Slack. A push without

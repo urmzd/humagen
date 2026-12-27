@@ -472,11 +472,16 @@ func startsSlash(text string, i int) bool {
 }
 
 // readSlash reads the skill a / names, and how much of the text it read:
-// a whole skill's name ending the word, at the end of the text, before a
-// space, or before punctuation a sentence puts after a word and then a space
-// or the end. "" otherwise, so /tmp/x, /Users and /a_b are text.
+// a whole skill's name, or a repository's (repo:<name>), ending the word, at
+// the end of the text, before a space, or before punctuation a sentence puts
+// after a word and then a space or the end. "" otherwise, so /tmp/x, /Users
+// and /a_b are text.
 func readSlash(s string) (string, int) {
+	repository := strings.HasPrefix(s, wire.RepositorySkillPrefix)
 	n := 0
+	if repository {
+		n = len(wire.RepositorySkillPrefix)
+	}
 	for n < len(s) && n < maxToken {
 		c := s[n]
 		if !isAlnum(c) && c != '_' && c != '-' {
@@ -485,7 +490,7 @@ func readSlash(s string) (string, int) {
 		n++
 	}
 	name := s[:n]
-	if !projects.ValidSkill(name) {
+	if repository && !wire.ValidRepositorySkill(name) || !repository && !projects.ValidSkill(name) {
 		return "", 0
 	}
 	rest := s[n:]

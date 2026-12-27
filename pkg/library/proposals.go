@@ -369,7 +369,7 @@ func (s *Store) ApproveDraft(tenant, by string, src Revision, proposal string, a
 	}
 	from := Provenance{Scope: src.Scope, Name: src.Name, Version: src.Version, Proposal: proposal}
 	d := src.Definition
-	d.Tools = src.ToolLimit()
+	d.Tools = src.ToolsUsed()
 	var out Proposal
 	_, err := s.draft(tenant, by, Scope{Kind: "workspace"}, d, expected, &from, at, "", "", nil, func(o *ops, r Revision) error {
 		var err error

@@ -26,25 +26,20 @@ import (
 
 // ActionDecision tightens existing grants. An unspecified rule grants nothing.
 func (p *Platform) ActionDecision(tenant, project, agent, person string, c operations.Category) operations.Level {
-	return p.actionDecision(tenant, project, []string{agent}, person, c)
+	return p.actionDecision(tenant, project, agent, person, c)
 }
 
-// actionDecision is ActionDecision held to the rules of every agent named:
-// a run a skill was loaded for is held to its own agent's and its caller's
-// (actingAgents), so the stricter of the two decides.
-func (p *Platform) actionDecision(tenant, project string, agents []string, person string, c operations.Category) operations.Level {
+func (p *Platform) actionDecision(tenant, project, agent, person string, c operations.Category) operations.Level {
 	scopes := []operations.Scope{{Kind: "workspace"}}
 	for _, pr := range p.Projects.Tree(tenant).Chain(project) {
 		scopes = append(scopes, operations.Scope{Kind: "project", Name: pr.Name})
 	}
-	for _, agent := range agents {
-		name, err := p.currentAgent(tenant, agent)
-		if err != nil {
-			p.log.Error("platform: whose action policy applies could not be read; the action is denied", "agent", agent, "error", err)
-			return operations.Never
-		}
-		scopes = append(scopes, operations.Scope{Kind: "agent", Name: name})
+	name, err := p.currentAgent(tenant, agent)
+	if err != nil {
+		p.log.Error("platform: whose action policy applies could not be read; the action is denied", "agent", agent, "error", err)
+		return operations.Never
 	}
+	scopes = append(scopes, operations.Scope{Kind: "agent", Name: name})
 	if person != "" {
 		scopes = append(scopes, operations.Scope{Kind: "personal", Name: person})
 	}
@@ -144,7 +139,7 @@ func (p *Platform) operationPlace(req runtime.Request) (project, person string) 
 }
 func (p *Platform) operationDecision(req runtime.Request, c operations.Category) operations.Level {
 	project, person := p.operationPlace(req)
-	level := p.actionDecision(req.Tenant, project, p.actingAgents(req.Tenant, req.RunID, req.Agent()), person, c)
+	level := p.actionDecision(req.Tenant, project, req.Agent(), person, c)
 	force := p.operationForced(req)
 	if force && level != operations.Never {
 		return operations.Ask
@@ -184,16 +179,6 @@ func (p *Platform) resolveOperations(req runtime.Request) (runtime.Request, erro
 		req.Definition.Spec.Access.Spawn = slices.DeleteFunc(slices.Clone(req.Definition.Spec.Access.Spawn), func(agent string) bool {
 			return !legacy.AgentToolNamed(allowed, agent)
 		})
-	}
-	// A run a skill was loaded for waits for a person wherever its caller
-	// would, and its caller's approvers answer it.
-	caller, loaded, err := p.callerRevision(context.Background(), req.Tenant, req.RunID)
-	if err != nil {
-		return req, err
-	}
-	if loaded {
-		spec := &req.Definition.Spec
-		spec.Approvals, spec.Approvers, spec.Answerers, spec.SelfApproval = heldAsCaller(spec.Approvals, caller.Spec, spec.Tools)
 	}
 	control, err := p.AgentControl(req.Tenant, req.Agent())
 	if err != nil {
@@ -260,8 +245,8 @@ func (p *Platform) operationsCatalog(base runtime.Catalog, groups runtime.ToolGr
 }
 func (c *operationsCatalog) Lookup(name string) (sdktypes.Tool, error) {
 	if name == ToolSkillFileRead {
-		// Not a grant, and not held by a skill's tool list or the action
-		// policy: it reads only the run's pinned skill packages.
+		// Not a grant, and not held by the action policy: it reads only
+		// the packages of the skills the run has or may load.
 		return c.p.skillFileTool(c.req), nil
 	}
 	t, err := c.inner.Lookup(name)
@@ -428,13 +413,8 @@ const policyApprovalWait = 24 * time.Hour
 func (p *Platform) agentApprovers(req runtime.Request) []string {
 	approvers := slices.Clone(req.Definition.Spec.Approvers)
 	if len(approvers) == 0 {
-		// Without the control, the fallback approvers still answer. A run
-		// a skill was loaded for is its caller's to manage.
-		agent := req.Agent()
-		if caller, ok := p.loadedCaller(req.Tenant, req.RunID); ok {
-			agent = caller
-		}
-		control, _ := p.AgentControl(req.Tenant, agent)
+		// Without the control, the fallback approvers still answer.
+		control, _ := p.AgentControl(req.Tenant, req.Agent())
 		approvers = slices.Clone(fallbackApprovers)
 		if control.Manager != "" {
 			approvers = append(approvers, control.Manager)
@@ -746,7 +726,7 @@ func (p *Platform) operationTools(req runtime.Request) ([]string, bool, error) {
 			return nil, true, operations.ErrDenied
 		}
 	}
-	return tools, true, nil
+	return legacy.WithoutUseSkill(tools), true, nil
 }
 
 // decision is what the action policy says of a call: for the tool's

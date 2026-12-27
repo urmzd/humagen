@@ -1,8 +1,10 @@
 # A host sandbox for local servers
 
-Status: proposed. Steps 1 to 3 are in review (urmzd/humagen-sdk#311 and the change that adds the `host` sandbox kind). Nothing else is built.
+Status: proposed. Steps 1 to 3 are in review (urmzd/humagen-sdk#311 and the change that adds the `host` sandbox kind), and so is step 4 (urmzd/humagen-sdk#313). Steps 5 and 6 are not built.
 
-Checked in code on `origin/main` (`de84ca3c6`, humagen-sdk v0.90.1) on 2026-12-26. Seatbelt tests ran on macOS 26.3.1. Nothing was tested on Linux.
+Not built from steps 1 to 3: the tool caches kept by Humagen, the locale and cache variables, and `serve` refusing `host`. Today `serve` accepts it. A command gets `PATH`, `HOME`, `TMPDIR` and `HUMAGEN_WORKDIR`.
+
+Checked in code on `origin/main` (`de84ca3c6`, humagen-sdk v0.90.1) on 2026-12-26. Seatbelt tests ran on macOS 26.3.1. The findings below are from macOS; the SDK tests step 4 on Linux.
 
 ## Summary
 
@@ -48,11 +50,11 @@ Everything not listed is refused.
 | Write | The session's directory, the instance directory, a private `TMPDIR`, tool caches kept by Humagen |
 | Read | System and toolchain paths, the session's directory, paths the spec adds |
 | Never read | `~/.config/humagen`, `~/.ssh`, `~/.gnupg`, cloud credentials, keychains |
-| Never write | `.git`, a file named `HEAD`, and the files editors and coding agents run from a project, in the shell and in the file tools |
+| Never write | `.git`, a file named `HEAD`, a repository kept under another name, the hooks `core.hooksPath` names, and the files editors and coding agents run from a project, in the shell and in the file tools |
 | Network | None at first. Later, only the egress gate's proxy port |
 | Environment | `PATH`, `HOME`, `TMPDIR`, locale and cache variables. No variable of the server |
 
-So `git add`, `git commit`, `git checkout`, `git init` and `git clone` need an approval. Reading works: `git status`, `git diff` and `git log`. In a git worktree, the driver also allows reading the main repository.
+So `git add`, `git commit`, `git checkout`, `git init` and `git clone` need an approval. Reading works: `git status`, `git diff` and `git log`. In a git worktree, or in part of a repository, the driver also allows reading the repository.
 
 An earlier design opened parts of `.git`, so that commits worked. Two reviews broke it. A sandbox rule judges the names an operation gives, not the files below a moved directory. A command built a hook or a config in an allowed place and moved it into an unprotected one.
 

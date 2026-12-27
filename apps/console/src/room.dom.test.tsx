@@ -26,7 +26,14 @@ import {
 import { clearDrafts } from "./drafts.ts";
 import { PlusMenu, SelectionChips } from "./Plus.tsx";
 import { globex, tree } from "./projects.fixtures.ts";
-import { ChannelPage, ChannelsTab, postedLine, ThreadRoom } from "./Room.tsx";
+import {
+  ChannelPage,
+  ChannelsTab,
+  MessageView,
+  postedLine,
+  refusedSkill,
+  ThreadRoom,
+} from "./Room.tsx";
 import { useRunStop } from "./RunStop.tsx";
 import type { ConversationView } from "./route.ts";
 import { ShareDialog } from "./Share.tsx";
@@ -3534,6 +3541,31 @@ test("what a post did names a refused tag as written, with its kind, and says wh
     postedLine(posted({ rule: "untagged", reason: "Nothing runs until you tag an agent." })),
     "",
   );
+});
+
+test("a message that named a skill it could not have says why under it, for its author and for others", () => {
+  const m = {
+    id: "m-10",
+    thread: "t",
+    by: "ana",
+    name: "Ana",
+    text: "/repo:nope staging",
+    mentions: [
+      {
+        kind: "skill",
+        name: "repo:nope",
+        refused: "no repository here offers the skill repo:nope",
+      },
+    ],
+    via: "console",
+    at,
+  } as never;
+  for (const mine of [true, false]) {
+    render(<MessageView m={m} focused={false} mine={mine} continued />);
+    assert.ok(screen.getByText("No repository here offers the skill repo:nope."));
+    cleanup();
+  }
+  assert.equal(refusedSkill({ mentions: [{ kind: "skill", name: "review" }] } as never), "");
 });
 
 test("Share preserves the selected channel and invalidates consent after a stale placement", async () => {

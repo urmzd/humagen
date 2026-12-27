@@ -50,7 +50,7 @@ func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFla
 		tlsDir:          fs.String("sandbox-tls-dir", "", "with -sandbox-host, the directory with ca.pem, cert.pem and key.pem; a tcp:// host requires it"),
 		imageRegistries: fs.String("sandbox-image-registries", "", `with -sandbox=docker, the registries a workspace may add images of its own from, comma-separated ("ghcr.io,registry.acme.dev"). A workspace's administrators may add more in the console`),
 		loopback:        fs.Bool("sandbox-loopback", false, "with -sandbox=host, let commands reach this machine's loopback, so a test can reach its own server. Every other service on the loopback is then reachable too; with -auth=dev the server asks callers for a token"),
-		workRoot:        fs.String("sandbox-work-root", "", "with -sandbox=docker, the host directory runs' work directories are made in; the Docker daemon must be able to mount it. With -sandbox=local, where instances are made. Empty means the system temporary directory"),
+		workRoot:        fs.String("sandbox-work-root", "", "with -sandbox=docker, the host directory runs' work directories are made in; the Docker daemon must be able to mount it. With -sandbox=host or local, where instances are made. Empty means humagen/sandbox in the user cache directory"),
 	}
 }
 
@@ -126,7 +126,11 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 		if l.cfg.System.Spec.Sandbox.Kind == "host" {
 			b, _ = spec.Block[spec.HostSandbox](l.cfg.System.Spec.Sandbox)
 		}
-		d := host.Driver{Dir: sandboxWorkRoot(cmp.Or(strings.TrimSpace(*f.workRoot), b.Dir)), Read: b.Read, Loopback: *f.loopback, AllowUnenforcedLimits: true}
+		read, err := hostReadPaths(b.Read)
+		if err != nil {
+			return isolation.Sandbox{}, none, err
+		}
+		d := host.Driver{Dir: sandboxWorkRoot(fromHome(cmp.Or(strings.TrimSpace(*f.workRoot), b.Dir))), Read: read, Loopback: *f.loopback, AllowUnenforcedLimits: true}
 		if token := client.DevTokenPath("0"); token != "" {
 			// Where the dev server keeps its token (XDG_CONFIG_HOME).
 			d.Deny = append(d.Deny, filepath.Dir(token))
@@ -343,6 +347,35 @@ func kubernetesConfig(b spec.KubernetesSandbox, hostname func() (string, error))
 		StartTimeout:               start,
 		MaxLifetime:                lifetime,
 	}, nil
+}
+
+// hostReadPaths are the paths of sandbox.host.read. The driver would refuse a
+// bad one at every command, so the server says it once, when it starts.
+func hostReadPaths(paths []string) ([]string, error) {
+	out := make([]string, len(paths))
+	for i, path := range paths {
+		out[i] = fromHome(strings.TrimSpace(path))
+		if !filepath.IsAbs(out[i]) {
+			return nil, fmt.Errorf("sandbox: sandbox.host.read: %q is not an absolute path, nor one that starts with ~/", path)
+		}
+		if _, err := os.Stat(out[i]); err != nil {
+			return nil, fmt.Errorf("sandbox: sandbox.host.read: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// fromHome is path with a leading "~" as the home directory, which a shell
+// would expand and a file does not.
+func fromHome(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	return filepath.Join(home, strings.TrimPrefix(path, "~"))
 }
 
 // sandboxWorkRoot is where runs' work directories are made: dir, or one

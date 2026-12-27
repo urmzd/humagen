@@ -449,7 +449,7 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			if _, requested := args["computer"]; requested {
 				return p.runComputerCommand(ctx, req, args, action)
 			}
-			if _, requested := args["outside"]; requested {
+			if asksOutside(args) {
 				return p.runOutsideCommand(ctx, req, args, action)
 			}
 			// A session with a workdir runs its commands there: the sandbox

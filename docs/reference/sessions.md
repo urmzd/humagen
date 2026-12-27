@@ -84,7 +84,7 @@ A client can omit `workdir` if that header is absent.
 | Request | Error |
 |---------|-------|
 | A server that is not local | `this server does not run agents in your directory; it is not a local server` |
-| A server on the `docker` sandbox | `this server's sandbox (docker/runsc) cannot reach your directory; start the local server with -sandbox=local to run agents in it` |
+| A server on the `docker` sandbox | `this server's sandbox (docker/runsc) cannot reach your directory; start the local server with -sandbox=host (macOS), or unprotected with -sandbox=local, to run agents in it` |
 | A relative path | `workdir "code/app" is not an absolute path` |
 | A path that does not exist | `workdir "/home/ana/nope" does not exist` |
 | A file | `workdir "/home/ana/notes.md" is not a directory` |

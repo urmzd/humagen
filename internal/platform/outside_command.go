@@ -40,6 +40,21 @@ var outsideEnv = []string{"PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "L
 
 type outsideCommand struct{ person, dir, command, prompt string }
 
+// asksOutside reports whether a call asks to leave the sandbox. A model that
+// fills in every parameter says no with "false" or nothing; anything else asks.
+func asksOutside(args map[string]any) bool {
+	said, ok := args["outside"]
+	if !ok || said == nil {
+		return false
+	}
+	switch s := strings.ToLower(strings.TrimSpace(fmt.Sprint(said))); s {
+	case "", "false":
+		return false
+	default:
+		return true
+	}
+}
+
 // outsideCommand is what a call asks to run outside the sandbox, when this
 // run may ask: a confined server, a session with a directory, and a person
 // at the console who asked for the run.
@@ -66,7 +81,7 @@ func (p *Platform) outsideCommand(req runtime.Request, args map[string]any) (out
 
 // shellApproval holds the shell calls that always wait for a person.
 func (p *Platform) shellApproval(call ApprovalCall) (ToolApproval, bool) {
-	if _, ok := call.Call.Arguments["outside"]; !ok {
+	if !asksOutside(call.Call.Arguments) {
 		return p.computerApproval(call)
 	}
 	target, ok := p.outsideCommand(call.Request, call.Call.Arguments)

@@ -17,13 +17,13 @@ import (
 )
 
 // The agents that read a lot ship with a higher step limit: each reviewer
-// and the skill runner 32, the analyst 20. The others take the platform's
+// 32, the analyst 20. The others take the platform's
 // default.
 func TestBuiltinsShipWithTheirStepLimits(t *testing.T) {
 	p := &Platform{cfg: Config{TestBuiltinProvider: "offline", TestBuiltinModel: "offline"}}
 	want := map[string]int{
 		BuiltinCodeReviewer: ReviewerMaxSteps, BuiltinSecurityReviewer: ReviewerMaxSteps, BuiltinArchitectReviewer: ReviewerMaxSteps,
-		BuiltinQAReviewer: ReviewerMaxSteps, BuiltinSkillRunner: ReviewerMaxSteps, BuiltinAnalyst: AnalystMaxSteps,
+		BuiltinQAReviewer: ReviewerMaxSteps, BuiltinAnalyst: AnalystMaxSteps,
 		BuiltinCoder: ReviewerMaxSteps,
 	}
 	seen := 0

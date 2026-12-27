@@ -58,6 +58,21 @@ func (c *Client) Agents(ctx context.Context) ([]Agent, error) {
 	return out.Agents, nil
 }
 
+// Skills lists the skills a message posted in project may name with /name:
+// the project's own, then those of the projects above it, nearest first,
+// each name once. "" and "~" are the workspace.
+func (c *Client) Skills(ctx context.Context, project string) ([]Skill, error) {
+	var query url.Values
+	if project != "" {
+		query = url.Values{"project": {project}}
+	}
+	var out struct {
+		Skills []Skill `json:"skills"`
+	}
+	err := c.call(ctx, "list skills", http.MethodGet, "/api/v1/skills", query, nil, &out)
+	return out.Skills, err
+}
+
 func set(names []string) map[string]bool {
 	out := make(map[string]bool, len(names))
 	for _, n := range names {

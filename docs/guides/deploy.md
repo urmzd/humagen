@@ -170,6 +170,10 @@ names that record under `unreadable`.
 
 ### Upgrading: what an imported skill limits
 
+A skill no longer limits a run's tools at all, imported or not
+([upgrade notes](upgrading.md#agents-load-skills-themselves)). What follows
+holds between v0.138.1 and that release.
+
 From this release a skill drafted by `humagenctl import skills` limits the tools
 of a run that uses it only as its `SKILL.md` declares in `allowed-tools`
 ([managed library](../architecture/managed-library.md#skills-are-immutable-packages)).
@@ -469,7 +473,7 @@ HUMAGEN_E2E_A_URL=http://127.0.0.1:18081 \
 HUMAGEN_E2E_B_URL=http://127.0.0.1:18082 \
 HUMAGEN_E2E_AGENT=lead \
 HUMAGEN_E2E_LOGIN=you@example.com \
-HUMAGEN_E2E_HOST=platform.withhumagen.com \
+HUMAGEN_E2E_HOST=humagen.example.com \
 scripts/two-replica.sh
 ```
 

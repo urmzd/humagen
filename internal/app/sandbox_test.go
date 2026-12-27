@@ -254,3 +254,37 @@ func TestAKubernetesSandboxTakesNoWorkspaceImages(t *testing.T) {
 		t.Fatalf("images = %+v", c)
 	}
 }
+
+// The driver refuses a path it cannot open at every command. The server says
+// so once, when it starts, and takes "~/" as a person writes it in a file.
+func TestTheHostSandboxsReadPaths(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if err := os.Mkdir(filepath.Join(home, "go"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := hostReadPaths([]string{"~/go", " " + home + " ", "~"})
+	if want := []string{filepath.Join(home, "go"), home, home}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("read = %v, %v, want %v", got, err, want)
+	}
+	open := func(read string) error {
+		path := filepath.Join(home, "humagen.yaml")
+		if err := os.WriteFile(path, []byte("api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  sandbox:\n    kind: host\n    host: {read: [\""+read+"\"]}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		l, err := loadFiles(t.Context(), Options{}, []string{path}, credref.Resolver{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = openSandboxWith(t, l, "runsc", "-sandbox=host")
+		return err
+	}
+	if err := open("~/go"); err != nil {
+		t.Errorf("~/go: %v", err)
+	}
+	for _, read := range []string{"~/missing", "go", "~other/go"} {
+		if err := open(read); err == nil || !strings.Contains(err.Error(), "sandbox.host.read") {
+			t.Errorf("%s: %v, want the setting named", read, err)
+		}
+	}
+}

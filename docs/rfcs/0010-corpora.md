@@ -400,7 +400,7 @@ inferred expertise, each with Correct and Remove.
    metadata filters on search, and the semantic layer: topics, mentions,
    contradictions, `graph_search` across corpora.
 
-Each step ships on its own and is verified on platform.withhumagen.com.
+Each step ships on its own and is verified on a running deployment.
 
 ## Risks
 
