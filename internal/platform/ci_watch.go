@@ -59,8 +59,9 @@ type PullWatch struct {
 	// Stopped is a watch a person ended. It is kept until the pull request
 	// closes, so a redelivered command is known.
 	Stopped bool `json:"stopped,omitempty"`
-	// Comment is the last command's comment.
-	Comment int64 `json:"comment,omitempty"`
+	// Comments are the last commands' comments (maxWatchComments), so one
+	// GitHub delivers again changes nothing.
+	Comments []int64 `json:"comments,omitempty"`
 	// Fixes counts the pushes since a person last pushed or asked, and Push
 	// is the last one counted (ciFixKey), so one tried again counts once.
 	Fixes int    `json:"fixes,omitempty"`
@@ -73,6 +74,15 @@ type PullWatch struct {
 	Head    string `json:"head,omitempty"`
 	Rerun   int64  `json:"rerun,omitempty"`
 	Attempt int    `json:"attempt,omitempty"`
+}
+
+// maxWatchComments bounds the commands a watch remembers.
+const maxWatchComments = 20
+
+// heard keeps a command's comment.
+func (w *PullWatch) heard(comment int64) {
+	w.Comments = append(slices.Clone(w.Comments), comment)
+	w.Comments = w.Comments[max(0, len(w.Comments)-maxWatchComments):]
 }
 
 // PullWatchOf reports the watch a pull request is under, if any.
@@ -208,7 +218,7 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 		return true, err
 	}
 	kept := err == nil
-	if kept && held.Value.Comment == cmd.Comment {
+	if kept && slices.Contains(held.Value.Comments, cmd.Comment) {
 		return true, nil // GitHub delivered the command again.
 	}
 	if cmd.Command == clients.StopCommand {
@@ -216,7 +226,8 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 			return false, nil
 		}
 		if err := s.p.updateWatch(c.Tenant, c.ID, cmd.Repository, cmd.Number, func(w *PullWatch) error {
-			w.Stopped, w.Comment = true, cmd.Comment
+			w.Stopped = true
+			w.heard(cmd.Comment)
 			return nil
 		}); err != nil && !errors.Is(err, state.ErrNotFound) {
 			return true, err
@@ -237,9 +248,10 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 	lapsed := kept && !held.Value.Stopped && held.Value.ByID != byID && s.watcherRefused(asks, st, c, cmd, held.Value.By, held.Value.ByID) != ""
 	if _, err := s.p.pullWatches.Update(c.Tenant, key, func(w PullWatch, ok bool) (PullWatch, error) {
 		if !ok || w.Stopped || lapsed && w.ByID == held.Value.ByID {
-			w = PullWatch{By: by, ByID: byID, At: s.p.now()}
+			w = PullWatch{By: by, ByID: byID, At: s.p.now(), Comments: w.Comments}
 		}
-		w.Fixes, w.Push, w.Told, w.Comment = 0, "", false, cmd.Comment
+		w.Fixes, w.Push, w.Told = 0, "", false
+		w.heard(cmd.Comment)
 		return w, nil
 	}); err != nil {
 		return true, err

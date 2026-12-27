@@ -545,6 +545,27 @@ func TestAWatchCommandLeavesAPausedReviewPaused(t *testing.T) {
 	}
 }
 
+// GitHub may deliver a comment again, long after later ones. A command it
+// repeats does not undo what somebody asked since.
+func TestARepeatedCommandChangesNothing(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	watched := func() bool {
+		_, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7)
+		return ok
+	}
+	s.comment(t, 1, "@humagen watch")
+	s.comment(t, 2, "@humagen stop")
+	s.comment(t, 1, "@humagen watch")
+	if watched() {
+		t.Fatalf("a repeated watch undid the stop; said %q", s.says())
+	}
+	s.comment(t, 3, "@humagen watch")
+	s.comment(t, 2, "@humagen stop")
+	if !watched() || len(s.says()) != 3 {
+		t.Fatalf("a repeated stop ended the watch: %v; said %q", !watched(), s.says())
+	}
+}
+
 // Whoever asked first keeps the watch while they still may have it. Someone
 // who may takes it over from a person who no longer can write, for whom no
 // fix would be pushed.
