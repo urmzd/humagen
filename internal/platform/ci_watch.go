@@ -248,7 +248,8 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 	lapsed := kept && !held.Value.Stopped && held.Value.ByID != byID && s.watcherRefused(asks, st, c, cmd, held.Value.By, held.Value.ByID) != ""
 	if _, err := s.p.pullWatches.Update(c.Tenant, key, func(w PullWatch, ok bool) (PullWatch, error) {
 		if !ok || w.Stopped || lapsed && w.ByID == held.Value.ByID {
-			w = PullWatch{By: by, ByID: byID, At: s.p.now(), Comments: w.Comments}
+			// What was done on the head commit stays: its rerun is spent.
+			w.By, w.ByID, w.At, w.Stopped = by, byID, s.p.now(), false
 		}
 		w.Fixes, w.Push, w.Told = 0, "", false
 		w.heard(cmd.Comment)

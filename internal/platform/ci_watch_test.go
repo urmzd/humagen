@@ -545,6 +545,28 @@ func TestAWatchCommandLeavesAPausedReviewPaused(t *testing.T) {
 	}
 }
 
+// A watch asked for again after a stop goes on where the commit is: the one
+// rerun was made, and its failure is reported.
+func TestAWatchAskedForAgainRemembersTheRerun(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.seed(t, 21, "CI", pullHeadSHA, 1, "failure")
+	s.seed(t, 22, "Lint", pullHeadSHA, 1, "failure")
+	s.comment(t, 1, "@humagen watch")
+	_, req := s.ciTurn(t, pullHeadSHA)
+	if err := s.rerun(t, req, 21); err != nil {
+		t.Fatal(err)
+	}
+	s.comment(t, 2, "@humagen stop")
+	s.comment(t, 3, "@humagen watch")
+	if err := s.rerun(t, req, 22); !errors.Is(err, operations.ErrDenied) {
+		t.Errorf("a second rerun on the commit = %v", err)
+	}
+	s.fails(t, "again", pullHeadSHA, 21, 2)
+	if !s.started(pullHeadSHA + "/rerun") {
+		t.Error("the rerun failed too, and nothing reported it")
+	}
+}
+
 // GitHub may deliver a comment again, long after later ones. A command it
 // repeats does not undo what somebody asked since.
 func TestARepeatedCommandChangesNothing(t *testing.T) {
