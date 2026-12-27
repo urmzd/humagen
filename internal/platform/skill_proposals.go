@@ -381,7 +381,7 @@ func (p *Platform) proposalView(who auth.Principal, pr library.Proposal, withSki
 		if r, err := p.SkillLibrary.Get(who.Tenant, pr.Source.Scope, pr.Source.Name, pr.Source.Version); err == nil {
 			d := r.Definition
 			d.Files = nil
-			d.Tools = r.ToolLimit()
+			d.Tools = r.ToolsUsed()
 			out.Skill = &d
 		}
 	}

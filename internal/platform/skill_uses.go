@@ -1,7 +1,6 @@
 package platform
 
 import (
-	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -18,11 +17,13 @@ import (
 )
 
 // Skill uses (RFC 0020). A run admitted with a library skill pinned, which
-// is how a person's /name, an agent's default skills and a skill loaded with
-// use_skill all reach a run (pinSkills, pinLoadedSkill), adds to that
-// skill's use record (library.Store.Used) once it is admitted. A run a tree
-// already counted counts once: a use is kept by the tree's root run, so a
-// turn that names a skill and then loads it is one use. A failed write is
+// is how a person's /name and an agent's default skills reach a run
+// (pinSkills), adds to that skill's use record (library.Store.Used) once it
+// is admitted, and one that loads a skill (loadSkill) adds to it then. A
+// skill the session carries into a later turn (session_skills.go) was
+// counted when it was named or loaded, and is not counted again. A run a
+// tree already counted counts once: a use is kept by the tree's root run, so
+// two agents of one tree that load a skill are one use. A failed write is
 // logged and never fails the run.
 //
 // Only shared work is counted. A run is private, and not counted, when it
@@ -33,16 +34,30 @@ import (
 // recordSkillUses counts an admitted run in the use record of each
 // workspace and project library skill it was admitted with.
 func (p *Platform) recordSkillUses(tag event.Envelope, edge call.Edge, project, runID string) {
-	raw := wire.Meta(tag)[runs.MetaSkills]
-	if raw == "" {
+	pinned, err := pinnedSkillsOf(wire.Meta(tag))
+	if err != nil {
 		return
 	}
-	var pinned []pinnedSkill
-	if json.Unmarshal([]byte(raw), &pinned) != nil {
+	pinned = slices.DeleteFunc(pinned, func(s pinnedSkill) bool { return s.Carried })
+	p.countSkillUses(tag, edge, project, runID, pinned, false)
+}
+
+// countLoadedSkill counts a skill a run loaded itself. A run that has read
+// with a person's own account since it was admitted is private by now.
+func (p *Platform) countLoadedSkill(run runs.Run, skill pinnedSkill) {
+	edge, err := call.EdgeOf(run.Tag())
+	if err != nil {
 		return
 	}
+	_, private := p.privateTree(run.Tenant, run.ID)
+	p.countSkillUses(run.Tag(), edge, p.RunPlace(run.Tenant, run).Project, run.ID, []pinnedSkill{skill}, private)
+}
+
+// countSkillUses adds a run of tag to the use record of each shared library
+// skill among used. private keeps it out of what the record tells of.
+func (p *Platform) countSkillUses(tag event.Envelope, edge call.Edge, project, runID string, used []pinnedSkill, private bool) {
 	var ids []string
-	for _, s := range pinned {
+	for _, s := range used {
 		// A legacy project skill (no version), a repository's command and a
 		// person's own skill are not library skills anyone shares.
 		if s.Version < 1 || s.Private || s.Repository != nil {
@@ -68,7 +83,7 @@ func (p *Platform) recordSkillUses(tag event.Envelope, edge call.Edge, project, 
 			return
 		}
 	}
-	use := library.Use{Run: root, Project: project, Person: person, At: p.now(), Private: p.privateUse(tag, edge, thread)}
+	use := library.Use{Run: root, Project: project, Person: person, At: p.now(), Private: private || p.privateUse(tag, edge, thread)}
 	for _, id := range slices.Compact(ids) {
 		if err := p.SkillLibrary.Used(tag.Tenant, id, use); err != nil {
 			p.log.Warn("platform: a skill's use could not be counted", "tenant", tag.Tenant, "skill", id, "run", runID, "error", err)

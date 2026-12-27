@@ -648,7 +648,7 @@ func mayApproveChanges(who auth.Principal) bool {
 }
 
 // shownAgent is what people call an agent: its look's display name, else
-// its handle in title case, so skill-runner is Skill Runner.
+// its handle in title case, so qa-reviewer is Qa Reviewer.
 func (p *Platform) shownAgent(tenant, agent string) string {
 	if looks, err := p.AgentLooks.Get(tenant, []string{agent}); err == nil {
 		if name := strings.TrimSpace(looks[agent].DisplayName); name != "" {

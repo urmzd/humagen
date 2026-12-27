@@ -47,6 +47,22 @@ describe("toolsLine", () => {
     );
   });
 
+  it("names the skill a call loaded, in a run from before load_skill too", () => {
+    const loaded = call("1", "load_skill", { name: "secure-review" });
+    expect(toolsLine([loaded, call("2", "bash", { command: "ls" })]).text).toBe(
+      "Used the skill secure-review, ran a command",
+    );
+    expect(callLine(loaded)).toBe("Load skill secure-review");
+    const former = call("3", "use_skill", { skill: "secure-review", task: "Review it" });
+    expect(toolsLine([former]).text).toBe("Use skill");
+    expect(toolsLine([former, call("4", "bash", { command: "ls" })]).text).toBe(
+      "Used the skill secure-review, ran a command",
+    );
+    expect(toolsLine([call("5", "load_skill", {}), call("6", "bash", {})]).text).toMatch(
+      /^Used a skill/,
+    );
+  });
+
   it("counts a run of one kind", () => {
     const reads = ["a.go", "b.go", "c.go"].map((p, i) => call(String(i), "file_read", { path: p }));
     expect(toolsLine(reads).text).toBe("Read 3 files");

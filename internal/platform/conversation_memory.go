@@ -44,7 +44,8 @@ func (p *Platform) forgetConversation(tenant, thread string) error {
 			return err
 		}
 	}
-	return nil
+	// And the skills its agents were given (session_skills.go).
+	return p.forgetSkills(tenant, thread)
 }
 
 // ConversationNotesView is a conversation's notes as one reader sees them.

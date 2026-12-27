@@ -137,9 +137,8 @@ func maxFileBytes(path string) int {
 }
 
 // Normalize makes SKILL.md authoritative for metadata and instructions.
-// Frontmatter only narrows the platform tool selection: an explicit one to
-// the tools allowed-tools names, and an absent one, which limits nothing,
-// to those tools.
+// Frontmatter decides the tools the skill says it uses: an explicit list
+// keeps those allowed-tools names, and an absent one becomes them.
 func (d Definition) Normalize() (Definition, error) {
 	if d.Files == nil {
 		return d, nil
@@ -213,11 +212,11 @@ func declaredTools(allowed []string) ([]string, error) {
 }
 
 // ImportTools is the tool list of a draft read from a skill folder, before
-// it is normalized: none, so its limit is what its SKILL.md declares
+// it is normalized: none, so its tools are what its SKILL.md declares
 // (Normalize). An empty list, which an import before this release sent
 // whatever the folder said, is read as none, and so is the list the
-// SKILL.md declares. Any other list is refused: an imported skill's limit
-// comes from its SKILL.md, and a list the server would store and not apply
+// SKILL.md declares. Any other list is refused: an imported skill's tools
+// come from its SKILL.md, and a list the server would store and not answer
 // is not taken.
 func ImportTools(d Definition) (Definition, error) {
 	if len(d.Tools) > 0 {
@@ -226,7 +225,7 @@ func ImportTools(d Definition) (Definition, error) {
 			declared, _ = declaredTools(pkg.AllowedTools)
 		}
 		if !slices.Equal(d.Tools, declared) {
-			return Definition{}, fmt.Errorf("%w: an imported skill's tool limit comes from the allowed-tools of its SKILL.md; send no tools", ErrInvalid)
+			return Definition{}, fmt.Errorf("%w: an imported skill's tools come from the allowed-tools of its SKILL.md; send no tools", ErrInvalid)
 		}
 	}
 	d.Tools = nil

@@ -38,8 +38,6 @@ steps in which every call failed would end the caller's turn with it. The consol
 and Slack read the first line, so the call still says Stopped to a reader.
 
 - An agent that had said nothing yet says so in the same place.
-- A skill run with `use_skill` returns the same text as its summary, without the
-  offer to go on: a skill's run cannot be continued.
 - An agent that a person mentioned, beside others, gives what it had said to the
   one answer that is written from all of them. That answer says it was stopped.
 - Work that was handed over (`background: true`) is not waited on. If its caller
@@ -158,7 +156,8 @@ The names an agent called other agents by before are read in one place,
 | `call_agent` or `delegate_task` in a spec's approvals | An approval of the agent tool, once |
 | `tag_<agent>` in a spec's tools | Nothing: no per-agent tool is offered |
 | `tag_<agent>` in a spec's approvals | The agent tool's calls to that one agent wait for a person, asked of the spec's approvers |
-| Any of them in a skill's tool restriction | The restriction allows the agent tool (`tag_<agent>`: for that agent only) |
+| Any of them in a run's tool restriction | The restriction allows the agent tool (`tag_<agent>`: for that agent only) |
+| `use_skill` in a spec's tools or approvals, a tool ceiling or a run's tool restriction | `load_skill`, once |
 
 A saved revision is not rewritten: it keeps loading as it is, and is read this
 way each time it runs. The runtime's own calling verbs (`session_call`,

@@ -12,7 +12,7 @@ import (
 )
 
 func TestBuiltinNamesAndReviewGrants(t *testing.T) {
-	want := []string{"writer", "analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "skill-runner", "approver", "housekeeper", "coder"}
+	want := []string{"writer", "analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "approver", "housekeeper", "coder"}
 	if !slices.Equal(platform.Builtins(), want) {
 		t.Fatalf("builtins = %v, want %v", platform.Builtins(), want)
 	}
@@ -68,16 +68,16 @@ func TestBuiltinNamesAndReviewGrants(t *testing.T) {
 		}
 		if r.Spec.Name == platform.BuiltinCoder {
 			// It writes and tests code, and leads a review: public facts from
-			// the web, turning a reply into a review, submitting it, and a
-			// skill, which runs read-only as skill-runner.
+			// the web, turning a reply into a review, submitting it, and
+			// loading a skill.
 			tools := append([]string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status",
-				platform.ToolFileRead, platform.ToolFileList, "github_read_context", "github_read_file", platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill}, platform.WebTools()...)
+				platform.ToolFileRead, platform.ToolFileList, "github_read_context", "github_read_file", platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolLoadSkill}, platform.WebTools()...)
 			slices.Sort(tools)
 			if r.Spec.Package == nil || r.Spec.Package.Name != platform.BuiltinPackage || !slices.Equal(r.Spec.Tools, tools) {
 				t.Fatalf("coding package has unexpected permissions: %+v", r.Spec)
 			}
 		}
-		if slices.Contains([]string{platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer, platform.BuiltinSkillRunner}, r.Spec.Name) {
+		if slices.Contains([]string{platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer}, r.Spec.Name) {
 			tools := []string{platform.ToolFileRead, platform.ToolFileList, "github_read_context", "github_read_file"}
 			slices.Sort(tools)
 			got := slices.Clone(r.Spec.Tools)

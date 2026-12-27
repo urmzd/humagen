@@ -63,8 +63,13 @@ func TestOnlyAPersonCanInvokeAPinnedRepositoryCommand(t *testing.T) {
 			}
 		})
 	}
-	root := tag("$repo:read", person, true)
+	root := tag("/repo:read", person, true)
 	commands, err := p.invokedRepositorySkills(ctx, root)
+	if err != nil || len(commands) != 1 || !commands[0].Repository.Person {
+		t.Fatalf("pin of /repo:read = %v, %v", commands, err)
+	}
+	root = tag("$repo:read", person, true)
+	commands, err = p.invokedRepositorySkills(ctx, root)
 	if err != nil || len(commands) != 1 || !commands[0].Repository.Person {
 		t.Fatalf("pin = %v, %v", commands, err)
 	}

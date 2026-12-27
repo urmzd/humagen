@@ -103,6 +103,18 @@ func TestAgentListsTheStoreTakesPass(t *testing.T) {
 	}
 }
 
+// A file written while the platform had skill-runner still names it in its
+// lists, and may now give an agent of its own the name.
+func TestAFileThatNamesSkillRunnerStillLoads(t *testing.T) {
+	if _, err := loadBody(t, platformDoc("    agents: {enable: [helper, skill-runner], default: helper}\n", platformAgentsYAML)); err != nil {
+		t.Fatalf("a list that names skill-runner: %v", err)
+	}
+	own := "    - spec: {name: skill-runner, provider: local, model: m, system_prompt: Run it.}\n"
+	if _, err := loadBody(t, platformDoc("    agents: {default: skill-runner}\n", own)); err != nil {
+		t.Fatalf("an agent of the file's called skill-runner: %v", err)
+	}
+}
+
 // The language's agent words and bounds are the project store's.
 func TestTheLanguagesAgentWordsAreTheProjectStores(t *testing.T) {
 	if OpenDefault != projects.OpenDefault || EveryAgent != projects.Everyone || maxAgentList != projects.MaxAgentList {

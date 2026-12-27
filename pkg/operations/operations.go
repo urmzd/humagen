@@ -32,7 +32,7 @@ var (
 // MetaForceAsk is an internal tightening marker, preserved in durable run tags.
 const MetaForceAsk = "humagen.operations.ask"
 
-// MetaTools is a JSON array of exact tool names restricting a pinned skill.
+// MetaTools is a JSON array of exact tool names a run is restricted to.
 // An absent key preserves grants; an explicit empty array allows no actions.
 const MetaTools = "humagen.operations.tools"
 

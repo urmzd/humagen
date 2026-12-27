@@ -11,6 +11,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
+	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 
 	"github.com/urmzd/humagen/pkg/audit"
@@ -405,7 +406,8 @@ func boundRunContext(req runtime.Request) (runtime.Request, error) {
 		}
 	}
 	if ceil.Tools != nil {
-		spec.Tools = slices.DeleteFunc(slices.Clone(spec.Tools), func(name string) bool { return !ceil.AllowsTool(name) })
+		allowed := legacy.WithoutUseSkill(ceil.Tools)
+		spec.Tools = slices.DeleteFunc(slices.Clone(spec.Tools), func(name string) bool { return !slices.Contains(allowed, name) })
 	}
 	for i, name := range spec.Tools {
 		if name == "person_tools" {

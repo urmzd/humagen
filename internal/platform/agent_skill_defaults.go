@@ -14,7 +14,6 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/call"
 	"github.com/urmzd/humagen/pkg/library"
-	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 )
@@ -213,11 +212,9 @@ func (p *Platform) pinAgentSkillDefaults(ctx context.Context, tag event.Envelope
 		return tag, library.ErrNotFound
 	}
 	person := p.operationTagPerson(tag, edge)
-	var skills []pinnedSkill
-	if raw := wire.Meta(tag)[runs.MetaSkills]; raw != "" {
-		if json.Unmarshal([]byte(raw), &skills) != nil {
-			return tag, library.ErrInvalid
-		}
+	skills, err := pinnedSkillsOf(wire.Meta(tag))
+	if err != nil {
+		return tag, err
 	}
 	for _, ref := range defaults.Skills {
 		latest, err := p.SkillLibrary.Find(tag.Tenant, ref.ID)
@@ -241,25 +238,7 @@ func (p *Platform) pinAgentSkillDefaults(ctx context.Context, tag event.Envelope
 	if len(skills) > library.MaxDefaultSkills {
 		return tag, fmt.Errorf("%w: at most four skills per turn", library.ErrInvalid)
 	}
-	oldTools := wire.Meta(tag)[operations.MetaTools]
 	wire.EditMeta(&tag, func(m map[string]string) { pinSkills(m, skills) })
-	if oldTools != "" {
-		var old, next []string
-		if json.Unmarshal([]byte(oldTools), &old) != nil {
-			return tag, library.ErrInvalid
-		}
-		if raw := wire.Meta(tag)[operations.MetaTools]; raw != "" {
-			if json.Unmarshal([]byte(raw), &next) != nil {
-				return tag, library.ErrInvalid
-			}
-			old = slices.DeleteFunc(old, func(v string) bool { return !slices.Contains(next, v) })
-		}
-		if old == nil {
-			old = []string{}
-		}
-		raw, _ := json.Marshal(old)
-		wire.SetMeta(&tag, operations.MetaTools, string(raw))
-	}
 	raw, _ := json.Marshal(defaults.Skills)
 	wire.SetMeta(&tag, metaDefaultSkills, string(raw))
 	wire.SetMeta(&tag, metaDefaultSkillRevision, strconv.Itoa(rev.Rev))

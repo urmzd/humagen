@@ -927,7 +927,7 @@ export function SkillsLibrary({
                       </div>
                     )}
                   </FileBrowser>
-                  {/* What a skill may use is written out, never folded away (DES-196). */}
+                  {/* The tools a skill uses are written out, never folded away (DES-196). */}
                   <section className="mt-5 text-sm">
                     <h3 className="font-medium">{copy.tools}</h3>
                     {selected?.via === "import" && !dirty && (
@@ -946,10 +946,10 @@ export function SkillsLibrary({
                           setDirty(true);
                         }}
                       />
-                      {copy.limitTools}
+                      {copy.listTools}
                     </label>
                     {definition.tools === undefined ? (
-                      <p className="mt-2 text-muted-foreground">{copy.toolsUnlimited}</p>
+                      <p className="mt-2 text-muted-foreground">{copy.toolsNotListed}</p>
                     ) : (
                       <label className="mt-2 flex flex-col gap-2">
                         <span className="text-muted-foreground">{copy.toolsHint}</span>

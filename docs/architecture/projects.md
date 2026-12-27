@@ -1136,8 +1136,7 @@ An agent's home controls who sees it. The following access rules also apply to a
   anywhere it is allowed. The built-in agents a workspace adds are the
   workspace's: `humagen` (the entry agent, which also builds agents),
   `approver`, `housekeeper`, `writer`, `analyst`, `coder`,
-  `security-reviewer`, `architect-reviewer`, `qa-reviewer` and
-  `skill-runner`.
+  `security-reviewer`, `architect-reviewer` and `qa-reviewer`.
 - **Members of a project**: homed in a project. Its readers see it. Homed in
   a project everyone reads, it answers anywhere; homed in one kept to its
   members, it answers only where its readers alone read (that project and

@@ -2,6 +2,12 @@
 
 Status: accepted with its defaults (2026-12-10). Phase 1, Share a skill, is built in #822; "As built" under each part of decision 3 says where the build differs from what was proposed. The other phases are not built.
 
+> **Superseded in part (2026-12-27):** `use_skill` and the `skill-runner` agent are
+> gone. An agent loads a skill into its own turn with `load_skill`, no second agent
+> runs it, and a skill's tool list limits no run
+> ([spec](../reference/spec.md), [upgrade notes](../guides/upgrading.md#agents-load-skills-themselves)).
+> Where this document names either, read it as history.
+
 ## Goal
 
 Every project leaves the workspace better than it found it.
