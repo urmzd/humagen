@@ -80,7 +80,7 @@ func storePackage(t *testing.T, p *platform.Platform, name string) platform.Stor
 
 var (
 	workAgents   = []string{platform.BuiltinWriter, platform.BuiltinAnalyst}
-	reviewAgents = []string{platform.BuiltinCoder, platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer, platform.BuiltinSkillRunner}
+	reviewAgents = []string{platform.BuiltinCoder, platform.BuiltinSecurityReviewer, platform.BuiltinArchitectReviewer, platform.BuiltinQAReviewer}
 	// coreAgents are the ones people ask, or their work brings in.
 	coreAgents = append(slices.Clone(workAgents), reviewAgents...)
 	// allAgents is everything Built-in holds, in the order it lists them.
@@ -127,7 +127,7 @@ func TestAWorkspaceSetUpByHandRunsOnItsOwnAgents(t *testing.T) {
 		}
 	}
 	// The names the platform does its own work under stay its own.
-	for _, name := range []string{platform.BuiltinEntry, platform.BuiltinBuilder, platform.BuiltinApprover, platform.BuiltinHousekeeper, platform.BuiltinSkillRunner} {
+	for _, name := range []string{platform.BuiltinEntry, platform.BuiltinBuilder, platform.BuiltinApprover, platform.BuiltinHousekeeper} {
 		if err := p.CheckAgentName(tenant, name); !errors.Is(err, platform.ErrNameTaken) {
 			t.Fatalf("@%s may be taken: %v", name, err)
 		}
@@ -234,7 +234,7 @@ func TestAgentsAreTakenOneAtATime(t *testing.T) {
 	if _, err := p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: platform.BuiltinAnalyst, Provider: "offline", Model: "offline", SystemPrompt: "Ours."}, "ada"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.InstallPackage(t.Context(), installer, "built-in", platform.BuiltinSkillRunner, platform.BuiltinAnalyst); !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "@"+platform.BuiltinAnalyst) {
+	if _, err := p.InstallPackage(t.Context(), installer, "built-in", platform.BuiltinQAReviewer, platform.BuiltinAnalyst); !errors.Is(err, platform.ErrStoreConflict) || !strings.Contains(err.Error(), "@"+platform.BuiltinAnalyst) {
 		t.Fatalf("a taken name = %v", err)
 	}
 	if got := directory(t, p); !slices.Equal(got, slices.Sorted(slices.Values(append(left, platform.BuiltinAnalyst)))) {
@@ -414,7 +414,7 @@ func TestAWorkspaceWithEveryAgentKeepsThem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := directory(t, p); len(got) != 10 {
+	if got := directory(t, p); len(got) != 9 {
 		t.Fatalf("directory = %v", got)
 	}
 	upgraded, _ := p.Agents.Get(t.Context(), tenant, platform.BuiltinWriter, 0)
@@ -621,7 +621,7 @@ func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 			// facts on the web, may turn a reply into a review, and load a
 			// skill.
 			writes := []string{platform.ToolShell, platform.ToolFileWrite, platform.ToolPublish, platform.ToolGitHubDraft, platform.ToolGitHubPushPR, "github_workflow_status", platform.ToolGitHubCILog, platform.ToolGitHubRerunCI}
-			granted = append(append(append(writes, granted...), platform.WebTools()...), platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolUseSkill)
+			granted = append(append(append(writes, granted...), platform.WebTools()...), platform.ToolStartReview, platform.ToolSubmitReview, platform.ToolLoadSkill)
 		}
 		if !slices.Equal(a.Tools, granted) {
 			t.Errorf("%s tools = %v, want %v", a.Name, a.Tools, granted)
@@ -637,7 +637,7 @@ func TestTheStoreSaysWhatEachAgentIsGrantedBeforeInstall(t *testing.T) {
 			t.Errorf("%s says its tools do %v", a.Name, a.ToolEffects)
 		}
 		if e := a.ToolEffects; a.Name == platform.BuiltinCoder &&
-			(e[platform.ToolShell] != platform.ToolDestructive || e[platform.ToolGitHubPushPR] != platform.ToolDestructive || e[platform.ToolFileWrite] != platform.ToolWrites || e[platform.ToolUseSkill] != platform.ToolWrites) {
+			(e[platform.ToolShell] != platform.ToolDestructive || e[platform.ToolGitHubPushPR] != platform.ToolDestructive || e[platform.ToolFileWrite] != platform.ToolWrites || e[platform.ToolLoadSkill] != platform.ToolReads) {
 			t.Errorf("coder says its tools do %v", e)
 		}
 		if a.Access.Spawn == nil || !slices.Equal(a.Access.Spawn, want) {

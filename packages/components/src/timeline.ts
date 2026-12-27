@@ -93,8 +93,14 @@ export function endedCall(task: Task, ended: boolean, copy: Copy = defaultCopy):
 }
 
 /** A tool name as words, with a lower-case start, for "Used github comment". */
-function toolWords(t: Pick<Task, "tool" | "title">): string {
-  if (t.tool === "use_skill") return "a skill";
+function toolWords(t: Pick<Task, "tool" | "title" | "input">): string {
+  if (t.tool === "load_skill" || t.tool === "use_skill") {
+    // load_skill names its skill `name`, and use_skill, which older runs
+    // hold, named it `skill`.
+    const args = toolArgs(t);
+    const skill = args?.name ?? args?.skill;
+    return typeof skill === "string" && skill ? `the skill ${clipTarget(skill)}` : "a skill";
+  }
   const w = t.title || (t.tool ?? "").replace(/[._-]+/g, " ");
   return w.charAt(0).toLowerCase() + w.slice(1);
 }

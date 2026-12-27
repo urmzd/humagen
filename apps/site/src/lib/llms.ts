@@ -1,17 +1,21 @@
 // Builds llms.txt from the same content module the pages render, so the
 // agent-readable summary cannot drift from the site.
 import {
+  asks,
+  change,
   demo,
   deployment,
   doc,
   docs,
+  film,
   help,
   hero,
-  journey,
-  ownership,
+  install,
   pages,
+  reasons,
+  record,
   site,
-  team,
+  steps,
 } from "../content/site.ts";
 import { terms, termsDate } from "../content/terms.ts";
 
@@ -19,7 +23,7 @@ const url = (path: string) => new URL(path, site.url).href;
 
 export function llmsTxt(): string {
   const out: string[] = [];
-  out.push(`# ${site.name}`, "", `> ${site.summary}`, "", hero.lede, "", hero.status, "");
+  out.push(`# ${site.name}`, "", `> ${site.summary}`, "", hero.lede, "");
 
   out.push("## Pages", "");
   out.push(`- [${pages.home.title}](${url(pages.home.path)}): ${pages.home.description}`);
@@ -36,24 +40,32 @@ export function llmsTxt(): string {
   out.push(`- [Documentation](${docs.href}): guides, architecture and reference`);
   out.push(`- [${help.label}](${help.href}): questions and bug reports`, "");
 
-  out.push(`## ${journey.heading}`, "", demo.title, demo.setup, "");
-  for (const chapter of journey.chapters) {
-    out.push(`### ${chapter.title}`, chapter.body, "");
+  out.push(`## ${demo.heading}`, "");
+  for (const { say, shows } of demo.items) out.push(`- "${say}" ${shows}`);
+  out.push("", demo.note, "", `[${film.title}](${url(film.file)}): ${film.summary}`, "");
+
+  out.push(`## ${change.heading}`, "", `| | ${change.before} | ${change.after} |`, "|---|---|---|");
+  for (const { about, before, after } of change.rows)
+    out.push(`| ${about} | ${before} | ${after} |`);
+
+  out.push("", `## ${steps.heading}`, "");
+  for (const { name, value } of [steps.agent, steps.ask, steps.approve])
+    out.push(`- ${name}. ${value}`);
+  for (const { place, say } of asks) out.push(`- ${place}: \`${say}\``);
+
+  out.push("", `## ${record.heading}`, "", record.body, "");
+  out.push(`[${record.link.label}](${record.link.href})`, "");
+
+  out.push(`## ${reasons.heading}`, "");
+  for (const { name, value } of reasons.items) out.push(`- ${name}. ${value}`);
+
+  const { start, next } = install;
+  out.push("", `## ${install.heading}`, "");
+  out.push(`### ${start.title}`, "", start.body, "", "```sh", ...start.commands, "```", "");
+  for (const { title, body, links } of next) {
+    out.push(`### ${title}`, "", body, "");
+    for (const { label, href } of links) out.push(`[${label}](${href})`, "");
   }
-
-  out.push(`## ${team.heading}`, "");
-  for (const { title, body } of team.points) out.push(`### ${title}`, body, "");
-  out.push(`[${team.link.label}](${team.link.href})`, "");
-
-  out.push(
-    `## ${ownership.heading}`,
-    "",
-    ...ownership.choices.flatMap(({ title, body }) => [`### ${title}`, body, ""]),
-    "",
-    "### Our vision",
-    ownership.vision,
-    "",
-  );
   out.push(`## ${terms.heading}`, "", `${terms.changed} ${termsDate()}.`, "");
   out.push(...terms.intro.flatMap((p) => [p, ""]));
   for (const t of terms.sections) {

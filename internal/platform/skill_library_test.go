@@ -43,7 +43,7 @@ func TestLibraryUsesPublishedRevisionThroughRealPinnedSkillComposition(t *testin
 		t.Fatal(err)
 	}
 	completed := await(t, p, test.ID, runs.Completed)
-	if wire.Meta(completed.Tag())[operations.MetaForceAsk] != "true" || wire.Meta(completed.Tag())[operations.MetaTools] != "[]" {
+	if wire.Meta(completed.Tag())[operations.MetaForceAsk] != "true" {
 		t.Fatalf("test escaped policy: %+v", wire.Meta(completed.Tag()))
 	}
 	if !strings.Contains(wire.Meta(completed.Tag())[runs.MetaSkills], definition.Instructions) {
@@ -68,8 +68,8 @@ func TestLibraryUsesPublishedRevisionThroughRealPinnedSkillComposition(t *testin
 	if !strings.Contains(raw, first.Instructions) || strings.Contains(raw, definition.Instructions) {
 		t.Fatalf("live run used draft: %s", raw)
 	}
-	if wire.Meta(normal.Tag())[operations.MetaTools] != "[]" {
-		t.Fatal("published skill lost tool restriction")
+	if limit, set := wire.Meta(normal.Tag())[operations.MetaTools]; set {
+		t.Fatalf("a skill that names no tools limited its run to %s", limit)
 	}
 }
 
@@ -209,7 +209,7 @@ func TestPersonalSkillRunsThroughOwnedPersonalAgentWithoutBroadeningScope(t *tes
 		default:
 			t.Fatal("actual configured adapter was never called")
 		}
-		if p.RunPlace(tenant, completed).Project != home.Name || wire.Meta(completed.Tag())[operations.MetaForceAsk] != "true" || wire.Meta(completed.Tag())[operations.MetaTools] != "[]" || wire.Meta(completed.Tag())[platform.MetaPrivateLibraryContext] != "true" {
+		if p.RunPlace(tenant, completed).Project != home.Name || wire.Meta(completed.Tag())[operations.MetaForceAsk] != "true" || wire.Meta(completed.Tag())[platform.MetaPrivateLibraryContext] != "true" {
 			t.Fatal("personal test lost placement or private action bounds", completed.Tag())
 		}
 		if !strings.Contains(wire.Meta(completed.Tag())[runs.MetaSkills], definition.Instructions) || !p.ContextFlags.Has(tenant, completed.ID) {

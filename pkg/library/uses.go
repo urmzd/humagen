@@ -13,7 +13,7 @@ import (
 
 // The skill use record (RFC 0020). A skill keeps one bounded record of the
 // runs that used it, whatever its revision: a run is counted when it is
-// admitted with the skill pinned, or loads it with use_skill. The platform
+// admitted with the skill pinned, or loads it with load_skill. The platform
 // decides which runs are private and so never counted: tests, evals, the
 // platform's own runs, runs in a private conversation and runs that carry a
 // person's own context or credential.

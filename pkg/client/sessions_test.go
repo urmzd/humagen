@@ -104,6 +104,7 @@ func TestEveryMethodSendsItsRequestAndReadsItsAnswer(t *testing.T) {
 			{"customized":false,"update_available":false,"spec":{"name":"approver","model":"m","provider":"p","system_prompt":"Approve."},"rev":1,"hash":"h2","created_at":"2026-12-01T10:00:00Z","created_by":""}],
 			"builtin":["approver"],"homes":{"helper":"team"},"enabled_in":{"helper":["~","team"]},"hues":{"helper":210.5,"approver":30},
 			"looks":{"helper":{"display_name":"Hal","image_url":"/x.png"}},"protected":["approver"],"jobs":{"helper":"custom","approver":"approver"}}`},
+		"GET /api/v1/skills":                         {200, `{"skills":[{"name":"review","description":"Reviews a change","argument_hint":"[path]","from":"team"},{"name":"plan","description":"Drafts a plan","argument_hint":"","from":""}]}`},
 		"GET /api/v1/agent-hues":                     {200, `{"hues":{"helper":210.5},"looks":{"helper":{"character":"robot","starters":[{"title":"Check","prompt":"Check it"}]}}}`},
 		"GET /api/v1/sessions/options":               {200, `{"images":[{"id":"default","name":"Default","ref":"r","status":"ready","warm":false,"default":true}],"imageRegistries":[],"sandbox":"docker/runsc","isolated":true,"terminal":false,"repos":["o/r"]}`},
 		"GET /api/v1/sessions":                       {200, `{"sessions":[{"id":"s_1","agent":"helper","parent":"console://","project":"~","title":"Check","status":"idle","updated_at":"2026-12-01T10:00:00Z","conversation":{"id":"s_1","waiting_on_you":false}}],"next":"n_2"}`},
@@ -149,6 +150,16 @@ func TestEveryMethodSendsItsRequestAndReadsItsAnswer(t *testing.T) {
 		t.Fatalf("approver = %+v", a)
 	}
 	check("GET", "/api/v1/agents", "", nil)
+
+	skills, err := c.Skills(ctx, "team")
+	if err != nil || !reflect.DeepEqual(skills, []Skill{{Name: "review", Description: "Reviews a change", ArgumentHint: "[path]", From: "team"}, {Name: "plan", Description: "Drafts a plan"}}) {
+		t.Fatalf("Skills = %+v, %v", skills, err)
+	}
+	check("GET", "/api/v1/skills", "project=team", nil)
+	if _, err := c.Skills(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	check("GET", "/api/v1/skills", "", nil)
 
 	marks, err := c.AgentMarks(ctx, "helper", "ghost")
 	if err != nil || marks.Hues["helper"] != 210.5 || marks.Looks["helper"].Starters[0].Prompt != "Check it" {

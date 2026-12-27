@@ -52,7 +52,7 @@ var namedCategories = map[string]operations.Category{
 	"session_call": operations.Other, "session_link": operations.Other, "session_listen": operations.Other, "session_read": operations.Other,
 	"session_status": operations.Other, "set_workspace_prompt": operations.Other, "shell": operations.WriteFiles, "slack_add_reaction": operations.ExternalMessages,
 	"slack_post_message": operations.ExternalMessages, "source_search": operations.ReadContext, "tag_writer": operations.CallAgents, "write_eval_suite": operations.Other,
-	"start_review": operations.Other, "submit_review": operations.Other, "use_skill": operations.CallAgents,
+	"start_review": operations.Other, "submit_review": operations.Other, "load_skill": operations.ReadContext,
 	toolSendA2A:            operations.ExternalMessages,
 	ToolMessageSession:     operations.CallAgents,
 	orchestration.ToolName: operations.CallAgents,

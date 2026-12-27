@@ -5,6 +5,12 @@ repository reader and the Humagen settings are implemented. The runtime
 integration is tracked below. The reader and the runtime contract are the Humagen SDK's,
 in SDK ADR 0049 ([urmzd/humagen-sdk#202](https://github.com/urmzd/humagen-sdk/pull/202)).
 
+> **Superseded in part (2026-12-27):** `use_skill` and the `skill-runner` agent are
+> gone. An agent loads a skill into its own turn with `load_skill`, no second agent
+> runs it, and a skill's tool list limits no run
+> ([spec](../reference/spec.md), [upgrade notes](../guides/upgrading.md#agents-load-skills-themselves)).
+> Where this document names either, read it as history.
+
 ## Goal
 
 When an agent reviews or works in a repository, it follows the instructions

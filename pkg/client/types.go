@@ -48,6 +48,17 @@ type Readiness struct {
 	Cause string `json:"cause,omitempty"`
 }
 
+// Skill is a skill a message may name (GET /api/v1/skills), without its
+// instructions.
+type Skill struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// ArgumentHint is what the skill says it takes after its name.
+	ArgumentHint string `json:"argument_hint"`
+	// From is the project that has it, "" for the workspace.
+	From string `json:"from"`
+}
+
 // Agent is an agent's latest revision (GET /api/v1/agents), with what the
 // listing says of it beside the revision.
 type Agent struct {

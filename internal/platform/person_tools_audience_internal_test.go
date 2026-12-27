@@ -395,7 +395,7 @@ func TestWhatLeavesAPrivateTreeIsKnown(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = p.Close() })
 	for name, want := range map[string]bool{
-		ToolAgent: true, ToolUseSkill: true, ToolWebFetch: true, ToolWebSearch: true, ToolPublish: true,
+		ToolAgent: true, ToolLoadSkill: false, ToolWebFetch: true, ToolWebSearch: true, ToolPublish: true,
 		ToolShell: true, ToolNotify: false, ToolTaskStart: true, ToolSaveAgent: true, "mcp_github__create_issue": true,
 		ToolFileRead: false, ToolFileWrite: false, ToolMemorySearch: false, ToolRunsSummary: false, toolAskPerson: false,
 	} {

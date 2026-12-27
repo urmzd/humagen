@@ -64,12 +64,11 @@ type Definition struct {
 	projects.Skill
 	Inputs  string `json:"inputs,omitempty"`
 	Outputs string `json:"outputs,omitempty"`
-	// Tools are the tools a run that uses the skill is limited to, within
-	// the agent's own grants: absent (nil) does not limit them, an empty
-	// list allows none, and a list allows those it names that the agent
-	// holds. A run that uses several skills is limited to what every
-	// limiting skill allows. Nil is kept apart from empty in what is stored
-	// and answered (omitzero).
+	// Tools are the tools the skill says it uses, for a person choosing an
+	// agent to use it with: absent (nil) says nothing, and an empty list
+	// says it uses none. It grants no tool and takes none away: an agent
+	// that uses the skill keeps its own grants, limits and approvals. Nil is
+	// kept apart from empty in what is stored and answered (omitzero).
 	Tools []string `json:"tools,omitzero"`
 	Files []File   `json:"files,omitempty"`
 }
@@ -131,21 +130,19 @@ type Revision struct {
 	From    *Provenance  `json:"from,omitempty"`
 }
 
-// ToolLimit is the tools a run that uses r is limited to (Definition.Tools),
-// nil when r does not limit them.
+// ToolsUsed is the tools r says it uses (Definition.Tools), nil when it says
+// nothing.
 //
-// A revision drafted from a skill folder (ViaImport) is limited by what its
-// SKILL.md declares in allowed-tools, nil when it declares nothing. An
-// import before this release wrote an empty list whatever the folder said,
-// which records no one's choice and withdrew every tool from a run that
-// used the skill, so that stored list is not read. A person's own choice is
-// a revision saved in the editor, never ViaImport, and is read as stored.
+// A revision drafted from a skill folder (ViaImport) uses what its SKILL.md
+// declares in allowed-tools, nil when it declares nothing. An early import
+// wrote an empty list whatever the folder said, which records no one's
+// choice, so that stored list is not read. A person's own choice is a
+// revision saved in the editor, never ViaImport, and is read as stored.
 //
-// The store reads every revision this way (checkRows), so what it answers,
-// what it writes back and what limits a run are one list. One whose
-// allowed-tools is past the bounds (declaredTools) allows no tool: it is
-// never read as limiting nothing.
-func (r Revision) ToolLimit() []string {
+// The store reads every revision this way (checkRows), so what it answers
+// and what it writes back are one list. One whose allowed-tools is past the
+// bounds (declaredTools) reads as using none.
+func (r Revision) ToolsUsed() []string {
 	if r.Via != ViaImport || r.Files == nil {
 		return slices.Clone(r.Tools)
 	}
@@ -274,6 +271,8 @@ type Store struct {
 	// raw reads skill records undecoded, so a listing decodes each on its
 	// own (scan).
 	raw *state.Table[json.RawMessage]
+	// offered is what lists of skills were last read as (Offered).
+	offered offered
 }
 
 // Open returns a store on st, which may be shared with other processes. A nil
@@ -322,9 +321,9 @@ func checkRows(key string, revisions []Revision) ([]Revision, error) {
 				return nil, ErrInvalid
 			}
 		}
-		// An import is read with the limit it is used with (ToolLimit).
+		// An import is read with the tools its folder declares (ToolsUsed).
 		if r.Via == ViaImport {
-			revisions[i].Tools = r.ToolLimit()
+			revisions[i].Tools = r.ToolsUsed()
 		}
 	}
 	return revisions, nil
@@ -484,6 +483,7 @@ func (s *Store) draft(tenant, by string, scope Scope, d Definition, expected int
 		if err := o.commit(s.kv); err != nil {
 			return err
 		}
+		s.offered.wrote(tenant, scope)
 		out = r
 		return nil
 	})
@@ -519,6 +519,7 @@ func (s *Store) change(tenant string, scope Scope, name string, version int, fn 
 		if err := o.commit(s.kv); err != nil {
 			return err
 		}
+		s.offered.wrote(tenant, scope)
 		out = r
 		return nil
 	})

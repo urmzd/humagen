@@ -83,7 +83,7 @@ export function builtinPackage(): StorePackage {
           "web_fetch",
           "start_review",
           "submit_review",
-          "use_skill",
+          "load_skill",
         ],
         connectors: ["github"],
         access: { spawn: reviewers },
@@ -100,11 +100,6 @@ export function builtinPackage(): StorePackage {
       github,
     ),
     agent("qa-reviewer", "Reviews behavior, regressions, reproductions and test coverage", github),
-    agent(
-      "skill-runner",
-      "Runs one library skill another agent loads, and returns its findings",
-      github,
-    ),
     agent("approver", "Decides approvals in sessions set to Auto", { part: "recommended" }),
     agent("housekeeper", "Keeps agents, notes and knowledge tidy, and proposes fixes", {
       part: "recommended",

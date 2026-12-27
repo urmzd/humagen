@@ -74,7 +74,7 @@ react_to_message | runs | other | idempotent | policy
 start_review | runs | other |  | policy
 submit_review | runs | other |  | policy
 shell | runs | write_files | destructive | policy, and per call
-use_skill | runs | call_agents | parallel | policy
+load_skill | runs | read_context | idempotent,parallel,read-only | policy
 run_workflow | runs | call_agents |  | policy
 web_search | runs | read_context | idempotent,parallel,read-only | policy
 web_fetch | runs | read_context | idempotent,parallel,read-only | policy

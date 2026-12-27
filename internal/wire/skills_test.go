@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-// The skills an agent may load are kept with its revision, change its hash
-// only when set, and load nothing by default.
+// The skills an agent may load are kept with its revision and change its
+// hash only when set. An agent that names none loads any library skill, and
+// no repository's.
 func TestAnAgentsLoadableSkillsAreKeptWithItsRevision(t *testing.T) {
 	spec := AgentSpec{Name: "reviewer", Provider: "anthropic", Model: "claude-sonnet-5-5", SystemPrompt: "Review.",
 		Skills: &Skills{Loadable: []string{"secure-review", " go-style "}}}
@@ -30,8 +31,11 @@ func TestAnAgentsLoadableSkillsAreKeptWithItsRevision(t *testing.T) {
 	if rev.Spec.Skills == nil || !slices.Equal(rev.Spec.Skills.Loadable, []string{"go-style", "secure-review"}) {
 		t.Fatalf("read back %+v", rev.Spec.Skills)
 	}
-	if !rev.Spec.Loads("go-style") || rev.Spec.Loads("other") || plain.Loads("go-style") {
-		t.Fatal("Loads answers wrongly")
+	if !rev.Spec.Loads("go-style") || rev.Spec.Loads("other") || rev.Spec.LoadsAnySkill() {
+		t.Fatal("a list is not held to what it names")
+	}
+	if !plain.Loads("go-style") || plain.Loads("repo:review") || !plain.LoadsAnySkill() {
+		t.Fatal("an agent that names no skill does not load any library skill, or loads a repository's")
 	}
 	if rec, err = RecordOf(plain.Normalize(), 2); err != nil {
 		t.Fatal(err)
@@ -41,7 +45,7 @@ func TestAnAgentsLoadableSkillsAreKeptWithItsRevision(t *testing.T) {
 	}
 	every := plain
 	every.Skills = &Skills{Loadable: []string{AnySkill}}
-	if !every.Loads("anything") || every.Validate() != nil {
+	if !every.Loads("anything") || !every.LoadsAnySkill() || every.Validate() != nil {
 		t.Fatalf("* = %v", every.Validate())
 	}
 	for _, bad := range [][]string{{"*", "go-style"}, {"Go Style"}, {"a", "a"}, {""}} {
@@ -67,7 +71,7 @@ func TestRepositorySkillSelectorsRequireTheirOwnOptIn(t *testing.T) {
 		t.Fatalf("explicit repository skill selection failed: %v", err)
 	}
 	spec.Skills.Loadable = []string{AnyRepositorySkill}
-	if err := spec.Validate(); err != nil || !spec.Loads("repo:review") || spec.Loads("review") {
+	if err := spec.Validate(); err != nil || !spec.Loads("repo:review") || spec.Loads("review") || spec.LoadsAnySkill() {
 		t.Fatalf("repository wildcard also enabled a library skill: %v", err)
 	}
 }
