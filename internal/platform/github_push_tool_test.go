@@ -85,6 +85,12 @@ type pushStage struct {
 // a failing check at its head. mutate changes the client.
 func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	t.Helper()
+	return stagePushOf(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}, platform.BuiltinCoder: {say("Done.")}}}, mutate)
+}
+
+// stagePushOf is stagePush with agents that say what c has.
+func stagePushOf(t *testing.T, c *cast, mutate func(*clients.Client)) *pushStage {
+	t.Helper()
 	f := &fakes{}
 	host := newCodeHost(t)
 	host.add("acme/site", "fix-ci", pullHeadSHA, map[string]string{"ci/check.sh": failingScript, "README.md": "# site\n"})
@@ -102,7 +108,7 @@ func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	cfg.Sandbox = isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}, Name: "test"}
 	cfg.Policy = operators(t, "ana")
 	cfg.Log = slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}, platform.BuiltinCoder: {say("Done.")}}}, cfg)
+	p := stage(t, c, cfg)
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "site"}); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	sdktypes "github.com/urmzd/humagen-sdk/agent/types"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
@@ -545,6 +546,56 @@ func TestAWatchCommandLeavesAPausedReviewPaused(t *testing.T) {
 	}
 }
 
+// A workflow that fails while a run works on its commit joins the run, which
+// is told to look again before it ends.
+func TestAFailureJoinsTheRunWorkingOnItsCommit(t *testing.T) {
+	c := &cast{says: map[string][][]sdktypes.Delta{platform.BuiltinCoder: {say("Done.")}}, gates: map[string]chan struct{}{platform.BuiltinCoder: make(chan struct{})}}
+	s := stagePushOf(t, c, func(c *clients.Client) { c.Agents = []string{platform.BuiltinCoder} })
+	s.ciFixes(t, reposettings.CIFixesSuggest)
+	s.comment(t, 1, "@humagen watch")
+	s.fails(t, "lint", pullHeadSHA, 21, 1)
+	s.fails(t, "tests", pullHeadSHA, 22, 1)
+	c.release(platform.BuiltinCoder)
+	run := await(t, s.p, ciRunID(pullHeadSHA), runs.Completed)
+	if !strings.Contains(run.Text, "list the commit's failed runs again") {
+		t.Errorf("the run was told %q", run.Text)
+	}
+	s.fails(t, "tests-again", pullHeadSHA, 22, 1)
+	if s.started(pullHeadSHA + "/22") {
+		t.Error("a failure the run was given started another")
+	}
+}
+
+// A workflow that fails once the commit's run is over starts another. One a
+// run was given does not, delivered again or rerun by a person, and a commit
+// has a bounded number of runs.
+func TestAFailureAfterItsCommitsRunStartsAnother(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesSuggest, nil)
+	s.comment(t, 1, "@humagen watch")
+	s.fails(t, "lint", pullHeadSHA, 21, 1)
+	await(t, s.p, ciRunID(pullHeadSHA), runs.Completed)
+	for i := range platform.MaxCIRuns {
+		workflow := 22 + i
+		round := fmt.Sprintf("%s/%d", pullHeadSHA, workflow)
+		s.fails(t, "later-"+round, pullHeadSHA, workflow, 1)
+		if i == platform.MaxCIRuns-1 {
+			if s.started(round) {
+				t.Fatalf("the commit had more than %d runs", platform.MaxCIRuns)
+			}
+			break
+		}
+		run := await(t, s.p, ciRunID(round), runs.Completed)
+		if !strings.Contains(run.Text, fmt.Sprintf("run is %d, attempt 1", workflow)) || !strings.Contains(run.Text, "Another run already answered") {
+			t.Errorf("the run for workflow %d was told %q", workflow, run.Text)
+		}
+	}
+	s.fails(t, "lint-again", pullHeadSHA, 21, 1)
+	s.fails(t, "lint-by-hand", pullHeadSHA, 21, 2)
+	if s.started(pullHeadSHA+"/21") || s.started(pullHeadSHA+"/rerun") {
+		t.Error("a failure the first run was given started another")
+	}
+}
+
 // A failure counts only while it is its workflow's latest result on the
 // commit: one that a newer run passed, or is about to answer, starts nothing.
 func TestAWatchSkipsAFailureANewerRunReplaced(t *testing.T) {
@@ -558,9 +609,14 @@ func TestAWatchSkipsAFailureANewerRunReplaced(t *testing.T) {
 	}
 	s.comment(t, 2, "@humagen stop")
 	s.seed(t, 24, "Lint", pullHeadSHA, 1, "failure")
+	s.seed(t, 25, "Unit", pullHeadSHA, 1, "failure")
 	s.comment(t, 3, "@humagen watch")
-	if run := await(t, s.p, ciRunID(pullHeadSHA), runs.Completed); !strings.Contains(run.Text, "run is 24, attempt 1") {
-		t.Fatalf("the run was told %q", run.Text)
+	await(t, s.p, ciRunID(pullHeadSHA), runs.Completed)
+	for _, workflow := range []int{24, 25} {
+		s.fails(t, fmt.Sprintf("late-%d", workflow), pullHeadSHA, workflow, 1)
+		if s.started(fmt.Sprintf("%s/%d", pullHeadSHA, workflow)) {
+			t.Errorf("the run was not given the failure of %d", workflow)
+		}
 	}
 }
 

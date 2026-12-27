@@ -1131,7 +1131,7 @@ person who asks takes it over.
 
 ```text
 a GitHub Actions run fails on a watched pull request's head
-└─ one run of the code agent for that commit
+└─ a run of the code agent on that commit
    ├─ the change caused it, and a small fix passes its check → pushed
    ├─ the fix needs a choice, is large or was not checked → a reply that proposes it
    └─ the change did not cause it → rerun once, and a reply
@@ -1169,9 +1169,12 @@ The runs:
 - **It starts on what failed already.** When CI has failed on the latest commit,
   `@humagen watch` starts work at once, unless a newer run of that workflow
   passed or is still going. It does not start twice on one commit.
-- **One commit is one run.** A second workflow that fails on the commit, a
-  redelivery or a person's own rerun joins it. The agent lists every failed
-  run of the commit.
+- **A run takes every failure of its commit.** The agent lists the commit's
+  failed runs when it starts and again before it ends, so a second workflow
+  that fails while it works joins it. One that fails after it ended starts
+  another run, up to 3 runs for each commit. After that the failure is left to
+  the [event automations](#event-automations). A redelivery or a person's own
+  rerun of a failure already worked on starts nothing.
 - **Only pull requests from the same repository.** A fork's failure starts
   nothing, nor does a failure of a commit that is no longer the head.
 - **Workflows on `pull_request` and on `push` count**, when they end in
