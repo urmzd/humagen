@@ -7,18 +7,23 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/internal/wire"
+	"github.com/urmzd/humagen/pkg/accounts"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/clients"
 	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/operations"
+	"github.com/urmzd/humagen/pkg/people"
+	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/reposettings"
 	"github.com/urmzd/humagen/pkg/runs"
+	"github.com/urmzd/humagen/pkg/sourcelinks"
 )
 
 // watchStage is stagePush with the code agent routed to and the
@@ -60,7 +65,13 @@ func (s *pushStage) comment(t *testing.T, id int, text string) {
 // commit of the app's own.
 func (s *pushStage) fails(t *testing.T, delivery, sha string, workflow, attempt int) {
 	t.Helper()
-	deliverGitHub(t, s.p, "workflow_run", delivery, fmt.Sprintf(`{"action":"completed","installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":"humagen[bot]","id":9,"type":"Bot"},"workflow_run":{"event":"pull_request","name":"Untrusted title","id":%d,"run_attempt":%d,"actor":{"login":"humagen[bot]","id":9,"type":"Bot"},"triggering_actor":{"login":"humagen[bot]","id":9,"type":"Bot"},"head_sha":%q,"head_repository":{"full_name":"acme/site"},"pull_requests":[{"number":7,"head":{"sha":%q}}],"conclusion":"failure"}}`, workflow, attempt, sha, sha))
+	s.failsFor(t, delivery, sha, workflow, attempt, `{"login":"humagen[bot]","id":9,"type":"Bot"}`)
+}
+
+// failsFor is fails after a commit of who's.
+func (s *pushStage) failsFor(t *testing.T, delivery, sha string, workflow, attempt int, who string) {
+	t.Helper()
+	deliverGitHub(t, s.p, "workflow_run", delivery, fmt.Sprintf(`{"action":"completed","installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":%[4]s,"workflow_run":{"event":"pull_request","name":"Untrusted title","id":%[1]d,"run_attempt":%[2]d,"actor":%[4]s,"triggering_actor":%[4]s,"head_sha":%[3]q,"head_repository":{"full_name":"acme/site"},"pull_requests":[{"number":7,"head":{"sha":%[3]q}}],"conclusion":"failure"}}`, workflow, attempt, sha, who))
 	s.p.WaitLinkNotes()
 }
 
@@ -496,6 +507,67 @@ func TestAWatchNeedsConfirmedWriteAccess(t *testing.T) {
 		if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); !ok {
 			t.Errorf("%s: asking again with access did not watch; said %q", name, s.says())
 		}
+	}
+}
+
+// A watch is said to hold only where its work can be filed: in a project the
+// repository was linked to, for its people, and where the code agent may
+// work.
+func TestAWatchIsRefusedWhereItsWorkCannotBeFiled(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	if _, err := s.p.SourceLinks.Put(tenant, sourcelinks.Rule{ID: "site", Provider: "github", Attribute: "repository", Pattern: "acme/site", Project: "site", Mode: sourcelinks.Auto}); err != nil {
+		t.Fatal(err)
+	}
+	s.comment(t, 1, "@humagen watch")
+	if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok || s.said(t, "this repository is linked to a project") != 1 {
+		t.Fatalf("watched for someone the project does not let in: %v; said %q", ok, s.says())
+	}
+	if _, err := s.p.People.Seen(tenant, people.Sighting{Subject: "ana", Name: "Ana", Source: people.SignIn}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.p.Accounts.Link(tenant, accounts.Account{Surface: accounts.GitHub, ID: "583231", Login: "ana", Subject: "ana"}); err != nil {
+		t.Fatal(err)
+	}
+	ada := auth.Principal{Subject: "ada", Tenant: tenant, Kind: auth.User, Roles: []auth.Role{auth.Admin}}
+	site, _ := s.p.Projects.Tree(tenant).Get("site")
+	if _, err := s.p.SetProjectMembers(t.Context(), ada, "site", site.Version, append(slices.Clone(site.Members), projects.Entry{Who: "ana", Role: projects.Member})); err != nil {
+		t.Fatal(err)
+	}
+	setAgents(t, s.p, "site", platform.AgentsInput{Enable: []string{}, Allow: []string{"lead"}})
+	s.comment(t, 2, "@humagen watch")
+	if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok || s.said(t, "@coder may not work in the project") != 1 {
+		t.Fatalf("watched where the code agent may not work: %v; said %q", ok, s.says())
+	}
+	setAgents(t, s.p, "site", platform.AgentsInput{Enable: []string{}, Allow: []string{"lead", platform.BuiltinCoder}})
+	s.comment(t, 3, "@humagen watch")
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	if s.said(t, "I am watching") != 1 || !s.started(pullHeadSHA) {
+		t.Fatalf("a member's watch started nothing; said %q", s.says())
+	}
+}
+
+// A failure the watch can start nothing for is left to the repository's own
+// rules, so somebody still hears of it.
+func TestARuleAnswersForAFailureTheWatchCannotWorkOn(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, func(c *clients.Client) {
+		c.Agents = append(c.Agents, "lead")
+		c.GitHub.Automations = []clients.GitHubAutomation{{Name: "ci", Event: "workflow_run", Action: "completed", Conclusion: "failure", Repository: "acme/site", Agent: "lead", Instructions: "Explain the failure."}}
+	})
+	rule := func(workflow int) bool {
+		_, err := s.p.Runs.Get(tenant, runtime.RunID(tenant, fmt.Sprintf("automation/gh/workflow-%d-1/ci", workflow)))
+		return err == nil
+	}
+	ana := `{"login":"ana","id":583231,"type":"User"}`
+	s.comment(t, 1, "@humagen watch")
+	s.failsFor(t, "f1", pullHeadSHA, 21, 1, ana)
+	if !s.started(pullHeadSHA) || rule(21) {
+		t.Fatalf("the watch answered: %v, and the rule: %v", s.started(pullHeadSHA), rule(21))
+	}
+	setAgents(t, s.p, "site", platform.AgentsInput{Enable: []string{}, Allow: []string{"lead"}})
+	next := strings.Repeat("4", 40)
+	s.failsFor(t, "f2", next, 31, 1, ana)
+	if s.started(next) || !rule(31) {
+		t.Fatalf("the watch answered: %v, and the rule: %v", s.started(next), rule(31))
 	}
 }
 

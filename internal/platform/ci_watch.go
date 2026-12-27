@@ -154,6 +154,27 @@ func (p *Platform) ciFixer(ctx context.Context, c clients.Client) (agent, why st
 	return name, ""
 }
 
+// ciUnfiled says why work on a pull request's failing checks could not be
+// filed for the person who asks for its watch, "" when it could. It goes to
+// the repository's project, as stamp files it: when the repository was linked
+// to it, that person must be let in, and the code agent always. The project
+// is not named: the answer is read by everyone on the pull request.
+func (p *Platform) ciUnfiled(c clients.Client, agent, repo string, number int, by string, byID int64) string {
+	resource := repositoryResource(repo)
+	if err := p.observeClientResource(c, resource); err != nil {
+		p.log.Warn("verified resource relation could not be kept", "client", c.ID, "error", err)
+		return "I could not read which project this repository belongs to. Ask again in a moment"
+	}
+	at := p.repositoryFiled(c, resource, "pull/"+strconv.Itoa(number), "", false)
+	if err := p.mayRaiseFor(c, "", githubAdmission{kind: admittedCIFix, by: by, userID: byID, repo: repo}, at.project, at.bound); err != nil {
+		return "this repository is linked to a project, and work starts there only for its people, once they linked their GitHub account"
+	}
+	if err := p.Available(c.Tenant, at.project, agent); err != nil {
+		return "@" + agent + " may not work in the project this repository belongs to"
+	}
+	return ""
+}
+
 // ciPushes reports whether a watched pull request in a repository with
 // these settings may have a fix pushed through st, as opposed to proposed.
 func (p *Platform) ciPushes(st *seat, c clients.Client, set reposettings.Settings) bool {
@@ -269,7 +290,11 @@ func (s *surface) watchRefused(ctx context.Context, st *seat, c clients.Client, 
 	case !s.p.mayWatch(c, by, byID):
 		return "your account may not start work here", ""
 	}
-	if _, why := s.p.ciFixer(ctx, c); why != "" {
+	agent, why := s.p.ciFixer(ctx, c)
+	if why == "" {
+		why = s.p.ciUnfiled(c, agent, cmd.Repository, cmd.Number, by, byID)
+	}
+	if why != "" {
 		return why, ""
 	}
 	owner, name, _ := strings.Cut(cmd.Repository, "/")
@@ -395,8 +420,8 @@ func (s *surface) startCIFix(ctx context.Context, st *seat, c clients.Client, se
 
 // workOn starts the code agent on a failure of a watched pull request.
 // taken reports that the watch answers for the failure, so no event rule
-// comments on it as well, started how many runs it raised or joined, and
-// fresh that one of them is new.
+// comments on it as well: never when no run could be raised for it. started
+// is how many runs it raised or joined, and fresh that one of them is new.
 func (s *surface) workOn(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, fail clients.CIFailure) (taken bool, started int64, fresh bool, err error) {
 	w, on := s.p.PullWatchOf(c.Tenant, c.ID, fail.Repository, fail.Number)
 	if !on {
@@ -437,7 +462,7 @@ func (s *surface) workOn(ctx context.Context, st *seat, c clients.Client, set re
 		}
 		started, fresh = started+1, fresh || begun
 	}
-	return true, started, fresh, nil
+	return started > 0, started, fresh, nil
 }
 
 // ciGrants is what a run on a failure may do there besides reading and

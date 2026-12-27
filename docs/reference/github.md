@@ -1116,7 +1116,8 @@ to watch. It is off by default, and two switches turn it on:
    fixes** (`ci_fixes`: `suggest` or `fix`).
 2. Someone who can write to the repository comments `@humagen watch` on a
    pull request. GitHub is asked whether they can, and an answer it does not
-   give refuses the watch.
+   give refuses the watch. When the repository is linked to a project, they
+   must also be let into it, through their linked GitHub account.
 
 `@humagen stop` ends the watch, and so does closing the pull request. Each
 command is the whole comment: `@humagen watch the cache` asks an agent.
@@ -1180,7 +1181,7 @@ The runs:
 - **Review comments and merge conflicts start nothing.** Ask with `@humagen`.
 
 A watched pull request's failure gets no failed-workflow comment as well
-([Event automations](#event-automations)). Watches are kept per pull request
+([Event automations](#event-automations)), unless no run could start on it. Watches are kept per pull request
 in the shared store (`pull_watches`), so every replica sees them. Subscribe the
 GitHub App to `workflow_run` and `pull_request`, and grant Actions read and
 write.
