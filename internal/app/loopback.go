@@ -8,6 +8,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
+	"syscall"
 
 	"github.com/urmzd/humagen/pkg/client"
 )
@@ -43,6 +45,29 @@ func devTokenFile(f sandboxFlags, authMode, addr string, allInOne, slack bool) (
 		return "", errors.New("-sandbox-loopback: there is no home directory to keep the dev token in")
 	}
 	return path, nil
+}
+
+// otherLoopback holds ln's port on the other loopback address too. A command
+// that reaches the loopback could otherwise listen there, and a caller naming
+// this server "localhost" would hand it the token. It is nil where the
+// machine has no such address, and an error when something has the port.
+func otherLoopback(ln net.Listener) (net.Listener, error) {
+	addr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok || !addr.IP.IsLoopback() {
+		return nil, nil
+	}
+	network, host := "tcp6", "::1"
+	if addr.IP.To4() == nil {
+		network, host = "tcp4", "127.0.0.1"
+	}
+	other, err := net.Listen(network, net.JoinHostPort(host, strconv.Itoa(addr.Port)))
+	switch {
+	case errors.Is(err, syscall.EADDRNOTAVAIL), errors.Is(err, syscall.EAFNOSUPPORT):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("-sandbox-loopback needs the port on %s too, so that nothing else answers there: %w", host, err)
+	}
+	return other, nil
 }
 
 // writeDevToken makes the token callers present, a new one at each start, and

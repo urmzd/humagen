@@ -106,3 +106,28 @@ func TestACommandSendsTheDevToken(t *testing.T) {
 		t.Errorf("a server with no token was sent one: %v", err)
 	}
 }
+
+// Nothing else can answer on a server's port at the other loopback address.
+func TestOtherLoopbackHoldsThePort(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	other, err := otherLoopback(ln)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other == nil {
+		t.Skip("this machine has no ::1")
+	}
+	defer func() { _ = other.Close() }()
+	if squat, err := net.Listen("tcp", other.Addr().String()); err == nil {
+		_ = squat.Close()
+		t.Fatalf("something else listens on %s", other.Addr())
+	}
+	// Taken before the server starts, it stops the start.
+	if _, err := otherLoopback(ln); err == nil || !strings.Contains(err.Error(), "needs the port") {
+		t.Fatalf("a taken address: %v", err)
+	}
+}

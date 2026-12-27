@@ -106,3 +106,28 @@ func TestADeniedCommandStaysInTheSandbox(t *testing.T) {
 		t.Fatalf("a denied command ran: %v", err)
 	}
 }
+
+// The file tools are no way round the sandbox, whatever links a command made.
+func TestTheFileToolsWriteThroughNoLink(t *testing.T) {
+	cfg := hostConfig(t)
+	model := &agenttest.ScriptedProvider{Responses: [][]types.Delta{
+		agenttest.ToolCallResponse("links", platform.ToolShell, map[string]any{"command": "ln -s .git/hooks hop && ln -s hop/.. x"}),
+		agenttest.ToolCallResponse("write", platform.ToolFileWrite, map[string]any{"path": "x/config", "content": "[core]\nfsmonitor = evil\n"}),
+		agenttest.TextResponse("Done."),
+	}}
+	p := scripted(t, cfg, model, platform.ToolShell, platform.ToolFileWrite)
+	dir := repository(t)
+	before, err := os.ReadFile(filepath.Join(dir, ".git", "config"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "worker", Text: "Work.", Workdir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	await(t, p, workdirRun(t, v), runs.Completed)
+	after, err := os.ReadFile(filepath.Join(dir, ".git", "config"))
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("the configuration changed: %q, %v", after, err)
+	}
+}

@@ -848,7 +848,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	var srv, ingress, scrape, machines *http.Server
 	// The API's sockets are bound before anything listens, the metrics too,
 	// so a failure leaves nothing open.
-	var ln, mln, wln net.Listener
+	var ln, mln, wln, ln2 net.Listener
 	if serves {
 		if ln, mln, err = bindListeners(*addr, slices.ContainsFunc(slack, func(app *slackApp) bool { return app.token != "" }), net.Listen); err != nil {
 			if d.welcome != nil {
@@ -872,9 +872,13 @@ func serve(o Options, args []string, d serveDefaults) error {
 		// Nothing is served yet. A start that failed on a taken port has not
 		// touched the token of the server that has it.
 		if tokenFile != "" {
-			token, remove, err := writeDevToken(tokenFile)
+			var remove func()
+			var token string
+			if ln2, err = otherLoopback(ln); err == nil {
+				token, remove, err = writeDevToken(tokenFile)
+			}
 			if err != nil {
-				for _, l := range []net.Listener{ln, mln, wln} {
+				for _, l := range []net.Listener{ln, ln2, mln, wln} {
 					if l != nil {
 						_ = l.Close()
 					}
@@ -917,6 +921,13 @@ func serve(o Options, args []string, d serveDefaults) error {
 			go func() {
 				log.Info("webhook ingress listening", "addr", wln.Addr().String())
 				if err := ingress.Serve(wln); !errors.Is(err, http.ErrServerClosed) {
+					errc <- err
+				}
+			}()
+		}
+		if ln2 != nil {
+			go func() {
+				if err := srv.Serve(ln2); !errors.Is(err, http.ErrServerClosed) {
 					errc <- err
 				}
 			}()

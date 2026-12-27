@@ -198,18 +198,33 @@ type workdirArea struct {
 	guard string
 }
 
+// Where the sandbox protects paths, the check and the write are the SDK's one
+// step, which follows no link: a process a command left behind could swap one
+// in between.
 func (a workdirArea) write(ctx context.Context, clean, content string) error {
+	if a.guard == "" {
+		return a.rootArea.write(ctx, clean, content)
+	}
 	if err := a.allowed(clean); err != nil {
 		return err
 	}
-	return a.rootArea.write(ctx, clean, content)
+	if err := host.WriteFile(a.guard, clean, []byte(content), 0o600); err != nil {
+		return fmt.Errorf("%w: %q cannot be written; a path through a link is not", ErrSandbox, clean)
+	}
+	return nil
 }
 
 func (a workdirArea) remove(ctx context.Context, clean string) error {
+	if a.guard == "" {
+		return a.rootArea.remove(ctx, clean)
+	}
 	if err := a.allowed(clean); err != nil {
 		return err
 	}
-	return a.rootArea.remove(ctx, clean)
+	if err := host.RemoveFile(a.guard, clean); err != nil {
+		return fmt.Errorf("%w: %q cannot be removed", ErrSandbox, clean)
+	}
+	return nil
 }
 
 func (a workdirArea) allowed(clean string) error {
