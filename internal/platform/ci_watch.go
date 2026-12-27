@@ -285,10 +285,7 @@ func (s *surface) startOnRed(ctx context.Context, st *seat, c clients.Client, se
 		s.p.log.Warn("platform: a watched pull request's CI could not be read, so only its next failure is worked on", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "error", err)
 		return false
 	}
-	for _, run := range page.Runs {
-		if run.Status != "completed" || run.Conclusion != "failure" {
-			continue
-		}
+	for _, run := range failedNow(page.Runs) {
 		_, _, fresh, err := s.workOn(ctx, st, c, set, clients.CIFailure{Repository: cmd.Repository, Number: cmd.Number, SHA: head, Workflow: run.ID, Attempt: run.Attempt})
 		if err != nil {
 			s.p.log.Warn("platform: a watched pull request's failure could not be worked on", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "error", err)
@@ -296,6 +293,18 @@ func (s *surface) startOnRed(ctx context.Context, st *seat, c clients.Client, se
 		return fresh
 	}
 	return false
+}
+
+// failedNow is the failed runs that no newer run of their workflow replaced
+// on the commit, as GitHub shows them on the pull request.
+func failedNow(all []github.WorkflowRun) []github.WorkflowRun {
+	newest := map[string]int64{}
+	for _, run := range all {
+		newest[run.Name] = max(newest[run.Name], run.ID)
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(run github.WorkflowRun) bool {
+		return run.ID != newest[run.Name] || run.Status != "completed" || run.Conclusion != "failure"
+	})
 }
 
 // watcherRefused says why someone may not have a pull request watched, ""

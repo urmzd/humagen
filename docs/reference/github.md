@@ -1167,7 +1167,8 @@ request's own CI runs on the commit, and Humagen never approves or merges.
 The runs:
 
 - **It starts on what failed already.** When CI has failed on the latest commit,
-  `@humagen watch` starts work at once. It does not start twice on one commit.
+  `@humagen watch` starts work at once, unless a newer run of that workflow
+  passed or is still going. It does not start twice on one commit.
 - **One commit is one run.** A second workflow that fails on the commit, a
   redelivery or a person's own rerun joins it. The agent lists every failed
   run of the commit.

@@ -545,6 +545,25 @@ func TestAWatchCommandLeavesAPausedReviewPaused(t *testing.T) {
 	}
 }
 
+// A failure counts only while it is its workflow's latest result on the
+// commit: one that a newer run passed, or is about to answer, starts nothing.
+func TestAWatchSkipsAFailureANewerRunReplaced(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.seed(t, 21, "CI", pullHeadSHA, 1, "failure")
+	s.seed(t, 22, "CI", pullHeadSHA, 1, "success")
+	s.seed(t, 23, "Lint", pullHeadSHA, 1, "success")
+	s.comment(t, 1, "@humagen watch")
+	if s.started(pullHeadSHA) || s.said(t, "CI already failed") != 0 || s.said(t, "I am watching") != 1 {
+		t.Fatalf("work began: %v; said %q", s.started(pullHeadSHA), s.says())
+	}
+	s.comment(t, 2, "@humagen stop")
+	s.seed(t, 24, "Lint", pullHeadSHA, 1, "failure")
+	s.comment(t, 3, "@humagen watch")
+	if run := await(t, s.p, ciRunID(pullHeadSHA), runs.Completed); !strings.Contains(run.Text, "run is 24, attempt 1") {
+		t.Fatalf("the run was told %q", run.Text)
+	}
+}
+
 // A watch asked for again after a stop goes on where the commit is: the one
 // rerun was made, and its failure is reported.
 func TestAWatchAskedForAgainRemembersTheRerun(t *testing.T) {
