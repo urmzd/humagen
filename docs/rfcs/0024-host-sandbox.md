@@ -1,6 +1,6 @@
 # A host sandbox for local servers
 
-Status: proposed. The macOS driver of step 1 is in review (urmzd/humagen-sdk#311). Nothing else is built.
+Status: proposed. Steps 1 and 2 are in review (urmzd/humagen-sdk#311 and the change that adds the `host` sandbox kind). Nothing else is built.
 
 Checked in code on `origin/main` (`de84ca3c6`, humagen-sdk v0.90.1) on 2026-12-26. Seatbelt tests ran on macOS 26.3.1. Nothing was tested on Linux.
 

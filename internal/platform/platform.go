@@ -306,6 +306,11 @@ type Config struct {
 	// the local and unisolated sandboxes do, so they can work in a
 	// directory of it. A session's workdir is refused without it.
 	SandboxOnHost bool
+	// SandboxConfined says Sandbox runs commands on this host inside the
+	// host's own sandbox. The shell then opens the session's directory to a
+	// command, the file tools refuse what the sandbox protects, and an
+	// agent may ask the person to run one command outside it.
+	SandboxConfined bool
 	// SandboxImages lets workspaces add images of their own for sessions
 	// to run in (images.go). Nil: every session runs Sandbox's own image.
 	SandboxImages *ImageConfig

@@ -370,8 +370,31 @@ follow-up turn sees what the last one wrote.
 |----------------|-----------------|-----|
 | `docker` (default) | Containers with no network, a read-only root, no capabilities, a non-root user, a seccomp profile stricter than Docker's default and resource limits, on `runtime: runsc` (gVisor) unless it says `runc` with `insecure_development_runtime: true` | Production |
 | `kubernetes` | A pod per run, created through the Kubernetes API in a namespace kept for sandboxes, on the `gvisor` RuntimeClass: no route out, a read-only root, no capabilities, a non-root user and resource limits ([Kubernetes sandbox](#kubernetes-sandbox)) | Production on a cluster, where capacity grows with nodes |
+| `host` | Processes of this machine inside its own sandbox (Seatbelt; macOS only). A command writes the session's directory and temporary space, reads system and toolchain paths, has no network and cannot write `.git`. CPU, memory, process and disk limits are not enforced ([Host sandbox](#host-sandbox)) | One person, on their own machine, without Docker |
 | `local` | Host processes, with the server's privileges, in a directory laid out like an instance. The shell works | Development without Docker |
 | `unisolated` | This host, as before the sandbox: files in the conversation's directory, stdio servers as host processes. The shell is refused | Development and tests |
+
+### Host sandbox
+
+```sh
+humagenctl start -sandbox=host
+```
+
+A command in it cannot write `.git`, a file named `HEAD`, or the files editors
+and coding agents run from a project. So `git status`, `diff` and `log` work,
+and `git add`, `commit`, `checkout` and `clone` do not. The file tools refuse
+the same paths. There is no network and no background command.
+
+When a command needs what the sandbox refuses, the agent asks to run it
+outside. A person at the console sees the exact command and directory, and
+allows or denies it. No policy, standing answer or approval agent answers for
+them. Only a session with a directory can ask, and not from Slack, a schedule
+or an evaluation. The command outside gets the person's `PATH`, `HOME` and
+signing agent, not the server's keys.
+
+`sandbox.host.read` adds paths commands may read, such as a toolchain in the
+home directory. `sandbox.host.dir` is where instance directories are made.
+Stdio MCP servers do not run in this sandbox.
 
 A person's own command, from a session's Terminal tab, runs only on the
 `docker` and `kubernetes` kinds, in an instance started for that one command. `local` and
@@ -1285,7 +1308,7 @@ CLI does for the directory it runs in ([Local workdir](sessions.md#local-workdir
 | `true` | taken; on an address that is not loopback the server refuses to start |
 | `false` | refused |
 
-A workdir also needs a sandbox that runs tools on this host: `-sandbox=local`
+A workdir also needs a sandbox that runs tools on this host: `-sandbox=host`, `-sandbox=local`
 or `-sandbox=unisolated`. The `docker` sandbox does not mount a directory of
 the host yet, so a server on it refuses a workdir.
 

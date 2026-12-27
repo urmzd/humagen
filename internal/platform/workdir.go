@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/urmzd/humagen-sdk/sandbox/isolate/host"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
@@ -177,7 +178,11 @@ func (p *Platform) openWorkdir(dir string) (fileArea, error) {
 		unlock()
 		return nil, fmt.Errorf("%w: this session's directory %s cannot be opened", ErrSandbox, dir)
 	}
-	return workdirArea{rootArea: rootArea{root}, unlock: unlock}, nil
+	area := workdirArea{rootArea: rootArea{root}, unlock: unlock}
+	if p.cfg.SandboxConfined {
+		area.guard = dir
+	}
+	return area, nil
 }
 
 // workdirArea is a session's workdir. It is the person's own directory, so
@@ -188,6 +193,30 @@ func (p *Platform) openWorkdir(dir string) (fileArea, error) {
 type workdirArea struct {
 	rootArea
 	unlock func()
+	// guard is the directory, when the sandbox protects paths in it: the
+	// file tools refuse the same ones.
+	guard string
+}
+
+func (a workdirArea) write(ctx context.Context, clean, content string) error {
+	if err := a.allowed(clean); err != nil {
+		return err
+	}
+	return a.rootArea.write(ctx, clean, content)
+}
+
+func (a workdirArea) remove(ctx context.Context, clean string) error {
+	if err := a.allowed(clean); err != nil {
+		return err
+	}
+	return a.rootArea.remove(ctx, clean)
+}
+
+func (a workdirArea) allowed(clean string) error {
+	if a.guard != "" && host.Protected(a.guard, clean) {
+		return fmt.Errorf("%w: %q is protected in this sandbox; a person changes it", ErrSandbox, clean)
+	}
+	return nil
 }
 
 // workdirSkipped are directories a listing of a workdir does not enter.

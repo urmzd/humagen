@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/urmzd/humagen-sdk/sandbox/isolate"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/docker"
+	"github.com/urmzd/humagen-sdk/sandbox/isolate/host"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/kubernetes"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/local"
 
@@ -38,7 +40,7 @@ func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFla
 		runtime = spec.RuntimeGVisor
 	}
 	return sandboxFlags{
-		kind:            fs.String("sandbox", "docker", `where a run's tools execute: "docker", an isolated instance per run; "kubernetes", a pod per run, set in the spec's sandbox block; "local" or "unisolated", on this host, for development only`),
+		kind:            fs.String("sandbox", "docker", `where a run's tools execute: "docker", an isolated instance per run; "kubernetes", a pod per run, set in the spec's sandbox block; "host", on this machine inside its sandbox (macOS): commands write only the session's directory and reach no network; "local" or "unisolated", on this host unprotected, for development only`),
 		runtime:         fs.String("sandbox-runtime", runtime, `with -sandbox=docker, the OCI runtime: "runsc" (gVisor) or "runc", which shares the host's kernel and is refused without -sandbox-insecure-development-runtime`),
 		insecure:        fs.Bool("sandbox-insecure-development-runtime", insecure, `with -sandbox=docker, accept a runtime that shares the host's kernel, such as runc. For development machines without gVisor, running your own code`),
 		image:           fs.String("sandbox-image", spec.DefaultSandboxImage, "with -sandbox=docker or kubernetes, the image a run's shell and files are in"),
@@ -66,8 +68,12 @@ func (f sandboxFlags) contained() bool {
 // workdir.go).
 func (f sandboxFlags) onHost() bool {
 	kind := strings.TrimSpace(*f.kind)
-	return kind == "local" || kind == "unisolated"
+	return kind == "host" || kind == "local" || kind == "unisolated"
 }
+
+// confined reports whether commands run on this host inside its sandbox,
+// which the platform may be asked to step outside (outside_command.go).
+func (f sandboxFlags) confined() bool { return strings.TrimSpace(*f.kind) == "host" }
 
 // images is what the flags let workspaces run of their own: with the
 // docker sandbox, images pulled through the same Docker daemon the sandbox
@@ -110,6 +116,24 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 			log.Warn("egress: the gate is not started: an unisolated sandbox runs tools on this host, with its network")
 		}
 		return isolation.Sandbox{Name: "unisolated"}, none, nil
+	case "host":
+		if gated {
+			log.Warn("egress: the gate is not started: a host sandbox's commands have no network")
+		}
+		var b spec.HostSandbox
+		if l.cfg.System.Spec.Sandbox.Kind == "host" {
+			b, _ = spec.Block[spec.HostSandbox](l.cfg.System.Spec.Sandbox)
+		}
+		d := host.Driver{Dir: sandboxWorkRoot(cmp.Or(strings.TrimSpace(*f.workRoot), b.Dir)), Read: b.Read, AllowUnenforcedLimits: true}
+		if home := strings.TrimSpace(os.Getenv("HUMAGEN_HOME")); filepath.IsAbs(home) {
+			d.Deny = []string{home}
+		}
+		leaser, err := poolleaser.New(d, poolleaser.Config{Image: "host"})
+		if err != nil {
+			return isolation.Sandbox{}, none, fmt.Errorf("sandbox: host: %w", err)
+		}
+		log.Info("sandbox: host: a run's commands execute on this machine inside its sandbox, with no network and no resource limits")
+		return isolation.Sandbox{Leaser: leaser, Name: "host"}, closer(leaser), nil
 	case "local":
 		cfg := poolleaser.Config{Image: "local"}
 		stop := none
@@ -223,7 +247,7 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 			}
 			return isolation.Sandbox{Leaser: leaser, Name: kind}, none, nil
 		}
-		return isolation.Sandbox{}, none, fmt.Errorf("sandbox: -sandbox=%q is not docker, kubernetes, local or unisolated", kind)
+		return isolation.Sandbox{}, none, fmt.Errorf("sandbox: -sandbox=%q is not docker, kubernetes, host, local or unisolated", kind)
 	}
 }
 

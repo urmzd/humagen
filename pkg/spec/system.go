@@ -55,7 +55,7 @@ var Builtin = map[string][]string{
 	SlotEmbedder:   {"none", "hashing", "openai", "vertex"},
 	SlotExtensions: {},
 	SlotDeploy:     {"local", "compose", "kubernetes"},
-	SlotSandbox:    {"docker", "kubernetes", "local", "unisolated"},
+	SlotSandbox:    {"docker", "kubernetes", "host", "local", "unisolated"},
 	SlotEgress:     {"none", "gate"},
 	SlotModels:     {"anthropic", "openai", "google", "groq", "fireworks"},
 	SlotTools:      {"mcp"},
@@ -772,6 +772,19 @@ func (b KubernetesSandbox) Durations() (start, lifetime time.Duration, err error
 	return start, lifetime, nil
 }
 
+// HostSandbox is the host sandbox kind's block. A run's commands execute as
+// processes of this machine inside its operating system's sandbox (Seatbelt,
+// on macOS only): they write the session's directory, reach no network, and
+// cannot write .git. CPU, memory, process and disk limits are not enforced.
+type HostSandbox struct {
+	// Dir is where instance directories are made. Empty is
+	// humagen/sandbox in the user cache directory.
+	Dir string `json:"dir,omitempty"`
+	// Read are further paths commands may read, such as a toolchain kept
+	// in the home directory.
+	Read []string `json:"read,omitempty"`
+}
+
 // LocalSandbox is the local sandbox kind's block. Its instances are NOT
 // isolated: a run's tools execute as host processes with the server's
 // privileges, in a directory laid out like an instance. It gives the shell
@@ -1469,6 +1482,8 @@ func builtinBlock(slot, kind string) (any, bool) {
 		return &DockerSandbox{}, true
 	case "sandbox.kubernetes":
 		return &KubernetesSandbox{}, true
+	case "sandbox.host":
+		return &HostSandbox{}, true
 	case "sandbox.local":
 		return &LocalSandbox{}, true
 	case "egress.gate":

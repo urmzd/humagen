@@ -692,6 +692,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 		SandboxContained:     sandboxing.contained(),
 		HostWorkdirs:         workdirs,
 		SandboxOnHost:        sandboxing.onHost(),
+		SandboxConfined:      sandboxing.confined(),
 		SandboxImages:        sandboxing.images(),
 		Concurrency:          *concurrency,
 		ScheduleCatchUp:      *scheduleCatchUp,
