@@ -79,3 +79,30 @@ func TestAFailedStartKeepsTheRunningServersToken(t *testing.T) {
 		t.Fatalf("the running server's token was replaced or removed: %v", err)
 	}
 }
+
+// A command such as humagenctl api signs in to a development server on this
+// machine by itself: humagenctl login has nobody to sign in there.
+func TestACommandSendsTheDevToken(t *testing.T) {
+	t.Setenv("HUMAGEN_HOME", t.TempDir())
+	t.Setenv("HUMAGEN_TOKEN", "")
+	token, remove, err := writeDevToken(client.DevTokenPath("8080"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for server, want := range map[string]string{
+		"http://127.0.0.1:8080":    token,
+		"http://localhost:8080":    token,
+		"http://127.0.0.1:9000":    "",
+		"http://192.0.2.1:8080":    "",
+		"https://127.0.0.1:8080":   "",
+		"http://humagen.test:8080": "",
+	} {
+		if got, err := apiToken(t.Context(), server, defaultToken, false); err != nil || got != want {
+			t.Errorf("%s: %d characters, %v, want %d", server, len(got), err, len(want))
+		}
+	}
+	remove()
+	if got, err := apiToken(t.Context(), "http://127.0.0.1:8080", defaultToken, false); err != nil || got != "" {
+		t.Errorf("a server with no token was sent one: %v", err)
+	}
+}

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,16 +31,25 @@ func DevTokenPath(port string) string {
 	return filepath.Join(dir, "dev-token-"+port)
 }
 
-// bearer is the token a request carries: the client's own, else, for a
-// server on this machine, the development server's when it has one. It is
-// read per request, since a server writes a new one when it starts.
-func (c *Client) bearer() string {
-	if c.token != "" || c.base.Scheme != "http" || !loopback(c.base.Hostname()) || c.base.Port() == "" {
-		return c.token
+// DevToken is the token the development server at base asks for, or empty
+// when base is not on this machine or its server keeps none.
+func DevToken(base *url.URL) string {
+	if base.Scheme != "http" || !loopback(base.Hostname()) || base.Port() == "" {
+		return ""
 	}
-	raw, err := os.ReadFile(DevTokenPath(c.base.Port())) //nolint:gosec // a fixed name in the person's own configuration
+	raw, err := os.ReadFile(DevTokenPath(base.Port())) //nolint:gosec // a fixed name in the person's own configuration
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSpace(string(raw))
+}
+
+// bearer is the token a request carries: the client's own, else, for a
+// server on this machine, the development server's when it has one. It is
+// read per request, since a server writes a new one when it starts.
+func (c *Client) bearer() string {
+	if c.token != "" {
+		return c.token
+	}
+	return DevToken(&c.base)
 }

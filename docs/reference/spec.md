@@ -396,9 +396,10 @@ also opens everything else on this machine:
 
 With `-auth=dev` the server then asks every caller for a token. It prints a
 sign-in link at each start, and keeps the token in `dev-token-PORT` beside its
-configuration, which a command cannot read. The Go client reads that file
-itself. Browsers send a cookie to every port of `127.0.0.1`, so **do not open a
-`127.0.0.1` page that a command serves**: it would receive your sign-in.
+configuration, which a command cannot read. The Go client and `humagenctl` read
+that file themselves. Browsers send a cookie to every port of `127.0.0.1`, so
+**do not open a `127.0.0.1` page that a command serves**: it would receive your
+sign-in.
 
 The flag needs one process with every role. It is refused with `mock`,
 `tailscale` and `iap` sign-in, and with `dev` sign-in beside a Slack app.

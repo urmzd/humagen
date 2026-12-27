@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/urmzd/humagen/pkg/client"
 	"github.com/urmzd/humagen/pkg/credref"
 )
 
@@ -202,9 +203,10 @@ func (l logins) current(ctx context.Context, server string) (string, error) {
 }
 
 // apiToken is the bearer a command sends to server: what --token or
-// HUMAGEN_TOKEN names, else the sign-in kept for that server, else none. An
-// unset default is the dev-mode path. An explicit reference must resolve, so a
-// typo cannot silently become an anonymous request.
+// HUMAGEN_TOKEN names, else the sign-in kept for that server, else the token of
+// a development server on this machine, else none. An unset default is the
+// dev-mode path. An explicit reference must resolve, so a typo cannot silently
+// become an anonymous request.
 func apiToken(ctx context.Context, server, ref string, explicit bool) (string, error) {
 	if ref == "" {
 		return "", nil
@@ -216,7 +218,14 @@ func apiToken(ctx context.Context, server, ref string, explicit bool) (string, e
 		}
 		return token, nil
 	}
-	return newLogins(strings.NewReader(""), io.Discard, io.Discard).current(ctx, server)
+	token, err := newLogins(strings.NewReader(""), io.Discard, io.Discard).current(ctx, server)
+	if token != "" || err != nil {
+		return token, err
+	}
+	if base, err := url.Parse(server); err == nil {
+		return client.DevToken(base), nil
+	}
+	return "", nil
 }
 
 // save keeps token for server in store.
