@@ -227,7 +227,7 @@ spec:
       insecure_development_runtime: false   # true accepts runc; without it runc is refused
       image: python:3.13-alpine           # the shell and the file tools; needs sh and sleep
       connectors_image: node:22-alpine    # stdio MCP servers; empty is image
-      computers_image: ghcr.io/urmzd/humagen-computer:v0.335.0   # people's own computers, with a browser; empty is image, which has none
+      computers_image: ghcr.io/urmzd/humagen-computer:v0.340.0   # people's own computers, with a browser; empty is image, which has none
       image_registries: [ghcr.io]   # where a workspace may add images of its own; empty allows none
       computer_classes:    # optional sizes for interactive computers
         - {name: development, cpu_millis: 2000, memory_mib: 4096, disk_mib: 1024, pids: 512}

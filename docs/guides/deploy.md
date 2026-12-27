@@ -473,7 +473,7 @@ HUMAGEN_E2E_A_URL=http://127.0.0.1:18081 \
 HUMAGEN_E2E_B_URL=http://127.0.0.1:18082 \
 HUMAGEN_E2E_AGENT=lead \
 HUMAGEN_E2E_LOGIN=you@example.com \
-HUMAGEN_E2E_HOST=platform.withhumagen.com \
+HUMAGEN_E2E_HOST=humagen.example.com \
 scripts/two-replica.sh
 ```
 
