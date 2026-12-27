@@ -1,5 +1,20 @@
 # Changelog
 
+<!-- sr:release 0.344.1 -->
+## 0.344.1 (2026-12-27)
+
+### Bug Fixes
+
+- **sessions**: record only the sessions a live view shows (#1042) ([8949c36](https://github.com/urmzd/humagen/commit/8949c36f8c13c914f7aac06c1d5ff8b74e62ab5a))
+
+### Misc
+
+- **deps**: move lz4 off a withdrawn version (#1043) ([fdfc9a8](https://github.com/urmzd/humagen/commit/fdfc9a8ab642b2ae3ead608c0240ab665e2efc5c))
+- **httpapi**: wait for a stream to end before counting read records (#1041) ([7a11f0d](https://github.com/urmzd/humagen/commit/7a11f0d3f93f04bc634794399ad779e3b5aa70ca))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.0...v0.344.1)
+
+
 <!-- sr:release 0.344.0 -->
 ## 0.344.0 (2026-12-27)
 
