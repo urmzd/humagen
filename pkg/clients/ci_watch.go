@@ -105,8 +105,8 @@ func (c Client) MatchCIFailure(kind string, body []byte) (CIFailure, bool) {
 }
 
 // PersonPushed reads a signature-verified pull_request payload and reports
-// a push a person made to an open pull request. A push of the app's, or any
-// other bot's, is none.
+// a push a person made to an open pull request. A push of the app's, any
+// other bot's, or an account that stands for an agent (Bots) is none.
 func (c Client) PersonPushed(kind string, body []byte) (repo string, number int, ok bool) {
 	repo, number, _, ok = c.PullPushed(kind, body)
 	if !ok {
@@ -120,6 +120,11 @@ func (c Client) PersonPushed(kind string, body []byte) (repo string, number int,
 	}
 	if json.Unmarshal(body, &p) != nil || p.Sender.Type != "User" || p.Sender.Login == "" || strings.EqualFold(p.Sender.Login, c.GitHub.Login) {
 		return "", 0, false
+	}
+	for bot := range c.Bots {
+		if strings.EqualFold(p.Sender.Login, bot) {
+			return "", 0, false
+		}
 	}
 	return repo, number, true
 }

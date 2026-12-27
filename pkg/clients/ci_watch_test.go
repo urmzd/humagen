@@ -86,9 +86,11 @@ func TestACIFailureIsOnOnePullRequestsHead(t *testing.T) {
 	}
 }
 
-// Only a person's push starts the count again: not the app's, nor a bot's.
+// Only a person's push starts the count again: not the app's, a bot's, nor
+// that of a user account that stands for an agent.
 func TestOnlyAPersonsPushCounts(t *testing.T) {
 	c := watchClient()
+	c.Bots = map[string]string{"acme-reviewer": "reviewer"}
 	sha := strings.Repeat("a", 40)
 	push := func(action, login, kind string) []byte {
 		return fmt.Appendf(nil, `{"action":%q,"number":7,"after":%q,"repository":{"full_name":"acme/site"},"sender":{"login":%q,"type":%q},"pull_request":{"head":{"sha":%q}}}`, action, sha, login, kind, sha)
@@ -98,6 +100,7 @@ func TestOnlyAPersonsPushCounts(t *testing.T) {
 	}
 	for name, body := range map[string][]byte{
 		"the app": push("synchronize", "humagen[bot]", "Bot"), "a bot": push("synchronize", "dependabot[bot]", "Bot"), "opened": push("opened", "ana", "User"),
+		"an agent's account": push("synchronize", "Acme-Reviewer", "User"),
 	} {
 		if _, _, ok := c.PersonPushed("pull_request", body); ok {
 			t.Errorf("%s counted as a person's push", name)
