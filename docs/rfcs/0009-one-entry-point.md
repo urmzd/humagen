@@ -17,7 +17,7 @@ still mention a specific agent to skip the routing.
   verdict (v0.89.0, verified live on a real model). `pkg/join` chooses an agent
   for a message that names none. Every run has its own sandbox. Platform agents
   are customizable packages (`humagen/core`, `humagen/review`).
-- **Built:** signed GitHub ingress at `hooks.platform.withhumagen.com`
+- **Built:** signed GitHub ingress on a host of its own
   (infra #50, #57): unsigned requests are refused, console paths return 404.
   The GitHub App `humagen` has Contents, Pull requests, Checks and Issues read
   and write, Actions read.
@@ -135,7 +135,7 @@ before anyone can switch a channel to them.
 4. Fix pull requests behind the approval gate and the rulesets.
 5. The auto-review setting in the console, then remove `HUMAGEN_GITHUB_AUTO_LABELS`.
 
-Each step ships on its own and is verified on platform.withhumagen.com.
+Each step ships on its own and is verified on a running deployment.
 
 ## Risks
 

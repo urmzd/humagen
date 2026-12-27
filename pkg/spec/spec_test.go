@@ -83,7 +83,7 @@ func TestTheReferenceExamplesLoad(t *testing.T) {
 		t.Fatalf("the example's sandbox = %+v %+v %v", cfg.System.Spec.Sandbox, sb, err)
 	} else if len(sb.ComputerClasses) != 1 || sb.ComputerClasses[0] != (ComputerClass{Name: "development", CPUMillis: 2000, MemoryMiB: 4096, DiskMiB: 1024, PIDs: 512}) {
 		t.Fatalf("the example's computer classes = %+v", sb.ComputerClasses)
-	} else if sb.ComputersImage != "ghcr.io/urmzd/humagen-computer:v0.335.0" || sb.DefaultComputerClass != "development" {
+	} else if sb.ComputersImage != "ghcr.io/urmzd/humagen-computer:v0.340.0" || sb.DefaultComputerClass != "development" {
 		t.Fatalf("the example's computers = %q %q", sb.ComputersImage, sb.DefaultComputerClass)
 	}
 	if cfg.System.Spec.Execution.IsolatedWorkingFiles {
