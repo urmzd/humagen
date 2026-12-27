@@ -3429,10 +3429,27 @@ export const defaultCopy = {
     multiple: "You have {count} updates to review in Humagen.",
     footer: "Notification preferences and quiet hours are available in Humagen.",
   },
-  /** What the server writes in a push notification. The title is the product's name. */
+  /** What a notification on a device says, pushed or shown by an open page. The title is the product's name. */
   pushNotifications: {
     multiple: "{count} updates",
     on: "Notifications are on for this device.",
+    /** One update, by its kind in the inbox: all a locked screen shows unless the person asks for details. */
+    kinds: {
+      alert: "An alert needs a look",
+      announcement: "There is a new announcement",
+      approval: "An approval is waiting",
+      artifact: "A file is ready",
+      budget: "A limit needs a look",
+      clarification: "A question is waiting",
+      failure: "Something failed",
+      memory: "A memory is waiting for review",
+      mention: "Someone mentioned you",
+      operation: "Work needs a person",
+      result: "A result is ready",
+      source: "A source needs a look",
+    },
+    /** One update of a kind this list does not name. */
+    other: "There is a new update",
   },
   personalPreferences: {
     profile: "Profile",
@@ -3504,7 +3521,11 @@ export const defaultCopy = {
       "On iPhone and iPad, add Humagen to your Home Screen first, then turn this on in the app.",
     browserBlocked: "This browser blocks notifications from this site. Allow them in its settings.",
     browserUnsupported: "This browser cannot show notifications.",
-    /** A browser notification's text: the one update, or how many a digest holds. */
+    /** Kept with the preferences, for every device the person turned on. */
+    notificationDetails: "Details in notifications",
+    notificationDetailsHint:
+      "Say what an update is about, such as the agent and what it asks. Anyone who can see your screen can read it. Off, a notification says only what kind of update came.",
+    /** A browser notification's text when a digest holds several updates. */
     browserUpdates: (n: number) => `${n} updates`,
     events: {
       approval: "Approvals",

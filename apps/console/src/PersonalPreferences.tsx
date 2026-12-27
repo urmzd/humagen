@@ -3,6 +3,7 @@ import {
   BellIcon,
   BrainIcon,
   ClockIcon,
+  EyeIcon,
   MessageIcon,
   MonitorIcon,
   PlugIcon,
@@ -378,6 +379,17 @@ export function PersonalPreferences({
                         }}
                       />
                       <BrowserNotificationsRow />
+                      <PreferenceRow
+                        icon={<EyeIcon size={18} />}
+                        label={copy.notificationDetails}
+                        description={copy.notificationDetailsHint}
+                        checked={value.notification_details ?? false}
+                        disabled={busy}
+                        onChange={(notification_details) => {
+                          setValue({ ...value, notification_details });
+                          setSaved(false);
+                        }}
+                      />
                       {(
                         [
                           ...Object.entries(copy.priorities),

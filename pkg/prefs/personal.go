@@ -39,6 +39,10 @@ type Personal struct {
 	// names none, for the person to pick, and tells an agent that may load
 	// skills the same shortlist. Off by default.
 	SuggestSkills bool `json:"suggest_skills,omitempty"`
+	// NotificationDetails lets a notification on the person's devices say what
+	// an update is about, where whoever sees the screen reads it. Off by
+	// default: it then says only what kind of update came.
+	NotificationDetails bool `json:"notification_details,omitempty"`
 }
 
 // DefaultPersonal is what a new person starts on. Whatever waits on them

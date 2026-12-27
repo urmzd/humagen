@@ -56,14 +56,27 @@ export async function setBrowserNotifications(on: boolean): Promise<BrowserNotif
 }
 
 /**
+ * What a notification says of one update, as a pushed one does (pushText in
+ * internal/platform/push_notifications.go): its kind alone unless the person
+ * asked for details, since whoever is near reads the screen.
+ */
+function notificationText(item: NativeNotification["items"][number], details: boolean): string {
+  if (details) return item.subject;
+  const copy = defaultCopy.pushNotifications;
+  const kinds: Record<string, string> = copy.kinds;
+  return kinds[item.kind] ?? copy.other;
+}
+
+/**
  * Shows each delivery that arrives while Humagen is in the background, when
- * the person turned browser notifications on and no push brings them: its update, or how many a
- * digest holds. What was waiting when the console opened is not shown again.
+ * the person turned browser notifications on and no push brings them: what kind of update it is,
+ * its subject once they asked for details, or how many a digest holds. What was waiting when the console opened is not shown again.
  */
 export function useBrowserNotifications(
   rows: NativeNotification[],
   loading: boolean,
   title: string,
+  details: boolean,
   onOpen: (row: NativeNotification) => void,
 ): void {
   const seen = useRef<Set<string> | null>(null);
@@ -77,10 +90,12 @@ export function useBrowserNotifications(
     const away = document.visibilityState === "hidden" || !document.hasFocus();
     if (!fresh.length || !away || !shownByPage()) return;
     for (const row of fresh) {
-      const one = row.items.length === 1 ? row.items[0]?.subject : undefined;
+      const one = row.items.length === 1 ? row.items[0] : undefined;
       try {
         const shown = new Notification(title, {
-          body: one ?? defaultCopy.personalPreferences.browserUpdates(row.items.length),
+          body: one
+            ? notificationText(one, details)
+            : defaultCopy.personalPreferences.browserUpdates(row.items.length),
           tag: row.id,
         });
         shown.onclick = () => {
@@ -92,7 +107,7 @@ export function useBrowserNotifications(
         // A phone's browser shows them only from a service worker: by push, or not at all.
       }
     }
-  }, [rows, loading, title]);
+  }, [rows, loading, title, details]);
 }
 
 /** The zone this browser reports, such as America/Vancouver, or none. */

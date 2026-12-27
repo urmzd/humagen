@@ -333,7 +333,7 @@ test("with browser notifications on, a hidden tab shows a delivery an inbox chan
   });
   const { result } = renderHook(() => {
     const delivery = useNotifications(true, "ada", news);
-    useBrowserNotifications(delivery.rows, delivery.loading, "Humagen", () => {});
+    useBrowserNotifications(delivery.rows, delivery.loading, "Humagen", true, () => {});
     return delivery;
   });
   await waitFor(() => assert.equal(result.current.loading, false));

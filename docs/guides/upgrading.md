@@ -1,5 +1,13 @@
 # Upgrading
 
+## Notifications say what kind of update came
+
+A notification on a phone or a computer says "An approval is waiting" or "A question is
+waiting" in place of the update's subject, which can hold an agent's own words and
+showed on a locked screen. Each person who wants the subject back turns on Details in
+notifications under Settings, Notifications, and saves. It is off for everyone, people
+who already get notifications included. Email is unchanged.
+
 ## Agents load skills themselves
 
 **Breaking.** An agent uses a library skill by loading it into its own turn with one

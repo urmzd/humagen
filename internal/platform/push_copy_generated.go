@@ -2,5 +2,24 @@
 
 package platform
 
+import "github.com/urmzd/humagen/pkg/inbox"
+
 const pushMultiple = "{count} updates"
 const pushOn = "Notifications are on for this device."
+const pushOther = "There is a new update"
+
+// pushKinds is what a notification says of one update, by its kind.
+var pushKinds = map[inbox.Kind]string{
+	"alert":         "An alert needs a look",
+	"announcement":  "There is a new announcement",
+	"approval":      "An approval is waiting",
+	"artifact":      "A file is ready",
+	"budget":        "A limit needs a look",
+	"clarification": "A question is waiting",
+	"failure":       "Something failed",
+	"memory":        "A memory is waiting for review",
+	"mention":       "Someone mentioned you",
+	"operation":     "Work needs a person",
+	"result":        "A result is ready",
+	"source":        "A source needs a look",
+}
