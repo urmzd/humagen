@@ -57,6 +57,21 @@ func TestAFailedJobsLogEndsAtItsError(t *testing.T) {
 	}
 }
 
+// A log longer than what is kept of one still shows the failure at its end.
+func TestALogOverTheBoundShowsItsFailure(t *testing.T) {
+	line := strings.Repeat("x", 99) + "\n"
+	for name, size := range map[string]int{"just over": maxJobLog + len(line), "many times over": 5 * maxJobLog} {
+		api, _ := jobHost(t, "the start\n"+strings.Repeat(line, size/len(line))+"--- FAIL: TestCache\n##[error]Process completed with exit code 1.\n")
+		got, err := api.JobLog(context.Background(), Ref{Owner: "acme", Repo: "site", Number: 7}, 5, jobSHA)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !strings.HasSuffix(got.Log, "\n--- FAIL: TestCache\n##[error]Process completed with exit code 1.") || !got.Cut || len(got.Log) > maxJobLogShown {
+			t.Errorf("%s: cut=%v, %d bytes, ending %q", name, got.Cut, len(got.Log), got.Log[max(0, len(got.Log)-80):])
+		}
+	}
+}
+
 // A job of another commit, a log elsewhere than GitHub's storage and a job
 // that is gone are refused, and no error holds a signed link.
 func TestAJobsLogIsReadOnlyFromGitHubForItsCommit(t *testing.T) {

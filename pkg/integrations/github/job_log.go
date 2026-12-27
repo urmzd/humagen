@@ -22,8 +22,8 @@ import (
 // GitHub serves logs from; it is never put in an error or a log.
 
 const (
-	// maxJobLog bounds what is read of one job's log. The end is what is
-	// kept: a failure is near it.
+	// maxJobLog bounds what is kept of one job's log while it is read: its
+	// end, for a failure is near it. jobLogTimeout bounds the rest.
 	maxJobLog = 16 << 20
 	// maxJobLogShown bounds what is returned.
 	maxJobLogShown = 24 << 10
@@ -101,13 +101,34 @@ func (a *HTTPAPI) JobLog(ctx context.Context, ref Ref, job int64, sha string) (W
 	if resp.StatusCode != http.StatusOK {
 		return WorkflowJobLog{}, jobLogStatus(resp.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxJobLog+1))
-	if err != nil {
+	var end logEnd
+	if _, err := io.Copy(&end, resp.Body); err != nil {
 		return WorkflowJobLog{}, fmt.Errorf("github: the log could not be downloaded")
 	}
-	over := len(raw) > maxJobLog
-	text, cut := failureEnd(string(raw[:min(len(raw), maxJobLog)]))
-	return WorkflowJobLog{JobID: job, RunID: meta.RunID, Name: meta.Name, HeadSHA: strings.ToLower(meta.HeadSHA), Log: text, Cut: cut || over}, nil
+	end.trim()
+	text, cut := failureEnd(string(end.kept))
+	return WorkflowJobLog{JobID: job, RunID: meta.RunID, Name: meta.Name, HeadSHA: strings.ToLower(meta.HeadSHA), Log: text, Cut: cut || end.cut}, nil
+}
+
+// logEnd keeps the last maxJobLog bytes written to it once it is trimmed. It
+// holds about twice that at most meanwhile, so few writes move what is kept.
+type logEnd struct {
+	kept []byte
+	cut  bool
+}
+
+func (e *logEnd) Write(p []byte) (int, error) {
+	e.kept = append(e.kept, p...)
+	if len(e.kept) >= 2*maxJobLog {
+		e.trim()
+	}
+	return len(p), nil
+}
+
+func (e *logEnd) trim() {
+	if over := len(e.kept) - maxJobLog; over > 0 {
+		e.kept, e.cut = e.kept[:copy(e.kept, e.kept[over:])], true
+	}
 }
 
 func jobLogStatus(status int) error {
