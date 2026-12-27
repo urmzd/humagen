@@ -1115,7 +1115,8 @@ to watch. It is off by default, and two switches turn it on:
    [settings](#repository-settings) to **Suggest a fix** or **Push small
    fixes** (`ci_fixes`: `suggest` or `fix`).
 2. Someone who can write to the repository comments `@humagen watch` on a
-   pull request.
+   pull request. GitHub is asked whether they can, and an answer it does not
+   give refuses the watch.
 
 `@humagen stop` ends the watch, and so does closing the pull request. Each
 command is the whole comment: `@humagen watch the cache` asks an agent.
@@ -1174,7 +1175,8 @@ The runs:
 - **The code agent works on it** (`coder`). The connection must route to it.
 - **Two tools are offered only here.** `github_ci_log` reads the end of a
   failed job's log. `github_rerun_ci` reruns a failed workflow run once for
-  each commit. If the rerun fails too, one more run reports it.
+  each commit, while the person who asked for the watch can still write to the
+  repository. If the rerun fails too, one more run reports it.
 - **Review comments and merge conflicts start nothing.** Ask with `@humagen`.
 
 A watched pull request's failure gets no failed-workflow comment as well

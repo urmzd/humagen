@@ -38,8 +38,8 @@ import (
 // Both switches must be on, and each is read again when it matters: before
 // a run starts, on every model attempt (githubClientOwns) and before a
 // push. A run acts on the authority of the person who asked for the watch,
-// whose write access GitHub confirms at each push, and as nobody: it holds
-// none of that person's credentials.
+// whose write access GitHub confirms for the watch and again at each push
+// and rerun, and as nobody: it holds none of that person's credentials.
 //
 // The app's own commits start runs here, which no event rule allows, so
 // the watch counts them. After MaxCIFixes pushes with no push by a person
@@ -97,7 +97,7 @@ func (p *Platform) updateWatch(tenant, client, repo string, number int, change f
 // mayWatch reports whether a GitHub user may still have a pull request
 // watched for them through c: they are one of its askers when it names any,
 // and their account, where they linked one or must have, may start runs.
-// Whether they can write to the repository is GitHub's to say, at a push.
+// Whether they can write to the repository is GitHub's to say (writesNow).
 func (p *Platform) mayWatch(c clients.Client, login string, id int64) bool {
 	if c.GitHub == nil || login == "" || id <= 0 {
 		return false
@@ -110,6 +110,16 @@ func (p *Platform) mayWatch(c clients.Client, login string, id int64) bool {
 	}
 	who, linked := p.githubLinkFound(c.Tenant, id)
 	return !linked || who != ""
+}
+
+// writesNow asks GitHub whether a user may write to the repository of ref
+// now. A client that cannot be asked confirms nobody.
+func writesNow(ctx context.Context, api github.PullPushAPI, ref github.Ref, id int64) (bool, error) {
+	writer, ok := api.(github.LinkedWriterAPI)
+	if !ok {
+		return false, errors.New("github: repository permissions cannot be checked")
+	}
+	return writer.CanWriteAs(ctx, ref, id)
 }
 
 // watcherSubject is the person a watch's owner is here, "" for nobody. It
@@ -266,13 +276,16 @@ func (s *surface) watchRefused(ctx context.Context, st *seat, c clients.Client, 
 	ref := github.Ref{Owner: owner, Repo: name, Number: cmd.Number}
 	ctx, cancel := context.WithTimeout(ctx, watchReadTimeout)
 	defer cancel()
-	// A read that fails refuses nothing: a failure's own event says whether
-	// it is a fork's, and every push checks who asked and the head again.
-	if writer, ok := st.pusher.(github.LinkedWriterAPI); ok {
-		if may, err := writer.CanWriteAs(ctx, ref, byID); err == nil && !may {
-			return "only people who can write to the repository may ask for it", ""
-		}
+	may, err := writesNow(ctx, st.pusher, ref, byID)
+	switch {
+	case err != nil:
+		s.p.log.Warn("platform: whether someone may have a pull request watched was not read", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "by", by, "error", err)
+		return "GitHub did not say whether you can write to the repository. Ask again in a moment", ""
+	case !may:
+		return "only people who can write to the repository may ask for it", ""
 	}
+	// A head that cannot be read refuses nothing: a failure's own event says
+	// whether it is a fork's, and every push reads the head again.
 	pull, err := st.pusher.PullHead(ctx, ref)
 	switch {
 	case err != nil:

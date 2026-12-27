@@ -474,6 +474,56 @@ func TestAWatchStartsOnCIThatAlreadyFailed(t *testing.T) {
 	}
 }
 
+// Only someone GitHub confirms can write may ask for a watch. An answer
+// GitHub does not give confirms nobody, and they may ask again.
+func TestAWatchNeedsConfirmedWriteAccess(t *testing.T) {
+	for name, tc := range map[string]struct {
+		may  bool
+		err  error
+		want string
+	}{
+		"no access": {false, nil, "only people who can write"},
+		"no answer": {false, errors.New("timeout"), "GitHub did not say whether you can write"},
+	} {
+		s := watchStage(t, reposettings.CIFixesFix, nil)
+		s.app.writes = func(int64) (bool, error) { return tc.may, tc.err }
+		s.comment(t, 1, "@humagen watch")
+		if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok || s.said(t, tc.want) != 1 {
+			t.Errorf("%s: watched %v; said %q", name, ok, s.says())
+		}
+		s.app.writes = nil
+		s.comment(t, 2, "@humagen watch")
+		if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); !ok {
+			t.Errorf("%s: asking again with access did not watch; said %q", name, s.says())
+		}
+	}
+}
+
+// A rerun is made for the person who asked for the watch, so GitHub is asked
+// whether they can still write. One refused for that is not spent.
+func TestARerunNeedsItsWatchersWriteAccess(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.seed(t, 21, "CI", pullHeadSHA, 1, "failure")
+	s.comment(t, 1, "@humagen watch")
+	_, req := s.ciTurn(t, pullHeadSHA)
+	for name, writes := range map[string]func(int64) (bool, error){
+		"no access": func(id int64) (bool, error) { return id != 583231, nil },
+		"no answer": func(int64) (bool, error) { return false, errors.New("timeout") },
+	} {
+		s.app.writes = writes
+		if err := s.rerun(t, req, 21); !errors.Is(err, operations.ErrDenied) || !strings.Contains(err.Error(), "@ana") {
+			t.Errorf("%s: the rerun = %v", name, err)
+		}
+	}
+	if got, _ := s.app.WorkflowRun(t.Context(), pull7, 21); got.Attempt != 1 {
+		t.Fatalf("the workflow was rerun: %+v", got)
+	}
+	s.app.writes = nil
+	if err := s.rerun(t, req, 21); err != nil {
+		t.Fatalf("the rerun with access back: %v", err)
+	}
+}
+
 // A pull request whose failures would start nothing is not said to be
 // watched: a fork's, whose repository may be gone, and a closed one.
 func TestAWatchThatCouldDoNothingIsRefused(t *testing.T) {

@@ -152,7 +152,15 @@ func (p *Platform) rerunCITool(req runtime.Request, action func(event.Action) er
 		if run.Status != "completed" || run.Conclusion != "failure" {
 			return "", fmt.Errorf("%w: that workflow run has not failed", operations.ErrDenied)
 		}
-		// Claimed before GitHub is asked, so two calls rerun once.
+		// The rerun is made for whoever asked for the watch, as a push is.
+		may, err := writesNow(ctx, s.api, s.ref, s.askerID)
+		if err != nil {
+			return "", fmt.Errorf("%w: GitHub did not say whether @%s can still write to %s, so CI was not rerun: %w", operations.ErrDenied, s.asker, s.repo(), err)
+		}
+		if !may {
+			return "", pushDenied(fmt.Sprintf("@%s, who asked for the watch, cannot write to %s now, so CI was not rerun", s.asker, s.repo()))
+		}
+		// Claimed before GitHub is asked for it, so two calls rerun once.
 		err = p.updateWatch(req.Tenant, s.client.ID, s.repo(), s.ref.Number, func(w *PullWatch) error {
 			switch {
 			case w.Head != s.watched:

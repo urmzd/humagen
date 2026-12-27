@@ -43,6 +43,15 @@ type pushingApp struct {
 	answer error
 	// head changes where the pull request's head is.
 	head func(*github.PullHead)
+	// writes says who can write to the repository, nil for everyone.
+	writes func(id int64) (bool, error)
+}
+
+func (a *pushingApp) CanWriteAs(_ context.Context, _ github.Ref, id int64) (bool, error) {
+	if a.writes == nil {
+		return true, nil
+	}
+	return a.writes(id)
 }
 
 func (a *pushingApp) PullHead(_ context.Context, ref github.Ref) (github.PullHead, error) {
