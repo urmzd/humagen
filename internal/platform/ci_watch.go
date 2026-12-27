@@ -187,6 +187,12 @@ func (p *Platform) ciPushes(st *seat, c clients.Client, set reposettings.Setting
 // after 10 seconds.
 const watchReadTimeout = 3 * time.Second
 
+// watchedRef is a pull request of "owner/repo".
+func watchedRef(repo string, number int) github.Ref {
+	owner, name, _ := strings.Cut(repo, "/")
+	return github.Ref{Owner: owner, Repo: name, Number: number}
+}
+
 // pullCommand acts on "@humagen watch" and "@humagen stop", and reports
 // whether the delivery was one, which then asks no agent. by and byID are
 // the asker the client admitted. "stop" where nothing is watched is a
@@ -219,15 +225,18 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 		s.say(st, c, cmd.Repository, cmd.Number, "@"+by+" I stopped watching this pull request's CI.")
 		return true, nil
 	}
-	why, head := s.watchRefused(ctx, st, c, set, read, cmd, by, byID)
+	asks, cancel := context.WithTimeout(ctx, watchReadTimeout)
+	defer cancel()
+	why, head := s.watchRefused(asks, st, c, set, read, cmd, by, byID)
 	if why != "" {
 		s.say(st, c, cmd.Repository, cmd.Number, "@"+by+" I am not watching this pull request's CI: "+why+".")
 		return true, nil
 	}
+	// The person who asked first keeps the watch while they still may ask for
+	// it: a run already working acts for them. Else it is this person's.
+	lapsed := kept && !held.Value.Stopped && held.Value.ByID != byID && s.watcherRefused(asks, st, c, cmd, held.Value.By, held.Value.ByID) != ""
 	if _, err := s.p.pullWatches.Update(c.Tenant, key, func(w PullWatch, ok bool) (PullWatch, error) {
-		// The person who asked first keeps the watch while they still may:
-		// a run already working acts for them.
-		if !ok || w.Stopped || !s.p.mayWatch(c, w.By, w.ByID) {
+		if !ok || w.Stopped || lapsed && w.ByID == held.Value.ByID {
 			w = PullWatch{By: by, ByID: byID, At: s.p.now()}
 		}
 		w.Fixes, w.Push, w.Told, w.Comment = 0, "", false, cmd.Comment
@@ -256,10 +265,9 @@ func (s *surface) startOnRed(ctx context.Context, st *seat, c clients.Client, se
 	if st.workflows == nil || head == "" {
 		return false
 	}
-	owner, name, _ := strings.Cut(cmd.Repository, "/")
 	reads, cancel := context.WithTimeout(ctx, watchReadTimeout)
 	defer cancel()
-	page, err := st.workflows.WorkflowRuns(reads, github.Ref{Owner: owner, Repo: name, Number: cmd.Number}, head, 1)
+	page, err := st.workflows.WorkflowRuns(reads, watchedRef(cmd.Repository, cmd.Number), head, 1)
 	if err != nil {
 		s.p.log.Warn("platform: a watched pull request's CI could not be read, so only its next failure is worked on", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "error", err)
 		return false
@@ -277,6 +285,31 @@ func (s *surface) startOnRed(ctx context.Context, st *seat, c clients.Client, se
 	return false
 }
 
+// watcherRefused says why someone may not have a pull request watched, ""
+// when they may: work must be theirs to start, there must be an agent and a
+// project for it, and GitHub must confirm that they can write there.
+func (s *surface) watcherRefused(ctx context.Context, st *seat, c clients.Client, cmd clients.PullCommand, by string, byID int64) string {
+	if !s.p.mayWatch(c, by, byID) {
+		return "your account may not start work here"
+	}
+	agent, why := s.p.ciFixer(ctx, c)
+	if why == "" {
+		why = s.p.ciUnfiled(c, agent, cmd.Repository, cmd.Number, by, byID)
+	}
+	if why != "" {
+		return why
+	}
+	may, err := writesNow(ctx, st.pusher, watchedRef(cmd.Repository, cmd.Number), byID)
+	switch {
+	case err != nil:
+		s.p.log.Warn("platform: whether someone may have a pull request watched was not read", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "by", by, "error", err)
+		return "GitHub did not say whether you can write to the repository. Ask again in a moment"
+	case !may:
+		return "only people who can write to the repository may ask for it"
+	}
+	return ""
+}
+
 // watchRefused says why a pull request is not watched, "" when it may be,
 // and then its head commit, where GitHub could be asked.
 func (s *surface) watchRefused(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, read bool, cmd clients.PullCommand, by string, byID int64) (why, head string) {
@@ -287,31 +320,13 @@ func (s *surface) watchRefused(ctx context.Context, st *seat, c clients.Client, 
 		return "this GitHub connection is not a GitHub App, so I cannot read the code that failed", ""
 	case !c.AllowsEvent("workflow_run"):
 		return "this GitHub connection does not take workflow results. An admin allows them in its events", ""
-	case !s.p.mayWatch(c, by, byID):
-		return "your account may not start work here", ""
 	}
-	agent, why := s.p.ciFixer(ctx, c)
-	if why == "" {
-		why = s.p.ciUnfiled(c, agent, cmd.Repository, cmd.Number, by, byID)
-	}
-	if why != "" {
+	if why := s.watcherRefused(ctx, st, c, cmd, by, byID); why != "" {
 		return why, ""
-	}
-	owner, name, _ := strings.Cut(cmd.Repository, "/")
-	ref := github.Ref{Owner: owner, Repo: name, Number: cmd.Number}
-	ctx, cancel := context.WithTimeout(ctx, watchReadTimeout)
-	defer cancel()
-	may, err := writesNow(ctx, st.pusher, ref, byID)
-	switch {
-	case err != nil:
-		s.p.log.Warn("platform: whether someone may have a pull request watched was not read", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "by", by, "error", err)
-		return "GitHub did not say whether you can write to the repository. Ask again in a moment", ""
-	case !may:
-		return "only people who can write to the repository may ask for it", ""
 	}
 	// A head that cannot be read refuses nothing: a failure's own event says
 	// whether it is a fork's, and every push reads the head again.
-	pull, err := st.pusher.PullHead(ctx, ref)
+	pull, err := st.pusher.PullHead(ctx, watchedRef(cmd.Repository, cmd.Number))
 	switch {
 	case err != nil:
 		return "", ""

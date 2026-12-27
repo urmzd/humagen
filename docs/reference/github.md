@@ -1124,6 +1124,9 @@ command is the whole comment: `@humagen watch the cache` asks an agent.
 Humagen answers each command in a comment, and says why when it does not
 watch: for example, a closed pull request, a fork's, or a connection that is
 not a GitHub App. Where nothing is watched, `@humagen stop` asks an agent, as before.
+A watch belongs to the person who asked first. Once they may not have it any
+more, for example because they can no longer write to the repository, the next
+person who asks takes it over.
 
 ```text
 a GitHub Actions run fails on a watched pull request's head

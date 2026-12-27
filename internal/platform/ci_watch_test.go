@@ -57,7 +57,13 @@ func (s *pushStage) ciFixes(t *testing.T, mode string) {
 // comment posts a new comment on pull request #7 by ana, a collaborator.
 func (s *pushStage) comment(t *testing.T, id int, text string) {
 	t.Helper()
-	deliverGitHub(t, s.p, "issue_comment", fmt.Sprintf("comment-%d", id), fmt.Sprintf(`{"action":"created","installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":"ana","type":"User","id":583231},"issue":{"number":7,"pull_request":{"url":"x"}},"comment":{"id":%d,"body":%q,"user":{"login":"ana","id":583231},"author_association":"COLLABORATOR"}}`, id, text))
+	s.commentBy(t, id, "ana", 583231, text)
+}
+
+// commentBy is comment by another collaborator.
+func (s *pushStage) commentBy(t *testing.T, id int, login string, uid int, text string) {
+	t.Helper()
+	deliverGitHub(t, s.p, "issue_comment", fmt.Sprintf("comment-%d", id), fmt.Sprintf(`{"action":"created","installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":%[3]q,"type":"User","id":%[4]d},"issue":{"number":7,"pull_request":{"url":"x"}},"comment":{"id":%[1]d,"body":%[2]q,"user":{"login":%[3]q,"id":%[4]d},"author_association":"COLLABORATOR"}}`, id, text, login, uid))
 	s.p.WaitLinkNotes()
 }
 
@@ -507,6 +513,27 @@ func TestAWatchNeedsConfirmedWriteAccess(t *testing.T) {
 		if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); !ok {
 			t.Errorf("%s: asking again with access did not watch; said %q", name, s.says())
 		}
+	}
+}
+
+// Whoever asked first keeps the watch while they still may have it. Someone
+// who may takes it over from a person who no longer can write, for whom no
+// fix would be pushed.
+func TestAWriterTakesOverAWatchItsHolderMayNotHave(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	holder := func() string {
+		w, _ := s.p.PullWatchOf(tenant, "gh", "acme/site", 7)
+		return w.By
+	}
+	s.comment(t, 1, "@humagen watch")
+	s.commentBy(t, 2, "bob", 77, "@humagen watch")
+	if got := holder(); got != "ana" {
+		t.Fatalf("bob took ana's watch: it is %q's", got)
+	}
+	s.app.writes = func(id int64) (bool, error) { return id != 583231, nil }
+	s.commentBy(t, 3, "bob", 77, "@humagen watch")
+	if got := holder(); got != "bob" {
+		t.Fatalf("the watch acts for %q, who cannot write", got)
 	}
 }
 
