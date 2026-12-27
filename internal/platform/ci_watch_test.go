@@ -745,6 +745,21 @@ func TestARuleAnswersForAFailureTheWatchCannotWorkOn(t *testing.T) {
 	}
 }
 
+// A watch needs both events: a workflow's result starts work, and a push by
+// a person or a close ends what a watch counts, or the watch.
+func TestAWatchNeedsTheEventsItReliesOn(t *testing.T) {
+	for missing, want := range map[string]string{"workflow_run": "does not take workflow results", "pull_request": "does not take pull request events"} {
+		s := watchStage(t, reposettings.CIFixesFix, func(c *clients.Client) {
+			events := slices.DeleteFunc([]string{"issue_comment", "pull_request", "workflow_run"}, func(e string) bool { return e == missing })
+			c.Capabilities = &clients.Capabilities{Events: events, Actions: []string{platform.ToolGitHubPushPR}, DeliverOutcomes: true}
+		})
+		s.comment(t, 1, "@humagen watch")
+		if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok || s.said(t, want) != 1 {
+			t.Errorf("without %s: watched %v; said %q", missing, ok, s.says())
+		}
+	}
+}
+
 // A rerun is made for the person who asked for the watch, so GitHub is asked
 // whether they can still write. One refused for that is not spent.
 func TestARerunNeedsItsWatchersWriteAccess(t *testing.T) {

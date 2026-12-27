@@ -375,6 +375,8 @@ func (s *surface) watchRefused(ctx context.Context, st *seat, c clients.Client, 
 		return "this GitHub connection is not a GitHub App, so I cannot read the code that failed", ""
 	case !c.AllowsEvent("workflow_run"):
 		return "this GitHub connection does not take workflow results. An admin allows them in its events", ""
+	case !c.AllowsEvent("pull_request"):
+		return "this GitHub connection does not take pull request events, so I would not see a push or a close. An admin allows them in its events", ""
 	}
 	if why := s.watcherRefused(ctx, st, c, cmd, by, byID); why != "" {
 		return why, ""

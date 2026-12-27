@@ -1195,7 +1195,8 @@ A watched pull request's failure gets no failed-workflow comment as well
 ([Event automations](#event-automations)), unless no run could start on it. Watches are kept per pull request
 in the shared store (`pull_watches`), so every replica sees them. Subscribe the
 GitHub App to `workflow_run` and `pull_request`, and grant Actions read and
-write.
+write. When the connection's events are listed, both must be allowed there:
+without them `@humagen watch` is refused.
 
 ## Running and observing checks
 
