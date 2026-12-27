@@ -11,6 +11,7 @@ import (
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/projects"
+	"github.com/urmzd/humagen/pkg/runs"
 )
 
 // Read confinement on the routes that name one object. Every route that names
@@ -169,6 +170,21 @@ const runRecordWait = 2 * time.Second
 
 func newRunGate(ctx context.Context, p *platform.Platform, who auth.Principal) *runGate {
 	return &runGate{p: p, who: who, ctx: ctx, recorded: map[string]bool{}, missing: map[string]bool{}}
+}
+
+// record is a run's record, waited for as seen waits for it. It grants
+// nothing. A stream that hears more runs than it shows asks it which are
+// its own before it asks seen, whose answer may be recorded as a read.
+func (g *runGate) record(run string) (runs.Run, bool) {
+	r, err := g.p.Runs.Get(g.who.Tenant, run)
+	if err != nil && !g.recorded[run] && !g.missing[run] {
+		if g.p.AwaitRunRecord(g.ctx, g.who.Tenant, run, runRecordWait) {
+			r, err = g.p.Runs.Get(g.who.Tenant, run)
+		} else {
+			g.missing[run] = true
+		}
+	}
+	return r, err == nil
 }
 
 func (g *runGate) seen(run string) bool {
