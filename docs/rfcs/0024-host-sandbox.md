@@ -1,6 +1,6 @@
 # A host sandbox for local servers
 
-Status: proposed. Nothing here is built.
+Status: proposed. The macOS driver of step 1 is in review (urmzd/humagen-sdk#311). Nothing else is built.
 
 Checked in code on `origin/main` (`de84ca3c6`, humagen-sdk v0.90.1) on 2026-12-26. Seatbelt tests ran on macOS 26.3.1. Nothing was tested on Linux.
 
@@ -48,11 +48,15 @@ Everything not listed is refused.
 | Write | The session's directory, the instance directory, a private `TMPDIR`, tool caches kept by Humagen |
 | Read | System and toolchain paths, the session's directory, paths the spec adds |
 | Never read | `~/.config/humagen`, `~/.ssh`, `~/.gnupg`, cloud credentials, keychains |
-| Never write | `.git/hooks` and `.git/config`, in the shell and in the file tools |
+| Never write | `.git`, a file named `HEAD`, and the files editors and coding agents run from a project, in the shell and in the file tools |
 | Network | None at first. Later, only the egress gate's proxy port |
 | Environment | `PATH`, `HOME`, `TMPDIR`, locale and cache variables. No variable of the server |
 
-In a git worktree, `.git` is a file that points outside the directory. The driver allows writes to that repository's objects, refs and worktree record. Its hooks and config stay refused.
+So `git add`, `git commit`, `git checkout`, `git init` and `git clone` need an approval. Reading works: `git status`, `git diff` and `git log`. In a git worktree, the driver also allows reading the main repository.
+
+An earlier design opened parts of `.git`, so that commits worked. Two reviews broke it. A sandbox rule judges the names an operation gives, not the files below a moved directory. A command built a hook or a config in an allowed place and moved it into an unprotected one.
+
+Background commands are refused. A later command's sandbox cannot signal an earlier one's processes.
 
 ### When the sandbox refuses
 
@@ -86,11 +90,12 @@ macOS gives no per-process CPU, memory or disk limit that matches `isolate.Resou
 | `go build` with the default `TMPDIR` | Fails |
 | `sandbox-exec` inside the sandbox | Fails |
 | Keychain service and `launchd` under `allow default` | Reachable |
+| Another process's environment under `deny default` with all of `sysctl-read` | Readable. Kernel values must be allowed by name |
 
 Three rules follow:
 
 1. **The profile starts with `deny default`.** A list of denials on top of `allow default` leaves system services open.
-2. **Signed commits and nested sandboxes need an approval.** Swift Package Manager and browsers use nested sandboxes.
+2. **Commits and nested sandboxes need an approval.** Swift Package Manager and browsers use nested sandboxes.
 3. **Loopback stays closed until the dev server asks for a token.** Tests need loopback to reach their own servers. An open loopback also reaches the Humagen server, as an admin. The dev server must require a token kept in `~/.config/humagen`, which a command cannot read.
 
 ## Linux
