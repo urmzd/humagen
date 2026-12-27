@@ -15,6 +15,8 @@ import (
 
 	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
+	"github.com/urmzd/humagen/pkg/clients"
+	"github.com/urmzd/humagen/pkg/integrations/github"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -61,6 +63,27 @@ func (p *Platform) ciSessionOf(tenant, runID, agent string) (pullSession, error)
 func (p *Platform) ciToolOffered(turn *ToolTurn) error {
 	if _, err := p.ciSessionOf(turn.Request.Tenant, turn.Request.RunID, turn.Request.Agent()); err != nil {
 		return &notOffered{err: err, note: "Only a run a failing check started on a watched pull request has it."}
+	}
+	return nil
+}
+
+// errNoRerun refuses a rerun through a connection that does not rerun.
+var errNoRerun = pushDenied("this GitHub connection does not rerun workflows")
+
+// rerunsCI reports whether a watched pull request's failed workflow may be
+// rerun through c: its actions allow it, and api can.
+func rerunsCI(c clients.Client, api github.WorkflowAPI) bool {
+	return api != nil && c.AllowsAction(ToolGitHubRerunCI)
+}
+
+// rerunCIOffered offers the rerun to such a run while its connection reruns.
+func (p *Platform) rerunCIOffered(turn *ToolTurn) error {
+	if err := p.ciToolOffered(turn); err != nil {
+		return err
+	}
+	s, err := p.ciSessionOf(turn.Request.Tenant, turn.Request.RunID, turn.Request.Agent())
+	if err == nil && !rerunsCI(s.client, s.workflows) {
+		return &notOffered{err: errNoRerun, note: "Do not rerun CI. Say in your reply when a rerun may pass, so a person can."}
 	}
 	return nil
 }
@@ -112,8 +135,8 @@ func (p *Platform) rerunCITool(req runtime.Request, action func(event.Action) er
 		if err != nil {
 			return "", err
 		}
-		if s.workflows == nil {
-			return "", errors.New("this GitHub connection does not rerun workflows")
+		if !rerunsCI(s.client, s.workflows) {
+			return "", errNoRerun
 		}
 		id, err := positiveArg(args, "run_id")
 		if err != nil {

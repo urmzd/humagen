@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,6 +67,24 @@ func (s *pushStage) fails(t *testing.T, delivery, sha string, workflow, attempt 
 func (s *pushStage) pull(t *testing.T, delivery, action, sha, login, kind string) {
 	t.Helper()
 	deliverGitHub(t, s.p, "pull_request", delivery, fmt.Sprintf(`{"action":%q,"number":7,"after":%q,"installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":%q,"id":583231,"type":%q},"pull_request":{"number":7,"state":"open","draft":false,"user":{"login":"stranger","id":4},"author_association":"NONE","head":{"sha":%q}}}`, action, sha, login, kind, sha))
+}
+
+// pull7 is the pull request the tests watch.
+var pull7 = github.Ref{Owner: "acme", Repo: "site", Number: 7}
+
+// seed is what GitHub says of a finished run of a workflow at sha.
+func (s *pushStage) seed(t *testing.T, id int64, workflow, sha string, attempt int, conclusion string) {
+	t.Helper()
+	if err := s.app.SeedWorkflow(pull7, github.WorkflowRun{ID: id, Name: workflow, HeadSHA: sha, Attempt: attempt, Status: "completed", Conclusion: conclusion}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rerun asks for a workflow run again in a turn of a run.
+func (s *pushStage) rerun(t *testing.T, req runtime.Request, workflow int64) error {
+	t.Helper()
+	_, err := useIn(t, t.Context(), s.p, req, platform.ToolGitHubRerunCI, map[string]any{"run_id": float64(workflow)})
+	return err
 }
 
 func ciRunID(round string) string {
@@ -338,6 +357,43 @@ func TestAnUnrelatedFailureIsRerunOnce(t *testing.T) {
 	}
 	if err := rerun(again); !errors.Is(err, operations.ErrDenied) || !strings.Contains(err.Error(), "already rerun") {
 		t.Fatalf("a second rerun = %v", err)
+	}
+}
+
+// The rerun is one of the connection's actions: an admin sees it there and
+// turns it off, and then a run is told not to rerun and is refused.
+func TestTheRerunIsAnActionAnAdminTurnsOff(t *testing.T) {
+	for name, tc := range map[string]struct {
+		actions []string
+		attempt int
+	}{
+		"allowed": {[]string{platform.ToolGitHubRerunCI}, 2},
+		"off":     {[]string{"github_run_checks", platform.ToolGitHubPushPR}, 1},
+		"none":    {[]string{}, 1},
+	} {
+		s := watchStage(t, reposettings.CIFixesSuggest, func(c *clients.Client) {
+			c.Capabilities = &clients.Capabilities{Events: []string{"issue_comment", "pull_request", "workflow_run"}, Actions: tc.actions, DeliverOutcomes: true}
+		})
+		on := tc.attempt > 1
+		inventory, err := s.p.ClientCapabilities(tenant, "gh")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.IndexFunc(inventory.Actions, func(a platform.InstallationAction) bool { return a.ID == platform.ToolGitHubRerunCI }); i < 0 || inventory.Actions[i].Enabled != on {
+			t.Errorf("%s: the connection's actions = %+v", name, inventory.Actions)
+		}
+		s.seed(t, 21, "CI", pullHeadSHA, 1, "failure")
+		s.comment(t, 1, "@humagen watch")
+		run, req := s.ciTurn(t, pullHeadSHA)
+		if strings.Contains(run.Text, platform.ToolGitHubRerunCI) != on {
+			t.Errorf("%s: the run was told %q", name, run.Text)
+		}
+		if err := s.rerun(t, req, 21); (err == nil) != on || err != nil && !errors.Is(err, operations.ErrDenied) {
+			t.Errorf("%s: the rerun = %v", name, err)
+		}
+		if got, _ := s.app.WorkflowRun(t.Context(), pull7, 21); got.Attempt != tc.attempt {
+			t.Errorf("%s: the workflow = %+v", name, got)
+		}
 	}
 }
 

@@ -1137,6 +1137,10 @@ a GitHub Actions run fails on a watched pull request's head
 | `suggest` | The code agent explains the failure and proposes a fix. Nothing is pushed |
 | `fix` | It also pushes a small fix. This needs `github.push_pull_requests`, the `github_push_pr_branch` action and an isolated sandbox. Without one of them, fixes are only suggested |
 
+Under both settings a rerun needs the `github_rerun_ci` action, which an admin
+can turn off on the connection (**Events, links and actions**). Without it,
+the reply says when a rerun may pass, and a person reruns.
+
 A pushed fix keeps every rule of [a push a person asks
 for](#push-a-fix-to-a-pull-requests-branch), and these:
 
