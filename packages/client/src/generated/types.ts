@@ -6509,7 +6509,7 @@ settings (`/api/v1/clients/{id}/repositories`) override it there.
   login?: string;
   action_repositories?: string[];
   fix_pull_requests?: boolean;
-  /** Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default. */
+  /** Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn, or who asked for a pull request's CI to be watched, when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default. */
   push_pull_requests?: boolean;
 }
 

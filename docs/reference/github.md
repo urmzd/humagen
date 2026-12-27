@@ -1130,7 +1130,7 @@ more, for example because they can no longer write to the repository, the next
 person who asks takes it over.
 
 ```text
-a GitHub Actions run fails on a watched pull request's head
+a GitHub Actions run ends in failure on a watched pull request's head
 └─ a run of the code agent on that commit
    ├─ the change caused it, and a small fix passes its check → pushed
    ├─ the fix needs a choice, is large or was not checked → a reply that proposes it
@@ -1153,7 +1153,7 @@ for](#push-a-fix-to-a-pull-requests-branch), and these:
 | Rule | Push only when |
 |---|---|
 | Who | The person who asked for the watch can still write to the repository, and may still start work here. The commit names them |
-| Size | At most 5 files and 200 added and removed lines, no file deleted, and nothing under `.github/` changed |
+| Size | At most 5 files and 200 added and removed lines, where a moved line counts as both, no file deleted, and nothing under `.github/` changed |
 | Check | The agent names the command that proves the fix (`check`). Humagen runs it in the sandbox before the push. A command that fails, or that changes the files, refuses the push. The commit names it |
 | In a row | At most 3 fixes with no push by a person between them. Then Humagen says so once and waits for a person's push or another `@humagen watch` |
 
