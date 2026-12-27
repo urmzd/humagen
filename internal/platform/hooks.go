@@ -146,6 +146,8 @@ func (p *Platform) endNow(ctx context.Context, run runs.Run) {
 		{"skill_test", func() error { return p.recordSkillTest(run) }},
 		{"spoken", func() error { return p.speakToSurface(ctx, run) }},
 		{"questions", func() error { return p.settleQuestionsOf(run) }},
+		// A pull request's report stops saying Humagen works on its CI.
+		{"ready_report", func() error { p.readyRunEnded(run); return nil }},
 		{"session_alerts", func() error { return p.settleSessionAlerts(run.Tenant, run.Thread) }},
 		{"background", func() error { return p.settleBackgroundRun(ctx, run) }},
 		{"background_commands", func() error { return p.settleCommands(ctx, run) }},

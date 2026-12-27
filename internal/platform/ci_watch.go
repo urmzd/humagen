@@ -247,7 +247,7 @@ func watchedRef(repo string, number int) github.Ref {
 // request like any other.
 func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, set reposettings.Settings, read bool, kind string, body []byte, by string, byID int64) (bool, error) {
 	cmd, ok := c.PullCommand(kind, body)
-	if !ok || by == "" {
+	if !ok || by == "" || cmd.Command == clients.ReadyCommand {
 		return false, nil
 	}
 	key := pullReviewKey(c.ID, cmd.Repository, cmd.Number)

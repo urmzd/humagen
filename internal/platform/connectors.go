@@ -122,6 +122,9 @@ type seat struct {
 	// surface without.
 	workflows github.WorkflowAPI
 	jobLogs   github.JobLogAPI
+	// readiness reads what blocks a merge and edits the comment that says so
+	// (ready_report.go). Nil for a surface without.
+	readiness github.ReadinessAPI
 	// guidance is the same GitHub client as the connector, for opted-in repository reads.
 	guidance repoguidance.GitHubAPI
 	// guard holds the client's writes to its surface to the egress policy
@@ -868,6 +871,9 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 				ciUnavailable(w)
 				return
 			}
+			// So does a pull request's report, last, when work on its CI has
+			// started.
+			defer s.p.readyChanged(current, kind, body)
 			// Only people who may ask are acted on (GitHubAskerResolved: write
 			// access, a linked account or the people map). A comment, a
 			// review or a pull request from anyone else starts nothing at
@@ -938,10 +944,21 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 						started++
 					}
 				}
+				if handled, err := s.readyCommand(st, current, kind, body, asker); err != nil {
+					http.Error(w, "the pull request's report could not be kept", http.StatusServiceUnavailable)
+					return
+				} else if handled {
+					s.logDelivery(r, body, current, http.StatusOK, 1)
+					w.WriteHeader(http.StatusOK)
+					return
+				}
 				if handled, err := s.pullCommand(r.Context(), st, current, repoSet, repoRead, kind, body, asker, clients.GitHubAskerID(kind, body)); err != nil {
 					ciUnavailable(w)
 					return
 				} else if handled {
+					if cmd, ok := current.PullCommand(kind, body); ok {
+						s.p.refreshReport(current, cmd.Repository, cmd.Number)
+					}
 					s.logDelivery(r, body, current, http.StatusOK, 1)
 					w.WriteHeader(http.StatusOK)
 					return

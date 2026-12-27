@@ -35,7 +35,16 @@ type PullReview struct {
 }
 
 func pullReviewKey(client, repo string, number int) string {
-	return client + "/" + strings.ToLower(repo) + "#" + strconv.Itoa(number)
+	return pullPrefix(client, repo) + strconv.Itoa(number)
+}
+
+// pullPrefix is what every pull request's key in a repository starts with.
+func pullPrefix(client, repo string) string { return client + "/" + strings.ToLower(repo) + "#" }
+
+// pullNumber is the pull request a key names.
+func pullNumber(key string) (int, bool) {
+	n, err := strconv.Atoi(key[strings.LastIndexByte(key, '#')+1:])
+	return n, err == nil && n > 0
 }
 
 // PullReviewOf reports what automatic review keeps for a pull request, such

@@ -25,6 +25,8 @@ func TestAPullCommandIsTheWholeMessage(t *testing.T) {
 		"watch":           {comment("created", "User", pull, "@humagen watch"), WatchCommand},
 		"any case":        {comment("created", "User", pull, "  @Humagen Watch.\n"), WatchCommand},
 		"stop":            {comment("created", "User", pull, "@humagen stop"), StopCommand},
+		"ready":           {comment("created", "User", pull, "@humagen ready?"), ReadyCommand},
+		"ready, more":     {comment("created", "User", pull, "@humagen ready the release notes"), ""},
 		"under a quote":   {comment("created", "User", pull, "> CI is red\n\n@humagen watch"), WatchCommand},
 		"a sentence":      {comment("created", "User", pull, "@humagen watch out for the cache"), ""},
 		"said elsewhere":  {comment("created", "User", pull, "you can say @humagen watch"), ""},
