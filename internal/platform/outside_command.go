@@ -55,7 +55,7 @@ func (p *Platform) outsideCommand(req runtime.Request, args map[string]any) (out
 	if err != nil || dir == "" || person == "" {
 		return outsideCommand{}, false
 	}
-	prompt := fmt.Sprintf("%s%q? It can reach the network and everything you can.\n\n%q", outsideAsk, dir, command)
+	prompt := fmt.Sprintf("%s%q? It can reach the network and everything you can: %q", outsideAsk, dir, command)
 	if len(prompt) > native.MaxQuestionText {
 		return outsideCommand{}, false
 	}
