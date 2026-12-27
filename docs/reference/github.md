@@ -398,7 +398,8 @@ after that reviews only the commits after the last one reviewed. Five pushes
 are reviewed; the sixth pauses automatic review on that pull request, and
 later pushes wait. A person who asks `@humagen` on the pull request, such
 as `@humagen review`, resumes it: the count starts again, and the next push is reviewed from the last
-reviewed commit. Opening, reopening or leaving draft also starts the count
+reviewed commit. The commands that start and stop [CI fixes](#ci-fixes) do not
+resume it. Opening, reopening or leaving draft also starts the count
 again. The count and the pause are kept per pull request in the shared store
 (`pull_reviews`), so every replica sees them.
 

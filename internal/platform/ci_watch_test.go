@@ -516,6 +516,35 @@ func TestAWatchNeedsConfirmedWriteAccess(t *testing.T) {
 	}
 }
 
+// A command about CI is no request for a review: automatic review that has
+// paused on the pull request stays paused, until somebody asks for one.
+func TestAWatchCommandLeavesAPausedReviewPaused(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesSuggest, func(c *clients.Client) {
+		c.Agents, c.GitHub.AutoReview = append(c.Agents, "lead"), reviewOn()
+	})
+	for i := range platform.AutoReviewPushes + 1 {
+		deliverGitHub(t, s.p, "pull_request", fmt.Sprintf("push-%d", i), fmt.Sprintf(`{"action":"synchronize","number":7,"after":%[1]q,"installation":{"id":101},"repository":{"full_name":"acme/site","name":"site","owner":{"login":"acme"}},"sender":{"login":"ana","id":583231,"type":"User"},"pull_request":{"number":7,"state":"open","draft":false,"user":{"login":"ana","id":583231},"author_association":"COLLABORATOR","head":{"sha":%[1]q}}}`, fmt.Sprintf("%040x", i+1)))
+	}
+	paused := func() bool {
+		r, _ := s.p.PullReviewOf(tenant, "gh", "acme/site", 7)
+		return r.Paused
+	}
+	if !paused() {
+		t.Fatal("automatic review did not pause, so this tests nothing")
+	}
+	for i, command := range []string{"watch", "stop"} {
+		s.comment(t, i+1, "@humagen "+command)
+		if !paused() {
+			t.Fatalf("@humagen %s resumed automatic review", command)
+		}
+	}
+	// With nothing watched it asks an agent, as any request does.
+	s.comment(t, 3, "@humagen stop")
+	if paused() {
+		t.Fatal("a request left automatic review paused")
+	}
+}
+
 // Whoever asked first keeps the watch while they still may have it. Someone
 // who may takes it over from a person who no longer can write, for whom no
 // fix would be pushed.

@@ -938,13 +938,6 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 						started++
 					}
 				}
-				if repo, number, ok := current.MentionOnPullRequest(kind, body); ok {
-					by, _, _ := s.p.githubAsker(current, kind, body)
-					if err := s.p.resumeAutoReview(current, repo, number, by, clients.GitHubAskerID(kind, body)); err != nil {
-						http.Error(w, "automatic review could not resume", http.StatusServiceUnavailable)
-						return
-					}
-				}
 				if handled, err := s.pullCommand(r.Context(), st, current, repoSet, repoRead, kind, body, asker, clients.GitHubAskerID(kind, body)); err != nil {
 					ciUnavailable(w)
 					return
@@ -952,6 +945,13 @@ func (s *surface) hand(st *seat, w http.ResponseWriter, r *http.Request, body []
 					s.logDelivery(r, body, current, http.StatusOK, 1)
 					w.WriteHeader(http.StatusOK)
 					return
+				}
+				if repo, number, ok := current.MentionOnPullRequest(kind, body); ok {
+					by, _, _ := s.p.githubAsker(current, kind, body)
+					if err := s.p.resumeAutoReview(current, repo, number, by, clients.GitHubAskerID(kind, body)); err != nil {
+						http.Error(w, "automatic review could not resume", http.StatusServiceUnavailable)
+						return
+					}
 				}
 				// A reviewer from the store that the workspace has not
 				// installed reviews nothing; the delivery is still taken.
