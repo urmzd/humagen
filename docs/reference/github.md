@@ -1173,6 +1173,9 @@ The runs:
   run of the commit.
 - **Only pull requests from the same repository.** A fork's failure starts
   nothing, nor does a failure of a commit that is no longer the head.
+- **Workflows on `pull_request` and on `push` count**, when they end in
+  `failure`. GitHub must name one pull request for the run: one on a branch
+  with two open pull requests starts nothing.
 - **Humagen's own commits count.** No event rule acts on them, so the count of
   fixes in a row is what ends a loop.
 - **It acts for nobody.** The run holds none of the watcher's credentials. It

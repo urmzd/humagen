@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,8 +30,10 @@ type workflowEvent struct {
 	} `json:"pull_requests"`
 }
 
-func (w workflowEvent) eligible(repo string) bool {
-	return w.ID > 0 && w.RunAttempt > 0 && w.Event == "pull_request" && w.Conclusion == "failure" &&
+// eligible reports a failure on the head of one pull request of repo's own,
+// by a workflow one of these events started.
+func (w workflowEvent) eligible(repo string, events ...string) bool {
+	return w.ID > 0 && w.RunAttempt > 0 && slices.Contains(events, w.Event) && w.Conclusion == "failure" &&
 		strings.EqualFold(w.HeadRepository.FullName, repo) && fullSHA(w.HeadSHA) &&
 		len(w.PullRequests) == 1 && w.PullRequests[0].Number > 0 && w.PullRequests[0].Head.SHA == w.HeadSHA
 }
@@ -92,7 +95,7 @@ func (c Client) MatchAutomations(kind string, body []byte) []GitHubAutomation {
 		}
 	}
 	if kind == "workflow_run" {
-		if p.Action != "completed" || !p.Workflow.eligible(p.Repository.FullName) {
+		if p.Action != "completed" || !p.Workflow.eligible(p.Repository.FullName, "pull_request") {
 			return nil
 		}
 		p.CheckRun.Conclusion = p.Workflow.Conclusion

@@ -77,8 +77,9 @@ type CIFailure struct {
 
 // MatchCIFailure reads a signature-verified workflow_run payload and reports
 // a failure on the head of one pull request whose branch is in the same
-// repository, so never a fork's. Unlike an event rule it also takes a
-// failure the app's own commit caused: who may act on it is decided by the
+// repository, so never a fork's. Unlike an event rule it also takes one of a
+// workflow that runs on push, which GitHub names the branch's open pull
+// requests on, and a failure the app's own commit caused: who may act on it is decided by the
 // pull request's watch, which counts the app's commits, and not by who
 // pushed.
 func (c Client) MatchCIFailure(kind string, body []byte) (CIFailure, bool) {
@@ -92,7 +93,7 @@ func (c Client) MatchCIFailure(kind string, body []byte) (CIFailure, bool) {
 		} `json:"repository"`
 		Workflow workflowEvent `json:"workflow_run"`
 	}
-	if json.Unmarshal(body, &p) != nil || p.Action != "completed" || !p.Workflow.eligible(p.Repository.FullName) {
+	if json.Unmarshal(body, &p) != nil || p.Action != "completed" || !p.Workflow.eligible(p.Repository.FullName, "pull_request", "push") {
 		return CIFailure{}, false
 	}
 	owner, _, _ := strings.Cut(p.Repository.FullName, "/")

@@ -46,7 +46,8 @@ func TestAPullCommandIsTheWholeMessage(t *testing.T) {
 }
 
 // A failure is a completed GitHub Actions run that failed on the head of one
-// pull request of the same repository, whoever pushed it.
+// pull request of the same repository, whoever pushed it, and whether the
+// workflow runs on pull requests or on pushes.
 func TestACIFailureIsOnOnePullRequestsHead(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	body := `{"action":"completed","repository":{"full_name":"acme/site"},"sender":{"login":"humagen[bot]","type":"Bot"},"workflow_run":{"event":"pull_request","id":21,"run_attempt":2,"head_sha":"` + sha + `","head_repository":{"full_name":"acme/site"},"pull_requests":[{"number":7,"head":{"sha":"` + sha + `"}}],"conclusion":"failure"}}`
@@ -54,11 +55,16 @@ func TestACIFailureIsOnOnePullRequestsHead(t *testing.T) {
 	if got, ok := c.MatchCIFailure("workflow_run", []byte(body)); !ok || got != (CIFailure{Repository: "acme/site", Number: 7, SHA: sha, Workflow: 21, Attempt: 2}) {
 		t.Fatalf("the app's own commit: %+v, %v", got, ok)
 	}
+	onPush := strings.Replace(body, `"event":"pull_request"`, `"event":"push"`, 1)
+	if got, ok := c.MatchCIFailure("workflow_run", []byte(onPush)); !ok || got.Number != 7 || got.SHA != sha {
+		t.Fatalf("a workflow that runs on push: %+v, %v", got, ok)
+	}
 	for name, bad := range map[string]string{
 		"a fork":            strings.Replace(body, `"head_repository":{"full_name":"acme/site"`, `"head_repository":{"full_name":"mallory/site"`, 1),
 		"passed":            strings.Replace(body, `"failure"`, `"success"`, 1),
 		"an older commit":   strings.Replace(body, `"head":{"sha":"`+sha, `"head":{"sha":"`+strings.Repeat("b", 40), 1),
-		"a push":            strings.Replace(body, `"event":"pull_request"`, `"event":"push"`, 1),
+		"a schedule":        strings.Replace(body, `"event":"pull_request"`, `"event":"schedule"`, 1),
+		"a branch of two":   strings.Replace(onPush, `[{"number":7,`, `[{"number":8,"head":{"sha":"`+sha+`"}},{"number":7,`, 1),
 		"started":           strings.Replace(body, `"completed"`, `"requested"`, 1),
 		"no pull request":   strings.Replace(body, `[{"number":7,"head":{"sha":"`+sha+`"}}]`, `[]`, 1),
 		"not this client's": strings.ReplaceAll(body, "acme/site", "other/site"),
@@ -66,6 +72,13 @@ func TestACIFailureIsOnOnePullRequestsHead(t *testing.T) {
 		if got, ok := c.MatchCIFailure("workflow_run", []byte(bad)); ok {
 			t.Errorf("%s: %+v", name, got)
 		}
+	}
+	// An event rule still answers for workflows on pull requests alone.
+	c.Agents = []string{"lead"}
+	c.GitHub.Automations = []GitHubAutomation{{Name: "ci", Repository: "acme/site", Event: "workflow_run", Action: "completed", Conclusion: "failure", Agent: "lead", Instructions: "Explain."}}
+	ana := func(body string) []byte { return []byte(strings.Replace(body, "humagen[bot]", "ana", 1)) }
+	if onPull, onPush := c.MatchAutomations("workflow_run", ana(body)), c.MatchAutomations("workflow_run", ana(onPush)); len(onPull) != 1 || len(onPush) != 0 {
+		t.Errorf("the rule matched %v on a pull request and %v on a push", onPull, onPush)
 	}
 	c.Capabilities = &Capabilities{Events: []string{"issue_comment"}}
 	if _, ok := c.MatchCIFailure("workflow_run", []byte(body)); ok {
