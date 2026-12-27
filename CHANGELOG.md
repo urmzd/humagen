@@ -1,5 +1,20 @@
 # Changelog
 
+<!-- sr:release 0.344.0 -->
+## 0.344.0 (2026-12-27)
+
+### Breaking
+
+- **skills**: every agent loads skills itself, in its own turn (#1037) ([14f3c7e](https://github.com/urmzd/humagen/commit/14f3c7ecd4c9fab4f403adc09a0aa97e79e6c423))
+
+### Misc
+
+- **console**: wait for React's effects before a test goes on (#1036) ([de84ca3](https://github.com/urmzd/humagen/commit/de84ca3c6f3ae2fe465d558d8504892cf2f00786))
+- **site**: replace the film with a calm one that has no words (#1035) ([37c3e36](https://github.com/urmzd/humagen/commit/37c3e36b47a63ad880529b1c37531ca7b70c9b97))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.343.0...v0.344.0)
+
+
 <!-- sr:release 0.343.0 -->
 ## 0.343.0 (2026-12-26)
 
