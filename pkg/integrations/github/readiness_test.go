@@ -2,7 +2,11 @@ package github
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -70,4 +74,41 @@ func TestEditCommentTellsADeletedOne(t *testing.T) {
 	if err := api.EditComment(context.Background(), ref, 91, "text"); err == nil || errors.Is(err, ErrCommentGone) {
 		t.Fatalf("a failure: %v", err)
 	}
+}
+
+// On GitHub Enterprise Server, GraphQL is beside the REST address and not
+// under it, and the App still reads with its installation's token.
+func TestPullReadinessReadsAsAnAppOnEnterpriseServer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/app/installations/42/access_tokens":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"token":"ghs_installation","expires_at":"2999-01-01T00:00:00Z"}`))
+		case "/api/graphql":
+			if r.Header.Get("Authorization") != "Bearer ghs_installation" {
+				t.Errorf("read with %q", r.Header.Get("Authorization"))
+			}
+			_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"state":"OPEN","headRefOid":"` + strings.Repeat("a", 40) + `","baseRefName":"main"}}}}`))
+		default:
+			t.Errorf("asked %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+	api, err := NewAppHTTPAPIAt(srv.URL+"/api/v3", AppConfig{AppID: "123", InstallationID: "42", PrivateKey: readinessKey(t), HTTPClient: srv.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := api.PullReadiness(context.Background(), Ref{Owner: "acme", Repo: "site", Number: 7})
+	if err != nil || got.State != PullOpen || got.Base != "main" {
+		t.Fatalf("read %+v, %v", got, err)
+	}
+}
+
+func readinessKey(t *testing.T) string {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
 }

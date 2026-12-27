@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/urmzd/humagen-sdk/orchestration/address"
 	transport "github.com/urmzd/humagen-sdk/orchestration/connectors/github"
@@ -36,6 +37,7 @@ const (
 	readinessThreads   = 100
 	readinessReviewers = 10
 	readinessReviews   = 20
+	readinessTimeout   = 15 * time.Second
 )
 
 // PullReadiness is a pull request's own part of what is left before it can
@@ -146,11 +148,22 @@ func (a *HTTPAPI) PullReadiness(ctx context.Context, ref Ref) (PullReadiness, er
 		"owner": ref.Owner, "name": ref.Repo, "number": ref.Number,
 		"threads": readinessThreads, "reviewers": readinessReviewers, "reviews": readinessReviews,
 	}}
-	if err := a.pushRequest(ctx, a.http, a.token, http.MethodPost, a.graphqlEndpoint(), request, &answer); err != nil {
+	client, token := a.http, a.token
+	if a.app != nil {
+		// The App's client sends its token only under the REST address, which
+		// GraphQL is not on GitHub Enterprise Server. The endpoint is on the
+		// same host, so the token is given to this one request.
+		var err error
+		if token, err = a.app.Token(ctx); err != nil {
+			return PullReadiness{}, err
+		}
+		client = &http.Client{Transport: a.pushTransport(), Timeout: readinessTimeout}
+	}
+	if err := a.pushRequest(ctx, client, token, http.MethodPost, a.graphqlEndpoint(), request, &answer); err != nil {
 		return PullReadiness{}, forbidden(err, base, Permission{"pull_requests", "read"})
 	}
 	if len(answer.Errors) > 0 {
-		return PullReadiness{}, fmt.Errorf("github: the pull request's merge state could not be read: %s", safeText(answer.Errors[0].Message, maxMessage, a.token))
+		return PullReadiness{}, fmt.Errorf("github: the pull request's merge state could not be read: %s", safeText(answer.Errors[0].Message, maxMessage, token))
 	}
 	if answer.Data.Repository == nil || answer.Data.Repository.Pull == nil || !transport.ValidSHA(answer.Data.Repository.Pull.SHA) {
 		return PullReadiness{}, fmt.Errorf("github: the pull request's merge state could not be read")

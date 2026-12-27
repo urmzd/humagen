@@ -132,6 +132,13 @@ func TestAReadyReportEnds(t *testing.T) {
 	if _, on := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); on || s.said(t, "I stopped watching") != 1 {
 		t.Fatalf("the watch goes on: %v; said %q", on, s.says())
 	}
+	s.pull(t, "closed", "closed", pullHeadSHA, "ana", "User")
+	s.pull(t, "reopened", "reopened", pullHeadSHA, "ana", "User")
+	s.p.WaitLinkNotes()
+	s.comment(t, 4, "@humagen ready")
+	if n := s.said(t, "**Ready to merge.**"); n != 1 || s.said(t, "**Stopped.**") != 1 {
+		t.Fatalf("asked for again after the close: %q", s.says())
+	}
 
 	gone := watchStage(t, "", nil)
 	gone.left(func(*github.PullReadiness) {})

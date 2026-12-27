@@ -75,6 +75,21 @@ var readyEvents = []string{"pull_request", "pull_request_review", "workflow_run"
 type readyQueue struct {
 	mu   sync.Mutex
 	busy map[string]bool
+	// idle is told when nothing is being read. A run that ends may ask for a
+	// reading at any time, so it is no WaitGroup.
+	idle *sync.Cond
+}
+
+// wait returns once nothing is being read.
+func (q *readyQueue) wait() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.idle == nil {
+		q.idle = sync.NewCond(&q.mu)
+	}
+	for len(q.busy) > 0 {
+		q.idle.Wait()
+	}
 }
 
 // PullReportOf reports the report kept on a pull request, if any.
@@ -174,6 +189,18 @@ func (p *Platform) readyChanged(c clients.Client, kind string, body []byte) {
 	if !ok {
 		return
 	}
+	if repo, number, closed := c.PullClosed(kind, body); closed {
+		// One a person ended is forgotten here. One still kept ends in its own
+		// comment first (writeReport).
+		key := pullReviewKey(c.ID, repo, number)
+		if item, err := p.pullReports.Lookup(c.Tenant, key); err == nil && item.Value.Stopped {
+			b := p.pullReports.Batch()
+			b.DeleteAt(c.Tenant, key, item.Version)
+			if err := b.Commit(); err != nil {
+				p.log.Warn("platform: a closed pull request's ended report was not forgotten", "tenant", c.Tenant, "client", c.ID, "repository", repo, "pull", number, "error", err)
+			}
+		}
+	}
 	for _, number := range change.Numbers {
 		p.refreshReport(c, change.Repository, number)
 	}
@@ -230,9 +257,7 @@ func (p *Platform) refreshReport(c clients.Client, repo string, number int) {
 		q.busy = map[string]bool{}
 	}
 	q.busy[id] = false
-	p.notes.Add(1)
 	go func() {
-		defer p.notes.Done()
 		for {
 			if err := p.writeReport(c, key, repo, number); err != nil {
 				p.log.Warn("platform: a pull request's report was not brought up to date", "tenant", c.Tenant, "client", c.ID, "repository", repo, "pull", number, "error", err)
@@ -240,6 +265,9 @@ func (p *Platform) refreshReport(c clients.Client, repo string, number int) {
 			q.mu.Lock()
 			if !q.busy[id] {
 				delete(q.busy, id)
+				if q.idle != nil {
+					q.idle.Broadcast()
+				}
 				q.mu.Unlock()
 				return
 			}
