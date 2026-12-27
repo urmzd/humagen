@@ -760,6 +760,38 @@ func TestAWatchNeedsTheEventsItReliesOn(t *testing.T) {
 	}
 }
 
+// A code agent somebody changed keeps the tools it had. One that cannot read
+// what failed is not said to watch, and a run is told only what it can do.
+func TestAWatchNeedsACodeAgentThatReadsCI(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	revise := func(tools ...string) {
+		t.Helper()
+		have, err := s.p.Agents.Get(t.Context(), tenant, platform.BuiltinCoder, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spec := have.Spec.Clone()
+		spec.Tools = tools
+		if _, err := s.p.Agents.Revise(t.Context(), tenant, spec, have.Rev, "ada"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revise("github_workflow_status", platform.ToolGitHubPushPR)
+	s.comment(t, 1, "@humagen watch")
+	if _, ok := s.p.PullWatchOf(tenant, "gh", "acme/site", 7); ok || s.said(t, "@coder was changed in this workspace and has no `github_ci_log` tool") != 1 {
+		t.Fatalf("watched %v; said %q", ok, s.says())
+	}
+	revise("github_workflow_status", platform.ToolGitHubCILog)
+	s.comment(t, 2, "@humagen watch")
+	if s.said(t, "I push nothing here") != 1 {
+		t.Fatalf("an agent that cannot push: said %q", s.says())
+	}
+	s.fails(t, "f1", pullHeadSHA, 21, 1)
+	if run, _ := s.ciTurn(t, pullHeadSHA); strings.Contains(run.Text, platform.ToolGitHubPushPR) || strings.Contains(run.Text, platform.ToolGitHubRerunCI) {
+		t.Fatalf("the run was told of tools it lacks: %q", run.Text)
+	}
+}
+
 // A rerun is made for the person who asked for the watch, so GitHub is asked
 // whether they can still write. One refused for that is not spent.
 func TestARerunNeedsItsWatchersWriteAccess(t *testing.T) {

@@ -88,9 +88,11 @@ func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	return stagePushOf(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}, platform.BuiltinCoder: {say("Done.")}}}, mutate)
 }
 
-// stagePushOf is stagePush with agents that say what c has.
+// stagePushOf is stagePush with agents that say what c has. The code agent
+// has its tools for GitHub.
 func stagePushOf(t *testing.T, c *cast, mutate func(*clients.Client)) *pushStage {
 	t.Helper()
+	c.tools = map[string][]string{platform.BuiltinCoder: {"github_workflow_status", platform.ToolGitHubCILog, platform.ToolGitHubRerunCI, platform.ToolGitHubPushPR}}
 	f := &fakes{}
 	host := newCodeHost(t)
 	host.add("acme/site", "fix-ci", pullHeadSHA, map[string]string{"ci/check.sh": failingScript, "README.md": "# site\n"})

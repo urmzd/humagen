@@ -1184,7 +1184,10 @@ The runs:
   fixes in a row is what ends a loop.
 - **It acts for nobody.** The run holds none of the watcher's credentials. It
   is filed with the pull request's session, with a conversation of its own.
-- **The code agent works on it** (`coder`). The connection must route to it.
+- **The code agent works on it** (`coder`). The connection must route to it. One
+  changed in the workspace keeps its own tools: without `github_workflow_status`
+  and `github_ci_log` the watch is refused, and it pushes and reruns only with
+  `github_push_pr_branch` and `github_rerun_ci`.
 - **Two tools are offered only here.** `github_ci_log` reads the end of a
   failed job's log. `github_rerun_ci` reruns a failed workflow run once for
   each commit, while the person who asked for the watch can still write to the

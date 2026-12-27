@@ -170,23 +170,35 @@ func (p *Platform) watcherSubject(c clients.Client, login string, id int64) stri
 	return a.Subject
 }
 
+// ciReads are the tools without which a failure cannot be looked into.
+var ciReads = []string{"github_workflow_status", ToolGitHubCILog}
+
 // ciFixer is the agent that works on a failing check: the workspace's code
-// agent, when the client may route to it. why says why there is none.
-func (p *Platform) ciFixer(ctx context.Context, c clients.Client) (agent, why string) {
+// agent, when the client may route to it and it can read what failed. An
+// agent somebody changed gets no tool a later release adds. why says why
+// there is none.
+func (p *Platform) ciFixer(ctx context.Context, c clients.Client) (agent wire.AgentSpec, why string) {
+	var none wire.AgentSpec
 	name, err := p.builtinName(ctx, c.Tenant, BuiltinCoder)
 	if err != nil {
 		name = BuiltinCoder
 	}
 	if why := p.NotInstalled(ctx, c.Tenant, name); why != "" {
-		return "", why
+		return none, why
 	}
-	if _, err := p.Catalog().Get(ctx, c.Tenant, name, 0); err != nil {
-		return "", "@" + name + " is not in this workspace"
+	held, err := p.Catalog().Get(ctx, c.Tenant, name, 0)
+	if err != nil {
+		return none, "@" + name + " is not in this workspace"
 	}
 	if !c.Routes(name) {
-		return "", "this GitHub connection does not route to @" + name
+		return none, "this GitHub connection does not route to @" + name
 	}
-	return name, ""
+	for _, tool := range ciReads {
+		if !slices.Contains(held.Spec.Tools, tool) {
+			return none, "@" + name + " was changed in this workspace and has no `" + tool + "` tool. An admin adds it to the agent"
+		}
+	}
+	return held.Spec, ""
 }
 
 // ciUnfiled says why work on a pull request's failing checks could not be
@@ -211,9 +223,10 @@ func (p *Platform) ciUnfiled(c clients.Client, agent, repo string, number int, b
 }
 
 // ciPushes reports whether a watched pull request in a repository with
-// these settings may have a fix pushed through st, as opposed to proposed.
-func (p *Platform) ciPushes(st *seat, c clients.Client, set reposettings.Settings) bool {
-	return set.CIFixes == reposettings.CIFixesFix && c.GitHub != nil && c.GitHub.PushPullRequests &&
+// these settings may have a fix pushed by agent through st, as opposed to
+// proposed.
+func (p *Platform) ciPushes(st *seat, c clients.Client, set reposettings.Settings, agent wire.AgentSpec) bool {
+	return slices.Contains(agent.Tools, ToolGitHubPushPR) && set.CIFixes == reposettings.CIFixesFix && c.GitHub != nil && c.GitHub.PushPullRequests &&
 		c.AllowsAction(ToolGitHubPushPR) && st.pusher != nil && st.repos != nil && p.cfg.Sandbox.Isolated()
 }
 
@@ -284,7 +297,7 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 	}
 	s.p.log.Info("platform: a pull request is watched", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "by", by)
 	does := "explain what I found and propose a fix. I push nothing here"
-	if s.p.ciPushes(st, c, set) {
+	if agent, _ := s.p.ciFixer(ctx, c); s.p.ciPushes(st, c, set, agent) {
 		does = fmt.Sprintf("push a small fix whose check passed, or explain what I found. I stop after %d fixes in a row", MaxCIFixes)
 	}
 	now := ""
@@ -349,7 +362,7 @@ func (s *surface) watcherRefused(ctx context.Context, st *seat, c clients.Client
 	}
 	agent, why := s.p.ciFixer(ctx, c)
 	if why == "" {
-		why = s.p.ciUnfiled(c, agent, cmd.Repository, cmd.Number, by, byID)
+		why = s.p.ciUnfiled(c, agent.Name, cmd.Repository, cmd.Number, by, byID)
 	}
 	if why != "" {
 		return why
@@ -568,7 +581,10 @@ func (s *surface) workOn(ctx context.Context, st *seat, c clients.Client, set re
 		skip(round.left)
 		return round.spent, 0, false, nil
 	}
-	tag := ciFixTag(c, agent, fail, round, ciGrants{pushes: s.p.ciPushes(st, c, set), reruns: round.watch.Rerun == 0 && rerunsCI(c, st.workflows)})
+	tag := ciFixTag(c, agent.Name, fail, round, ciGrants{
+		pushes: s.p.ciPushes(st, c, set, agent),
+		reruns: round.watch.Rerun == 0 && slices.Contains(agent.Tools, ToolGitHubRerunCI) && rerunsCI(c, st.workflows),
+	})
 	admit := githubAdmission{kind: admittedCIFix, by: round.watch.By, userID: round.watch.ByID, repo: fail.Repository}
 	for _, raised := range s.stamp(ctx, st, tag, admit) {
 		_, begun, err := s.p.invoke(ctx, raised)
