@@ -461,17 +461,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 
 	// Commands that reach the loopback reach this server: it must ask who
-	// calls.
-	signInLink := ""
+	// calls. The token is made below, once the port is this server's.
+	tokenFile, signInLink := "", ""
 	if *sandboxing.loopback {
-		token, stopToken, err := openLoopback(sandboxing, *authMode, *addr, serves && role == platform.RoleAll, len(slack) > 0)
-		if err != nil {
+		if tokenFile, err = devTokenFile(sandboxing, *authMode, *addr, serves && role == platform.RoleAll, len(slack) > 0); err != nil {
 			return err
-		}
-		defer stopToken()
-		if token != "" {
-			authn.DevToken = token
-			signInLink = "/auth/login?token=" + token
 		}
 	}
 
@@ -874,6 +868,24 @@ func serve(o Options, args []string, d serveDefaults) error {
 				<-ran
 				return err
 			}
+		}
+		// Nothing is served yet. A start that failed on a taken port has not
+		// touched the token of the server that has it.
+		if tokenFile != "" {
+			token, remove, err := writeDevToken(tokenFile)
+			if err != nil {
+				for _, l := range []net.Listener{ln, mln, wln} {
+					if l != nil {
+						_ = l.Close()
+					}
+				}
+				stop()
+				<-ran
+				return err
+			}
+			defer remove()
+			authn.DevToken = token
+			signInLink = "/auth/login?token=" + token
 		}
 	}
 	// A worker has metrics too: its statements and its pool.
