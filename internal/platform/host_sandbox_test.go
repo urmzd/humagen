@@ -73,7 +73,7 @@ func TestTheHostSandboxAsksBeforeACommandLeavesIt(t *testing.T) {
 		}
 	}
 	q := run.Question
-	if q == nil || !strings.HasPrefix(q.Prompt, "Run this command outside the sandbox") || !strings.Contains(q.Prompt, "echo left > .git/outside") || !strings.Contains(q.Prompt, dir) {
+	if q == nil || !strings.HasPrefix(q.Prompt, "Run this command outside the sandbox") || !strings.Contains(q.Prompt, "`\"echo left > .git/outside\"`") || !strings.Contains(q.Prompt, dir) {
 		t.Fatalf("question = %+v", q)
 	}
 	if _, err := p.AnswerQuestion(t.Context(), admin, run.ID, q.ID, platform.QuestionAnswer{Action: platform.ActApprove}); err != nil {

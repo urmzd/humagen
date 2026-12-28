@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -55,6 +56,25 @@ func asksOutside(args map[string]any) bool {
 	}
 }
 
+// outsidePath is path without what a sandboxed command in dir could have put
+// a program in: relative entries, and directories in or leading into dir. A
+// person approves "git", not a git the agent wrote.
+func outsidePath(path, dir string) string {
+	in := strings.ToLower(dir) + string(filepath.Separator)
+	var kept []string
+	for _, entry := range filepath.SplitList(path) {
+		if !filepath.IsAbs(entry) {
+			continue
+		}
+		real, err := filepath.EvalSymlinks(entry)
+		if err != nil || strings.HasPrefix(strings.ToLower(real)+string(filepath.Separator), in) {
+			continue
+		}
+		kept = append(kept, entry)
+	}
+	return strings.Join(kept, string(os.PathListSeparator))
+}
+
 // outsideCommand is what a call asks to run outside the sandbox, when this
 // run may ask: a confined server, a session with a directory, and a person
 // at the console who asked for the run.
@@ -72,7 +92,10 @@ func (p *Platform) outsideCommand(req runtime.Request, args map[string]any) (out
 	if err != nil || dir == "" || person == "" {
 		return outsideCommand{}, false
 	}
-	prompt := fmt.Sprintf("%s%q? It can reach the network and everything you can: %q", outsideAsk, dir, command)
+	if hidesText(command) || hidesText(dir) {
+		return outsideCommand{}, false
+	}
+	prompt := fmt.Sprintf("%s%s? It can reach the network and everything you can: %s", outsideAsk, asCode(dir), asCode(command))
 	if len(prompt) > native.MaxQuestionText {
 		return outsideCommand{}, false
 	}
@@ -94,7 +117,7 @@ func (p *Platform) shellApproval(call ApprovalCall) (ToolApproval, bool) {
 func (p *Platform) runOutsideCommand(ctx context.Context, req runtime.Request, args map[string]any, action func(event.Action) error) (string, error) {
 	target, ok := p.outsideCommand(req, args)
 	if !ok {
-		return "", fmt.Errorf("%w: a command runs outside the sandbox only from a person's own session with a directory, with command and outside alone", operations.ErrDenied)
+		return "", fmt.Errorf("%w: a command runs outside the sandbox only from a person's own session with a directory, with command and outside alone, written without invisible characters", operations.ErrDenied)
 	}
 	info, _ := sdktypes.ToolCallInfoFromContext(ctx)
 	if !approvedExactToolCall(req, info.ID, ToolShell, target.person, target.prompt) {
@@ -111,9 +134,10 @@ func (p *Platform) runOutsideCommand(ctx context.Context, req runtime.Request, a
 			env[name] = v
 		}
 	}
+	env["PATH"] = outsidePath(env["PATH"], target.dir)
 	defer p.dirLock(target.dir)()
 	out := &tail{max: MaxShellOutput}
-	st, err := inst.Exec(ctx, isolate.Command{Argv: []string{"sh", "-c", workdirCommand(target.command)}, Env: env, Timeout: ShellTimeout}, isolate.Stdio{Stdout: out, Stderr: out})
+	st, err := inst.Exec(ctx, isolate.Command{Argv: []string{"/bin/sh", "-c", workdirCommand(target.command)}, Env: env, Timeout: ShellTimeout}, isolate.Stdio{Stdout: out, Stderr: out})
 	if err != nil {
 		return "", fmt.Errorf("%w: the command did not finish: %w", ErrSandbox, err)
 	}

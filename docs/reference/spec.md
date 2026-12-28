@@ -412,6 +412,11 @@ sign-in.
 The flag needs one process with every role. It is refused with `mock`,
 `tailscale` and `iap` sign-in, and with `dev` sign-in beside a Slack app.
 
+The approval shows the command as code, so nothing in it reads as formatting.
+A command with invisible or reordering characters cannot be asked for. The
+command outside takes no program from the session's directory: relative `PATH`
+entries and ones leading into it are left out.
+
 When a command needs what the sandbox refuses, the agent asks to run it
 outside (`outside: "true"` on the `shell` call; `"false"` or nothing is an
 ordinary call). A person at the console sees the exact command and directory, and
