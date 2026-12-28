@@ -492,6 +492,32 @@ func TestAWatchStartsOnCIThatAlreadyFailed(t *testing.T) {
 	}
 }
 
+// A workflow that runs on both push and pull_request has two runs on one
+// commit. The one that failed is worked on whatever the other did.
+func TestAWatchSeesTheFailureOfEachTrigger(t *testing.T) {
+	for name, tc := range map[string]struct {
+		runs []github.WorkflowRun
+		want bool
+	}{
+		"the other trigger passed later": {[]github.WorkflowRun{{ID: 20, Event: "push", Conclusion: "failure"}, {ID: 21, Event: "pull_request", Conclusion: "success"}}, true},
+		"the same trigger passed later":  {[]github.WorkflowRun{{ID: 20, Event: "push", Conclusion: "failure"}, {ID: 21, Event: "push", Conclusion: "success"}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := watchStage(t, reposettings.CIFixesFix, nil)
+			for _, run := range tc.runs {
+				run.Name, run.HeadSHA, run.Attempt, run.Status = "test", pullHeadSHA, 1, "completed"
+				if err := s.app.SeedWorkflow(pull7, run); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s.comment(t, 1, "@humagen watch")
+			if got := s.started(pullHeadSHA); got != tc.want {
+				t.Fatalf("work started: %v, want %v; said %q", got, tc.want, s.says())
+			}
+		})
+	}
+}
+
 // Only someone GitHub confirms can write may ask for a watch. An answer
 // GitHub does not give confirms nobody, and they may ask again.
 func TestAWatchNeedsConfirmedWriteAccess(t *testing.T) {
