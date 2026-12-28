@@ -855,7 +855,8 @@ Five tools use the catalog and corpora, granted to an agent by name like any too
   connector's credential, so the warehouse's own grants, row access and masking
   apply. It runs only in a direct conversation (the person's own private one,
   or their DM with the app), for a reader of the corpus, and only for an
-  agent the corpus is granted to
+  agent the corpus is granted to or whose project attaches it. The built-in
+  coordinator comes with it, and a turn with no warehouse to read is not offered it
   ([sources.md](../architecture/sources.md#corpora)). Snowflake leaves the
   connector's role out, so each reader's default role applies.
 - `corpus_search` searches the corpora granted to the agent: files by words

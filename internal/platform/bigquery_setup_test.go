@@ -135,6 +135,17 @@ func TestBigQueryOAuthBindsOnlyDedicatedOwnerConsentAndRequiresExplicitReconnect
 	if _, err := (managedBigQuery{p: p, tenant: "t", name: created.Name}).Query(t.Context(), "SELECT 1"); !errors.Is(err, auth.ErrForbidden) {
 		t.Fatal("read-only OAuth reached jobs.insert", err)
 	}
+	// Its rows are read with each reader's own Google sign-in, and never with
+	// the owner's: alice has one, bob has none.
+	if declared.Reader == nil {
+		t.Fatal("no reader can query it with their own login")
+	}
+	if token, err := p.loginToken("t", "alice", declared.Connector)(t.Context()); err != nil || token == "" {
+		t.Fatal("alice's own login supplied no token", err)
+	}
+	if token, err := p.loginToken("t", "bob", declared.Connector)(t.Context()); !errors.Is(err, errNoLogin) || token != "" {
+		t.Fatal("bob read with someone else's login", err)
+	}
 	_, def, err := p.managedBigQueryDefinition("t", created.Name)
 	if err != nil || def.Binding == "" {
 		t.Fatal(def, err)

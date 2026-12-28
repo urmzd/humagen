@@ -584,6 +584,9 @@ func (p *Platform) questionMessage(ctx context.Context, run runs.Run, q event.Qu
 		severity = inbox.Warning
 		if q.Tool != nil {
 			subject = part.Agent + " wants to run " + q.Tool.Name
+			if q.Tool.Name == ToolCorpusQuery {
+				subject = part.Agent + " wants to read warehouse rows"
+			}
 		}
 	}
 	return inbox.Message{

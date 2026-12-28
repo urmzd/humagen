@@ -248,4 +248,10 @@ test("the pictures and shapes that start a transcript's lines share one centre l
   assert.deepEqual(marks(mark("Writer", 30), mark("Alert", 36.8)), ["mark"]);
   // Lines with no name over them keep to the text's edge, a column of their own.
   assert.deepEqual(marks(mark("Writer", 30), mark("Searched", 24, "text")), []);
+  // An answered decision: its words on its mark's line, and who answered on their edge.
+  const decided = (rise: number, indent: number) =>
+    checks({ ...good, marks: [{ ...mark("Allow it?", 24, "text"), words: { rise, indent } }] });
+  assert.deepEqual(decided(0.5, 0), []);
+  assert.deepEqual(decided(33, 0), ["mark"], "the mark alone on a line over its words");
+  assert.deepEqual(decided(0, 12), ["mark"], "the record indented under them");
 });

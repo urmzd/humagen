@@ -4003,6 +4003,10 @@ export const defaultCopy = {
     confirm: "Yes, Continue",
     deny: "Go Back",
   },
+  /** What a call's arguments are called on its approval, by tool; any other shows its own name. */
+  callFields: {
+    corpus_query: { connector: "Warehouse", corpus: "Knowledge base", sql: "Query" },
+  },
   actingAs: (who: string) => `Will run as ${who}`,
   actsForPerson:
     "Uses the credentials of the person this run acts for. Only they may change its arguments.",

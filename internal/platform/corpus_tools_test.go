@@ -6,10 +6,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen-sdk/orchestration/turn/native"
 
+	"github.com/urmzd/humagen/pkg/audit"
 	"github.com/urmzd/humagen/pkg/auth"
 	"github.com/urmzd/humagen/pkg/catalog"
 	"github.com/urmzd/humagen/pkg/clients"
@@ -111,6 +113,60 @@ func TestCorpusQueryRunsOnTheReadersOwnLogin(t *testing.T) {
 	if len(w.tokens) != 1 || w.tokens[0] != "pat-bo" {
 		t.Fatalf("queries ran on tokens %v, want only bo's", w.tokens)
 	}
+	// A read of a confidential one is audited, as a search of it is; the
+	// reads above, of an internal one, are not.
+	if f.p.Audit, err = audit.Open(nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := query("bo", "worker", "ledger"); err != nil {
+		t.Fatal(err)
+	}
+	set := func(change func(*corpora.Corpus) error) {
+		t.Helper()
+		if _, err := f.p.Corpora.Update("tenant", "finance", 0, f.p.now(), change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(func(c *corpora.Corpus) error { c.Label = corpora.Confidential; return nil })
+	if _, err := query("bo", "worker", "ledger"); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := f.p.Audit.List("tenant", audit.Query{Resource: "corpus", From: f.p.now().Add(-time.Hour), To: f.p.now().Add(time.Hour)}, nil)
+	if err != nil || len(recs) != 1 || recs[0].Change.ID != "finance" || recs[0].Agent != "worker" {
+		t.Fatalf("audited %+v, %v, want bo's one read of the confidential one", recs, err)
+	}
+
+	// A turn is offered the tool only where there are rows this person may
+	// read with their own login, connected or not yet, in a conversation of
+	// their own. Elsewhere it is told why, and not told of one it may not read.
+	const nothing, elsewhere = "No knowledge base the person can read", "a private conversation of their own"
+	for name, c := range map[string]struct{ req, agent, note string }{
+		"bo, in private":               {"bo", "worker", ""},
+		"the owner, with no login yet": {"owner", "worker", ""},
+		"bo, in a shared conversation": {"shared", "worker", elsewhere},
+		"someone who may not read it":  {"eve", "worker", nothing},
+		"an agent it is not given to":  {"bo", "other", nothing},
+	} {
+		r := reqs[c.req]
+		r.Definition.Spec.Name = c.agent
+		err := f.p.warehouseOffered(&ToolTurn{Request: r})
+		var why native.ModelNote
+		if c.note == "" && err != nil || c.note != "" && (!errors.As(err, &why) || !strings.Contains(why.ModelNote(), c.note)) {
+			t.Errorf("%s: offered = %v, want the note %q", name, err, c.note)
+		}
+	}
+	// One that holds only a connector that takes no reader's login has no
+	// rows for anyone.
+	set(func(c *corpora.Corpus) error {
+		c.Members = []corpora.Member{{Kind: corpora.Catalog, Name: "mine"}}
+		return nil
+	})
+	r := reqs["owner"]
+	r.Definition.Spec.Name = "worker"
+	if err := f.p.warehouseOffered(&ToolTurn{Request: r}); err == nil {
+		t.Error("offered a warehouse that takes no reader's login")
+	}
+
 	if held := f.p.operationTool(reqs["bo"], f.p.corpusQueryTool(reqs["bo"]), f.p.toolDeclaration(ToolCorpusQuery)).(native.PersonScoped); !held.ActsForPerson() {
 		t.Fatal("corpus_query does not say it acts for a person")
 	}

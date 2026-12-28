@@ -12,6 +12,7 @@ import (
 	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/call"
+	"github.com/urmzd/humagen/pkg/corpora"
 	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -326,6 +327,12 @@ func privatePrompt(req runtime.Request, tool string, c sdktypes.ToolCallPart) st
 	if legacy.ToolName(tool) == ToolAgent {
 		if callee, _ := c.Arguments["agent"].(string); callee != "" {
 			return fmt.Sprintf("This conversation read your own accounts. Allow %s to send this brief to %s?", req.Agent(), callee)
+		}
+	}
+	if tool == ToolCorpusQuery {
+		// The model wrote the name: only one a connector can have is shown.
+		if warehouse, _ := c.Arguments["connector"].(string); corpora.ValidName(warehouse) {
+			return fmt.Sprintf("Allow %s to read rows from %s with your login?", req.Agent(), warehouse)
 		}
 	}
 	return fmt.Sprintf("This conversation read your own accounts. Allow %s to use %s with it?", req.Agent(), tool)

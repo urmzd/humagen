@@ -637,12 +637,10 @@
   min-width: 0;
 }
 .aui-decision-details > summary {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   /* Taller for a finger, its mark and its words stay on one line. */
   align-content: center;
-  align-items: center;
-  column-gap: 0;
   border-radius: var(--radius-aui-sm);
   cursor: pointer;
   list-style: none;
@@ -650,12 +648,22 @@
 .aui-decision-details > summary::-webkit-details-marker {
   display: none;
 }
-.aui-decision-details > summary > .aui-decision-heading {
+.aui-decision-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+.aui-decision-line:has(.aui-decision-meta) {
+  column-gap: 0.75rem;
+}
+.aui-decision-line > .aui-decision-heading {
   flex: 0 1 auto;
 }
-.aui-decision-details > summary > .aui-decision-meta {
-  flex: 0 1 auto;
-  padding-inline-start: 0.75rem;
+.aui-decision-record {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 .aui-decision-more {
   display: grid;

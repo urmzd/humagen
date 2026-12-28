@@ -217,7 +217,7 @@ func (p *Platform) registerRunTools() error {
 		reads(SystemTool{Name: ToolSourceSearch, Category: read, ActsForPerson: true, Run: of(p.sourceSearchTool)}),
 		reads(SystemTool{Name: ToolCatalogSearch, Category: read, Run: of(p.catalogSearchTool)}),
 		reads(SystemTool{Name: ToolCatalogQuery, Category: read, ActsForPerson: true, Run: of(p.catalogQueryTool)}),
-		reads(SystemTool{Name: ToolCorpusQuery, Category: read, ActsForPerson: true, Run: of(p.corpusQueryTool)}),
+		reads(SystemTool{Name: ToolCorpusQuery, Category: read, ActsForPerson: true, Offered: p.warehouseOffered, Run: of(p.corpusQueryTool)}),
 		reads(SystemTool{Name: ToolCorpusSearch, Category: read, Offered: p.corpusOffered, Run: of(p.corpusSearchTool)}),
 		reads(SystemTool{Name: ToolCorpusGraph, Category: read, Run: of(p.corpusGraphTool)}),
 	}

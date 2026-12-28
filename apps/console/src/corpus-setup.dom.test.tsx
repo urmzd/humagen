@@ -285,8 +285,8 @@ test("agents are grouped by what picking one does, the one that answers first, w
   }
 });
 
-test("the coordinator comes with the search, so picking it changes no agent, but for a warehouse's rows", async () => {
-  const humagen = agent("humagen", builtIn, ["corpus_search"]);
+test("the coordinator comes with the search and a warehouse's rows, so picking it changes no agent", async () => {
+  const humagen = agent("humagen", builtIn, ["corpus_search", "corpus_query"]);
   const at = { page: "corpus-setup", name: "hr-policies", step: "agents" } as const;
   const { kept } = open({ at, agents: [humagen] });
   await asks(ask.agents.ask);
@@ -306,7 +306,19 @@ test("the coordinator comes with the search, so picking it changes no agent, but
     items: 3,
     status: "ready",
   };
-  open({ at, agents: [humagen], kept: { members: [warehouse] } });
+  const rows = open({ at, agents: [humagen], kept: { members: [warehouse] } });
+  await asks(ask.agents.ask);
+  assert.ok(screen.getByText(ask.agents.ready), "it reads a warehouse's rows too");
+  fireEvent.click(screen.getByRole("checkbox"));
+  press(guide.proceed);
+  await waitFor(() => assert.deepEqual(rows.kept().agents, ["humagen"]));
+  assert.ok(!wrote().some((r) => r.path.startsWith("/api/v1/agents/")));
+  cleanup();
+  net?.restore();
+
+  // One without the tool is still given it, and what that costs is said first.
+  const older = agent("humagen", builtIn, ["corpus_search"]);
+  open({ at, agents: [older], kept: { members: [warehouse] } });
   await asks(ask.agents.ask);
   assert.ok(screen.getByText(ask.agents.builtIn), "reading rows takes a tool it does not have");
   fireEvent.click(screen.getByRole("checkbox"));

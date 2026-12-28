@@ -194,10 +194,11 @@ function openedItems(label: string, value: unknown, depth: number): PreviewItem[
  * as it always was, whatever its length. An object or an array is opened
  * into fields by path, and a value too long for a field is a block of text,
  * so an approver reads every value without a JSON dump of the whole call.
- * Characters that reorder text show as their code points.
+ * Characters that reorder text show as their code points. A tool whose
+ * arguments have names of their own on screen shows those (`copy.callFields`).
  */
 export function approvalPreview(
-  approval: Pick<Approval, "budget" | "preview" | "args">,
+  approval: Pick<Approval, "budget" | "preview" | "args"> & Partial<Pick<Approval, "tool">>,
   copy: Copy = defaultCopy,
 ): ApprovalPreview {
   if (approval.budget) {
@@ -212,9 +213,12 @@ export function approvalPreview(
     };
   }
   if (approval.preview) return { items: approval.preview };
+  const named = new Map(
+    Object.entries((copy.callFields as Record<string, object>)[approval.tool ?? ""] ?? {}),
+  );
   const items = Object.entries(approval.args ?? {}).flatMap(([key, value]): PreviewItem[] =>
     isScalar(value)
-      ? [{ label: step(key, true), value: String(value) }]
+      ? [{ label: named.get(key) ?? step(key, true), value: String(value) }]
       : value === null || value === undefined
         ? []
         : openedItems(step(key, true), value, 0),

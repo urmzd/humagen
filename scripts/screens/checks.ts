@@ -76,6 +76,11 @@ export interface Mark {
    * the text's own edge, and in a card, the card's own.
    */
   column: string;
+  /**
+   * A decision's mark beside its words: how far the mark is off the middle of
+   * their first line, and how far a record under them starts off their edge.
+   */
+  words?: { rise: number; indent: number };
 }
 
 export interface Snapshot {
@@ -250,6 +255,11 @@ export function judge(s: Snapshot, rules: Rules): Problem[] {
       problems.push({
         check: "mark",
         detail: `the marks of "${first.label}" and "${m.label}" are centred at ${px(first.center)} and ${px(m.center)}px`,
+      });
+    if (m.words && (Math.abs(m.words.rise) > 4 || Math.abs(m.words.indent) > 1))
+      problems.push({
+        check: "mark",
+        detail: `the words of "${m.label}" are ${px(m.words.rise)}px down from their mark, and what follows them starts ${px(m.words.indent)}px in`,
       });
   }
   // Lines of text in the main column never cover one another. Two lines that
@@ -574,6 +584,45 @@ export function collect(): Snapshot {
     });
   }
 
+  // A decision's words start on its mark's line, and a record that wraps under them on their edge.
+  function beside(el: Element, mark: Box): Pick<Mark, "words"> {
+    const decision = el.matches(".aui-decision-mark") ? el.closest(".aui-decision") : null;
+    const lines = (part: string) => {
+      const from = decision?.querySelector(part);
+      if (!from) return [];
+      const out: { left: number; top: number; bottom: number }[] = [];
+      const range = document.createRange();
+      const said = document.createTreeWalker(from, NodeFilter.SHOW_TEXT);
+      // Line by line: a paragraph's own box is as tall as all of its lines.
+      for (let n = said.nextNode(); n; n = said.nextNode()) {
+        range.selectNodeContents(n);
+        // Words in a filled pill, such as the time left, start where the pill does.
+        let pill = n.parentElement;
+        while (
+          pill &&
+          pill !== from &&
+          getComputedStyle(pill).backgroundColor === "rgba(0, 0, 0, 0)"
+        )
+          pill = pill.parentElement;
+        const left = pill && pill !== from ? pill.getBoundingClientRect().left : undefined;
+        for (const r of range.getClientRects())
+          if (r.width > 0) out.push({ left: left ?? r.left, top: r.top, bottom: r.bottom });
+      }
+      return out;
+    };
+    const words = lines(".aui-decision-heading");
+    const first = words[0];
+    const last = words.at(-1);
+    if (!first || !last) return {};
+    const record = lines(".aui-decision-meta")[0];
+    return {
+      words: {
+        rise: (first.top + first.bottom) / 2 - (mark.top + mark.bottom) / 2,
+        indent: record && record.top >= last.bottom - 4 ? record.left - first.left : 0,
+      },
+    };
+  }
+
   const marks: Mark[] = [];
   // Two transcripts can be open side by side, and a card keeps a column of its own.
   const places: Element[] = [];
@@ -605,6 +654,7 @@ export function collect(): Snapshot {
       label: (line?.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 48),
       center: (box.left + box.right) / 2,
       column: `${places.indexOf(place)} ${place !== transcript ? "card" : named ? "name" : "text"}`,
+      ...beside(el, box),
     });
   }
 

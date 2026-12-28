@@ -43,12 +43,17 @@ export function DecisionPanel({
         <details className="aui-decision-details">
           <summary>
             {mark}
-            {words}
-            {meta && <div className="aui-decision-meta">{meta}</div>}
-            <span className="aui-decision-more" title={detailsLabel}>
-              <SummaryMark className="" />
-              <span className="sr-only">{detailsLabel}</span>
-            </span>
+            {/* One cell beside the mark, so a record that wraps starts where the words do. */}
+            <div className="aui-decision-line">
+              {words}
+              <div className="aui-decision-record">
+                {meta && <div className="aui-decision-meta">{meta}</div>}
+                <span className="aui-decision-more" title={detailsLabel}>
+                  <SummaryMark className="" />
+                  <span className="sr-only">{detailsLabel}</span>
+                </span>
+              </div>
+            </div>
           </summary>
           {content}
         </details>

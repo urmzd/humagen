@@ -371,7 +371,7 @@ function Ask({
   const copy = defaultCopy.conversation;
   const disabled = busy || !messageId;
   const unavailable = sent || disabled;
-  const evidence = approval ? approvalPreview({ args: tool.input }).items : [];
+  const evidence = approval ? approvalPreview({ tool: tool.name, args: tool.input }).items : [];
   const approvalButtons = approval && (
     <div data-aui="actions" className="flex flex-wrap gap-1.5">
       {options.slice(1).map((option) => (

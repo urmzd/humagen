@@ -60,6 +60,15 @@ already given to it or attached to the project it is asked in, for people who ma
 it. One that was changed keeps its own tools. A turn with nothing to search is not
 offered the tool, for this and every other agent that has it.
 
+It also comes with `corpus_query`, which reads rows from a Snowflake or BigQuery
+warehouse that a knowledge base holds. A query runs with the login of the person who
+asked, in a private conversation of their own, so the warehouse decides what they may
+read. Once the conversation has read private content, a knowledge base search included,
+each query first shows that person its SQL and waits for them to allow it. Each person
+connects their login on the knowledge base's page. A workspace that wants no agent to
+read rows sets `run.ceilings.tools` without it. Reading rows from a
+confidential or restricted knowledge base is now in the audit log as `corpus.read`.
+
 - `corpora.agents.hint`, `corpora.form.create`, `corpora.form.newTitle`, `corpora.form.noSources`,
   `corpora.form.sources`, `corpora.form.sourcesHint` and
   `projects.page.context.addSource` are gone from the console. The server still starts

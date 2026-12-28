@@ -40,6 +40,16 @@ describe("what an approval shows of its call", () => {
     ]);
   });
 
+  it("names a warehouse query's arguments as the console does, and no other tool's", () => {
+    const args = { connector: "snow", corpus: "sales", sql: "SELECT 1" };
+    expect(approvalPreview(call("corpus_query", args)).items).toEqual([
+      { label: "Warehouse", value: "snow" },
+      { label: "Knowledge base", value: "sales" },
+      { label: "Query", value: "SELECT 1" },
+    ]);
+    expect(items(args).map((i) => i.label)).toEqual(["connector", "corpus", "sql"]);
+  });
+
   it("opens an array of objects into numbered fields", () => {
     const checks = [
       { kind: "contains", value: "Source:" },

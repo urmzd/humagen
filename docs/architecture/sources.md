@@ -230,8 +230,9 @@ tool on the agent itself. The built-in coordinator comes with the tool
 (`entry.go`), so it answers from any it is given, or that its project attaches,
 and keeps its automatic updates. A turn is offered the tool only where the person
 asking may read at least one (`corpusOffered`). Otherwise the agent is told how
-it is given one. `corpus_query` is not built in, so giving the coordinator a
-knowledge base that holds a warehouse still changes the agent. Wherever agents are picked, the guide and the Access
+it is given one. It comes with `corpus_query` too, so one that holds a Snowflake or
+BigQuery warehouse answers with its rows and changes nothing on the agent
+([Warehouses](#warehouses-queried-live-as-the-reader)). Wherever agents are picked, the guide and the Access
 tab, someone with `agents:write` gives both at once (`corpusAgents.ts`), with
 `corpus_query` where it holds a warehouse. Changing a built-in agent ends its
 automatic updates, so the console says so before one is picked. Anyone else is
@@ -275,8 +276,13 @@ decide what each person reads.
 credential id that is never offered to a tool server.
 
 The `corpus_query` tool runs the query. It answers only in the reader's own
-private conversation, for a corpus granted to the run's agent that the reader
-may read, on a warehouse the corpus holds and the reader may see. The result
+private conversation, for a corpus granted to the run's agent, or attached to its
+project, that the reader may read, on a warehouse the corpus holds and the reader
+may see. A turn with no such warehouse is not offered the tool, and neither is one
+in a shared conversation, where the agent is told to suggest a private one
+(`warehouseOffered`). A reader with no login is offered it, and the call says to
+connect one. After the run has read private content, as a search in that
+conversation does, each query waits for the reader, who sees its SQL. The result
 carries the corpus, the connector, the SQL and when it ran; no row is stored.
 
 ### Search

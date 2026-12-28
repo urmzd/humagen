@@ -76,6 +76,11 @@ requirement behind it. The parts are listed in full under Console patterns in
   `aui-mark`, or is centred in a column as wide as the picture above it. What says a
   mark's state is a dot on it, never a second mark that pushes it over. The
   screens' `mark` check measures this in every transcript.
+- **What wraps starts where the words do.** A mark stays on the first line of its words,
+  and a record under them (who approved, and when) starts on their edge. The `mark`
+  check measures this for every decision, waiting or answered.
+- **An approval names what it shows as the console does**: Warehouse, Knowledge base,
+  Query, never the call's own `connector`, `corpus` and `sql` (`copy.callFields`).
 
 ## Setting up
 
