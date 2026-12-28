@@ -54,9 +54,14 @@ func asksOutside(args map[string]any) bool {
 	}
 }
 
+// systemPath is where the system keeps its own programs.
+const systemPath = "/usr/bin:/bin:/usr/sbin:/sbin"
+
 // outsidePath is path without what a sandboxed command in dir could have put
 // a program in: relative entries, and directories in or leading into dir. A
-// person approves "git", not a git the agent wrote.
+// person approves "git", not a git the agent wrote. With nothing left it is
+// the system's own: a shell with an empty PATH looks in the directory it is
+// in, and one with none may.
 func outsidePath(path, dir string) string {
 	in := strings.ToLower(dir) + string(filepath.Separator)
 	var kept []string
@@ -69,6 +74,9 @@ func outsidePath(path, dir string) string {
 			continue
 		}
 		kept = append(kept, entry)
+	}
+	if len(kept) == 0 {
+		return systemPath
 	}
 	return strings.Join(kept, string(os.PathListSeparator))
 }

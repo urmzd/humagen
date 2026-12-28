@@ -52,4 +52,9 @@ func TestOutsidePathLeavesOutTheSessionDirectory(t *testing.T) {
 	if got := outsidePath(in, dir); got != tools {
 		t.Fatalf("outsidePath = %q, want %q", got, tools)
 	}
+	for _, none := range []string{"", ".", dir, "bin" + string(os.PathListSeparator) + link} {
+		if got := outsidePath(none, dir); got != systemPath {
+			t.Errorf("outsidePath(%q) = %q, want the system's own", none, got)
+		}
+	}
 }

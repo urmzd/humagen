@@ -415,7 +415,8 @@ The flag needs one process with every role. It is refused with `mock`,
 The approval shows the command as code, so nothing in it reads as formatting.
 A command with invisible or reordering characters cannot be asked for. The
 command outside takes no program from the session's directory: relative `PATH`
-entries and ones leading into it are left out.
+entries and ones leading into it are left out. When that leaves none, it gets the
+system's own directories.
 
 When a command needs what the sandbox refuses, the agent asks to run it
 outside (`outside: "true"` on the `shell` call; `"false"` or nothing is an

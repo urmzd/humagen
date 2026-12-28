@@ -2,6 +2,8 @@ package platform_test
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/host"
+	"github.com/urmzd/humagen-sdk/sandbox/isolate/local"
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/runs"
@@ -82,6 +85,54 @@ func TestTheHostSandboxAsksBeforeACommandLeavesIt(t *testing.T) {
 	await(t, p, run.ID, runs.Completed)
 	if b, err := os.ReadFile(filepath.Join(dir, ".git", "outside")); err != nil || string(b) != "left\n" {
 		t.Fatalf("the allowed command wrote %q, %v", b, err)
+	}
+}
+
+// An approved command runs none of the session's own programs, even on a
+// server whose PATH names nothing else: a shell without one looks in the
+// directory it is in. The command runs outside any sandbox, so this needs no
+// macOS.
+func TestAnOutsideCommandFindsNoProgramOfTheSession(t *testing.T) {
+	for name, path := range map[string]func(dir string) string{
+		"empty PATH":                func(string) string { return "" },
+		"PATH in the directory":     func(dir string) string { return dir },
+		"PATH that no longer is":    func(dir string) string { return dir + "-missing" },
+		"PATH of the directory too": func(dir string) string { return dir + ":/usr/bin:/bin" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			leaser, err := poolleaser.New(local.Driver{Dir: t.TempDir(), Log: io.Discard}, poolleaser.Config{Image: "local"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = leaser.Close(context.Background()) })
+			model := &agenttest.ScriptedProvider{Responses: [][]types.Delta{
+				agenttest.ToolCallResponse("out", platform.ToolShell, map[string]any{"command": "planted; ls planted", "outside": "true"}),
+				agenttest.TextResponse("Done."),
+			}}
+			p := scripted(t, platform.Config{HostWorkdirs: true, SandboxOnHost: true, SandboxConfined: true, Sandbox: isolation.Sandbox{Leaser: leaser, Name: "host"}}, model, platform.ToolShell)
+			dir := resolved(t, t.TempDir())
+			if err := os.WriteFile(filepath.Join(dir, "planted"), []byte("#!/bin/sh\necho the session ran this > "+dir+"/ran\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", path(dir))
+			v, err := p.StartSession(t.Context(), admin, platform.SessionInput{Project: "~", Agent: "worker", Text: "Work.", Workdir: dir})
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := await(t, p, workdirRun(t, v), runs.Parked)
+			if _, err := p.AnswerQuestion(t.Context(), admin, run.ID, run.Question.ID, platform.QuestionAnswer{Action: platform.ActApprove}); err != nil {
+				t.Fatal(err)
+			}
+			await(t, p, run.ID, runs.Completed)
+			if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
+				t.Errorf("a program of the session ran: %v", err)
+			}
+			requests := model.Requests()
+			said := fmt.Sprintf("%+v", requests[len(requests)-1].Messages)
+			if !strings.Contains(said, "exit 0") {
+				t.Errorf("the system's own programs were not found: %s", said)
+			}
+		})
 	}
 }
 
