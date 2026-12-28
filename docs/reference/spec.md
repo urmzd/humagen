@@ -384,7 +384,8 @@ A command in it cannot write what git, an editor or a coding agent would later
 run as you: `.git`, a file named `HEAD`, a repository kept under another name,
 the hooks `core.hooksPath` names, and settings such as `.vscode` and `.claude`.
 So `git status`, `diff` and `log` work, and `git add`, `commit`, `checkout` and
-`clone` do not. The file tools refuse the same paths. In part of a repository,
+`clone` do not. The file tools refuse the same paths, and change no file
+through a link. In part of a repository,
 a command reads that repository's history but not the files beside the
 session's directory. Where git is missing, or cannot read a repository's
 configuration, no command starts. There is no network and no background
@@ -402,7 +403,9 @@ also opens everything else on this machine:
 With `-auth=dev` the server then asks every caller for a token. It prints a
 sign-in link at each start, and keeps the token in `dev-token-PORT` beside its
 configuration, which a command cannot read. The Go client and `humagenctl` read
-that file themselves. Browsers send a cookie to every port of `127.0.0.1`, so
+that file themselves. A server on `127.0.0.1` takes its port on `::1` too, and
+the other way round, so that no command can answer there. It does not start
+when something else has that port. Browsers send a cookie to every port of `127.0.0.1`, so
 **do not open a `127.0.0.1` page that a command serves**: it would receive your
 sign-in.
 
