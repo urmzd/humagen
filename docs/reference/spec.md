@@ -2011,7 +2011,9 @@ are then the call's result, and the agent follows them in the same turn, with
 the tools it already has. A skill gives an agent no tool and takes none away.
 Loading one is a read: an action policy that forbids reads or asks before them
 holds it, a run's tool ceiling that leaves `load_skill` out takes it away, and
-`approvals: [load_skill]` has each load wait for a person. The approval agent,
+`approvals: [load_skill]` has each load wait for a person. Where a load waits,
+the skill's supporting files wait with it: they are read only once the skill is
+approved and loaded. The approval agent,
 the housekeeper, the platform's own jobs and a skill's own test load none.
 
 `skills: {loadable: [<name>, ...]}` limits an agent to the skills it names.
@@ -2026,7 +2028,8 @@ on another replica and after older messages are summarized, and the agent is
 told which skills it already had and which the message asks for now. Each turn
 reads the skill as it is then: its latest published revision, where the
 session is, and for one the agent loaded, only while `loadable` still allows
-it. A session keeps the newest four skills for each agent, and a turn is sent
+it, the turn's tool ceiling leaves `load_skill` in and the action policy does
+not forbid reads. A session keeps the newest four skills for each agent, and a turn is sent
 at most 64,000 characters of them, the newest first. A side thread starts with
 its session's skills. Deleting the session removes them.
 

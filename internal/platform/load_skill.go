@@ -369,22 +369,29 @@ func loadedSkillText(s pinnedSkill) string {
 // loadedSkillFile is the skill a turn reads a supporting file of when the
 // run was not admitted with it: one it may load where it runs. Its files are
 // what load_skill's own result names, so they are read as freely as the
-// skill is loaded. Where the action policy asks a person before each load,
-// or refuses it, only a skill the session holds as loaded is read.
+// skill is loaded. Where the action policy forbids reads, none is read.
+// Unless that policy allows reads outright and the agent's own approvals do
+// not hold load_skill, only the files of a skill this run or its session
+// has loaded are read: a load that waits for a person holds them too.
 func (p *Platform) loadedSkillFile(ctx context.Context, req runtime.Request, name string) (pinnedSkill, error) {
 	refused := fmt.Errorf("%w: skill %s is not one this turn uses", ErrSandbox, name)
 	if !slices.Contains(req.Definition.Spec.Tools, ToolLoadSkill) {
 		return pinnedSkill{}, refused
 	}
-	if p.operationDecision(req, operations.ReadContext) != operations.Allow && !p.keptSkill(req, name) {
+	level := p.operationDecision(req, operations.ReadContext)
+	if level == operations.Never {
 		return pinnedSkill{}, refused
 	}
+	free := level == operations.Allow && !slices.Contains(legacy.WithoutUseSkill(req.Definition.Spec.Approvals), ToolLoadSkill)
 	skill, err := p.loadableSkill(ctx, req, name)
 	if errors.Is(err, ErrForbidden) || errors.Is(err, ErrNotAvailable) {
 		return pinnedSkill{}, refused
 	}
 	if err != nil {
 		return pinnedSkill{}, err
+	}
+	if !free && !p.hasLoadedSkill(req, skill) {
+		return pinnedSkill{}, refused
 	}
 	if skill.Private {
 		err = p.MarkPrivateContext(req.Tenant, req.RunID)
