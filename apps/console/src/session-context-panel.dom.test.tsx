@@ -232,6 +232,27 @@ test("a pull request reads its title, branch, lines and checks, each check by it
   assert.equal(pullFacts(pull({ workflows: [] })).checks.state, "none");
 });
 
+test("a check that ran for two events counts for each, by its newest run whatever the order", () => {
+  const run = (id: number, event: string, conclusion: string) => ({
+    id,
+    name: "test",
+    head_sha: "1".repeat(40),
+    run_attempt: 1,
+    event,
+    status: "completed",
+    conclusion,
+    html_url: "",
+  });
+  const passed = run(2, "pull_request", "success");
+  const both = pullFacts(pull({ workflows: [passed, run(1, "push", "failure")] }));
+  assert.deepEqual(both.checks, { state: "failing", failing: 1, total: 2 });
+  // GitHub lists the newest run first.
+  const again = pullFacts(
+    pull({ workflows: [run(3, "push", "success"), passed, run(1, "push", "failure")] }),
+  );
+  assert.deepEqual(again.checks, { state: "passing", failing: 0, total: 2 });
+});
+
 test("repositories and branches come from the session's pull requests, each once", () => {
   const pulls = pullsOf(summaryWithPulls());
   assert.deepEqual(

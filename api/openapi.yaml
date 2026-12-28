@@ -16088,6 +16088,7 @@ components:
         name: {type: string}
         head_sha: {type: string}
         run_attempt: {type: integer}
+        event: {type: string, description: "What started the run, such as push or pull_request."}
         status: {type: string}
         conclusion: {type: string}
         html_url: {type: string}
