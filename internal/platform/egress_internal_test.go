@@ -53,6 +53,11 @@ func TestTheShellSaysWhatItCanReach(t *testing.T) {
 	if !strings.Contains(with, "api.github.com") || strings.Contains(with, "no network") {
 		t.Fatalf("with a gate: %s", with)
 	}
+	// A confined command with the loopback is not told it has no network.
+	loopback := describe(&Platform{cfg: Config{SandboxConfined: true, SandboxLoopback: true}})
+	if !strings.Contains(loopback, "reaches this machine's loopback") || strings.Contains(loopback, "no network") {
+		t.Fatalf("with loopback: %s", loopback)
+	}
 	without := describe(&Platform{})
 	if !strings.Contains(without, "The sandbox has no network and is destroyed when the run ends; files") {
 		t.Fatalf("without a gate: %s", without)

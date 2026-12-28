@@ -954,6 +954,11 @@ func serve(o Options, args []string, d serveDefaults) error {
 				}
 			}()
 		}
+		// serve says nothing of where it is, but nobody can sign in without
+		// this.
+		if d.welcome == nil && signInLink != "" {
+			fmt.Fprintf(cmp.Or[io.Writer](d.notes, os.Stderr), "humagen: open this link to sign in: http://%s%s\n", ln.Addr(), signInLink)
+		}
 		if d.welcome != nil {
 			base := "http://" + ln.Addr().String()
 			if *authMode != "dev" {

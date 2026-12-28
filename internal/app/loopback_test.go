@@ -1,12 +1,16 @@
 package app
 
 import (
+	"context"
 	"flag"
+	"io"
 	"net"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/client"
 )
 
@@ -129,5 +133,60 @@ func TestOtherLoopbackHoldsThePort(t *testing.T) {
 	// Taken before the server starts, it stops the start.
 	if _, err := otherLoopback(ln); err == nil || !strings.Contains(err.Error(), "needs the port") {
 		t.Fatalf("a taken address: %v", err)
+	}
+}
+
+// serve prints the sign-in link, since nobody gets in without it, and a
+// relative HUMAGEN_HOME does not stop the host sandbox.
+func TestServeSaysHowToSignIn(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("HUMAGEN_HOME", "relative-home")
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := free.Addr().String()
+	_ = free.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	listening := make(chan string, 1)
+	var said lockedBuffer
+	done := make(chan error, 1)
+	go func() {
+		done <- serve(Options{ctx: ctx, ready: func(a string) { listening <- a }}, []string{"-auth=dev", "-sandbox=host", "-sandbox-loopback", "-addr=" + addr}, serveDefaults{notes: &said})
+	}()
+	select {
+	case <-listening:
+	case err := <-done:
+		t.Fatalf("serve: %v", err)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the server did not start")
+	}
+	_, port, _ := net.SplitHostPort(addr)
+	token, err := os.ReadFile(client.DevTokenPath(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "http://" + addr + "/auth/login?token=" + strings.TrimSpace(string(token))
+	if !strings.Contains(said.String(), want) {
+		t.Errorf("serve did not print the sign-in link:\n%s", said.String())
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Errorf("serve: %v", err)
+	}
+}
+
+// The browser start opens goes through the sign-in link, then to the page.
+func TestTheWelcomeOpensTheBrowserSignedIn(t *testing.T) {
+	var opened string
+	l := listening{
+		base: "http://127.0.0.1:8080", signIn: "/auth/login?token=abc", console: true,
+		ready:   func(context.Context) platform.Readiness { return platform.Readiness{Cause: platform.ReadyNoProvider} },
+		sandbox: func(context.Context) error { return nil },
+	}
+	welcome{out: io.Discard, browse: func(u string) error { opened = u; return nil }}.say(t.Context(), l)
+	if want := "http://127.0.0.1:8080/auth/login?token=abc&return_to=%2Fget-started%2Fprovider"; opened != want {
+		t.Errorf("opened %q, want %q", opened, want)
 	}
 }

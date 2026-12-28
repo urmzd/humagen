@@ -106,6 +106,11 @@ func (w welcome) say(ctx context.Context, l listening) {
 	case ready.Cause == platform.ReadyNoAgents:
 		page, on = l.base+"/get-started/agents", "the last step: install the built-in agents, or set up your own"
 	}
+	// A server that asks for its token takes the browser through the sign-in
+	// link, then on to the page.
+	if l.signIn != "" {
+		page = l.base + l.signIn + "&return_to=" + url.QueryEscape(strings.TrimPrefix(page, l.base))
+	}
 	if err := w.browse(page); err != nil {
 		fmt.Fprintf(&b, "Open %s to go on.\n", page)
 		return

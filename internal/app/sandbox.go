@@ -133,7 +133,12 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 		d := host.Driver{Dir: sandboxWorkRoot(fromHome(cmp.Or(strings.TrimSpace(*f.workRoot), b.Dir))), Read: read, Loopback: *f.loopback, AllowUnenforcedLimits: true}
 		if token := client.DevTokenPath("0"); token != "" {
 			// Where the dev server keeps its token (XDG_CONFIG_HOME).
-			d.Deny = append(d.Deny, filepath.Dir(token))
+			// The path is relative when HUMAGEN_HOME is.
+			dir, err := filepath.Abs(filepath.Dir(token))
+			if err != nil {
+				return isolation.Sandbox{}, none, fmt.Errorf("sandbox: host: %w", err)
+			}
+			d.Deny = append(d.Deny, dir)
 		}
 		if home := strings.TrimSpace(os.Getenv("HUMAGEN_HOME")); filepath.IsAbs(home) {
 			d.Deny = append(d.Deny, home)

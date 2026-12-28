@@ -415,6 +415,10 @@ func previewArgs(args map[string]any, command string) ([]string, error) {
 // host.
 func (p *Platform) shellTool(req runtime.Request, action func(event.Action) error) sdktypes.Tool {
 	network := "The sandbox has no network and is destroyed when the run ends; "
+	switch {
+	case p.cfg.SandboxConfined && p.cfg.SandboxLoopback:
+		network = "The sandbox reaches this machine's loopback, for a test and its own server, and nothing beyond it. It is destroyed when the run ends; "
+	}
 	if hosts := egressHosts(req); p.cfg.Sandbox.Egress && len(hosts) > 0 {
 		network = "The sandbox reaches only these hosts, on ports 80 and 443, through the proxy its environment names (HTTPS_PROXY), and refuses any other: " +
 			strings.Join(hosts, ", ") + ". It is destroyed when the run ends; "
@@ -531,11 +535,7 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 		},
 	}
 	if p.cfg.SandboxConfined && p.workdirNote(req.Tenant, req.RunID) != "" {
-		network := noNetworkNote
-		if p.cfg.SandboxLoopback {
-			network = loopbackNote
-		}
-		def.Def.Description += network + outsideNote
+		def.Def.Description += outsideNote
 		def.Def.Parameters.Properties["outside"] = sdktypes.PropertyDef{Type: "string", Description: outsideParameter}
 	}
 	return def
