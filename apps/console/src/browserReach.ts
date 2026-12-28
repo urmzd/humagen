@@ -64,7 +64,8 @@ function notificationText(item: NativeNotification["items"][number], details: bo
   if (details) return item.subject;
   const copy = defaultCopy.pushNotifications;
   const kinds: Record<string, string> = copy.kinds;
-  return kinds[item.kind] ?? copy.other;
+  // The workspace's own words may name the product, as the server's do.
+  return (kinds[item.kind] ?? copy.other).replaceAll("{name}", defaultCopy.product);
 }
 
 /**

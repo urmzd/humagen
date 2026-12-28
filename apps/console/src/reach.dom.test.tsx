@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { NativeNotification } from "../../../packages/client/src/generated/types.ts";
 import { AlertsPage } from "./AlertsPage.tsx";
 import type { Preferences } from "./api.ts";
+import { brandCopy, servedBranding } from "./branding.ts";
 import { useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
 import { DirectoryPage } from "./Directory.tsx";
 import { stubFetch } from "./dom.ts";
@@ -260,6 +261,36 @@ test("a notification says only what kind of update came until the person asks fo
   const next = delivery("d4", [private_], "approval");
   rerender(<Deliveries details rows={[...first, next]} loading={false} onOpen={() => {}} />);
   assert.equal(shown[3]?.body, private_);
+});
+
+test("a notification the page shows fills in the product's name, as a pushed one does", () => {
+  const shown = browser("granted");
+  localStorage.setItem("humagen:browser-notifications", "on");
+  away(true);
+  const words = defaultCopy.pushNotifications;
+  const own = { approval: words.kinds.approval, other: words.other, product: defaultCopy.product };
+  undo.push(() => {
+    words.kinds.approval = own.approval;
+    words.other = own.other;
+    defaultCopy.product = own.product;
+  });
+  brandCopy(defaultCopy, {
+    ...servedBranding("Acme"),
+    copy: {
+      "pushNotifications.kinds.approval": "{name} needs your yes",
+      "pushNotifications.other": "News from {name}",
+    },
+  });
+  const { rerender } = render(<Deliveries rows={[]} loading={false} onOpen={() => {}} />);
+  const rows = [
+    delivery("d1", ["Private"], "approval"),
+    delivery("d2", ["Private"], "unknown" as "result"),
+  ];
+  rerender(<Deliveries rows={rows} loading={false} onOpen={() => {}} />);
+  assert.deepEqual(
+    shown.map(({ body }) => body),
+    ["Acme needs your yes", "News from Acme"],
+  );
 });
 
 test("nothing is shown while the person is looking, or when they have not turned it on", () => {

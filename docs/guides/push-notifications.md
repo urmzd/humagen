@@ -97,6 +97,7 @@ it is for, when, and how long it is, never what it says.
 
 `branding.copy` can replace the words of each kind: `pushNotifications.kinds.approval`
 and the rest, and `pushNotifications.other` for one with no words of its own.
+`{name}` in them is the product's name.
 
 The server signs with a key pair of its own (RFC 8292), made the first time it
 is needed and kept in the state store. Devices are tied to it: after a state
