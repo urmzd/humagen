@@ -114,9 +114,9 @@ The manifest leaves out these permissions and events. Add one only for the featu
 |-------|----------|
 | `issues` | Mentions in a new issue's body, and event rules on issues ([Event automations](#event-automations)) |
 | `issue_comment` | Mentions in comments on issues and pull requests |
-| `pull_request` | A person's pushes to a watched pull request, and its closing ([CI fixes](#ci-fixes)). Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, event rules on pull requests, and dismissing the app's approvals of an earlier head after a push |
-| `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments |
-| `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)) |
+| `pull_request` | A person's pushes to a watched pull request, and its closing ([CI fixes](#ci-fixes)). The [ready report](#the-ready-report). Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, event rules on pull requests, and dismissing the app's approvals of an earlier head after a push |
+| `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments, and the [ready report](#the-ready-report) |
+| `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)), and the [ready report](#the-ready-report) |
 | `workflow_run` | [CI fixes](#ci-fixes) on watched pull requests, the [ready report](#the-ready-report), and failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
 
 The console installs the app and links the installer's account in one pass.
@@ -1239,7 +1239,9 @@ keeps that comment up to date. Nothing is posted until someone asks.
 
 Anyone who may ask on the pull request may ask for it, on a fork's too. The
 connection must take `pull_request`, `pull_request_review` and `workflow_run`
-events, and the App needs Pull requests and Actions read. Reports are kept per
+events, and the App needs Pull requests and Actions read. Without
+`pull_request_review_thread` events, a resolved thread shows at the next event.
+Reports are kept per
 pull request in the shared store (`pull_reports`), and one replica writes each
 comment at a time.
 
