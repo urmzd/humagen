@@ -417,6 +417,8 @@ func (p *Platform) openStores(cfg Config) error {
 	p.transcripts = state.NewTable[transcriptRecord](reviews, "transcript_summaries")
 	// A few names a session (maxSessionSkills).
 	p.sessionSkills = state.NewTable[sessionSkills](reviews, "session_skills")
+	// A name for each skill a run loaded, until the run ends.
+	p.runSkills = state.NewTable[runSkills](reviews, "run_skills")
 	p.jobRecords = state.NewTable[HousekeepingRun](reviews, "housekeeping_records")
 	p.shadows = state.NewTable[shadowRecord](reviews, "system_event_shadows")
 	p.approvalClaims = reviews

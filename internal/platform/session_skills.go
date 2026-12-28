@@ -11,8 +11,10 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/event"
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 
+	"github.com/urmzd/humagen/internal/legacy"
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/call"
+	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -32,7 +34,8 @@ import (
 // project chain of the session's project, within what the agent's spec may
 // load now. A skill that no longer resolves is left out of that turn. A
 // person's own skill comes back only for that person, and only while they
-// alone read the session.
+// alone read the session. One the agent loaded comes back only while a load
+// is allowed at all (mayLoadSkills); one a person named never needed a load.
 //
 // Carried skills are pinned like named ones, marked Carried, so the model is
 // told which the person asked for now and which it already had.
@@ -123,11 +126,36 @@ func (p *Platform) keepSkills(tenant, session, agent string, skills []sessionSki
 	}
 }
 
-// keepLoadedSkill keeps a skill a run loaded itself.
-func (p *Platform) keepLoadedSkill(run runs.Run, skill pinnedSkill) {
+// runSkills is the skills one unfinished run loaded itself. A called run may
+// have no session to keep them, and a run goes on after an approval in a new
+// attempt, on any process, so they are kept for the run in the shared store
+// until it ends (forgetAnswerNotes).
+type runSkills struct {
+	Skills []sessionSkill `json:"skills"`
+}
+
+// sessionSkillOf is how a run's use of skill is kept.
+func sessionSkillOf(run runs.Run, skill pinnedSkill) sessionSkill {
 	s := sessionSkill{Name: skill.Name}
 	if skill.Private {
 		s.Person = personOf(run.Actor)
+	}
+	return s
+}
+
+// keepLoadedSkill keeps a skill a run loaded itself, for the run and for its
+// session.
+func (p *Platform) keepLoadedSkill(run runs.Run, skill pinnedSkill) {
+	s := sessionSkillOf(run, skill)
+	if _, err := p.runSkills.Update(run.Tenant, run.ID, func(rec runSkills, _ bool) (runSkills, error) {
+		if !holdsSkill(rec.Skills, s) {
+			kept := s
+			kept.Agent, kept.At = wire.NormalizeName(run.Agent), p.now()
+			rec.Skills = append(slices.Clone(rec.Skills), kept)
+		}
+		return rec, nil
+	}); err != nil {
+		p.log.Warn("platform: a skill a run loaded could not be kept; where loads wait for a person, its files may not be read", "tenant", run.Tenant, "run", run.ID, "skill", skill.Name, "error", err)
 	}
 	p.keepSkills(run.Tenant, skillSession(run), run.Agent, []sessionSkill{s})
 }
@@ -140,10 +168,8 @@ func (p *Platform) keepNamedSkills(run runs.Run, named []pinnedSkill) {
 	}
 	var out []sessionSkill
 	for _, skill := range named {
-		s := sessionSkill{Name: skill.Name, Named: true}
-		if skill.Private {
-			s.Person = personOf(run.Actor)
-		}
+		s := sessionSkillOf(run, skill)
+		s.Named = true
 		out = append(out, s)
 	}
 	p.keepSkills(run.Tenant, skillSession(run), run.Agent, out)
@@ -165,14 +191,53 @@ func (p *Platform) keptSkills(tenant, session, agent string) []sessionSkill {
 	return slices.DeleteFunc(slices.Clone(rec.Value.Skills), func(s sessionSkill) bool { return s.Agent != agent })
 }
 
-// keptSkill reports whether the session of a turn keeps the skill name for
-// its agent.
-func (p *Platform) keptSkill(req runtime.Request, name string) bool {
+// holdsSkill reports whether kept has the skill want is: the same name, and
+// the same person's or shared alike.
+func holdsSkill(kept []sessionSkill, want sessionSkill) bool {
+	return slices.ContainsFunc(kept, func(s sessionSkill) bool { return s.Name == want.Name && s.Person == want.Person })
+}
+
+// hasLoadedSkill reports whether a turn's run loaded skill itself, or its
+// session keeps it for the run's agent. What cannot be read is not loaded.
+func (p *Platform) hasLoadedSkill(req runtime.Request, skill pinnedSkill) bool {
 	run, err := p.runRecordOf(req.Tenant, req.RunID)
 	if err != nil {
 		return false
 	}
-	return slices.ContainsFunc(p.keptSkills(req.Tenant, skillSession(run), run.Agent), func(s sessionSkill) bool { return s.Name == name })
+	want := sessionSkillOf(run, skill)
+	rec, err := p.runSkills.Lookup(req.Tenant, req.RunID)
+	if err == nil && holdsSkill(rec.Value.Skills, want) {
+		return true
+	}
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		p.log.Warn("platform: the skills a run loaded could not be read", "tenant", req.Tenant, "run", req.RunID, "error", err)
+	}
+	return holdsSkill(p.keptSkills(req.Tenant, skillSession(run), run.Agent), want)
+}
+
+// mayLoadSkills reports whether a run being admitted may load skills at all,
+// as its turn will be held: its tool ceiling and its tool restriction leave
+// load_skill in, and the action policy does not forbid reads. A policy that
+// asks still allows them: what the session keeps was already loaded.
+func (p *Platform) mayLoadSkills(tag event.Envelope, edge call.Edge, project string) (bool, error) {
+	meta := wire.Meta(tag)
+	req := runtime.Request{Tenant: tag.Tenant, RunID: runtime.RunID(tag.Tenant, tag.ID), Meta: meta}
+	c, err := requestContext(req)
+	if err != nil {
+		return false, err
+	}
+	if tools := c.Settings.Ceilings.Tools; tools != nil && !slices.Contains(legacy.WithoutUseSkill(tools), ToolLoadSkill) {
+		return false, nil
+	}
+	allowed, restricted, err := p.operationTools(req)
+	if err != nil {
+		return false, err
+	}
+	if restricted && !slices.Contains(allowed, ToolLoadSkill) {
+		return false, nil
+	}
+	place := p.CurrentPlace(tag.Tenant, p.placeAdmitted(tag, edge, req.RunID, project))
+	return p.actionDecision(tag.Tenant, place.Project, tag.Agent, p.operationTagPerson(tag, edge), operations.ReadContext) != operations.Never, nil
 }
 
 // carrySkills pins on a run being admitted the skills its session keeps for
@@ -212,13 +277,17 @@ func (p *Platform) carrySkills(ctx context.Context, tag *event.Envelope, edge ca
 	if edge.IsRoot() {
 		person = personOf(wire.ActorOf(*tag))
 	}
+	mayLoad, err := p.mayLoadSkills(*tag, edge, project)
+	if err != nil {
+		return err
+	}
 	var carried []pinnedSkill
 	room := maxCarriedSkillText
 	for _, s := range slices.Backward(kept) {
 		if len(pinned)+len(carried) >= maxPinnedSkills {
 			break
 		}
-		if slices.ContainsFunc(pinned, func(have pinnedSkill) bool { return have.Name == s.Name }) || !s.Named && !rev.Spec.Loads(s.Name) {
+		if slices.ContainsFunc(pinned, func(have pinnedSkill) bool { return have.Name == s.Name }) || !s.Named && (!mayLoad || !rev.Spec.Loads(s.Name)) {
 			continue
 		}
 		skill, ok := p.carriedSkill(*tag, project, person, session, s)
