@@ -1,5 +1,19 @@
 # Changelog
 
+<!-- sr:release 0.344.2 -->
+## 0.344.2 (2026-12-28)
+
+### Bug Fixes
+
+- **skills**: hold carried skills and skill files to the load rules (#1048) ([e4c181e](https://github.com/urmzd/humagen/commit/e4c181e8bcc8545df43913e4cddf238abc81408d))
+
+### Misc
+
+- **chart**: keep the Kubernetes schemas in the repository (#1045) ([0dbee06](https://github.com/urmzd/humagen/commit/0dbee063efaf173b8281c9bb880c378a5ec8737a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.1...v0.344.2)
+
+
 <!-- sr:release 0.344.1 -->
 ## 0.344.1 (2026-12-27)
 
