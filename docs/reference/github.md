@@ -1167,8 +1167,10 @@ request's own CI runs on the commit, and Humagen never approves or merges.
 The runs:
 
 - **It starts on what failed already.** When CI has failed on the latest commit,
-  `@humagen watch` starts work at once, unless a newer run of that workflow
-  passed or is still going. It does not start twice on one commit.
+  `@humagen watch` starts work at once, unless a newer run of that workflow,
+  started by the same event, passed or is still going. A workflow that runs on
+  both `push` and `pull_request` has a run of each. It does not start twice on
+  one commit.
 - **A run takes every failure of its commit.** The agent lists the commit's
   failed runs when it starts and again before it ends, so a second workflow
   that fails while it works joins it. One that fails after it ended starts

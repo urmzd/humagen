@@ -341,15 +341,22 @@ func (s *surface) startOnRed(ctx context.Context, st *seat, c clients.Client, se
 	return false
 }
 
-// failedNow is the failed runs that no newer run of their workflow replaced
-// on the commit, as GitHub shows them on the pull request.
+// ciTrigger is what a workflow's runs on one commit are told apart by, as
+// GitHub does on the pull request. A workflow that runs on push and on
+// pull_request has a run of each, and neither replaces the other.
+type ciTrigger struct{ workflow, event string }
+
+func triggerOf(run github.WorkflowRun) ciTrigger { return ciTrigger{run.Name, run.Event} }
+
+// failedNow is the failed runs that no newer run of their workflow, started
+// by the same event, replaced on the commit.
 func failedNow(all []github.WorkflowRun) []github.WorkflowRun {
-	newest := map[string]int64{}
+	newest := map[ciTrigger]int64{}
 	for _, run := range all {
-		newest[run.Name] = max(newest[run.Name], run.ID)
+		newest[triggerOf(run)] = max(newest[triggerOf(run)], run.ID)
 	}
 	return slices.DeleteFunc(slices.Clone(all), func(run github.WorkflowRun) bool {
-		return run.ID != newest[run.Name] || run.Status != "completed" || run.Conclusion != "failure"
+		return run.ID != newest[triggerOf(run)] || run.Status != "completed" || run.Conclusion != "failure"
 	})
 }
 
