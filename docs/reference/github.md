@@ -1221,7 +1221,7 @@ keeps that comment up to date. Nothing is posted until someone asks.
 | Left | Read from | Who acts |
 |---|---|---|
 | It is a draft, it conflicts, it is behind its base | GitHub's verdict on the pull request | The author |
-| CI did not pass, or is still running | The newest GitHub Actions run of each workflow on the latest commit | The author, or Humagen while it works on a [watched](#ci-fixes) failure |
+| CI did not pass, or is still running | The newest GitHub Actions run of each workflow on the latest commit, for each event that starts it | The author, or Humagen while it works on a [watched](#ci-fixes) failure |
 | Changes were asked for, review threads are open | Reviews and unresolved threads | The author |
 | It needs an approval | The base branch's review rules | The people and teams asked for a review |
 | GitHub's rules still block it | GitHub's verdict, when nothing above explains it. A required check of another app shows here | The author |

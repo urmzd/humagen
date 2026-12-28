@@ -417,17 +417,27 @@ func (p *Platform) readyReportOf(ctx context.Context, st *seat, c clients.Client
 			break
 		}
 	}
-	for _, run := range newestRuns(all) {
+	newest := newestRuns(all)
+	running, events := map[string]bool{}, map[string]int{}
+	for _, run := range newest {
+		events[run.Name]++
+	}
+	for _, run := range newest {
 		switch {
 		case run.Status != "completed":
-			out.Running++
+			running[run.Name] = true
 		case run.Conclusion == "success":
 			out.Passed++
 		case run.Conclusion == "neutral" || run.Conclusion == "skipped":
 		default:
-			out.Failed = append(out.Failed, presentation.ReadyLink{Name: run.Name, URL: run.URL})
+			name := run.Name
+			if events[name] > 1 {
+				name += " (" + run.Event + ")" // which of its runs failed
+			}
+			out.Failed = append(out.Failed, presentation.ReadyLink{Name: name, URL: run.URL})
 		}
 	}
+	out.Running = len(running)
 	if w, on := p.PullWatchOf(c.Tenant, c.ID, repo, ref.Number); on && len(out.Failed) > 0 && w.Head == now.SHA && len(w.Rounds) > 0 {
 		working, err := p.ciWorking(c, clients.CIFailure{Repository: repo, Number: ref.Number, SHA: now.SHA}, w.Rounds)
 		if err != nil {
@@ -438,16 +448,16 @@ func (p *Platform) readyReportOf(ctx context.Context, st *seat, c clients.Client
 	return out, nil
 }
 
-// newestRuns is the newest run of each workflow on a commit, by name, as
-// GitHub shows them on the pull request.
+// newestRuns is the newest run of each workflow and event on a commit, by
+// name, as GitHub shows them on the pull request.
 func newestRuns(all []github.WorkflowRun) []github.WorkflowRun {
-	at := map[string]int{}
+	at := map[ciTrigger]int{}
 	var out []github.WorkflowRun
 	for _, run := range all {
-		i, seen := at[run.Name]
+		i, seen := at[triggerOf(run)]
 		switch {
 		case !seen:
-			at[run.Name] = len(out)
+			at[triggerOf(run)] = len(out)
 			out = append(out, run)
 		case run.ID > out[i].ID:
 			out[i] = run

@@ -116,6 +116,34 @@ func TestAReadyReportSaysWhoIsOnFailingCI(t *testing.T) {
 	})
 }
 
+// A workflow that runs on both push and pull_request has two runs on one
+// commit, and the report is not ready while either failed.
+func TestAReadyReportReadsTheRunOfEachTrigger(t *testing.T) {
+	s := watchStage(t, reposettings.CIFixesFix, nil)
+	s.left(func(*github.PullReadiness) {})
+	seed := func(id int64, workflow, event, status, conclusion string) {
+		t.Helper()
+		if err := s.app.SeedWorkflow(pull7, github.WorkflowRun{ID: id, Name: workflow, Event: event, HeadSHA: pullHeadSHA, Attempt: 1, Status: status, Conclusion: conclusion}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed(10, "test", "push", "completed", "failure")
+	seed(11, "test", "pull_request", "completed", "success")
+	seed(12, "e2e", "push", "in_progress", "")
+	seed(13, "e2e", "pull_request", "in_progress", "")
+	s.comment(t, 1, "@humagen ready")
+	if body, _ := s.report(t); !strings.Contains(body, "| CI did not pass: test (push) | ana |") || !strings.Contains(body, "| CI is still running: 1 workflow |") {
+		t.Fatalf("one trigger failed:\n%s", body)
+	}
+	seed(14, "test", "push", "completed", "success")
+	seed(15, "e2e", "push", "completed", "success")
+	seed(16, "e2e", "pull_request", "completed", "success")
+	s.event(t, "pull_request", "rerun", "edited")
+	if body, _ := s.report(t); !strings.HasPrefix(body, "**Ready to merge.**") {
+		t.Fatalf("both passed:\n%s", body)
+	}
+}
+
 // A stop ends the report and the watch, a deleted comment is not put back,
 // and asking again starts a new one.
 func TestAReadyReportEnds(t *testing.T) {
