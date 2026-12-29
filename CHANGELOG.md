@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.344.3 -->
+## 0.344.3 (2026-12-29)
+
+### Bug Fixes
+
+- **console**: show a failed run beside one that passed on the same commit (#1047) ([77689ea](https://github.com/urmzd/humagen/commit/77689ea572a77ecc6ce05d8e7e9be1b3634a8e8e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.2...v0.344.3)
+
+
 <!-- sr:release 0.344.2 -->
 ## 0.344.2 (2026-12-28)
 
