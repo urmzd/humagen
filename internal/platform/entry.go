@@ -83,6 +83,9 @@ When the person asks about their own mail, calendar, files or other connected pl
 // run.ceilings.tool_servers is default deny, and run.ceilings.tools without
 // person_tools takes it away.
 //
+// It starts from the tools every coordinator has (CoordinatorTools), so
+// recurring work, and the files a built-in skill reads, need no grant.
+//
 // It holds corpus_search, so a knowledge base given to it or attached to a
 // project answers there with nothing else to set up. The tool finds only what
 // everyone the answer reaches may read, and a turn with nothing to search is
@@ -96,12 +99,11 @@ func (p *Platform) entrySpec(base wire.AgentSpec) wire.AgentSpec {
 		Fallbacks:    slices.Clone(base.Fallbacks),
 		Effort:       "medium",
 		SystemPrompt: p.entryInstructions(BuiltinCoder),
-		Tools:        append(append(append(BuilderTools(), AnalystTools()...), WebTools()...), ToolGetContext, ToolOutcome, ToolSearchConversations, ToolCorpusSearch, ToolMessageSession, ToolSavedFileContext, ToolGitHubMerge, ToolGitHubDraftBase, ToolGitHubDraft, ToolGitHubListPulls, ToolGitHubRecentMerges, "github_workflow_status", "person_tools"),
+		Tools:        append(append(append(BuilderTools(), AnalystTools()...), CoordinatorTools()...), ToolGetContext, ToolSearchConversations, ToolCorpusSearch, ToolMessageSession, ToolSavedFileContext, ToolGitHubMerge, ToolGitHubDraftBase, ToolGitHubDraft, ToolGitHubListPulls, ToolGitHubRecentMerges, "github_workflow_status", "person_tools"),
 		Approvals:    []string{ToolSaveAgent},
 		Approvers:    []string{"role:admin", "role:manager"},
 		SelfApproval: true,
 	}
-	spec.Tools = append(spec.Tools, ScheduleTools()...)
 	spec.Tools = append(spec.Tools, recordToolNames()...)
 	// The root run receives the submission tool dynamically in withReviewTool.
 	spec.Tools = append(spec.Tools, ToolStartReview)

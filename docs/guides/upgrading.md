@@ -1,5 +1,22 @@
 # Upgrading
 
+## Coordinators start with every tool they need
+
+- **The built-in coordinator reads the conversation's files.** It gains `file_list` and
+  `file_read`, which five of the built-in skills use. It still writes no files. A
+  workspace that has not changed its coordinator gets them with the update; one that
+  was changed keeps its own tools and is offered the update.
+- **The Project Coordinator template comes with schedules, the web and file reading.**
+  An agent already made from it keeps the tools it has: add the ones you want to it.
+- **A workspace that runs only on its own agents has the built-in skills**, in the `/`
+  menu and for its agents to load. Since built-in agents became optional, such a new
+  workspace had none. A skill of yours with the same name stays as it is.
+- **`/skill-creator` can save the draft itself**, when the agent has
+  `draft_library_skill` and the person approves. A draft is still tested and published
+  by a person.
+
+To keep a tool from every agent, leave it out of the workspace's `run.ceilings.tools`.
+
 ## Agents load skills themselves
 
 **Breaking.** An agent uses a library skill by loading it into its own turn with one
