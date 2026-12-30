@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.344.4 -->
+## 0.344.4 (2026-12-30)
+
+### Bug Fixes
+
+- **deps**: update pgx to v5.14.1 (#1049) ([be73023](https://github.com/urmzd/humagen/commit/be730237bef3503280d1edbbfacb8ccc0b14e10b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.3...v0.344.4)
+
+
 <!-- sr:release 0.344.3 -->
 ## 0.344.3 (2026-12-29)
 
