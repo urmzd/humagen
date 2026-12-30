@@ -568,6 +568,58 @@ browser consent for the legacy account must restart. Free text and historical
 audit event payloads retain their original content. A run that can still execute
 must finish or be stopped before transferring its actor.
 
+## Only @humagen asks on GitHub
+
+**Breaking**, from v0.193.0. Only `@humagen`, or the app's login without `[bot]`, starts
+a run from a comment, a review, or a new issue or pull request. A mention of an agent
+alone, such as `@github-reviewer`, starts nothing.
+
+- Name an agent after the trigger: `@humagen ask <agent> ...` or `@humagen <agent>: ...`.
+- A question that names no agent goes to the default agent, not to the one that answered
+  there before. If `HUMAGEN_GITHUB_DEFAULT_AGENT` names a reviewer, unset it or set it to
+  the entry agent.
+- Remove the app's own login, such as `humagen[bot]=<agent>`, from
+  `HUMAGEN_GITHUB_BOTS`. It no longer changes who a mention asks.
+
+See [GitHub](../reference/github.md).
+
+## Automatic review is off unless switched on
+
+**Breaking**, from v0.191.0. A GitHub app with no `auto_review` setting no longer reviews
+pull requests by itself. To keep it, do one of these:
+
+- Set `github.auto_review.enabled` to `true` on the app's record.
+- Set `HUMAGEN_GITHUB_AUTO_REVIEW=true`.
+- Turn it on in one repository's [settings](../reference/github.md#repository-settings).
+
+## Two approval modes, Ask and Auto
+
+**Breaking**, from v0.170.0. Auto now also answers a question an agent asks a person,
+when the session already settles the answer. This was a mode of its own, Run and Answer.
+Sessions already on Auto gain it.
+
+- The API still takes `decide` and reads it as `auto`. It returns only `auto`.
+- Remove `approvals.decide`, `approvals.decideHint`, `approvals.decideFor`,
+  `approvals.askMeAgain` and `approvals.letAgentDecideAgain` from `branding.copy`. The
+  server does not start with them.
+
+## The Claude Code and Codex model kinds are gone
+
+**Breaking**, from v0.139.0. The server does not start with a model of kind `claude-code`
+or `codex` in its Platform document. Change each to a kind the server has, such as
+`anthropic` or `openai`, with a key for that provider.
+
+## Agents are independent of projects
+
+**Breaking**, from v0.95.0. Any agent answers in any project, unless an `allow` list
+leaves it out.
+
+- `workspace.agents.enable`, and a project's `agents.enable` and `agents.default`, are no
+  longer read, nor is a channel's `default`. The server still starts with them and says so.
+- Replace `workspace.baseline` with `workspace.agents.default`. The server does not start
+  with `baseline`.
+- An agent's `project` says only who sees the agent.
+
 Steps an operator runs once, after a release that needs them.
 
 ## Legacy PostgreSQL table names
