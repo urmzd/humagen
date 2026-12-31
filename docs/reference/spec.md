@@ -373,7 +373,7 @@ follow-up turn sees what the last one wrote.
 | `local` | Host processes, with the server's privileges, in a directory laid out like an instance. The shell works | Development without Docker |
 | `unisolated` | This host, as before the sandbox: files in the conversation's directory, stdio servers as host processes. The shell is refused | Development and tests |
 
-A person's own command, from a session's Terminal tab, runs only on the
+A person's own command, from a session's **Session Commands**, runs only on the
 `docker` and `kubernetes` kinds, in an instance started for that one command. `local` and
 `unisolated` would run it on this host, so they refuse it and the console
 shows no command line.
@@ -2357,9 +2357,9 @@ A run acting for a person may call only agents that person may read.
 
 A person's own tool servers are kept as an https address and a credential
 reference, never a secret, and the reference must be under the person's own
-start (System `person_refs`). They are pinned to the run but not yet
-connected: they wait for the sandbox's connector compartment
-([RFC 0004](../rfcs/0004-isolated-runs-and-person-context.md)).
+start (System `person_refs`). They are pinned to the run. The server
+connects to them, not the run's sandbox, for an agent that
+[opts in](#personal-tool-server-grants).
 
 #### Compaction
 
@@ -3031,7 +3031,7 @@ warehouse credits; Snowflake does not offer BigQuery's bytes-billed cap.
 An agent opts into the requesting person's own servers with
 `tools.registry: [person_tools]`. This grants no hosts: the resolved
 `run.ceilings.tool_servers` must allow each server's host. The person adds
-servers and reviews their tool lists in Customize. Changes to schemas,
+servers and reviews their tool lists in Settings > Plugins. Changes to schemas,
 metadata or read-only hints require another review; every write tool asks
 that person for approval. MCP clients and credential resolution run in the
 trusted worker, outside the agent sandbox.

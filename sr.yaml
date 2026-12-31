@@ -16,6 +16,7 @@ changelog:
     - { name: features, content: [feat] }
     - { name: bug-fixes, content: [fix] }
     - { name: performance, content: [perf] }
+    - { name: refactoring, content: [refactor] }
     - { name: misc, content: [chore, ci, test, build, style] }
 
 channels:
