@@ -604,6 +604,16 @@ func (p *Platform) EnsureBuiltins(ctx context.Context, tenant string) error {
 	if err := p.retireSkillRunner(ctx, tenant); err != nil {
 		return err
 	}
+	// A workspace that runs on agents of its own has the skills too: what an
+	// agent may load does not turn on whose agent it is. One with no agent at
+	// all has nothing to use them yet.
+	if !installed && p.cfg.ShipBuiltins {
+		own, _, err := p.Catalog().List(ctx, tenant, wire.Page{Size: 1})
+		if err != nil {
+			return err
+		}
+		installed = len(own) > 0
+	}
 	if installed {
 		if err := p.ensureBuiltinSkills(tenant); err != nil {
 			return err

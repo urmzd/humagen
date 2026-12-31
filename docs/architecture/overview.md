@@ -2193,6 +2193,26 @@ starts every workspace with the coordinator and the recommended ones instead.
 The coordinator adds the others with `add_builtin_agent`, which waits for a
 manager or an admin.
 
+Every coordinator starts from one set of tools, `CoordinatorTools`
+(`internal/platform/coordinator_tools.go`): the platform's own, and one a
+workspace makes from the Project Coordinator template. Nothing is granted or set
+up first (`TestANewCoordinatorHasEveryWorkflow`,
+`TestAWorkspacesOwnCoordinatorHasTheDefaultTools`).
+
+| Work | Tools | Who has them |
+|---|---|---|
+| Recurring work | `create_schedule`, `update_schedule`, `pause_schedule`, `resume_schedule`, `run_schedule` | Every coordinator |
+| The web and the conversation's files | `web_search`, `web_fetch`, `file_list`, `file_read` | Every coordinator |
+| Outcomes | `record_outcome` | Every coordinator |
+| Background work | `watch_start`, `goal_start`, `task_start`, `background_list`, `background_stop`, `notify` | Any agent, in a turn for a person |
+| Skills | `load_skill` | Any agent, where there is a skill to load |
+| Skill drafts, records, agents, runs and alerts | `draft_library_skill`, the record tools, `BuilderTools`, `AnalystTools` | `humagen` |
+
+A schedule still waits for the person's approval, and a workspace's run ceilings
+and action policy still take a tool away. The built-in skills are published in
+every workspace that has an agent, whoever made it, and `humagen` holds every
+tool they name.
+
 A package's version is a SHA-256 hash of its specifications, including prompts
 and configured models. Only a latest revision written by `platform` receives
 automatic upgrades. Workspace edits retain the package version they were based
