@@ -61,6 +61,19 @@ func TestTheProductsOwnSenderIsShownByItsBrandedName(t *testing.T) {
 	}
 }
 
+func TestPushesSayTheBrandingsWords(t *testing.T) {
+	w := platform.WordingOf(platform.Wording{Name: "Acme", PushOther: "News from {name}", PushKinds: map[inbox.Kind]string{inbox.KindApproval: "{name} needs your yes"}})
+	for kind, want := range map[inbox.Kind]string{
+		inbox.KindApproval: "Acme needs your yes",
+		inbox.KindMention:  "Someone mentioned you",
+		"new-kind":         "News from Acme",
+	} {
+		if got := platform.PushText(w, platform.NotificationItem{Kind: kind, Subject: "Private"}, false); got != want {
+			t.Errorf("%s says %q, want %q", kind, got, want)
+		}
+	}
+}
+
 func TestNotificationEmailsSayTheBrandingsWords(t *testing.T) {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 	policy, err := auth.ParsePolicy("email-test", `role reader { allow read on * } grant reader to subject "ada"`)

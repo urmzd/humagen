@@ -227,8 +227,8 @@ func pruneRecord[T any](t *state.Table[T], tenant, key string, fn func(T) (T, bo
 	})
 }
 
-// forgetAnswerNotes removes what answers noted for a run that has ended: its
-// approvals and its grants being answered.
+// forgetAnswerNotes removes what was noted for a run that has ended: its
+// approvals, its grants being answered and the skills it loaded.
 func (p *Platform) forgetAnswerNotes(tenant, run string) error {
-	return errors.Join(p.approved.forget(tenant, run), p.grants.forget(tenant, run))
+	return errors.Join(p.approved.forget(tenant, run), p.grants.forget(tenant, run), p.runSkills.Delete(tenant, run))
 }

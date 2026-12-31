@@ -124,7 +124,7 @@ the computer has no browser. Set two things in the
 sandbox:
   kind: docker
   docker:
-    computers_image: ghcr.io/urmzd/humagen-computer:v0.335.0   # your release's tag
+    computers_image: ghcr.io/urmzd/humagen-computer:v0.340.0   # your release's tag
     computer_classes:
       - {name: browser, cpu_millis: 1000, memory_mib: 1536, disk_mib: 1024, pids: 512}
     default_computer_class: browser

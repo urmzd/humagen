@@ -709,6 +709,158 @@ func TestASkillLoadedMidTurnHasItsFilesRead(t *testing.T) {
 	}
 }
 
+// Blocking load_skill reaches the sessions that loaded a skill already: while
+// the action policy forbids reads, or a tool ceiling leaves load_skill out, a
+// later turn is admitted without it, its newest revision included. One the
+// person named needed no load and stays, and once loads are allowed again the
+// session goes on with both.
+func TestABlockedLoadIsNotCarried(t *testing.T) {
+	c := &cast{continues: true, says: map[string][][]sdktypes.Delta{"lead": {
+		loadingSkill("load-1", "secure-review"), say("One."), say("Two."), say("Three."), say("Four."), say("Five."), say("Six."),
+	}}}
+	p := loading(t, c, nil, platform.Config{})
+	workspace := library.Scope{Kind: "workspace"}
+	publishSkill(t, p, admin.Subject, workspace, "secure-review", "THE FIRST CHECKLIST", nil)
+	publishSkill(t, p, admin.Subject, workspace, "go-style", "THE GO STYLE", nil)
+	last := askingAs(t, p, "blocked-1", "lead", "$go-style Review it.", "")
+	draft, err := p.SkillLibrary.Draft(tenant, admin.Subject, workspace, library.Definition{Skill: projects.Skill{Name: "secure-review", Description: "Checks secure-review", Instructions: "THE SECOND CHECKLIST"}}, 1, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.SkillLibrary.Tested(tenant, workspace, draft.Name, draft.Version, "trusted-fixture-test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.SkillLibrary.Publish(tenant, admin.Subject, workspace, draft.Name, draft.Version, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	lead, version := operations.Scope{Kind: "agent", Name: "lead"}, 0
+	reads := func(rules map[operations.Category]operations.Level) {
+		t.Helper()
+		policy, err := p.SetActionPolicy(admin, lead, rules, version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		version = policy.Version
+	}
+	ceiling := func(tools []string) {
+		t.Helper()
+		if err := p.SetRunSettings(tenant, runsettings.Layer{Ceilings: runsettings.Ceilings{Tools: tools}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	goesOnWith := func(id string, want ...string) {
+		t.Helper()
+		last = askingAs(t, p, id, "lead", "Go on.", last.ID)
+		if got := carriedNames(t, last); !slices.Equal(got, want) {
+			t.Fatalf("%s went on with %v, want %v", id, got, want)
+		}
+		sent := lastSent(t, c, "lead")
+		if strings.Contains(sent, "THE FIRST CHECKLIST") || strings.Contains(sent, "THE SECOND CHECKLIST") != slices.Contains(want, "secure-review") {
+			t.Fatalf("%s was sent %s", id, sent)
+		}
+	}
+	reads(map[operations.Category]operations.Level{operations.ReadContext: operations.Never})
+	goesOnWith("reads-forbidden", "go-style")
+	// One that asks is no block: the skill was loaded already.
+	reads(map[operations.Category]operations.Level{operations.ReadContext: operations.Ask})
+	goesOnWith("reads-ask", "go-style", "secure-review")
+	reads(map[operations.Category]operations.Level{})
+	ceiling([]string{platform.ToolFileRead})
+	goesOnWith("ceiled", "go-style")
+	ceiling([]string{"use_skill"})
+	goesOnWith("former-name", "go-style", "secure-review")
+	ceiling(nil)
+	goesOnWith("allowed", "go-style", "secure-review")
+}
+
+// A policy that forbids reads closes the files of a skill the session loaded
+// before it, too.
+func TestAForbiddenReadClosesALoadedSkillsFiles(t *testing.T) {
+	c := &cast{continues: true, says: map[string][][]sdktypes.Delta{"lead": {
+		loadingSkill("load-1", "secure-review"), say("One."),
+		agenttest.ToolCallResponse("read-1", platform.ToolSkillFileRead, map[string]any{"path": "skill:secure-review/references/guide.md"}), say("Two."),
+	}}}
+	p := loading(t, c, nil, platform.Config{})
+	publishFolder(t, p, "secure-review", "Read references/guide.md first.", "THE SECURE GUIDE")
+	first := askingAs(t, p, "closed-1", "lead", "Review it.", "")
+	if _, err := p.SetActionPolicy(admin, operations.Scope{Kind: "agent", Name: "lead"}, map[operations.Category]operations.Level{operations.ReadContext: operations.Never}, 0); err != nil {
+		t.Fatal(err)
+	}
+	askingAs(t, p, "closed-2", "lead", "Go on.", first.ID)
+	if sent := lastSent(t, c, "lead"); strings.Contains(sent, "THE SECURE GUIDE") || !strings.Contains(sent, "skill secure-review is not one this turn uses") {
+		t.Fatalf("a forbidden read answered %s", sent)
+	}
+}
+
+// Where each load waits for a person, by the agent's own approvals or by the
+// action policy, a skill's supporting files wait with it: they are refused
+// until the skill is approved and loaded, and read in the same run after.
+// A called run, which has no session to keep the skill, is held alike.
+func TestASkillsFilesWaitForItsApproval(t *testing.T) {
+	read := func(id string) []sdktypes.Delta {
+		return agenttest.ToolCallResponse(id, platform.ToolSkillFileRead, map[string]any{"path": "skill:secure-review/references/guide.md"})
+	}
+	script := [][]sdktypes.Delta{read("early"), loadingSkill("load", "secure-review"), read("late"), say("Done.")}
+	for _, tc := range []struct {
+		name           string
+		approvals      []string
+		policy, called bool
+	}{
+		{name: "the agent's approvals", approvals: []string{platform.ToolLoadSkill}},
+		{name: "the tool's former name", approvals: []string{"use_skill"}},
+		{name: "the action policy", policy: true},
+		{name: "a called run", approvals: []string{platform.ToolLoadSkill}, called: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := &cast{
+				says:  map[string][][]sdktypes.Delta{"lead": script, "boss": {tagging("lead", "Review it."), say("Done.")}},
+				spawn: map[string][]string{"boss": {"lead"}},
+				shape: map[string]func(*wire.AgentSpec){"lead": func(s *wire.AgentSpec) {
+					if tc.approvals != nil {
+						s.Tools, s.Approvals = append(s.Tools, tc.approvals...), tc.approvals
+					}
+				}},
+			}
+			p := loading(t, c, nil, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
+			publishFolder(t, p, "secure-review", "Read references/guide.md first.", "THE SECURE GUIDE")
+			// The agent's own approvals hold even where the policy allows reads.
+			level := operations.Allow
+			if tc.policy {
+				level = operations.Ask
+			}
+			if _, err := p.SetActionPolicy(admin, operations.Scope{Kind: "agent", Name: "lead"}, map[operations.Category]operations.Level{operations.ReadContext: level}, 0); err != nil {
+				t.Fatal(err)
+			}
+			agent := "lead"
+			if tc.called {
+				agent = "boss"
+			}
+			run, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "files", Agent: agent, Text: "Review it.", Actor: event.Actor{ID: admin.Subject}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.called {
+				run = called(t, p, run.ID, "lead", runs.Parked)
+			}
+			parked := await(t, p, run.ID, runs.Parked)
+			if q := questionFor(t, p, parked.ID).Parts[0].Question; q.Tool == nil || q.Tool.Name != platform.ToolLoadSkill {
+				t.Fatalf("the run parked on %+v", q)
+			}
+			if sent := lastSent(t, c, "lead"); strings.Contains(sent, "THE SECURE GUIDE") || !strings.Contains(sent, "skill secure-review is not one this turn uses") {
+				t.Fatalf("before the skill was approved, its file answered %s", sent)
+			}
+			if _, err := p.AnswerQuestion(t.Context(), mo, parked.ID, parked.Question.ID, platform.QuestionAnswer{Action: platform.ActApprove}); err != nil {
+				t.Fatal(err)
+			}
+			await(t, p, parked.ID, runs.Completed)
+			if sent := lastSent(t, c, "lead"); !strings.Contains(sent, "THE SECURE GUIDE") {
+				t.Fatalf("once the skill was loaded, its file answered %s", sent)
+			}
+		})
+	}
+}
+
 // A session message that names a skill nobody has says so: a library skill's
 // before anything is posted, and a repository's, which only the run's own
 // repository can answer for, on the tag that named it. Neither is read as

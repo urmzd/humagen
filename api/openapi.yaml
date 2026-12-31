@@ -16088,6 +16088,7 @@ components:
         name: {type: string}
         head_sha: {type: string}
         run_attempt: {type: integer}
+        event: {type: string, description: "What started the run, such as push or pull_request."}
         status: {type: string}
         conclusion: {type: string}
         html_url: {type: string}
@@ -22515,6 +22516,7 @@ components:
         use_personal_memory_in_projects: {type: boolean}
         manual_approvals: {type: boolean, default: false, description: "Prefer Manual for new web sessions. Existing sessions keep their approval mode."}
         suggest_skills: {type: boolean, default: false, description: "Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default."}
+        notification_details: {type: boolean, default: false, description: "Let a notification on your devices say what an update is about, where whoever sees the screen reads it. Off, it says only what kind of update came."}
         remember_from_tools: {type: boolean, default: false, description: "With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default."}
     Branding:
       description: How the console brands itself for the caller's workspace.

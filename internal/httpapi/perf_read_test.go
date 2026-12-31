@@ -511,9 +511,12 @@ func TestASessionPageIsRefusedWholeWhenARecordCannotBeWritten(t *testing.T) {
 // be made to fail. kept is the threads of the read records it holds, oldest
 // first, and raw makes a request with a client that gives up after two
 // seconds, returning the response once its body has been read to the end.
+// ended waits for the server to be done with every request: a stream goes on
+// for a moment after its client has left, and may write a record in it.
 type auditFixture struct {
 	*fixture
 	store    *failingAudit
+	serving  atomic.Int64
 	ana      string
 	sessions []string
 }
@@ -533,7 +536,22 @@ func newAuditFixture(t *testing.T, st state.Store) *auditFixture {
 		a.sessions = append(a.sessions, th.ID)
 	}
 	slices.Sort(a.sessions)
+	h := f.srv.Config.Handler
+	f.srv.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.serving.Add(1)
+		defer a.serving.Add(-1)
+		h.ServeHTTP(w, r)
+	})
 	return a
+}
+
+func (a *auditFixture) ended(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); a.serving.Load() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d requests go on after their clients have left", a.serving.Load())
+		}
+	}
 }
 
 func (a *auditFixture) kept(t *testing.T) []string {
@@ -639,6 +657,9 @@ func TestARefusedStreamAnswersAtOnceAndEnds(t *testing.T) {
 			opened = res.StatusCode == http.StatusOK
 			res.Body.Close()
 		})
+		// It may still be asking for a record: no record can be written until
+		// it has ended.
+		a.ended(t)
 		a.store.all.Store(false)
 		if after := a.kept(t); !opened || !slices.Equal(after, kept) {
 			t.Fatalf("the workspace stream with no record written: opened %v, records of %v", opened, after[len(kept):])
@@ -676,12 +697,11 @@ func TestARefusedStreamAnswersAtOnceAndEnds(t *testing.T) {
 			if !opened {
 				t.Fatalf("%s did not open once its records could be written", name)
 			}
-			// The client has left: the open stream's handler lets go of the
-			// room before the next case counts its viewers.
-			for deadline := time.Now().Add(2 * time.Second); a.p.Rooms.Viewers("acme", session) != 0; time.Sleep(5 * time.Millisecond) {
-				if time.Now().After(deadline) {
-					t.Fatalf("%s: the room kept %d viewers after its client left", name, a.p.Rooms.Viewers("acme", session))
-				}
+			// The client has left: the open stream ends, and lets go of the
+			// room, before the next case counts viewers and records.
+			a.ended(t)
+			if n := a.p.Rooms.Viewers("acme", session); n != 0 {
+				t.Fatalf("%s: the room kept %d viewers after its client left", name, n)
 			}
 		}
 	})

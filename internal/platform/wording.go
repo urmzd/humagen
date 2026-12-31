@@ -1,6 +1,10 @@
 package platform
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/urmzd/humagen/pkg/inbox"
+)
 
 // Wording is a workspace's product name and the text its branding replaces
 // (docs/reference/spec.md#branding). An empty field is Humagen's own.
@@ -16,6 +20,10 @@ type Wording struct {
 	EmailFooter   string
 	PushMultiple  string
 	PushOn        string
+	PushOther     string
+	// PushKinds is what a notification says of one update, by its kind,
+	// where the person has not asked for details.
+	PushKinds map[inbox.Kind]string
 }
 
 // wording is the tenant's text, every field filled: its branding's, else
@@ -35,6 +43,10 @@ func (p *Platform) wording(tenant string) Wording {
 		}
 		return strings.ReplaceAll(own, "{name}", name)
 	}
+	kinds := make(map[inbox.Kind]string, len(pushKinds))
+	for kind, humagen := range pushKinds {
+		kinds[kind] = pick(w.PushKinds[kind], humagen)
+	}
 	return Wording{
 		Name:          name,
 		WelcomeTitle:  pick(w.WelcomeTitle, welcomeTitle),
@@ -45,5 +57,7 @@ func (p *Platform) wording(tenant string) Wording {
 		EmailFooter:   pick(w.EmailFooter, emailFooter),
 		PushMultiple:  pick(w.PushMultiple, pushMultiple),
 		PushOn:        pick(w.PushOn, pushOn),
+		PushOther:     pick(w.PushOther, pushOther),
+		PushKinds:     kinds,
 	}
 }

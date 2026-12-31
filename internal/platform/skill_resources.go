@@ -44,9 +44,11 @@ const maxSkillFileRead = 128 << 10
 // skills it may load itself (readPinnedSkillFile): no conversation file, no
 // other skill, no path outside a package, at most maxSkillFileRead bytes a
 // file and maxSkillFileReads files an attempt of a turn. What it can return
-// is part of a skill whose instructions the turn already has, or may load
-// without asking, so neither a workspace's tools ceiling nor the action
-// policy holds it and no person is asked. Each call is recorded on the run's
+// is part of a skill whose instructions the turn already has, or may load,
+// so it asks no person itself. A skill the run was not admitted with is held
+// as its load is: where the action policy or the agent's approvals have a
+// load wait, its files are read only once it is loaded, and a policy that
+// forbids reads refuses them (loadedSkillFile). Each call is recorded on the run's
 // stream as every tool call is, and a paused agent or workspace stops it as
 // it stops every tool (operationAdmissionRequest).
 const ToolSkillFileRead = wire.SkillFileRead
