@@ -52,7 +52,7 @@ jobs:
             awk '{ for (i = 1; i <= NF; i++) if ($i ~ /^github[.]com\/urmzd\/humagen-cli(\/|$)/) {
               print "Forbidden application dependency: " $i > "/dev/stderr"; exit 1
             } }'
-      - uses: golangci/golangci-lint-action@v7
+      - uses: golangci/golangci-lint-action@v9
 
   # The Go tests in three shards, each on its own runner with its own
   # Postgres. internal/platform and internal/httpapi take most of the time,
