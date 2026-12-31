@@ -4591,6 +4591,8 @@ export interface PersonalPreferences {
   manual_approvals?: boolean;
   /** Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default. */
   suggest_skills?: boolean;
+  /** Let a notification on your devices say what an update is about, where whoever sees the screen reads it. Off, it says only what kind of update came. */
+  notification_details?: boolean;
   /** With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default. */
   remember_from_tools?: boolean;
 }

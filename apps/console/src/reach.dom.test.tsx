@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import type { NativeNotification } from "../../../packages/client/src/generated/types.ts";
 import { AlertsPage } from "./AlertsPage.tsx";
 import type { Preferences } from "./api.ts";
+import { brandCopy, servedBranding } from "./branding.ts";
 import { useBrowserNotifications, useBrowserZone } from "./browserReach.ts";
 import { DirectoryPage } from "./Directory.tsx";
 import { stubFetch } from "./dom.ts";
@@ -182,19 +183,30 @@ test("a browser that blocks notifications says so, and its switch cannot be turn
   assert.ok(screen.getByText(copy.browserBlocked));
 });
 
-const delivery = (id: string, subjects: string[]): NativeNotification => ({
+const delivery = (
+  id: string,
+  subjects: string[],
+  kind: NativeNotification["items"][number]["kind"] = "result",
+): NativeNotification => ({
   id,
   mode: subjects.length > 1 ? "digest" : "immediate",
   at,
-  items: subjects.map((subject, i) => ({ inbox: `${id}-m${i}`, kind: "result", subject, at })),
+  items: subjects.map((subject, i) => ({ inbox: `${id}-m${i}`, kind, subject, at })),
 });
 
 function Deliveries(props: {
   rows: NativeNotification[];
   loading: boolean;
+  details?: boolean;
   onOpen: (row: NativeNotification) => void;
 }) {
-  useBrowserNotifications(props.rows, props.loading, "Humagen", props.onOpen);
+  useBrowserNotifications(
+    props.rows,
+    props.loading,
+    "Humagen",
+    props.details ?? false,
+    props.onOpen,
+  );
   return null;
 }
 
@@ -205,13 +217,13 @@ test("a delivery that arrives while Humagen is in the background is shown by the
   const opened: string[] = [];
   const onOpen = (row: NativeNotification) => opened.push(row.id);
   const waiting = delivery("d1", ["Waiting since before"]);
-  const { rerender } = render(<Deliveries rows={[]} loading onOpen={onOpen} />);
+  const { rerender } = render(<Deliveries details rows={[]} loading onOpen={onOpen} />);
   // What was waiting when the console opened is not shown again.
-  rerender(<Deliveries rows={[waiting]} loading={false} onOpen={onOpen} />);
+  rerender(<Deliveries details rows={[waiting]} loading={false} onOpen={onOpen} />);
   assert.equal(shown.length, 0);
   const result = delivery("d2", ["Launch plan published"]);
   const digest = delivery("d3", ["One", "Two", "Three"]);
-  rerender(<Deliveries rows={[waiting, result, digest]} loading={false} onOpen={onOpen} />);
+  rerender(<Deliveries details rows={[waiting, result, digest]} loading={false} onOpen={onOpen} />);
   assert.deepEqual(
     shown.map(({ title, body, tag }) => ({ title, body, tag })),
     [
@@ -222,8 +234,63 @@ test("a delivery that arrives while Humagen is in the background is shown by the
   shown[0]?.click();
   assert.deepEqual(opened, ["d2"]);
   // The same deliveries read again are not shown again.
-  rerender(<Deliveries rows={[waiting, result, digest]} loading={false} onOpen={onOpen} />);
+  rerender(<Deliveries details rows={[waiting, result, digest]} loading={false} onOpen={onOpen} />);
   assert.equal(shown.length, 2);
+});
+
+test("a notification says only what kind of update came until the person asks for details", () => {
+  const shown = browser("granted");
+  localStorage.setItem("humagen:browser-notifications", "on");
+  away(true);
+  const private_ = "deployer wants to run terraform_apply";
+  const first = [
+    delivery("d1", [private_], "approval"),
+    delivery("d2", [private_], "clarification"),
+    delivery("d3", [private_], "unknown" as "result"),
+  ];
+  const { rerender } = render(<Deliveries rows={[]} loading={false} onOpen={() => {}} />);
+  rerender(<Deliveries rows={first} loading={false} onOpen={() => {}} />);
+  const words = defaultCopy.pushNotifications;
+  assert.deepEqual(
+    shown.map(({ body }) => body),
+    [words.kinds.approval, words.kinds.clarification, words.other],
+  );
+  // Asking for details changes what comes next, and shows nothing again.
+  rerender(<Deliveries details rows={first} loading={false} onOpen={() => {}} />);
+  assert.equal(shown.length, 3);
+  const next = delivery("d4", [private_], "approval");
+  rerender(<Deliveries details rows={[...first, next]} loading={false} onOpen={() => {}} />);
+  assert.equal(shown[3]?.body, private_);
+});
+
+test("a notification the page shows fills in the product's name, as a pushed one does", () => {
+  const shown = browser("granted");
+  localStorage.setItem("humagen:browser-notifications", "on");
+  away(true);
+  const words = defaultCopy.pushNotifications;
+  const own = { approval: words.kinds.approval, other: words.other, product: defaultCopy.product };
+  undo.push(() => {
+    words.kinds.approval = own.approval;
+    words.other = own.other;
+    defaultCopy.product = own.product;
+  });
+  brandCopy(defaultCopy, {
+    ...servedBranding("Acme"),
+    copy: {
+      "pushNotifications.kinds.approval": "{name} needs your yes",
+      "pushNotifications.other": "News from {name}",
+    },
+  });
+  const { rerender } = render(<Deliveries rows={[]} loading={false} onOpen={() => {}} />);
+  const rows = [
+    delivery("d1", ["Private"], "approval"),
+    delivery("d2", ["Private"], "unknown" as "result"),
+  ];
+  rerender(<Deliveries rows={rows} loading={false} onOpen={() => {}} />);
+  assert.deepEqual(
+    shown.map(({ body }) => body),
+    ["Acme needs your yes", "News from Acme"],
+  );
 });
 
 test("nothing is shown while the person is looking, or when they have not turned it on", () => {

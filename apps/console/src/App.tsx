@@ -499,8 +499,12 @@ function Console({
   const defaultApproval =
     prefsRead === "read" && !prefs.personal?.manual_approvals ? "auto" : "ask";
   useBrowserZone(prefs, me.principal.kind === "user" ? prefsRead : "reading", setPrefs);
-  useBrowserNotifications(notificationDelivery.rows, notificationDelivery.loading, product, (row) =>
-    go({ page: "alerts", tab: "updates", message: row.items[0]?.inbox }),
+  useBrowserNotifications(
+    notificationDelivery.rows,
+    notificationDelivery.loading,
+    product,
+    prefs.personal?.notification_details === true,
+    (row) => go({ page: "alerts", tab: "updates", message: row.items[0]?.inbox }),
   );
   const pinned = thread !== null && prefs.pinned.includes(thread);
   const sessionPin =
