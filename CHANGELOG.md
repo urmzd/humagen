@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.345.0 -->
+## 0.345.0 (2026-12-31)
+
+### Features
+
+- **agents**: give every coordinator one default set of tools (#1050) ([e29a75a](https://github.com/urmzd/humagen/commit/e29a75a1bc0a53ec8549f602b89b2b5109da7c5c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.4...v0.345.0)
+
+
 <!-- sr:release 0.344.4 -->
 ## 0.344.4 (2026-12-30)
 
