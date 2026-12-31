@@ -245,15 +245,13 @@ func (p *Platform) sendPush(ctx context.Context, who auth.Principal, d Notificat
 	if err != nil {
 		return err
 	}
-	m := pushMessage{ID: d.ID, Title: p.wording(who.Tenant).Name, URL: "/alerts/updates", Badge: waiting}
+	w := p.wording(who.Tenant)
+	m := pushMessage{ID: d.ID, Title: w.Name, URL: "/alerts/updates", Badge: waiting}
 	if len(d.Items) == 1 {
-		m.Body = strings.Join(strings.Fields(d.Items[0].Subject), " ")
-		if len(m.Body) > maxPushText {
-			m.Body = clip(m.Body, maxPushText) + "…"
-		}
+		m.Body = pushText(w, d.Items[0], p.PreferencesOf(who.Tenant, who.Subject).Personal.NotificationDetails)
 		m.URL += "?message=" + url.QueryEscape(d.Items[0].Inbox)
 	} else {
-		m.Body = strings.ReplaceAll(p.wording(who.Tenant).PushMultiple, "{count}", fmt.Sprint(len(d.Items)))
+		m.Body = strings.ReplaceAll(w.PushMultiple, "{count}", fmt.Sprint(len(d.Items)))
 	}
 	failed := make([]error, len(devices))
 	var wg sync.WaitGroup
@@ -287,6 +285,23 @@ func (p *Platform) sendPush(ctx context.Context, who auth.Principal, d Notificat
 		return errNobody
 	}
 	return errors.Join(errs...)
+}
+
+// pushText is what a notification says of one update. A locked screen shows
+// it to whoever is near, and a subject may hold an agent's own words, so it
+// is the update's kind alone unless the person asked for details.
+func pushText(w Wording, item NotificationItem, details bool) string {
+	if !details {
+		if kind, ok := w.PushKinds[item.Kind]; ok {
+			return kind
+		}
+		return w.PushOther
+	}
+	subject := strings.Join(strings.Fields(item.Subject), " ")
+	if len(subject) > maxPushText {
+		subject = clip(subject, maxPushText) + "…"
+	}
+	return subject
 }
 
 func sendTo(ctx context.Context, c *push.Client, to push.Subscription, m pushMessage, urgent bool) error {

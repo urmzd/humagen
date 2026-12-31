@@ -1387,7 +1387,7 @@ ask refuses the message.
 - An asker that fails, or an answer it cannot read, counts as no.
 - A run that joined on its own records `humagen.picked`, "Joined on its own:
   <reason>".
-- `GET /api/v1/join?q=<message>&project=<name>` (`agents:read`) previews each
+- `POST /api/v1/routing-previews` with `{q, project}` (`agents:read`) previews each
   agent's answer, `{decisions: [{agent, join, reason}]}`, without starting
   anything: the agents search found answer, every other one says search
   passed it over. Agents the caller may not read are left out.

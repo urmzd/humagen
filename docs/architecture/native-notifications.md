@@ -14,6 +14,11 @@ Notifications on this device there is [pushed](../guides/push-notifications.md)
 each update, with the console open or closed. Where no push can reach the
 device, a computer's console shows each delivery that arrives while it is in
 the background; what was waiting when the console opened is not shown again.
+Pushed or shown by the page, a notification says only what kind of update came
+(`pushText` in `internal/platform/push_notifications.go`, `notificationText` in
+`browserReach.ts`), because a locked screen shows it to anyone near and a subject may
+hold an agent's own words. `notification_details` in a person's preferences, off by
+default, has it say the subject.
 The mailbox those deliveries come from is Alerts > Updates, at
 `/alerts/updates`.
 

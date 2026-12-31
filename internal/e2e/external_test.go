@@ -10,7 +10,7 @@ import (
 )
 
 func TestExternalReplicaHost(t *testing.T) {
-	for _, host := range []string{"platform.withhumagen.com", "platform.withhumagen.com:8443", ""} {
+	for _, host := range []string{"humagen.example.com", "humagen.example.com:8443", ""} {
 		t.Run(fmt.Sprintf("host=%s", host), func(t *testing.T) {
 			t.Setenv("HUMAGEN_E2E_HOST", host)
 			t.Setenv("HUMAGEN_E2E_LOGIN", "operator@example.com")

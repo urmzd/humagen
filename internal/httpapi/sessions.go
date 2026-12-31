@@ -465,27 +465,20 @@ func (s *Server) sessionEvents(w http.ResponseWriter, r *http.Request, who auth.
 			if !ok {
 				return
 			}
-			if !gate.seen(e.Run) {
+			// The stream hears every run of the workspace. Whether this one
+			// is the session's comes before whether it may be read: an
+			// administrator's read of another session would be recorded,
+			// and this stream shows nothing of it.
+			run, found := gate.record(e.Run)
+			if !found {
 				continue
-			}
-			run, err := s.P.Runs.Get(who.Tenant, e.Run)
-			if err != nil {
-				// This replica may authorize an in-flight admission before
-				// its durable projection exists. Preserve its first event too.
-				if !s.P.AwaitRunRecord(r.Context(), who.Tenant, e.Run, runRecordWait) {
-					continue
-				}
-				run, err = s.P.Runs.Get(who.Tenant, e.Run)
-				if err != nil || !gate.seen(e.Run) {
-					continue
-				}
 			}
 			belongs := run.Thread == id
 			if !belongs {
 				th, err := s.P.Threads.Get(who.Tenant, run.Thread)
 				belongs = err == nil && th.Session != nil && th.Session.Parent == id
 			}
-			if !belongs || !s.P.SeesSession(who, id) || !s.P.CitationEventVisible(who, e) {
+			if !belongs || !gate.seen(e.Run) || !s.P.SeesSession(who, id) || !s.P.CitationEventVisible(who, e) {
 				continue
 			}
 			if e.Type == event.TypeFeedback {

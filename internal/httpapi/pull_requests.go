@@ -149,21 +149,26 @@ func (s *Server) listReviewedPulls(w http.ResponseWriter, r *http.Request, who a
 	ok(w, http.StatusOK, map[string]any{"pulls": out})
 }
 
-// Re-runs of one workflow supersede older runs on the same reviewed commit.
+// Re-runs of one workflow supersede older runs of the same event on the same
+// reviewed commit. A workflow that runs on push and on pull_request has a run
+// of each, and both count.
 func reviewedPullCI(workflows []github.WorkflowRun, sha string) string {
-	latest := map[string]github.WorkflowRun{}
+	type trigger struct{ workflow, event string }
+	latest := map[trigger]github.WorkflowRun{}
 	for _, job := range workflows {
 		if sha == "" || job.HeadSHA != sha {
 			continue
 		}
-		previous, ok := latest[job.Name]
+		of := trigger{job.Name, job.Event}
+		previous, ok := latest[of]
 		if !ok || job.ID > previous.ID || job.ID == previous.ID && job.Attempt > previous.Attempt {
-			latest[job.Name] = job
+			latest[of] = job
 		}
 	}
 	result := "unknown"
 	for _, job := range latest {
-		if job.Conclusion == "failure" || job.Conclusion == "timed_out" || job.Conclusion == "action_required" {
+		switch job.Conclusion {
+		case "failure", "timed_out", "action_required", "startup_failure":
 			return "failure"
 		}
 		if job.Status != "completed" {
