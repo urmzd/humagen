@@ -261,7 +261,7 @@ jobs:
               mirrors = ["mirror.gcr.io"]
       - name: Build the image
         if: steps.changed.outputs.image == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: false
@@ -285,7 +285,7 @@ jobs:
           image: mirror.gcr.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
       - name: Build the image for linux/arm64
         if: steps.changed.outputs.image == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/arm64
@@ -325,7 +325,7 @@ jobs:
             humagen-computer:ci timeout 90 python3 - < deploy/computer/smoke.py
       - name: Build the browser image
         if: steps.browser.outputs.image == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: deploy/browser
           push: false
