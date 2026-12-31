@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # Checks the chart: lints it, renders it with each values file in ci/ (and the
 # Flux override), validates the manifests with kubeconform when it is on PATH,
+# against the schemas in schemas/, so that no schema download can fail it,
 # and runs `humagenctl config check` on the humagen.yaml each render puts in its
 # ConfigMap, so the chart cannot render a spec humagen refuses.
 #
@@ -41,8 +42,10 @@ for values in "$chart"/ci/*.yaml "$root/deploy/flux/app/values.yaml" "$root/depl
 	"$helm" template humagen "$chart" -f "$values" >"$out"
 	if command -v "$kubeconform" >/dev/null 2>&1; then
 		# KEDA's ScaledObject and TriggerAuthentication are CRDs kubeconform
-		# has no schema for.
-		"$kubeconform" -strict -summary -skip ScaledObject,TriggerAuthentication "$out"
+		# has no schema for. "could not find schema" for any other kind:
+		# schemas/update.sh fetches it.
+		"$kubeconform" -strict -summary -skip ScaledObject,TriggerAuthentication \
+			-schema-location "$root/deploy/helm/schemas/{{ .ResourceKind }}{{ .KindSuffix }}.json" "$out"
 	else
 		echo "kubeconform not found: skipping schema checks for $name"
 	fi

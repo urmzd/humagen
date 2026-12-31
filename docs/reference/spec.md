@@ -432,7 +432,7 @@ both, `~/` is your home directory. The server does not start when a path to
 read is relative or missing.
 Stdio MCP servers do not run in this sandbox.
 
-A person's own command, from a session's Terminal tab, runs only on the
+A person's own command, from a session's **Session Commands**, runs only on the
 `docker` and `kubernetes` kinds, in an instance started for that one command. `local` and
 `unisolated` would run it on this host, so they refuse it and the console
 shows no command line.
@@ -2070,7 +2070,9 @@ are then the call's result, and the agent follows them in the same turn, with
 the tools it already has. A skill gives an agent no tool and takes none away.
 Loading one is a read: an action policy that forbids reads or asks before them
 holds it, a run's tool ceiling that leaves `load_skill` out takes it away, and
-`approvals: [load_skill]` has each load wait for a person. The approval agent,
+`approvals: [load_skill]` has each load wait for a person. Where a load waits,
+the skill's supporting files wait with it: they are read only once the skill is
+approved and loaded. The approval agent,
 the housekeeper, the platform's own jobs and a skill's own test load none.
 
 `skills: {loadable: [<name>, ...]}` limits an agent to the skills it names.
@@ -2085,7 +2087,8 @@ on another replica and after older messages are summarized, and the agent is
 told which skills it already had and which the message asks for now. Each turn
 reads the skill as it is then: its latest published revision, where the
 session is, and for one the agent loaded, only while `loadable` still allows
-it. A session keeps the newest four skills for each agent, and a turn is sent
+it, the turn's tool ceiling leaves `load_skill` in and the action policy does
+not forbid reads. A session keeps the newest four skills for each agent, and a turn is sent
 at most 64,000 characters of them, the newest first. A side thread starts with
 its session's skills. Deleting the session removes them.
 
@@ -2413,9 +2416,9 @@ A run acting for a person may call only agents that person may read.
 
 A person's own tool servers are kept as an https address and a credential
 reference, never a secret, and the reference must be under the person's own
-start (System `person_refs`). They are pinned to the run but not yet
-connected: they wait for the sandbox's connector compartment
-([RFC 0004](../rfcs/0004-isolated-runs-and-person-context.md)).
+start (System `person_refs`). They are pinned to the run. The server
+connects to them, not the run's sandbox, for an agent that
+[opts in](#personal-tool-server-grants).
 
 #### Compaction
 
@@ -3087,7 +3090,7 @@ warehouse credits; Snowflake does not offer BigQuery's bytes-billed cap.
 An agent opts into the requesting person's own servers with
 `tools.registry: [person_tools]`. This grants no hosts: the resolved
 `run.ceilings.tool_servers` must allow each server's host. The person adds
-servers and reviews their tool lists in Customize. Changes to schemas,
+servers and reviews their tool lists in Settings > Plugins. Changes to schemas,
 metadata or read-only hints require another review; every write tool asks
 that person for approval. MCP clients and credential resolution run in the
 trusted worker, outside the agent sandbox.

@@ -524,8 +524,11 @@ type Platform struct {
 	// sessionSkills keeps the skills each session goes on with
 	// (session_skills.go).
 	sessionSkills *state.Table[sessionSkills]
-	promptSweep   promptSweeper
-	notes         sync.WaitGroup
+	// runSkills keeps the skills each unfinished run loaded itself
+	// (session_skills.go).
+	runSkills   *state.Table[runSkills]
+	promptSweep promptSweeper
+	notes       sync.WaitGroup
 	// pullReviews keeps automatic review's count and pause per pull request.
 	pullReviews *state.Table[PullReview]
 	// approvalClaims is where one approval of each commit is claimed, in

@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/urmzd/humagen/internal/platform"
+	"github.com/urmzd/humagen/pkg/inbox"
 	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -144,6 +145,15 @@ func (s *Set) Wording(tenant string) platform.Wording {
 		w.EmailSubject, w.EmailSingle, w.EmailMultiple, w.EmailFooter = e.Subject, e.Single, e.Multiple, e.Footer
 	}
 	w.PushMultiple, w.PushOn = b.Spec.Copy["pushNotifications.multiple"], b.Spec.Copy["pushNotifications.on"]
+	w.PushOther = b.Spec.Copy["pushNotifications.other"]
+	for key, words := range b.Spec.Copy {
+		if kind, ok := strings.CutPrefix(key, "pushNotifications.kinds."); ok {
+			if w.PushKinds == nil {
+				w.PushKinds = map[inbox.Kind]string{}
+			}
+			w.PushKinds[inbox.Kind(kind)] = words
+		}
+	}
 	return w
 }
 
