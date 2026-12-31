@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.346.0 -->
+## 0.346.0 (2026-12-31)
+
+### Features
+
+- **push**: say only what kind of update came, not its subject (#1046) ([5811eba](https://github.com/urmzd/humagen/commit/5811ebae440b088dd2db9b756ca75091b36e0950))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.345.0...v0.346.0)
+
+
 <!-- sr:release 0.345.0 -->
 ## 0.345.0 (2026-12-31)
 
