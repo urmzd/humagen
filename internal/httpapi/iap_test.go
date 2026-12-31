@@ -320,7 +320,13 @@ func TestIAPHeaderAndAudience(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The same valid assertion in the JSON serialization: a JWT is compact only.
+	jws, err := jose.ParseSignedCompact(s.sign(t, nil), []jose.SignatureAlgorithm{jose.ES256})
+	if err != nil {
+		t.Fatal(err)
+	}
 	refused(t, a, map[string]*http.Request{
+		"JSON form":       iapRequest(jws.FullSerialize()),
 		"audience array":  iapRequest(s.sign(t, func(c map[string]any) { c["aud"] = []string{iapAudience} })),
 		"audience prefix": iapRequest(s.sign(t, func(c map[string]any) { c["aud"] = iapAudience + "7" })),
 		"no kid":          iapRequest(signWith(t, jose.ES256, s.key, "", nil)),

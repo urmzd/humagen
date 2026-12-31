@@ -147,7 +147,7 @@ func verifyIAP(r *http.Request, keys *iapKeys, c IAPConfig) (iapAssertionClaims,
 	if len(values) != 1 || values[0] == "" {
 		return none, auth.ErrUnauthenticated
 	}
-	jws, err := jose.ParseSigned(values[0], []jose.SignatureAlgorithm{jose.ES256})
+	jws, err := jose.ParseSignedCompact(values[0], []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil || len(jws.Signatures) != 1 {
 		return none, auth.ErrUnauthenticated
 	}
