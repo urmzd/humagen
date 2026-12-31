@@ -14,6 +14,7 @@ showcase
 deploy/compose
 deploy/flux
 deploy/helm/check.sh
+deploy/helm/schemas
 # Projects `humagenctl deploy` writes beside a spec.
 **/.humagen
 *.log

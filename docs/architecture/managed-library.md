@@ -157,10 +157,13 @@ grant: an agent's tools, a skill's tool list and a `SKILL.md`'s
 reason. It reads only the packages the run was admitted with, at the pinned
 hash, and those of the skills it may load, in the run's tenant. A path outside a
 package, another skill's file, a conversation file and a missing file are
-each refused with the reason. It discloses nothing past the skills the turn
-has or may load, so the action policy does not hold it and nobody is asked, in a
-skill's test too; a paused agent or workspace stops it, and each call is
-recorded on the run as any tool call is. Each attempt of a turn reads at
+each refused with the reason. For a skill the run was admitted with it asks
+nobody, in a skill's test too. For one the run may load it follows the load:
+an action policy that forbids reads refuses it, and unless the policy allows
+reads and the agent's approvals do not name `load_skill`, it reads only a skill
+the run or its session has loaded, so a load that waits for a person holds the
+files too (`TestASkillsFilesWaitForItsApproval`). A paused agent or workspace
+stops it, and each call is recorded on the run as any tool call is. Each attempt of a turn reads at
 most 64 files with it; a retried attempt counts again. A workspace's
 `ceilings.tools`, `[]` included, does not take it away: it reaches only what
 the run was given. `file_read` still reads `skill:` paths for an agent granted

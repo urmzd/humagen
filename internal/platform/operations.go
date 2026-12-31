@@ -245,8 +245,9 @@ func (p *Platform) operationsCatalog(base runtime.Catalog, groups runtime.ToolGr
 }
 func (c *operationsCatalog) Lookup(name string) (sdktypes.Tool, error) {
 	if name == ToolSkillFileRead {
-		// Not a grant, and not held by the action policy: it reads only
-		// the packages of the skills the run has or may load.
+		// Not a grant, and not wrapped: it reads only the packages of the
+		// skills the run has or may load, and holds the latter as their
+		// load is held (loadedSkillFile).
 		return c.p.skillFileTool(c.req), nil
 	}
 	t, err := c.inner.Lookup(name)

@@ -416,6 +416,8 @@ export interface GitHubWorkflow {
   name: string;
   head_sha: string;
   run_attempt: number;
+  /** What started the run, such as push or pull_request. */
+  event?: string;
   status: string;
   conclusion: string;
   html_url: string;

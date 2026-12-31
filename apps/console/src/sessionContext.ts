@@ -103,7 +103,8 @@ const FAILED = new Set(["failure", "timed_out", "cancelled", "action_required", 
 /**
  * A pull request as the API read it: its title and branch, the lines its
  * patches add and remove, and its checks on the head commit. A check counts
- * once, by its latest attempt.
+ * once for each event that starts it, such as push and pull_request, by its
+ * newest run.
  */
 export function pullFacts(pull: GitHubPull): PullFacts {
   let additions = 0;
@@ -117,8 +118,10 @@ export function pullFacts(pull: GitHubPull): PullFacts {
   }
   const latest = new Map<string, (typeof pull.workflows)[number]>();
   for (const w of pull.workflows) {
-    const seen = latest.get(w.name);
-    if (!seen || w.run_attempt >= seen.run_attempt) latest.set(w.name, w);
+    const check = JSON.stringify([w.name, w.event]);
+    const seen = latest.get(check);
+    if (!seen || w.id > seen.id || (w.id === seen.id && w.run_attempt > seen.run_attempt))
+      latest.set(check, w);
   }
   const runs = [...latest.values()];
   const failing = runs.filter((w) => FAILED.has(w.conclusion)).length;

@@ -356,9 +356,10 @@ replaces lists, so a `platforms` override replaces the default list.
 
 `make chart-check` (`deploy/helm/check.sh`) lints the chart, renders it with
 each file in `ci/` and the Flux values, runs `kubeconform` on the manifests
-when it is installed, and runs `humagenctl config check` on the `humagen.yaml` each
-render produces, so the chart cannot render a spec Humagen refuses. It also checks
-the compose stack's two specs.
+when it is installed, against the Kubernetes schemas kept in `deploy/helm/schemas/`
+(`update.sh` there fetches them again, or one for a new kind), and runs
+`humagenctl config check` on the `humagen.yaml` each render produces, so the chart
+cannot render a spec Humagen refuses. It also checks the compose stack's two specs.
 
 ### Probes and shutdown
 
