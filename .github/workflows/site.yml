@@ -51,7 +51,7 @@ jobs:
           for f in index.html deploy/index.html 404.html llms.txt sitemap.xml robots.txt; do
             test -s "apps/site/dist/$f" || { echo "::error::apps/site/dist/$f is missing"; exit 1; }
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site
           path: apps/site/dist

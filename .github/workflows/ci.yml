@@ -115,7 +115,7 @@ jobs:
           go test $(cat packages.txt) -race -v -timeout 20m 2>&1 | tee test.log | grep -vE '^(=== (RUN|PAUSE|CONT|NAME)|\s*--- PASS|PASS$)'
       - name: Keep the log for the Test job
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-log-${{ matrix.shard }}
           path: |
@@ -175,7 +175,7 @@ jobs:
       # (docs/guides/ci-and-release.md).
       - name: Record the tested tree
         run: git rev-parse 'HEAD^{tree}' > tested-tree
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tested-tree
           path: tested-tree
@@ -434,7 +434,7 @@ jobs:
         run: make screens
       - name: Upload the screenshots for review
         if: always() && steps.changed.outputs.ui == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: console-screens-${{ matrix.color-scheme }}
           path: .screens/

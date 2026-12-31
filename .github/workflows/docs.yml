@@ -68,7 +68,7 @@ jobs:
           path: sdk-source
           persist-credentials: false
       - run: scripts/build-docs.sh sdk-source
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: docs
           path: site
