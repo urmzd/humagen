@@ -90,8 +90,8 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          gradle-version: wrapper
-          build-root-directory: apps/android
+          # The version apps/android/gradle/wrapper names.
+          gradle-version: 9.9.4
       - name: Build the server
         run: go build -o bin/humagenctl ./cmd/humagenctl
       - name: Test the client
