@@ -29,6 +29,9 @@ struct AccountView: View {
       }
       if model.phase == .ready {
         Button("Sign Out", role: .destructive) { leaving = true }
+          #if os(macOS)
+            .buttonStyle(EdgeButton())
+          #endif
           .confirmationDialog("Sign out of \(model.server?.name ?? "Humagen")?", isPresented: $leaving, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive) {
               Task {

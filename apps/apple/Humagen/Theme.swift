@@ -67,7 +67,10 @@ struct EdgeButton: ButtonStyle {
 
   #if os(macOS)
     static let height: CGFloat = 32
+    /// A line of body text.
+    static let line: CGFloat = 16
   #else
     static let height: CGFloat = 44
+    static let line: CGFloat = 22
   #endif
 }

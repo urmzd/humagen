@@ -45,7 +45,7 @@ struct Composer: View {
             .textFieldStyle(.plain)
             .lineLimit(1...8)
             .focused($focused)
-            .padding(.vertical, (EdgeButton.height - 22) / 2)
+            .padding(.vertical, (EdgeButton.height - EdgeButton.line) / 2)
             .onSubmit { Task { await go() } }
           action
         }

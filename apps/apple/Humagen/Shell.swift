@@ -124,9 +124,11 @@ private struct SidebarRow: View {
   let session: SessionSummary
 
   var body: some View {
-    HStack(spacing: 8) {
-      AgentMark(agent: session.agent, size: 20, live: session.status == .working)
+    // The same columns as the places over it.
+    Label {
       Text(session.title).lineLimit(1)
+    } icon: {
+      AgentMark(agent: session.agent, size: 20, live: session.status == .working)
     }
     .accessibilityElement(children: .combine)
     .accessibilityHint(Words.status(session.status))

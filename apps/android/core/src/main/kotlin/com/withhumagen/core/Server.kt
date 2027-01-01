@@ -4,6 +4,7 @@ import java.net.URI
 import java.net.URISyntaxException
 
 /** The Humagen server an app talks to. */
+@ConsistentCopyVisibility
 data class Server private constructor(val url: String) {
     /** Why what a person typed is no server. */
     enum class Problem {

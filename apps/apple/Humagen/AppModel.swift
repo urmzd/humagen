@@ -53,6 +53,10 @@ final class AppModel {
       return
     }
     begin(server, token: tokens.token(for: server))
+    #if DEBUG
+      // Where a launch that only takes pictures starts (scripts/native).
+      if let link = UserDefaults.standard.string(forKey: "place").flatMap(URL.init(string:)) { open(link) }
+    #endif
   }
 
   /// Keeps the server and its token, and opens the work.

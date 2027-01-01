@@ -1,23 +1,31 @@
 package com.withhumagen.core
 
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URLEncoder
 import java.util.Base64
-import kotlinx.coroutines.CancellationException
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 
 /** Why the API did not do what was asked. [line] is what a person reads. */
 sealed class ApiError(val line: String) : Exception(line) {
@@ -131,33 +139,31 @@ class Api(val server: Server, private val token: String?) {
     fun stream(session: String): Flow<SessionUpdate> = channelFlow {
         var last: String? = null
         var wait = 1000L
-        while (true) {
-            try {
-                val connection = open("GET", "/api/v1/sessions/${part(session)}/stream")
-                connection.setRequestProperty("Accept", "text/event-stream")
-                last?.let { connection.setRequestProperty("Last-Event-ID", it) }
-                // The server says it is there every few seconds, so silence is a drop.
-                connection.readTimeout = 60_000
-                // A blocked read hears nothing of a cancelled collector. Closing it does.
-                val closing = currentCoroutineContext().job.invokeOnCompletion { connection.disconnect() }
+        while (isActive) {
+            val request = request("GET", "/api/v1/sessions/${part(session)}/stream", null).newBuilder()
+                .header("Accept", "text/event-stream")
+            last?.let { request.header("Last-Event-ID", it) }
+            val call = streaming.newCall(request.build())
+            // A blocked read hears nothing of a cancelled collector. Ending the call does.
+            val ending = launch {
                 try {
-                    check(connection)
-                    val parser = EventParser()
-                    connection.inputStream.bufferedReader().useLines { lines ->
-                        for (line in lines) {
-                            currentCoroutineContext().ensureActive()
-                            val event = parser.take(line) ?: continue
-                            last = event.id ?: last
-                            wait = 1000
-                            SessionUpdate.of(event)?.let { send(it) }
-                        }
-                    }
+                    awaitCancellation()
                 } finally {
-                    closing.dispose()
-                    connection.disconnect()
+                    call.cancel()
                 }
-            } catch (e: CancellationException) {
-                throw e
+            }
+            try {
+                call.execute().use { response ->
+                    check(response)
+                    val parser = EventParser()
+                    val source = response.body.source()
+                    while (true) {
+                        val event = parser.take(source.readUtf8Line() ?: break) ?: continue
+                        last = event.id ?: last
+                        wait = 1000
+                        SessionUpdate.of(event)?.let { send(it) }
+                    }
+                }
             } catch (e: ApiError.SignedOut) {
                 throw e
             } catch (e: ApiError.Refused) {
@@ -165,8 +171,9 @@ class Api(val server: Server, private val token: String?) {
             } catch (_: IOException) {
             } catch (_: SerializationException) {
             } catch (_: ApiError) {
+            } finally {
+                ending.cancel()
             }
-            currentCoroutineContext().ensureActive()
             send(SessionUpdate.Reconnecting)
             delay(wait)
             wait = (wait * 2).coerceAtMost(30_000)
@@ -183,48 +190,57 @@ class Api(val server: Server, private val token: String?) {
         throw ApiError.Unreadable()
     }
 
-    private fun open(method: String, path: String): HttpURLConnection {
-        val connection = URI(server.url + path).toURL().openConnection() as HttpURLConnection
-        connection.requestMethod = method
-        connection.connectTimeout = 15_000
-        connection.readTimeout = 30_000
-        connection.useCaches = false
-        // The API makes no redirect, and a token sent on would reach another server.
-        connection.instanceFollowRedirects = false
-        connection.setRequestProperty("Accept", "application/json")
-        token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
-        return connection
-    }
+    private fun request(method: String, path: String, body: String?): Request = Request.Builder()
+        .url(server.url + path)
+        .method(method, if (method == "GET") null else body.orEmpty().toRequestBody(JSON.takeIf { body != null }))
+        .header("Accept", "application/json")
+        .apply { token?.let { header("Authorization", "Bearer $it") } }
+        .build()
 
-    private suspend fun send(method: String, path: String, body: String? = null): String =
-        withContext(Dispatchers.IO) {
-            try {
-                val connection = open(method, path)
-                try {
-                    if (body != null) {
-                        connection.doOutput = true
-                        connection.setRequestProperty("Content-Type", "application/json")
-                        connection.outputStream.use { it.write(body.toByteArray()) }
-                    }
-                    check(connection)
-                    connection.inputStream.use { it.readBytes().decodeToString() }
-                } finally {
-                    connection.disconnect()
+    private suspend fun send(method: String, path: String, body: String? = null): String {
+        try {
+            val response = http.newCall(request(method, path, body)).await()
+            return withContext(Dispatchers.IO) {
+                response.use {
+                    check(it)
+                    it.body.string()
                 }
-            } catch (_: IOException) {
-                throw ApiError.Unreachable()
             }
+        } catch (_: IOException) {
+            throw ApiError.Unreachable()
         }
+    }
 
     @Serializable
     private data class Problem(val detail: String? = null, val code: String? = null)
 
-    private fun check(connection: HttpURLConnection) {
-        val status = connection.responseCode
-        if (status in 200..299) return
-        if (status == 401) throw ApiError.SignedOut()
-        val text = connection.errorStream?.use { it.readBytes().decodeToString() }.orEmpty()
-        val problem = runCatching { api.decodeFromString<Problem>(text) }.getOrNull()
-        throw problem?.detail?.let { ApiError.Refused(status, problem.code.orEmpty(), it) } ?: ApiError.Unreadable()
+    private fun check(response: Response) {
+        if (response.isSuccessful) return
+        if (response.code == 401) throw ApiError.SignedOut()
+        val problem = runCatching { api.decodeFromString<Problem>(response.body.string()) }.getOrNull()
+        throw problem?.detail?.let { ApiError.Refused(response.code, problem.code.orEmpty(), it) } ?: ApiError.Unreadable()
     }
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+
+        // No cache and no cookies: the token is the whole credential. The API
+        // makes no redirect, and a token sent on would reach another server.
+        val http = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+
+        // The server says it is there every few seconds, so silence is a drop.
+        val streaming = http.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+    }
+}
+
+private suspend fun Call.await(): Response = suspendCancellableCoroutine { waiting ->
+    waiting.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = waiting.resumeWithException(e)
+        override fun onResponse(call: Call, response: Response) = waiting.resume(response) { _, late, _ -> late.close() }
+    })
 }

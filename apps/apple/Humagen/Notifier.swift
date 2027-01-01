@@ -80,7 +80,12 @@ final class Delegate: NSObject, UNUserNotificationCenterDelegate {
 
 #if os(macOS)
   extension Delegate: NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) { launched() }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+      launched()
+      #if DEBUG
+        Capture.start()
+      #endif
+    }
     /// Closing the window leaves the menu bar's place to ask from.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   }

@@ -66,7 +66,7 @@ object Markdown {
                 }
                 item != null -> {
                     flush()
-                    val indent = line.takeWhile { it == ' ' || it == '\t' }.sumOf { if (it == '\t') 4 else 1 as Int }
+                    val indent = line.takeWhile { it == ' ' || it == '\t' }.fold(0) { sum, char -> sum + if (char == '\t') 4 else 1 }
                     val mark = item.groupValues[1]
                     val shown = if (mark[0].isDigit()) mark.dropLast(1) + "." else "•"
                     out += Block.Item(shown, (indent / 2).coerceAtMost(4), item.groupValues[2])

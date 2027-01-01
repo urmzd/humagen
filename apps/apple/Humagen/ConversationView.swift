@@ -62,6 +62,7 @@ private struct Conversation: View {
             Link("Open in Browser", destination: server.console(session: model.id))
             ShareLink("Share Link", item: server.console(session: model.id))
           }
+          .menuIndicator(.hidden)
         }
       }
     }
