@@ -36,21 +36,21 @@
     "validate": "SLACK_VALIDATE=1 node --import tsx --test --test-concurrency=1 src/app.test.tsx src/details.test.tsx src/questions.test.tsx"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.2.4",
+    "@biomejs/biome": "2.6.11",
     "@humagen/adapter": "workspace:*",
     "@humagen/components": "workspace:*",
     "@humagen/core": "workspace:*",
     "@humagen/renderslack": "workspace:*",
     "@humagen/renderweb": "workspace:*",
-    "@types/node": "^26.6.4",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.0",
-    "ws": "^8.22.0"
+    "ws": "^8.23.4"
   }
 }

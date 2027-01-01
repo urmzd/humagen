@@ -22,6 +22,6 @@
     "react": "^19"
   },
   "devDependencies": {
-    "@types/react-reconciler": "^0.33.1"
+    "@types/react-reconciler": "^0.34.1"
   }
 }
