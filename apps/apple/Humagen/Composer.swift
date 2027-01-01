@@ -1,5 +1,6 @@
 import HumagenKit
 import PhotosUI
+import QuickLook
 import QuickLookThumbnailing
 import SwiftUI
 import UniformTypeIdentifiers
@@ -164,10 +165,44 @@ private struct Dimmed: ButtonStyle {
   }
 }
 
+/// A file in the conversation: its picture once it is read, and pressed, the
+/// file itself.
+struct SentFile: View {
+  let name: String
+  let index: Int
+  let message: String
+  let session: String
+  @Environment(AppModel.self) private var model
+  @State private var file: Upload?
+  @State private var shown: URL?
+
+  var body: some View {
+    Button { shown = file.flatMap { try? $0.written() } } label: { FileThumb(file: file ?? Upload(name: name, data: Data())) }
+      .buttonStyle(.plain)
+      .disabled(file == nil)
+      .quickLookPreview($shown)
+      .task {
+        if let data = try? await model.api?.file(index, of: message, in: session) { file = Upload(name: name, data: data) }
+      }
+  }
+}
+
+extension Upload {
+  /// The file on disk, for the system to draw or show.
+  fileprivate func written() throws -> URL {
+    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let url = folder.appending(path: URL(filePath: name).lastPathComponent)
+    try data.write(to: url)
+    return url
+  }
+}
+
 /// A file as what it looks like, over its name.
 struct FileThumb: View {
   let file: Upload
-  let remove: () -> Void
+  /// Takes it off the message. Absent once it is sent.
+  var remove: (() -> Void)?
   @State private var picture: CGImage?
 
   var body: some View {
@@ -183,28 +218,27 @@ struct FileThumb: View {
       .background(Theme.subtle)
       .clipShape(.rect(cornerRadius: 10))
       .overlay(alignment: .topTrailing) {
-        Button(action: remove) {
-          Image(systemName: "xmark.circle.fill").font(.title3)
-            .symbolRenderingMode(.palette).foregroundStyle(Theme.onPrimary, Theme.primary)
-            .frame(width: 32, height: 32)
+        if let remove {
+          Button(action: remove) {
+            Image(systemName: "xmark.circle.fill").font(.title3)
+              .symbolRenderingMode(.palette).foregroundStyle(Theme.onPrimary, Theme.primary)
+              .frame(width: 32, height: 32)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Remove \(file.name)")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Remove \(file.name)")
       }
       Text(file.name).font(.caption).lineLimit(1).truncationMode(.middle)
     }
     .frame(width: 112)
-    .task { picture = await Self.draw(file) }
+    .task(id: file.data.count) { picture = await Self.draw(file) }
   }
 
   /// The system's own picture of a file: a photo, a page, or its first lines.
   private static func draw(_ file: Upload) async -> CGImage? {
-    let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let url = folder.appending(path: URL(filePath: file.name).lastPathComponent)
+    guard !file.data.isEmpty, let url = try? file.written() else { return nil }
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
     do {
-      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      try file.data.write(to: url)
       let request = QLThumbnailGenerator.Request(
         fileAt: url, size: CGSize(width: 112, height: 112), scale: 2, representationTypes: .thumbnail)
       return try await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage

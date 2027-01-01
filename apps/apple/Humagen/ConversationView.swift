@@ -33,7 +33,7 @@ private struct Conversation: View {
           Button("See Earlier") { Task { await model.loadEarlier() } }.underline().buttonStyle(.plain)
         }
         ForEach(model.transcript.messages) { MessageView(message: $0, model: model) }
-        if let sending = model.sending { PersonMessage(text: sending, files: []).opacity(0.6) }
+        if let sending = model.sending { PersonMessage(text: sending).opacity(0.6) }
         if let problem = model.problem {
           Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.bad)
         } else if model.reconnecting {
@@ -80,9 +80,7 @@ private struct MessageView: View {
   @Environment(AppModel.self) private var app
 
   var body: some View {
-    if message.isAgent { agent } else {
-      PersonMessage(text: message.text, files: message.message?.attachments?.compactMap(\.name) ?? [])
-    }
+    if message.isAgent { agent } else { PersonMessage(text: message.text, sent: message, session: model.id) }
   }
 
   private var agent: some View {
@@ -130,11 +128,19 @@ private struct MessageView: View {
 
 struct PersonMessage: View {
   let text: String
-  let files: [String]
+  /// The message its files are read from, once it is posted.
+  var sent: Message?
+  var session = ""
 
   var body: some View {
     VStack(alignment: .trailing, spacing: 8) {
-      ForEach(files, id: \.self) { Label($0, systemImage: "paperclip").font(.subheadline).foregroundStyle(Theme.muted) }
+      if let sent, let files = sent.message?.attachments, !files.isEmpty {
+        HStack(alignment: .top, spacing: 8) {
+          ForEach(files.indices, id: \.self) { index in
+            SentFile(name: files[index].name ?? "File", index: index, message: sent.id, session: session)
+          }
+        }
+      }
       if !text.isEmpty {
         Text(text)
           .textSelection(.enabled)

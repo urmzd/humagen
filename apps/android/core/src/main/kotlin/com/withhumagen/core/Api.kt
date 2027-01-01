@@ -88,6 +88,10 @@ class Api(val server: Server, private val token: String?) {
     suspend fun session(id: String, before: String? = null): Session =
         read(send("GET", "/api/v1/sessions/${part(id)}" + before?.let { "?before=${part(it)}" }.orEmpty()))
 
+    /** A file sent with a message, by its place in the message from 0. */
+    suspend fun file(index: Int, message: String, session: String): ByteArray =
+        bytes("GET", "/api/v1/sessions/${part(session)}/messages/${part(message)}/attachments/$index/content")
+
     suspend fun alerts(): List<Alert> = read<AlertPage>(send("GET", "/api/v1/alerts?mine=true&state=open")).alerts
 
     /** What the person's own settings say to tell them now. */
@@ -197,13 +201,16 @@ class Api(val server: Server, private val token: String?) {
         .apply { token?.let { header("Authorization", "Bearer $it") } }
         .build()
 
-    private suspend fun send(method: String, path: String, body: String? = null): String {
+    private suspend fun send(method: String, path: String, body: String? = null): String =
+        bytes(method, path, body).decodeToString()
+
+    private suspend fun bytes(method: String, path: String, body: String? = null): ByteArray {
         try {
             val response = http.newCall(request(method, path, body)).await()
             return withContext(Dispatchers.IO) {
                 response.use {
                     check(it)
-                    it.body.string()
+                    it.body.bytes()
                 }
             }
         } catch (_: IOException) {

@@ -93,6 +93,12 @@ public struct API: Sendable {
     try await get("api/v1/sessions/\(id)", before.map { [URLQueryItem(name: "before", value: $0)] } ?? [])
   }
 
+  /// A file sent with a message, by its place in the message from 0.
+  public func file(_ index: Int, of message: String, in session: String) async throws(APIError) -> Data {
+    try await data(
+      request("GET", server.url.appending(path: "api/v1/sessions/\(session)/messages/\(message)/attachments/\(index)/content")))
+  }
+
   public func alerts() async throws(APIError) -> [Alert] {
     let page: AlertPage = try await get(
       "api/v1/alerts",

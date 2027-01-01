@@ -103,7 +103,6 @@ private fun HomeScreen(model: AppModel) {
                 Composer(
                     model,
                     text = model.draft,
-                    onText = { model.draft = it },
                     files = model.files,
                     onFiles = { model.files = it },
                     prompt = "Ask anything",

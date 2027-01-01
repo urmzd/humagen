@@ -137,16 +137,27 @@ class TranscriptTest {
             RunEvent(type, run, "writer", session, Instant.now(), seq, buildJsonObject { data.forEach { (k, v) -> put(k, v) } }),
         )
 
-    private val working = Transcript().with(
+    private val working = Transcript().with(snapshot("working"))
+
+    private fun snapshot(status: String) =
         SessionUpdate.Snapshot(
             api.decodeFromString(
-                """{"id":"s","agent":"helper","title":"t","status":"working","messages":[{"id":"r1",
+                """{"id":"s","agent":"helper","title":"t","status":"$status","messages":[{"id":"r1",
                 "author":{"kind":"agent","name":"helper"},"status":"working","parts":[{"type":"text"}],
                 "at":"2027-01-01T00:00:00Z","run":{"id":"r1","agent":"helper","status":"running"}}]}""",
             ),
             reset = false,
-        ),
-    )
+        )
+
+    /** The server reads a session and its turns one after the other. */
+    @Test
+    fun `works until its last turn is over`() {
+        val torn = Transcript().with(snapshot("done"))
+        assertEquals(Status.WORKING, torn.status)
+        val over = torn.with(event(9, "run.completed.v1", data = mapOf("text" to "All done")))
+        assertEquals(Status.DONE, over.status)
+        assertEquals(listOf("All done"), over.messages.map { over.text(it) })
+    }
 
     @Test
     fun `folds a recorded answer`() {

@@ -88,7 +88,8 @@ data class Transcript(
         /** Whose run it is, once an event of this session has said. */
         internal val agent: String? = null,
         internal val began: Instant = Instant.MIN,
-        internal val over: Boolean = false,
+        /** How its own last event says it ended. */
+        internal val ended: Status? = null,
     )
 
     private val settled: List<Message> get() = earlier + session?.messages.orEmpty()
@@ -103,17 +104,28 @@ data class Transcript(
                     Message(
                         id = id,
                         author = Message.Author("agent", run.agent.orEmpty()),
-                        word = if (run.over) "done" else "working",
+                        word = (run.ended ?: Status.WORKING).name,
                         at = run.began,
                         run = Run(id, run.agent.orEmpty(), "running"),
                     )
                 }
         }
 
-    val messages: List<Message> get() = settled + begun
+    val messages: List<Message>
+        get() = settled.map { message ->
+            val ended = if (message.status == Status.WORKING) live(message)?.ended else null
+            if (ended == null) message else message.copy(word = ended.name)
+        } + begun
+
+    /**
+     * Where the conversation stands. The server reads a session and its turns
+     * one after the other, so for a moment it can call a session done whose
+     * last turn still works. What a turn says of itself comes first.
+     */
+    val status: Status? get() = if (messages.any { it.status == Status.WORKING }) Status.WORKING else session?.status
 
     /** Something is working that a person may stop. */
-    val working: Boolean get() = session?.status == Status.WORKING || begun.any { it.status == Status.WORKING }
+    val working: Boolean get() = status == Status.WORKING
 
     fun live(message: Message): Live? = message.run?.let { live[it.id] }
 
@@ -157,8 +169,12 @@ data class Transcript(
             seq = event.seq,
             agent = if (ours) event.agent else run.agent,
             began = if (ours) event.time else run.began,
-            over = event.type == "run.completed.v1" || event.type == "run.stopped.v1" ||
-                event.type == "run.failed.v1" && terminal,
+            ended = when (event.type) {
+                "run.completed.v1" -> Status.DONE
+                "run.stopped.v1" -> Status.STOPPED
+                "run.failed.v1" -> if (terminal) Status.FAILED else null
+                else -> null
+            },
         )
         val now = when (event.type) {
             "run.accepted.v1" -> known.copy(text = "", tool = null)

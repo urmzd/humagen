@@ -170,9 +170,25 @@ import Testing
     #expect(transcript.messages.map(\.id) == ["r1", "r2"])
   }
 
-  private var working: Session {
+  /// The server reads a session and its turns one after the other.
+  @Test func worksUntilItsLastTurnIsOver() {
+    var transcript = Transcript()
+    transcript.apply(.session(session("done")))
+    #expect(transcript.status == .working)
+    transcript.apply(
+      .run(
+        RunEvent(
+          type: "run.completed.v1", run: "r1", agent: "helper", session: "s", time: .now, seq: 9,
+          data: .object(["text": .string("All done")]))))
+    #expect(transcript.status == .done)
+    #expect(transcript.messages.map(transcript.text) == ["All done"])
+  }
+
+  private var working: Session { session("working") }
+
+  private func session(_ status: String) -> Session {
     let json = """
-      {"id":"s","agent":"helper","title":"t","status":"working","messages":[{"id":"r1","author":{"kind":"agent","name":"helper"},
+      {"id":"s","agent":"helper","title":"t","status":"\(status)","messages":[{"id":"r1","author":{"kind":"agent","name":"helper"},
       "status":"working","parts":[{"type":"text"}],"at":"2027-01-01T00:00:00Z","run":{"id":"r1","agent":"helper","status":"running"}}]}
       """
     return try! JSONDecoder.api.decode(Session.self, from: Data(json.utf8))

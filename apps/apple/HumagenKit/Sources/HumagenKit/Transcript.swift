@@ -12,7 +12,8 @@ public struct Transcript: Sendable, Equatable {
     /// Whose run it is, once an event of this session has said.
     var agent: String?
     var began = Date.distantPast
-    var over = false
+    /// How its own last event says it ended.
+    var ended: SessionStatus?
   }
 
   public private(set) var session: Session?
@@ -22,10 +23,24 @@ public struct Transcript: Sendable, Equatable {
 
   public init() {}
 
-  public var messages: [Message] { settled + begun }
+  public var messages: [Message] {
+    settled.map { message in
+      guard message.status == .working, let ended = live(message)?.ended else { return message }
+      var over = message
+      over.status = ended
+      return over
+    } + begun
+  }
+
+  /// Where the conversation stands. The server reads a session and its turns
+  /// one after the other, so for a moment it can call a session done whose last
+  /// turn still works. What a turn says of itself comes first.
+  public var status: SessionStatus? {
+    messages.contains { $0.status == .working } ? .working : session?.status
+  }
 
   /// Something is working that a person may stop.
-  public var working: Bool { session?.status == .working || begun.contains { $0.status == .working } }
+  public var working: Bool { status == .working }
 
   private var settled: [Message] { earlier + (session?.messages ?? []) }
 
@@ -38,7 +53,7 @@ public struct Transcript: Sendable, Equatable {
       .map { id, run in
         let agent = run.agent ?? ""
         return Message(
-          id: id, author: .init(kind: "agent", name: agent, display: nil), status: run.over ? .done : .working,
+          id: id, author: .init(kind: "agent", name: agent, display: nil), status: run.ended ?? .working,
           parts: [], at: run.began,
           run: Run(id: id, agent: agent, status: "running", error: nil, question: nil, questions: nil),
           ask: nil, message: nil)
@@ -96,8 +111,13 @@ public struct Transcript: Sendable, Equatable {
       run.agent = event.agent
       run.began = event.time
     }
-    run.over = event.type == "run.completed.v1" || event.type == "run.stopped.v1"
-      || event.type == "run.failed.v1" && event.bool("terminal")
+    run.ended =
+      switch event.type {
+      case "run.completed.v1": .done
+      case "run.stopped.v1": .stopped
+      case "run.failed.v1" where event.bool("terminal"): .failed
+      default: nil
+      }
     switch event.type {
     case "run.accepted.v1":
       run.text = ""

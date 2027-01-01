@@ -84,7 +84,7 @@ public struct Message: Decodable, Sendable, Identifiable, Equatable {
   }
   public let id: String
   public let author: Author
-  public let status: SessionStatus
+  public internal(set) var status: SessionStatus
   public let parts: [Part]
   public let at: Date
   public let run: Run?

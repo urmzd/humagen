@@ -1,32 +1,32 @@
 {
   "notifications": [
     {
-      "id": "ntf-IZRY7SCGFTP2JXONAVGKLUSC7F",
+      "id": "ntf-AN4QGKXHRPBCH6ABXZNPD7X5J4",
       "mode": "immediate",
-      "at": "2027-01-01T03:31:26.755582Z",
+      "at": "2027-01-01T03:38:02.228976Z",
       "items": [
         {
           "inbox": "m-3",
           "kind": "alert",
           "subject": "Annual prices are missing",
-          "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
-          "thread": "s_8f64332083b96bb62a487b3c7ef07c68",
-          "at": "2027-01-01T03:31:26.656311Z"
+          "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+          "thread": "s_4b8a787e636589f421b96c175b70432f",
+          "at": "2027-01-01T03:38:01.792306Z"
         }
       ]
     },
     {
-      "id": "ntf-SCHARISLMZB3UJRAQMP2H7OLDS",
+      "id": "ntf-GRFIOZQZBC6N2ZPRE2N76MBH6C",
       "mode": "immediate",
-      "at": "2027-01-01T03:31:26.755582Z",
+      "at": "2027-01-01T03:38:02.228976Z",
       "items": [
         {
           "inbox": "m-1",
           "kind": "alert",
           "subject": "helper failed",
-          "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
-          "thread": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
-          "at": "2026-12-31T21:31:25.952994-06:00"
+          "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+          "thread": "s_1db88fdcb15d8cbf8fe16163d4f7b16b",
+          "at": "2026-12-31T21:38:00.797767-06:00"
         }
       ]
     }

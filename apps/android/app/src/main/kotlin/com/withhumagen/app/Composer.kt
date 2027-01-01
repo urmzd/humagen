@@ -27,6 +27,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.withhumagen.core.ApiError
 import com.withhumagen.core.Upload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,8 +74,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun Composer(
     app: AppModel,
-    text: String,
-    onText: (String) -> Unit,
+    text: TextFieldState,
     files: List<Upload>,
     onFiles: (List<Upload>) -> Unit,
     prompt: String,
@@ -81,19 +85,19 @@ fun Composer(
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
-    val empty = text.isBlank() && files.isEmpty()
+    val empty = text.text.isBlank() && files.isEmpty()
 
     fun go() {
         if (sending || empty) return
         sending = true
         problem = null
-        val (said, sent) = text.trim() to files
-        onText("")
+        val (said, sent) = text.text.trim().toString() to files
+        text.clearText()
         onFiles(emptyList())
         scope.launch {
             send(said, sent)?.let { why ->
                 // What was not sent is given back to be sent again.
-                onText(said)
+                text.setTextAndPlaceCursorAtEnd(said)
                 onFiles(sent)
                 problem = why
             }
@@ -119,21 +123,20 @@ fun Composer(
                 }
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                Add(app, onAgent = { onText("@$it $text") }) { picked, refused ->
+                Add(app, onAgent = { text.edit { insert(0, "@$it ") } }) { picked, refused ->
                     val (kept, why) = fit(files, picked)
                     onFiles(kept)
                     problem = why ?: refused
                 }
                 Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
-                    if (text.isEmpty()) Text(prompt, color = colors.muted.copy(alpha = 0.7f))
+                    if (text.text.isEmpty()) Text(prompt, color = colors.muted.copy(alpha = 0.7f))
                     BasicTextField(
                         text,
-                        onText,
                         Modifier.fillMaxWidth().semantics { contentDescription = prompt },
                         textStyle = LocalTextStyle.current.copy(color = colors.fg),
                         cursorBrush = SolidColor(colors.fg),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        maxLines = 8,
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
                     )
                 }
                 if (stop != null && empty) {
@@ -206,11 +209,24 @@ private fun Add(app: AppModel, onAgent: (String) -> Unit, onFiles: (List<Upload>
     }
 }
 
+/** A file in the conversation: its picture, once it is read. */
+@Composable
+fun SentFile(app: AppModel, name: String, index: Int, message: String, session: String) {
+    val data by produceState(ByteArray(0), index, message, session) {
+        try {
+            app.api?.let { value = it.file(index, message, session) }
+        } catch (_: ApiError) {
+            // Its name and kind stay. The transcript says when the server is gone.
+        }
+    }
+    FileThumb(Upload(name, data), onRemove = null)
+}
+
 /** A file as what it looks like, over its name: the picture, or its first lines. */
 @Composable
-private fun FileThumb(file: Upload, onRemove: () -> Unit) {
-    val picture by produceState<ImageBitmap?>(null, file) { value = withContext(Dispatchers.Default) { picture(file) } }
-    val words by produceState<String?>(null, file) { value = withContext(Dispatchers.Default) { firstLines(file) } }
+private fun FileThumb(file: Upload, onRemove: (() -> Unit)?) {
+    val picture by produceState<ImageBitmap?>(null, file.data) { value = withContext(Dispatchers.Default) { picture(file) } }
+    val words by produceState<String?>(null, file.data) { value = withContext(Dispatchers.Default) { firstLines(file) } }
     Column(Modifier.width(112.dp), Arrangement.spacedBy(4.dp)) {
         Box(Modifier.size(112.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(colors.subtle), Alignment.Center) {
             val shown = picture
@@ -227,9 +243,11 @@ private fun FileThumb(file: Upload, onRemove: () -> Unit) {
                 )
                 else -> Glyph(R.drawable.ic_file, null, tint = colors.muted)
             }
-            IconButton(onRemove, Modifier.align(Alignment.TopEnd)) {
-                Box(Modifier.size(22.dp).background(colors.primary, CircleShape), Alignment.Center) {
-                    Glyph(R.drawable.ic_close, "Remove ${file.name}", size = 14.dp, tint = colors.onPrimary)
+            if (onRemove != null) {
+                IconButton(onRemove, Modifier.align(Alignment.TopEnd)) {
+                    Box(Modifier.size(22.dp).background(colors.primary, CircleShape), Alignment.Center) {
+                        Glyph(R.drawable.ic_close, "Remove ${file.name}", size = 14.dp, tint = colors.onPrimary)
+                    }
                 }
             }
         }

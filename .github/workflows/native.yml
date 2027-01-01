@@ -45,7 +45,11 @@ jobs:
           for _ in $(seq 60); do grep -q "native: ready" server.log && exit 0; sleep 1; done
           cat server.log; exit 1
       - name: Test the client
-        run: swift test --package-path apps/apple/HumagenKit
+        run: |
+          set -o pipefail
+          swift test --package-path apps/apple/HumagenKit 2>&1 | tee tests.txt
+          # A run that found no test is no pass.
+          grep -qE 'Test run with [1-9][0-9]* tests' tests.txt
       - name: Build for the Mac
         run: |
           set -o pipefail

@@ -7,7 +7,7 @@
 //
 // PORT moves it from 8181. See docs/guides/native-apps.md.
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -140,6 +140,8 @@ const server = spawn(
     "serve",
     ...["-f", join(dir, "humagen.yaml"), "-seed", "-state=memory", "-storage=memory"],
     ...["-sandbox=unisolated", `-addr=127.0.0.1:${port}`],
+    // Two apps' tests write at once as one person.
+    ...["-room-max-messages-per-person=1000", "-room-max-messages-per-project=1000"],
     ...(signIn
       ? ["-auth=mock", `-mock-idp-addr=127.0.0.1:${port + 1}`, `-public-url=${base}`]
       : ["-auth=dev"]),
@@ -182,8 +184,8 @@ for (let i = 0; i < 100; i++) {
 // With people signing in, each starts with nothing: what this seeds is the
 // development admin's.
 if (!signIn) {
-  const settled = async (text, name, want) => {
-    let s = await call("POST", "/api/v1/sessions", { text, agent: name, fresh: true });
+  const settled = async (text, name, want, uploads) => {
+    let s = await call("POST", "/api/v1/sessions", { text, agent: name, fresh: true, uploads });
     for (let i = 0; i < 100 && s.status !== want; i++) {
       await sleep(100);
       s = await call("GET", `/api/v1/sessions/${s.id}`);
@@ -194,6 +196,11 @@ if (!signIn) {
   const answered = await settled("Where are we with the launch?", "helper", "done");
   await settled("A question that cannot be answered", "helper", "failed");
   await settled("Write the release note for version 2.4", "writer", "waiting");
+  const files = [
+    { name: "launch.png", data: readFileSync(join(root, "showcase/ui-approval.png")).toString("base64") },
+    { name: "prices.csv", data: Buffer.from("plan,monthly,annual\nTeam,20,\nCompany,45,\n").toString("base64") },
+  ];
+  await settled("Does the email match these?", "helper", "done", files);
   await call("POST", `/api/v1/sessions/${answered.id}/alerts`, {
     title: "Annual prices are missing",
     body: "The pricing page goes live tomorrow without them.",

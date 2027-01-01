@@ -34,6 +34,8 @@ const stream = await fetch(`${base}/api/v1/sessions/${id}/stream`);
 let text = "";
 for await (const chunk of stream.body) {
   text += Buffer.from(chunk).toString();
-  if (text.includes('"type":"run.completed.v1"') && /event: session\n[^\n]*\n\n$/.test(text)) break;
+  // The last snapshot is the one that says its turns are over too.
+  const last = text.split("\n\n").findLast((e) => e.includes("event: session"));
+  if (JSON.parse(last?.split("data: ")[1] ?? "{}").messages?.at(-1).run?.status === "completed") break;
 }
 writeFileSync(new URL("stream.txt", dir), text);

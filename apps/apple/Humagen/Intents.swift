@@ -30,7 +30,7 @@ struct AskHumagen: AppIntent {
         for try await update in api.stream(session: id) {
           transcript.apply(update)
           guard let last = transcript.messages.last, last.isAgent else { continue }
-          switch transcript.session?.status {
+          switch transcript.status {
           case .done: return transcript.text(last)
           case .waiting: return "It needs you to answer in Humagen before it goes on."
           case .failed: return Words.failure(last.run?.error)

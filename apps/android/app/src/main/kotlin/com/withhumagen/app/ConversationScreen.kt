@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -142,7 +145,7 @@ fun ConversationScreen(app: AppModel, id: String) {
     val now = remember { Conversation(id, app, scope) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(now) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { now.follow() } }
-    var draft by rememberSaveable { mutableStateOf("") }
+    val draft = rememberTextFieldState()
     var files by remember { mutableStateOf(emptyList<Upload>()) }
     val title = now.transcript.session?.title ?: app.sessions?.find { it.id == id }?.title.orEmpty()
 
@@ -167,7 +170,6 @@ fun ConversationScreen(app: AppModel, id: String) {
             Composer(
                 app,
                 text = draft,
-                onText = { draft = it },
                 files = files,
                 onFiles = { files = it },
                 prompt = "Reply",
@@ -201,10 +203,14 @@ fun ConversationScreen(app: AppModel, id: String) {
                 if (message.isAgent) {
                     AgentMessage(app, now, message, newest = message.id == last?.id)
                 } else {
-                    PersonMessage(message.text, message.message?.attachments.orEmpty().mapNotNull { it.name })
+                    PersonMessage(message.text) {
+                        message.message?.attachments.orEmpty().forEachIndexed { index, file ->
+                            SentFile(app, file.name ?: "File", index, message.id, id)
+                        }
+                    }
                 }
             }
-            now.sending?.let { item(key = "sending") { Box(Modifier.alpha(0.6f)) { PersonMessage(it, emptyList()) } } }
+            now.sending?.let { item(key = "sending") { Box(Modifier.alpha(0.6f)) { PersonMessage(it) } } }
             val problem = now.problem
             when {
                 problem != null -> item(key = "problem") { ProblemLine(problem) }
@@ -270,14 +276,9 @@ private fun AgentMessage(app: AppModel, now: Conversation, message: Message, new
 }
 
 @Composable
-private fun PersonMessage(text: String, files: List<String>) {
+private fun PersonMessage(text: String, files: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(start = 48.dp), Arrangement.spacedBy(8.dp), Alignment.End) {
-        for (name in files) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_file, null, size = 16.dp, tint = colors.muted)
-                Text(name, color = colors.muted, style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { files() }
         if (text.isNotEmpty()) {
             SelectionContainer(Modifier.background(colors.subtle, RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(text)

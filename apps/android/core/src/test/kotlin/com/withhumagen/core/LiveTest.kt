@@ -25,19 +25,19 @@ class LiveTest {
     fun `asks and is answered`() = live {
         assertEquals(Api.SignInKind.NONE, api.signInKind())
         val session = api.start("@helper Did Dana see the email?")
-        val done = follow(session.id) { it.session?.status == Status.DONE }
+        val done = follow(session.id) { it.status == Status.DONE }
         assertEquals("Dana approved the last draft this morning.", done.text(done.messages.last()))
         api.post("And the email after that?", session.id)
-        follow(session.id) { it.session?.status == Status.DONE && it.messages.size == 4 }
+        follow(session.id) { it.status == Status.DONE && it.messages.size == 4 }
         assertTrue(api.sessions().sessions.any { it.id == session.id })
     }
 
     @Test
     fun `approves what an agent asks`() = live {
         val session = api.start("@writer Write the release note for version 2.5")
-        val run = follow(session.id) { it.session?.status == Status.WAITING }.messages.last().run!!
+        val run = follow(session.id) { it.status == Status.WAITING }.messages.last().run!!
         api.answer(Answer.APPROVE, run.open.first().id, run.id)
-        val done = follow(session.id) { it.session?.status == Status.DONE }
+        val done = follow(session.id) { it.status == Status.DONE }
         assertTrue("release-note.md" in done.text(done.messages.last()))
     }
 
@@ -46,9 +46,9 @@ class LiveTest {
         val slow = api.start("@helper Where are we with the launch? Take your time")
         follow(slow.id) { now -> now.messages.lastOrNull()?.let { it.isAgent && now.text(it).isNotEmpty() } == true }
         api.stop(slow.id)
-        follow(slow.id) { it.session?.status == Status.STOPPED }
+        follow(slow.id) { it.status == Status.STOPPED }
         val failed = api.start("@helper A question that cannot be answered")
-        api.retry(follow(failed.id) { it.session?.status == Status.FAILED }.messages.last().run!!.id)
+        api.retry(follow(failed.id) { it.status == Status.FAILED }.messages.last().run!!.id)
     }
 
     @Test
@@ -60,7 +60,9 @@ class LiveTest {
     @Test
     fun `carries a file`() = live {
         val session = api.start("@helper What does the email say?", listOf(Upload("notes.txt", "Prices on Friday.".toByteArray())))
-        val done = follow(session.id) { it.session?.status == Status.DONE }
-        assertEquals("notes.txt", done.messages.first().message?.attachments?.first()?.name)
+        val done = follow(session.id) { it.status == Status.DONE }
+        val message = done.messages.first()
+        assertEquals("notes.txt", message.message?.attachments?.first()?.name)
+        assertEquals("Prices on Friday.", api.file(0, message.id, session.id).decodeToString())
     }
 }

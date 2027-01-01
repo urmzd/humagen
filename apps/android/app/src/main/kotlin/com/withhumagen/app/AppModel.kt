@@ -1,6 +1,9 @@
 package com.withhumagen.app
 
 import android.app.Application
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -46,7 +49,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Where the app is. Nothing is a tab. */
     var place by mutableStateOf<Place?>(null)
     var tab by mutableStateOf(Tab.HOME)
-    var draft by mutableStateOf("")
+    val draft = TextFieldState()
     var files by mutableStateOf(emptyList<Upload>())
 
     enum class Tab { HOME, SESSIONS, ALERTS }
@@ -128,7 +131,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun signOut() {
         val leaving = api
         viewModelScope.launch {
-            runCatching { leaving?.signOut() }
+            try {
+                leaving?.signOut()
+            } catch (_: ApiError) {
+                // The server ends the sign-in by itself within a day. This device forgets it now.
+            }
             leave()
             keep.forget()
         }
@@ -145,7 +152,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         next = ""
         problem = null
         place = null
-        draft = ""
+        draft.clearText()
         files = emptyList()
     }
 
@@ -234,7 +241,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun compose(text: String, with: List<Upload> = emptyList()) {
         place = null
         tab = Tab.HOME
-        draft = text
+        draft.setTextAndPlaceCursorAtEnd(text)
         files = with
     }
 

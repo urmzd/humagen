@@ -1,10 +1,10 @@
 {
   "conversation": {
-    "id": "s_c42ae79169e53adfb11c0a48c260072c",
+    "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
     "title": "Release note for 2.4",
     "named": true,
     "origin": "api",
-    "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+    "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
     "channel": "general",
     "agents": [
       "writer"
@@ -19,8 +19,8 @@
     "failed": 0,
     "last": "Write the release note for version 2.4",
     "last_by": "developer",
-    "created_at": "2026-12-31T21:31:26.539021-06:00",
-    "updated_at": "2027-01-01T03:31:26.5514Z",
+    "created_at": "2026-12-31T21:38:01.408187-06:00",
+    "updated_at": "2027-01-01T03:38:01.417841Z",
     "title_source": "generated",
     "visibility": "private",
     "messages": 1,
@@ -28,14 +28,14 @@
     "waiting_kind": "approval",
     "waiting_on_you": true
   },
-  "id": "s_c42ae79169e53adfb11c0a48c260072c",
+  "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
   "agent": "writer",
-  "parent": "console://4d17d9b5584c944a1269050fea6354cf",
-  "label": "3dfe00f9f8696971d391a599",
-  "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+  "parent": "console://07dade4745dddc4956a8f7d238196665",
+  "label": "509c2da5598a92597ffcf385",
+  "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
   "title": "Release note for 2.4",
   "status": "waiting",
-  "updated_at": "2027-01-01T03:31:26.5514Z",
+  "updated_at": "2027-01-01T03:38:01.417841Z",
   "usage": {
     "own": {
       "model_calls": 1,
@@ -51,11 +51,11 @@
   "thread": {
     "session": {
       "agent": "writer",
-      "parent": "console://4d17d9b5584c944a1269050fea6354cf",
-      "label": "3dfe00f9f8696971d391a599"
+      "parent": "console://07dade4745dddc4956a8f7d238196665",
+      "label": "509c2da5598a92597ffcf385"
     },
-    "id": "s_c42ae79169e53adfb11c0a48c260072c",
-    "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+    "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+    "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
     "channel": "general",
     "title": "Release note for 2.4",
     "title_source": "generated",
@@ -65,13 +65,13 @@
         "kind": "person",
         "name": "developer",
         "owner": true,
-        "at": "2026-12-31T21:31:26.539021-06:00"
+        "at": "2026-12-31T21:38:01.408187-06:00"
       },
       {
         "kind": "agent",
         "name": "writer",
         "added_by": "developer",
-        "at": "2026-12-31T21:31:26.544674-06:00"
+        "at": "2026-12-31T21:38:01.411775-06:00"
       }
     ],
     "default": "writer",
@@ -80,13 +80,13 @@
     ],
     "version": 2,
     "created_by": "developer",
-    "created_at": "2026-12-31T21:31:26.539021-06:00",
-    "updated_at": "2026-12-31T21:31:26.544674-06:00"
+    "created_at": "2026-12-31T21:38:01.408187-06:00",
+    "updated_at": "2026-12-31T21:38:01.411775-06:00"
   },
   "messages": [
     {
       "id": "m-1",
-      "session": "s_c42ae79169e53adfb11c0a48c260072c",
+      "session": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
       "author": {
         "kind": "person",
         "name": "Developer"
@@ -98,21 +98,21 @@
           "text": "Write the release note for version 2.4"
         }
       ],
-      "at": "2026-12-31T21:31:26.539485-06:00",
+      "at": "2026-12-31T21:38:01.408562-06:00",
       "message": {
         "id": "m-1",
-        "thread": "s_c42ae79169e53adfb11c0a48c260072c",
+        "thread": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
         "by": "developer",
         "name": "Developer",
         "text": "Write the release note for version 2.4",
         "mentions": [],
         "via": "console",
-        "at": "2026-12-31T21:31:26.539485-06:00"
+        "at": "2026-12-31T21:38:01.408562-06:00"
       }
     },
     {
-      "id": "r9fd0dc48556a790559dcc27a1513d203",
-      "session": "s_c42ae79169e53adfb11c0a48c260072c",
+      "id": "r024cc88568b08db56d944dff3b62549b",
+      "session": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
       "author": {
         "kind": "agent",
         "name": "writer",
@@ -124,11 +124,11 @@
           "type": "text"
         }
       ],
-      "at": "2026-12-31T21:31:26.543807-06:00",
+      "at": "2026-12-31T21:38:01.410744-06:00",
       "run": {
         "citations": [],
-        "id": "r9fd0dc48556a790559dcc27a1513d203",
-        "tag_id": "thread-s_c42ae79169e53adfb11c0a48c260072c-m-1-writer",
+        "id": "r024cc88568b08db56d944dff3b62549b",
+        "tag_id": "thread-s_ce3df298d1d7ddab9c69f53a525a4ba6-m-1-writer",
         "tenant": "default",
         "agent": "writer",
         "rev": 1,
@@ -139,12 +139,12 @@
           "display": "Developer",
           "user": "dev"
         },
-        "root": "r9fd0dc48556a790559dcc27a1513d203",
+        "root": "r024cc88568b08db56d944dff3b62549b",
         "depth": 0,
-        "thread": "s_c42ae79169e53adfb11c0a48c260072c",
+        "thread": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
         "prev": "m-1",
         "routed": "all",
-        "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+        "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
         "channel": "general",
         "message": "m-1",
         "lease": 0,
@@ -170,7 +170,7 @@
         "assistance": "needed",
         "reason": "waiting on a person",
         "question": {
-          "id": "int_aa480b5306b2ef17fad7f59e33f010ae",
+          "id": "int_743c0e1846c113026d1bdd1daecc4d58",
           "kind": "approval",
           "agent": "writer",
           "prompt": "Allow writer to call file_write?",
@@ -203,20 +203,20 @@
               }
             }
           },
-          "expires_at": "2027-01-02T03:31:26.54811Z",
+          "expires_at": "2027-01-02T03:38:01.416618Z",
           "default": {
-            "question_id": "int_aa480b5306b2ef17fad7f59e33f010ae",
+            "question_id": "int_743c0e1846c113026d1bdd1daecc4d58",
             "decision": "deny",
             "note": "nobody answered before the question expired",
             "expired": true
           },
-          "at": "2027-01-01T03:31:26.54811Z"
+          "at": "2027-01-01T03:38:01.416618Z"
         },
-        "created_at": "2026-12-31T21:31:26.543807-06:00",
-        "updated_at": "2027-01-01T03:31:26.5514Z"
+        "created_at": "2026-12-31T21:38:01.410744-06:00",
+        "updated_at": "2027-01-01T03:38:01.417841Z"
       },
       "ask": {
-        "question": "int_aa480b5306b2ef17fad7f59e33f010ae",
+        "question": "int_743c0e1846c113026d1bdd1daecc4d58",
         "yours": true,
         "for": "anyone"
       }
@@ -229,10 +229,10 @@
       "kind": "person",
       "name": "developer",
       "owner": true,
-      "at": "2026-12-31T21:31:26.539021-06:00"
+      "at": "2026-12-31T21:38:01.408187-06:00"
     }
   ],
-  "cursor": "MjAyNy0wMS0wMVQwMzozMToyNi41NTE0Wg",
+  "cursor": "MjAyNy0wMS0wMVQwMzozODowMS40MTc4NDFa",
   "who_answers": {
     "mode": "agent",
     "chosen": false,
