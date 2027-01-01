@@ -22,7 +22,10 @@ android {
 
     buildTypes {
         // Signed when the app is released. Until then a release build is unsigned.
-        release { isMinifyEnabled = true }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+        }
     }
 
     compileOptions {
@@ -36,6 +39,8 @@ android {
         warningsAsErrors = true
         // What is newest changes by the day. Dependabot says it.
         disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+        // Two characters share one body, and each picture keeps its own name (scripts/native/marks.tsx).
+        disable += "IconDuplicates"
     }
 }
 
