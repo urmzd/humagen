@@ -122,14 +122,14 @@ final class AppModel {
       me = who
       // A read a person's role does not allow is left out, so it stops no other.
       if agents == nil, who.may("agents:read") { agents = try await api.agents() }
-      let page = try await api.sessions()
+      let page = try await api.sessions(first: sessions?.count ?? 0)
       let waiting = who.may("alerts:read") ? try await api.alerts() : []
       guard self.api?.server == api.server else { return }
-      // Pages a person asked for stay under the newest one.
-      let fresh = Set(page.sessions.map(\.id))
-      let older = (sessions ?? []).dropFirst(page.sessions.count).filter { !fresh.contains($0.id) }
-      if older.isEmpty { next = page.next }
-      sessions = page.sessions + older
+      // A page that See More added while this was read stays until the next read.
+      if page.next == nil || page.sessions.count >= sessions?.count ?? 0 {
+        sessions = page.sessions
+        next = page.next
+      }
       // A question already under "Needs you" is not said again as an alert.
       let asked = Set(needs.map(\.id))
       alerts = waiting.filter { alert in

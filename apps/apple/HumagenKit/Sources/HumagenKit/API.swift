@@ -81,9 +81,31 @@ public struct API: Sendable {
 
   public func agents() async throws(APIError) -> Agents { try await get("api/v1/agents") }
 
-  /// The person's conversations, newest first.
-  public func sessions(after: String? = nil) async throws(APIError) -> (sessions: [SessionSummary], next: String?) {
-    var query = [URLQueryItem(name: "roots", value: "true"), URLQueryItem(name: "mine", value: "true")]
+  /// How many sessions a page holds, and the most the server gives in one.
+  public static let page = 50, most = 200
+
+  /// The first `count` of the person's conversations, and never less than a
+  /// page: a list a person has read further down, read again. Any of them may
+  /// have moved, so none is kept from the last read.
+  public func sessions(first count: Int) async throws(APIError) -> (sessions: [SessionSummary], next: String?) {
+    var (all, next) = try await sessions(limit: min(max(count, Self.page), Self.most))
+    while let after = next, all.count < count {
+      let more = try await sessions(after: after, limit: min(count - all.count, Self.most))
+      let here = Set(all.map(\.id))
+      all += more.sessions.filter { !here.contains($0.id) }
+      next = more.next
+    }
+    return (all, next)
+  }
+
+  /// A page of the person's conversations: what needs them, then the newest.
+  public func sessions(
+    after: String? = nil, limit: Int = API.page
+  ) async throws(APIError) -> (sessions: [SessionSummary], next: String?) {
+    var query = [
+      URLQueryItem(name: "roots", value: "true"), URLQueryItem(name: "mine", value: "true"),
+      URLQueryItem(name: "limit", value: String(limit)),
+    ]
     if let after { query.append(URLQueryItem(name: "after", value: after)) }
     let page: SessionPage = try await get("api/v1/sessions", query)
     return (page.sessions, page.next.isEmpty ? nil : page.next)

@@ -120,6 +120,65 @@ import Testing
   }
 }
 
+/// A list read further down, against a server that pages as Humagen's does.
+@Suite(.serialized) struct SessionListTests {
+  /// Answers `/api/v1/sessions` from `order`.
+  final class Paged: URLProtocol {
+    nonisolated(unsafe) static var order: [String] = []
+    nonisolated(unsafe) static var asked: [Int] = []
+
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+      let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+      let value = { (name: String) in items.first { $0.name == name }?.value }
+      let limit = value("limit").flatMap { Int($0) } ?? 0
+      Self.asked.append(limit)
+      let start = value("after").flatMap { Self.order.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+      let page = Self.order.dropFirst(start).prefix(limit)
+      let rows = page.map {
+        #"{"id":"\#($0)","agent":"a","title":"\#($0)","status":"done","updated_at":"2026-12-31T00:00:00Z","conversation":{}}"#
+      }
+      let next = page.last == Self.order.last ? "" : page.last ?? ""
+      let status = (1...200).contains(limit) ? 200 : 400
+      let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+      client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+      client?.urlProtocol(self, didLoad: Data(#"{"sessions":[\#(rows.joined(separator: ","))],"next":"\#(next)"}"#.utf8))
+      client?.urlProtocolDidFinishLoading(self)
+    }
+  }
+
+  let api: API
+
+  init() throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [Paged.self]
+    api = API(server: try Server("humagen.example.com"), token: nil, configuration: configuration)
+    Paged.order = (1...300).reversed().map { "s\($0)" }
+    Paged.asked = []
+  }
+
+  @Test func losesNoSessionWhenOthersMoveAboveIt() async throws {
+    #expect(try await api.sessions(first: 0).sessions.map(\.id) == Array(Paged.order.prefix(50)))
+    // One is started, one waits on the person, and one is gone.
+    Paged.order.insert("new", at: 0)
+    Paged.order.insert(Paged.order.remove(at: 90), at: 0)
+    Paged.order.removeAll { $0 == "s290" }
+    let page = try await api.sessions(first: 100)
+    #expect(page.sessions.map(\.id) == Array(Paged.order.prefix(100)))
+    #expect(try await api.sessions(after: page.next).sessions.map(\.id) == Array(Paged.order[100..<150]))
+  }
+
+  @Test func readsALongListInAsFewPagesAsTheServerAllows() async throws {
+    #expect(try await api.sessions(first: 250).sessions.map(\.id) == Array(Paged.order.prefix(250)))
+    #expect(Paged.asked == [200, 50])
+    let all = try await api.sessions(first: 900)
+    #expect(all.sessions.map(\.id) == Paged.order)
+    #expect(all.next == nil)
+  }
+}
+
 @Suite struct TranscriptTests {
   @Test func foldsARecordedAnswer() throws {
     var transcript = Transcript()

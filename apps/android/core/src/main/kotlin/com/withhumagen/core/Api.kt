@@ -81,9 +81,25 @@ class Api(val server: Server, private val token: String?) {
 
     suspend fun agents(): Agents = read(send("GET", "/api/v1/agents"))
 
-    /** The person's conversations, newest first. */
-    suspend fun sessions(after: String? = null): SessionPage =
-        read(send("GET", "/api/v1/sessions?roots=true&mine=true" + after?.let { "&after=${part(it)}" }.orEmpty()))
+    /** A page of the person's conversations: what needs them, then the newest. */
+    suspend fun sessions(after: String? = null, limit: Int = PAGE): SessionPage {
+        val from = after?.let { "&after=${part(it)}" }.orEmpty()
+        return read(send("GET", "/api/v1/sessions?roots=true&mine=true&limit=$limit$from"))
+    }
+
+    /**
+     * The first [count] of them, and never less than a page: a list a person has
+     * read further down, read again. Any of them may have moved, so none is kept
+     * from the last read.
+     */
+    suspend fun firstSessions(count: Int): SessionPage {
+        var all = sessions(limit = count.coerceIn(PAGE, MOST))
+        while (all.next.isNotEmpty() && all.sessions.size < count) {
+            val more = sessions(all.next, (count - all.sessions.size).coerceAtMost(MOST))
+            all = SessionPage((all.sessions + more.sessions).distinctBy { it.id }, more.next)
+        }
+        return all
+    }
 
     suspend fun session(id: String, before: String? = null): Session =
         read(send("GET", "/api/v1/sessions/${part(id)}" + before?.let { "?before=${part(it)}" }.orEmpty()))
@@ -229,6 +245,10 @@ class Api(val server: Server, private val token: String?) {
     }
 
     private companion object {
+        /** How many sessions a page holds, and the most the server gives in one. */
+        const val PAGE = 50
+        const val MOST = 200
+
         val JSON = "application/json".toMediaType()
 
         // No cache and no cookies: the token is the whole credential. The API

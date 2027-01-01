@@ -1,6 +1,8 @@
 package com.withhumagen.core
 
+import com.sun.net.httpserver.HttpServer
 import java.io.File
+import java.net.InetSocketAddress
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,6 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -131,6 +134,56 @@ class AnswerTest {
             listOf("now", "5m", "3h", "2d"),
             listOf(20L, 300, 10_800, 172_800).map { Words.ago(now.minusSeconds(it), now) },
         )
+    }
+}
+
+/** A list read further down, against a server that pages as Humagen's does. */
+class SessionListTest {
+    private val order = (300 downTo 1).map { "s$it" }.toMutableList()
+    private val asked = mutableListOf<Int>()
+
+    private fun served(test: suspend (Api) -> Unit) {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/sessions") { call ->
+            val query = call.requestURI.query.split("&").associate { it.substringBefore("=") to it.substringAfter("=") }
+            val limit = query.getValue("limit").toInt().also { asked += it }
+            val page = order.drop(query["after"]?.let { order.indexOf(it) + 1 } ?: 0).take(limit)
+            val rows = page.joinToString(",") {
+                """{"id":"$it","agent":"a","title":"","status":"done","updated_at":"2026-12-31T00:00:00Z",""" +
+                    """"conversation":{}}"""
+            }
+            val next = page.last().takeIf { it != order.last() }.orEmpty()
+            val answer = """{"sessions":[$rows],"next":"$next"}""".toByteArray()
+            call.sendResponseHeaders(if (limit in 1..200) 200 else 400, answer.size.toLong())
+            call.responseBody.use { it.write(answer) }
+        }
+        server.start()
+        try {
+            runBlocking { test(Api(Server.read("127.0.0.1:${server.address.port}"), token = null)) }
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `loses no session when others move above it`() = served { api ->
+        assertEquals(order.take(50), api.firstSessions(0).sessions.map { it.id })
+        // One is started, one waits on the person, and one is gone.
+        order.add(0, "new")
+        order.add(0, order.removeAt(90))
+        order.remove("s290")
+        val page = api.firstSessions(100)
+        assertEquals(order.take(100), page.sessions.map { it.id })
+        assertEquals(order.drop(100).take(50), api.sessions(page.next).sessions.map { it.id })
+    }
+
+    @Test
+    fun `reads a long list in as few pages as the server allows`() = served { api ->
+        val page = api.firstSessions(250)
+        assertEquals(order.take(250), page.sessions.map { it.id })
+        assertEquals(listOf(200, 50), asked)
+        assertEquals(order, api.firstSessions(900).sessions.map { it.id })
+        assertEquals("", api.firstSessions(900).next)
     }
 }
 

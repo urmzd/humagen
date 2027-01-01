@@ -181,15 +181,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             val who = me ?: api.me().also { me = it }
             // A read a person's role does not allow is left out, so it stops no other.
             if (agents == null && who.may("agents:read")) agents = api.agents()
-            val page = api.sessions()
+            val page = api.firstSessions(sessions.orEmpty().size)
             val waiting = if (who.may("alerts:read")) api.alerts() else emptyList()
             val updates = api.deliveries()
             if (this.api !== api) return
-            // Pages a person asked for stay under the newest one.
-            val fresh = page.sessions.map { it.id }.toSet()
-            val older = sessions.orEmpty().drop(page.sessions.size).filter { it.id !in fresh }
-            if (older.isEmpty()) next = page.next
-            sessions = page.sessions + older
+            // A page that See More added while this was read stays until the next read.
+            if (page.next.isEmpty() || page.sessions.size >= sessions.orEmpty().size) {
+                sessions = page.sessions
+                next = page.next
+            }
             // A question already under "Needs you" is not said again as an alert.
             val asked = needs.map { it.id }.toSet()
             alerts = waiting.filter { it.session != null && it.priority != "low" && !(it.asks && it.session in asked) }
