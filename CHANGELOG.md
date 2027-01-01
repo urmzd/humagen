@@ -1,5 +1,15 @@
 # Changelog
 
+<!-- sr:release 0.347.0 -->
+## 0.347.0 (2027-01-01)
+
+### Features
+
+- native apps for iPhone, Mac and Android (#1065) ([442c530](https://github.com/urmzd/humagen/commit/442c530d57c43ef1aae19b95236f7135daf4f7a4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.346.1...v0.347.0)
+
+
 <!-- sr:release 0.346.1 -->
 ## 0.346.1 (2027-01-01)
 
