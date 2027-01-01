@@ -3,11 +3,11 @@
   "sessions": [
     {
       "conversation": {
-        "id": "s_1d8764b953f67eca45bb18581fecfd7d",
-        "title": "A question that cannot be answered",
+        "id": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
+        "title": "Refused question",
         "named": true,
         "origin": "api",
-        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
         "channel": "general",
         "agents": [
           "helper"
@@ -22,30 +22,30 @@
         "failed": 1,
         "last": "A question that cannot be answered",
         "last_by": "developer",
-        "created_at": "2026-12-31T18:27:17.336487-06:00",
-        "updated_at": "2026-12-31T18:27:20.881561-06:00",
-        "title_source": "placeholder",
+        "created_at": "2026-12-31T21:31:21.878669-06:00",
+        "updated_at": "2026-12-31T21:31:25.952994-06:00",
+        "title_source": "generated",
         "visibility": "private",
         "messages": 1,
         "waiting_on_you": false,
-        "failure": "durable: max attempts exhausted: runtime: run r38e803ff1eee4ae22614bba0f856c09d: agent \"helper\" vers"
+        "failure": "durable: max attempts exhausted: runtime: run rcc9d255acc64d03f03a9c20607d4dc56: agent \"helper\" vers"
       },
-      "id": "s_1d8764b953f67eca45bb18581fecfd7d",
+      "id": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
       "agent": "helper",
-      "parent": "console://615a7ce0ca1ae27056e40267af8c14d0",
-      "label": "3764156222a42986fc7d48c2",
-      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
-      "title": "A question that cannot be answered",
+      "parent": "console://07e97acb3a2d83a132f4e708b171a169",
+      "label": "50c301838651fa9742b32cd5",
+      "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+      "title": "Refused question",
       "status": "failed",
-      "updated_at": "2026-12-31T18:27:20.881561-06:00"
+      "updated_at": "2026-12-31T21:31:25.952994-06:00"
     },
     {
       "conversation": {
-        "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
-        "title": "The launch is on track. Three",
+        "id": "s_8f64332083b96bb62a487b3c7ef07c68",
+        "title": "Launch status",
         "named": true,
         "origin": "api",
-        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
         "channel": "general",
         "agents": [
           "helper"
@@ -61,29 +61,29 @@
         "last": "The launch is on track. Three things are left:",
         "last_by": "helper",
         "last_agent": true,
-        "created_at": "2026-12-31T18:27:15.940176-06:00",
-        "updated_at": "2027-01-01T00:27:17.278496Z",
+        "created_at": "2026-12-31T21:31:20.492984-06:00",
+        "updated_at": "2027-01-01T03:31:21.835123Z",
         "title_source": "generated",
         "visibility": "private",
         "messages": 1,
         "waiting_on_you": false
       },
-      "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+      "id": "s_8f64332083b96bb62a487b3c7ef07c68",
       "agent": "helper",
-      "parent": "console://0dca47ccb919ebabc45d9d9971ebf636",
-      "label": "b38ef921537a4b0ac44b8926",
-      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
-      "title": "The launch is on track. Three",
+      "parent": "console://94bd4dcb5c2ff9db0dd8a1b5db8cb5c9",
+      "label": "21ebc476d295127d84a741a3",
+      "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+      "title": "Launch status",
       "status": "done",
-      "updated_at": "2027-01-01T00:27:17.278496Z"
+      "updated_at": "2027-01-01T03:31:21.835123Z"
     },
     {
       "conversation": {
-        "id": "s_32bfd18c8264e5d3b7d58fac2dc993e7",
-        "title": "Write the release note for version 2.4",
+        "id": "s_c42ae79169e53adfb11c0a48c260072c",
+        "title": "Release note for 2.4",
         "named": true,
         "origin": "api",
-        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
         "channel": "general",
         "agents": [
           "writer"
@@ -98,23 +98,23 @@
         "failed": 0,
         "last": "Write the release note for version 2.4",
         "last_by": "developer",
-        "created_at": "2026-12-31T18:27:21.820948-06:00",
-        "updated_at": "2027-01-01T00:27:21.835343Z",
-        "title_source": "placeholder",
+        "created_at": "2026-12-31T21:31:26.539021-06:00",
+        "updated_at": "2027-01-01T03:31:26.5514Z",
+        "title_source": "generated",
         "visibility": "private",
         "messages": 1,
         "waiting_for": "file_write",
         "waiting_kind": "approval",
         "waiting_on_you": true
       },
-      "id": "s_32bfd18c8264e5d3b7d58fac2dc993e7",
+      "id": "s_c42ae79169e53adfb11c0a48c260072c",
       "agent": "writer",
-      "parent": "console://0e21870ba705195d06d24f6048e727f0",
-      "label": "56e7ab3971d84386a844cac8",
-      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
-      "title": "Write the release note for version 2.4",
+      "parent": "console://4d17d9b5584c944a1269050fea6354cf",
+      "label": "3dfe00f9f8696971d391a599",
+      "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+      "title": "Release note for 2.4",
       "status": "waiting",
-      "updated_at": "2027-01-01T00:27:21.835343Z"
+      "updated_at": "2027-01-01T03:31:26.5514Z"
     }
   ]
 }

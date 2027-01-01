@@ -138,15 +138,17 @@ struct AlertsView: View {
             HStack(alignment: .center, spacing: 12) {
               Button { if let id = alert.session { model.place = .session(id) } } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                  Text(Words.sentence(alert.title)).font(.body.weight(.medium)).lineLimit(2)
-                  Text(alert.kind == "run_failed" ? Words.failure(alert.body) : alert.body ?? "")
-                    .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+                  Text(Words.title(alert)).font(.body.weight(.medium)).lineLimit(2)
+                  if !Words.detail(alert).isEmpty {
+                    Text(Words.detail(alert)).font(.subheadline).foregroundStyle(Theme.muted).lineLimit(2)
+                  }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(.rect)
               }
               .buttonStyle(.plain)
-              Button("Mark Done") { Task { await model.settle(alert) } }.buttonStyle(EdgeButton())
+              // A question is done when it is answered, in its session.
+              if !alert.asks { Button("Mark Done") { Task { await model.settle(alert) } }.buttonStyle(EdgeButton()) }
             }
             .padding(.vertical, 10)
             .listRowBackground(Theme.bg)

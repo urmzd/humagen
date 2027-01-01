@@ -69,7 +69,9 @@ import Testing
     let page = try Fixture.read("sessions.json", as: SessionPage.self)
     #expect(Set(page.sessions.map(\.status)) == [.done, .failed, .waiting])
     #expect(page.sessions.filter(\.waitsOnYou).map(\.agent) == ["writer"])
-    #expect(try Fixture.read("alerts.json", as: AlertPage.self).alerts.contains { $0.title == "Annual prices are missing" })
+    let alerts = try Fixture.read("alerts.json", as: AlertPage.self).alerts
+    #expect(Set(alerts.map(Words.title)) == ["Annual prices are missing", "Helper failed", "Writer wants to write a file"])
+    #expect(alerts.filter(\.asks).count == 1)
     #expect(try !Fixture.read("notifications.json", as: DeliveryPage.self).notifications.isEmpty)
     #expect(try Fixture.read("agents.json", as: Agents.self).hues["writer"] == 120)
   }

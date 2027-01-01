@@ -1,10 +1,10 @@
 {
   "conversation": {
-    "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
-    "title": "The launch is on track. Three",
+    "id": "s_8f64332083b96bb62a487b3c7ef07c68",
+    "title": "Launch status",
     "named": true,
     "origin": "api",
-    "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+    "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
     "channel": "general",
     "agents": [
       "helper"
@@ -20,21 +20,21 @@
     "last": "The launch is on track. Three things are left:",
     "last_by": "helper",
     "last_agent": true,
-    "created_at": "2026-12-31T18:27:15.940176-06:00",
-    "updated_at": "2027-01-01T00:27:17.278496Z",
+    "created_at": "2026-12-31T21:31:20.492984-06:00",
+    "updated_at": "2027-01-01T03:31:21.835123Z",
     "title_source": "generated",
     "visibility": "private",
     "messages": 1,
     "waiting_on_you": false
   },
-  "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+  "id": "s_8f64332083b96bb62a487b3c7ef07c68",
   "agent": "helper",
-  "parent": "console://0dca47ccb919ebabc45d9d9971ebf636",
-  "label": "b38ef921537a4b0ac44b8926",
-  "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
-  "title": "The launch is on track. Three",
+  "parent": "console://94bd4dcb5c2ff9db0dd8a1b5db8cb5c9",
+  "label": "21ebc476d295127d84a741a3",
+  "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+  "title": "Launch status",
   "status": "done",
-  "updated_at": "2027-01-01T00:27:17.278496Z",
+  "updated_at": "2027-01-01T03:31:21.835123Z",
   "usage": {
     "own": {
       "model_calls": 1,
@@ -50,13 +50,13 @@
   "thread": {
     "session": {
       "agent": "helper",
-      "parent": "console://0dca47ccb919ebabc45d9d9971ebf636",
-      "label": "b38ef921537a4b0ac44b8926"
+      "parent": "console://94bd4dcb5c2ff9db0dd8a1b5db8cb5c9",
+      "label": "21ebc476d295127d84a741a3"
     },
-    "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
-    "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+    "id": "s_8f64332083b96bb62a487b3c7ef07c68",
+    "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
     "channel": "general",
-    "title": "The launch is on track. Three",
+    "title": "Launch status",
     "title_source": "generated",
     "visibility": "private",
     "participants": [
@@ -64,13 +64,13 @@
         "kind": "person",
         "name": "developer",
         "owner": true,
-        "at": "2026-12-31T18:27:15.940176-06:00"
+        "at": "2026-12-31T21:31:20.492984-06:00"
       },
       {
         "kind": "agent",
         "name": "helper",
         "added_by": "developer",
-        "at": "2026-12-31T18:27:15.946045-06:00"
+        "at": "2026-12-31T21:31:20.50057-06:00"
       }
     ],
     "default": "helper",
@@ -79,13 +79,13 @@
     ],
     "version": 2,
     "created_by": "developer",
-    "created_at": "2026-12-31T18:27:15.940176-06:00",
-    "updated_at": "2026-12-31T18:27:15.946045-06:00"
+    "created_at": "2026-12-31T21:31:20.492984-06:00",
+    "updated_at": "2026-12-31T21:31:20.50057-06:00"
   },
   "messages": [
     {
       "id": "m-1",
-      "session": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+      "session": "s_8f64332083b96bb62a487b3c7ef07c68",
       "author": {
         "kind": "person",
         "name": "Developer"
@@ -97,21 +97,21 @@
           "text": "Where are we with the launch?"
         }
       ],
-      "at": "2026-12-31T18:27:15.940692-06:00",
+      "at": "2026-12-31T21:31:20.49456-06:00",
       "message": {
         "id": "m-1",
-        "thread": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+        "thread": "s_8f64332083b96bb62a487b3c7ef07c68",
         "by": "developer",
         "name": "Developer",
         "text": "Where are we with the launch?",
         "mentions": [],
         "via": "console",
-        "at": "2026-12-31T18:27:15.940692-06:00"
+        "at": "2026-12-31T21:31:20.49456-06:00"
       }
     },
     {
-      "id": "r56888b1006d01b8fdacb8393996ca14d",
-      "session": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+      "id": "r6fa2341f1f708b47ea1b29e7bebd776f",
+      "session": "s_8f64332083b96bb62a487b3c7ef07c68",
       "author": {
         "kind": "agent",
         "name": "helper",
@@ -124,11 +124,11 @@
           "text": "The launch is on track. Three things are left:\n\n1. **Pricing page**: copy is final, the table needs its annual prices.\n2. **Status page**: live, with alerts going to the on-call channel.\n3. **Email**: waiting on Dana to approve the last draft.\n\nRun `make release` once the prices are in."
         }
       ],
-      "at": "2026-12-31T18:27:15.944704-06:00",
+      "at": "2026-12-31T21:31:20.498016-06:00",
       "run": {
         "citations": [],
-        "id": "r56888b1006d01b8fdacb8393996ca14d",
-        "tag_id": "thread-s_f6e68e01bc7dcb0fdc5cc07de6364de5-m-1-helper",
+        "id": "r6fa2341f1f708b47ea1b29e7bebd776f",
+        "tag_id": "thread-s_8f64332083b96bb62a487b3c7ef07c68-m-1-helper",
         "tenant": "default",
         "agent": "helper",
         "rev": 1,
@@ -139,12 +139,12 @@
           "display": "Developer",
           "user": "dev"
         },
-        "root": "r56888b1006d01b8fdacb8393996ca14d",
+        "root": "r6fa2341f1f708b47ea1b29e7bebd776f",
         "depth": 0,
-        "thread": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+        "thread": "s_8f64332083b96bb62a487b3c7ef07c68",
         "prev": "m-1",
         "routed": "all",
-        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
         "channel": "general",
         "message": "m-1",
         "lease": 0,
@@ -169,8 +169,8 @@
         "status": "completed",
         "assistance": "none",
         "answer": "The launch is on track. Three things are left:\n\n1. **Pricing page**: copy is final, the table needs its annual prices.\n2. **Status page**: live, with alerts going to the on-call channel.\n3. **Email**: waiting on Dana to approve the last draft.\n\nRun `make release` once the prices are in.",
-        "created_at": "2026-12-31T18:27:15.944704-06:00",
-        "updated_at": "2027-01-01T00:27:17.278496Z"
+        "created_at": "2026-12-31T21:31:20.498016-06:00",
+        "updated_at": "2027-01-01T03:31:21.835123Z"
       }
     }
   ],
@@ -181,10 +181,10 @@
       "kind": "person",
       "name": "developer",
       "owner": true,
-      "at": "2026-12-31T18:27:15.940176-06:00"
+      "at": "2026-12-31T21:31:20.492984-06:00"
     }
   ],
-  "cursor": "MjAyNy0wMS0wMVQwMDoyNzoxNy4yNzg0OTZa",
+  "cursor": "MjAyNy0wMS0wMVQwMzozMToyMS44MzUxMjNa",
   "who_answers": {
     "mode": "agent",
     "chosen": false,

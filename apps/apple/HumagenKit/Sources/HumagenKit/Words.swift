@@ -9,8 +9,18 @@ public enum Words {
       .map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
   }
 
-  /// Words that start a line, such as an alert named after its agent's handle.
-  public static func sentence(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+  /// What an alert says. The server names agents and tools by their handles.
+  public static func title(_ alert: Alert) -> String {
+    if let asked = alert.title.wholeMatch(of: /(\S+) wants to run (\S+)/) {
+      return wants(name(String(asked.1)), String(asked.2))
+    }
+    return alert.title.prefix(1).uppercased() + alert.title.dropFirst()
+  }
+
+  /// The line under it.
+  public static func detail(_ alert: Alert) -> String {
+    alert.kind == "run_failed" ? failure(alert.body) : alert.body ?? ""
+  }
 
   /// What a tool is doing, while it does it.
   public static func doing(_ tool: String) -> String {
@@ -28,12 +38,15 @@ public enum Words {
   /// What a person is asked to allow.
   public static func ask(_ question: Question, agent: String) -> String {
     guard question.kind == "approval", let tool = question.tool else { return question.prompt }
-    let who = name(agent)
-    switch tool.name {
-    case "file_write": return "\(who) wants to write a file"
-    case "shell": return "\(who) wants to run a command"
-    case "web_fetch": return "\(who) wants to read a web page"
-    default: return "\(who) wants to use \(name(tool.name))"
+    return wants(name(agent), tool.name)
+  }
+
+  private static func wants(_ who: String, _ tool: String) -> String {
+    switch tool {
+    case "file_write": "\(who) wants to write a file"
+    case "shell": "\(who) wants to run a command"
+    case "web_fetch": "\(who) wants to read a web page"
+    default: "\(who) wants to use \(name(tool))"
     }
   }
 

@@ -1,10 +1,10 @@
 {
   "conversation": {
-    "id": "s_1d8764b953f67eca45bb18581fecfd7d",
-    "title": "A question that cannot be answered",
+    "id": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
+    "title": "Refused question",
     "named": true,
     "origin": "api",
-    "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+    "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
     "channel": "general",
     "agents": [
       "helper"
@@ -19,22 +19,22 @@
     "failed": 1,
     "last": "A question that cannot be answered",
     "last_by": "developer",
-    "created_at": "2026-12-31T18:27:17.336487-06:00",
-    "updated_at": "2026-12-31T18:27:20.881561-06:00",
-    "title_source": "placeholder",
+    "created_at": "2026-12-31T21:31:21.878669-06:00",
+    "updated_at": "2026-12-31T21:31:25.952994-06:00",
+    "title_source": "generated",
     "visibility": "private",
     "messages": 1,
     "waiting_on_you": false,
-    "failure": "durable: max attempts exhausted: runtime: run r38e803ff1eee4ae22614bba0f856c09d: agent \"helper\" vers"
+    "failure": "durable: max attempts exhausted: runtime: run rcc9d255acc64d03f03a9c20607d4dc56: agent \"helper\" vers"
   },
-  "id": "s_1d8764b953f67eca45bb18581fecfd7d",
+  "id": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
   "agent": "helper",
-  "parent": "console://615a7ce0ca1ae27056e40267af8c14d0",
-  "label": "3764156222a42986fc7d48c2",
-  "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
-  "title": "A question that cannot be answered",
+  "parent": "console://07e97acb3a2d83a132f4e708b171a169",
+  "label": "50c301838651fa9742b32cd5",
+  "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+  "title": "Refused question",
   "status": "failed",
-  "updated_at": "2026-12-31T18:27:20.881561-06:00",
+  "updated_at": "2026-12-31T21:31:25.952994-06:00",
   "usage": {
     "own": {},
     "total": {}
@@ -42,42 +42,42 @@
   "thread": {
     "session": {
       "agent": "helper",
-      "parent": "console://615a7ce0ca1ae27056e40267af8c14d0",
-      "label": "3764156222a42986fc7d48c2"
+      "parent": "console://07e97acb3a2d83a132f4e708b171a169",
+      "label": "50c301838651fa9742b32cd5"
     },
-    "id": "s_1d8764b953f67eca45bb18581fecfd7d",
-    "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+    "id": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
+    "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
     "channel": "general",
-    "title": "A question that cannot be answered",
-    "title_source": "placeholder",
+    "title": "Refused question",
+    "title_source": "generated",
     "visibility": "private",
     "participants": [
       {
         "kind": "person",
         "name": "developer",
         "owner": true,
-        "at": "2026-12-31T18:27:17.336487-06:00"
+        "at": "2026-12-31T21:31:21.878669-06:00"
       },
       {
         "kind": "agent",
         "name": "helper",
         "added_by": "developer",
-        "at": "2026-12-31T18:27:17.340818-06:00"
+        "at": "2026-12-31T21:31:21.883308-06:00"
       }
     ],
     "default": "helper",
     "agents": [
       "helper"
     ],
-    "version": 1,
+    "version": 2,
     "created_by": "developer",
-    "created_at": "2026-12-31T18:27:17.336487-06:00",
-    "updated_at": "2026-12-31T18:27:17.340818-06:00"
+    "created_at": "2026-12-31T21:31:21.878669-06:00",
+    "updated_at": "2026-12-31T21:31:21.883308-06:00"
   },
   "messages": [
     {
       "id": "m-1",
-      "session": "s_1d8764b953f67eca45bb18581fecfd7d",
+      "session": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
       "author": {
         "kind": "person",
         "name": "Developer"
@@ -89,21 +89,21 @@
           "text": "A question that cannot be answered"
         }
       ],
-      "at": "2026-12-31T18:27:17.336944-06:00",
+      "at": "2026-12-31T21:31:21.879041-06:00",
       "message": {
         "id": "m-1",
-        "thread": "s_1d8764b953f67eca45bb18581fecfd7d",
+        "thread": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
         "by": "developer",
         "name": "Developer",
         "text": "A question that cannot be answered",
         "mentions": [],
         "via": "console",
-        "at": "2026-12-31T18:27:17.336944-06:00"
+        "at": "2026-12-31T21:31:21.879041-06:00"
       }
     },
     {
-      "id": "r38e803ff1eee4ae22614bba0f856c09d",
-      "session": "s_1d8764b953f67eca45bb18581fecfd7d",
+      "id": "rcc9d255acc64d03f03a9c20607d4dc56",
+      "session": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
       "author": {
         "kind": "agent",
         "name": "helper",
@@ -115,11 +115,11 @@
           "type": "text"
         }
       ],
-      "at": "2026-12-31T18:27:17.339691-06:00",
+      "at": "2026-12-31T21:31:21.882577-06:00",
       "run": {
         "citations": [],
-        "id": "r38e803ff1eee4ae22614bba0f856c09d",
-        "tag_id": "thread-s_1d8764b953f67eca45bb18581fecfd7d-m-1-helper",
+        "id": "rcc9d255acc64d03f03a9c20607d4dc56",
+        "tag_id": "thread-s_515ef4df4f0eb32aa251c0e9139ad3f9-m-1-helper",
         "tenant": "default",
         "agent": "helper",
         "rev": 1,
@@ -130,12 +130,12 @@
           "display": "Developer",
           "user": "dev"
         },
-        "root": "r38e803ff1eee4ae22614bba0f856c09d",
+        "root": "rcc9d255acc64d03f03a9c20607d4dc56",
         "depth": 0,
-        "thread": "s_1d8764b953f67eca45bb18581fecfd7d",
+        "thread": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
         "prev": "m-1",
         "routed": "all",
-        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
         "channel": "general",
         "message": "m-1",
         "lease": 0,
@@ -144,9 +144,9 @@
         "calls": 0,
         "status": "failed",
         "assistance": "none",
-        "error": "durable: max attempts exhausted: runtime: run r38e803ff1eee4ae22614bba0f856c09d: agent \"helper\" version 1.0.0: runtime: run r38e803ff1eee4ae22614bba0f856c09d: task 7bec5b8c1262259afccafe90813c48ba: native: agent \"helper\" version 1.0.0: provider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.\nprovider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.",
-        "created_at": "2026-12-31T18:27:17.339691-06:00",
-        "updated_at": "2026-12-31T18:27:20.881561-06:00"
+        "error": "durable: max attempts exhausted: runtime: run rcc9d255acc64d03f03a9c20607d4dc56: agent \"helper\" version 1.0.0: runtime: run rcc9d255acc64d03f03a9c20607d4dc56: task 5587c03d22e1a09d75bf363964c734e0: native: agent \"helper\" version 1.0.0: provider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.\nprovider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.",
+        "created_at": "2026-12-31T21:31:21.882577-06:00",
+        "updated_at": "2026-12-31T21:31:25.952994-06:00"
       }
     }
   ],
@@ -157,10 +157,10 @@
       "kind": "person",
       "name": "developer",
       "owner": true,
-      "at": "2026-12-31T18:27:17.336487-06:00"
+      "at": "2026-12-31T21:31:21.878669-06:00"
     }
   ],
-  "cursor": "MjAyNy0wMS0wMVQwMDoyNzoyMC44ODE1NjFa",
+  "cursor": "MjAyNy0wMS0wMVQwMzozMToyNS45NTI5OTRa",
   "who_answers": {
     "mode": "agent",
     "chosen": false,

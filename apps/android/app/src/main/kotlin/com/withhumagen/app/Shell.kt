@@ -226,16 +226,20 @@ private fun AlertRow(model: AppModel, alert: Alert, last: Boolean) {
                 Modifier.weight(1f).clickable { alert.session?.let { model.place = Place.Conversation(it) } },
                 Arrangement.spacedBy(2.dp),
             ) {
-                Text(Words.sentence(alert.title), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    if (alert.kind == "run_failed") Words.failure(alert.body) else alert.body.orEmpty(),
-                    color = colors.muted,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(Words.title(alert), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val detail = Words.detail(alert)
+                if (detail.isNotEmpty()) {
+                    Text(
+                        detail,
+                        color = colors.muted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            EdgeButton("Mark Done") { model.settle(alert) }
+            // A question is done when it is answered, in its session.
+            if (!alert.asks) EdgeButton("Mark Done") { model.settle(alert) }
         }
         if (!last) HorizontalDivider()
     }

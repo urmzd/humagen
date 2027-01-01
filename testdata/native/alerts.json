@@ -2,8 +2,8 @@
   "alerts": [
     {
       "id": "al-3",
-      "session": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
-      "message": "r56888b1006d01b8fdacb8393996ca14d",
+      "session": "s_8f64332083b96bb62a487b3c7ef07c68",
+      "message": "r6fa2341f1f708b47ea1b29e7bebd776f",
       "priority": "urgent",
       "state": "open",
       "who": [
@@ -12,43 +12,43 @@
       "rule": "",
       "kind": "session",
       "severity": "critical",
-      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+      "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
       "title": "Annual prices are missing",
       "body": "The pricing page goes live tomorrow without them.",
-      "at": "2027-01-01T00:27:21.941091Z",
+      "at": "2027-01-01T03:31:26.656311Z",
       "triage": {
         "source": "rules",
         "cause": "The pricing page goes live tomorrow without them.",
         "severity": "critical",
         "next_step": "Open the session and do what it asks.",
-        "at": "2027-01-01T00:27:21.941091Z"
+        "at": "2027-01-01T03:31:26.656311Z"
       }
     },
     {
       "id": "al-1",
-      "session": "s_1d8764b953f67eca45bb18581fecfd7d",
+      "session": "s_515ef4df4f0eb32aa251c0e9139ad3f9",
       "priority": "urgent",
       "state": "open",
       "rule": "any-run-fails",
       "kind": "run_failed",
       "severity": "critical",
       "agent": "helper",
-      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
-      "run_id": "r38e803ff1eee4ae22614bba0f856c09d",
+      "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+      "run_id": "rcc9d255acc64d03f03a9c20607d4dc56",
       "title": "helper failed",
-      "body": "durable: max attempts exhausted: runtime: run r38e803ff1eee4ae22614bba0f856c09d: agent \"helper\" version 1.0.0: runtime: run r38e803ff1eee4ae22614bba0f856c09d: task 7bec5b8c1262259afccafe90813c48ba: native: agent \"helper\" version 1.0.0: provider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.\nprovider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.",
-      "at": "2026-12-31T18:27:20.881561-06:00",
+      "body": "durable: max attempts exhausted: runtime: run rcc9d255acc64d03f03a9c20607d4dc56: agent \"helper\" version 1.0.0: runtime: run rcc9d255acc64d03f03a9c20607d4dc56: task 5587c03d22e1a09d75bf363964c734e0: native: agent \"helper\" version 1.0.0: provider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.\nprovider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.",
+      "at": "2026-12-31T21:31:25.952994-06:00",
       "triage": {
         "source": "rules",
         "cause": "helper failed: provider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.",
         "severity": "critical",
         "next_step": "Check the run's last steps.",
-        "at": "2026-12-31T18:27:20.881561-06:00"
+        "at": "2026-12-31T21:31:25.952994-06:00"
       }
     },
     {
       "id": "al-2",
-      "session": "s_32bfd18c8264e5d3b7d58fac2dc993e7",
+      "session": "s_c42ae79169e53adfb11c0a48c260072c",
       "priority": "normal",
       "state": "open",
       "action": "approve",
@@ -56,16 +56,16 @@
       "kind": "approval",
       "severity": "warning",
       "agent": "writer",
-      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
-      "run_id": "r579a0fd617cfb80f0986c9483b7ff104",
+      "project": "personal-3edb7592c0e2900815d297c7a954c09d350a0cee00c56102",
+      "run_id": "r9fd0dc48556a790559dcc27a1513d203",
       "title": "writer wants to run file_write",
-      "at": "2027-01-01T00:27:21.831811Z",
+      "at": "2027-01-01T03:31:26.54811Z",
       "triage": {
         "source": "rules",
         "cause": "Waiting for a person to approve a tool call.",
         "severity": "warning",
         "next_step": "Review the approval in its session, and allow or deny it.",
-        "at": "2027-01-01T00:27:21.831811Z"
+        "at": "2027-01-01T03:31:26.54811Z"
       }
     }
   ]

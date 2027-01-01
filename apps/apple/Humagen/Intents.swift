@@ -61,7 +61,7 @@ struct WhatNeedsMe: AppIntent {
     await model.start()
     guard model.api != nil else { throw Unconnected() }
     await model.refresh()
-    let names = model.needs.map(\.title) + (model.alerts ?? []).map { Words.sentence($0.title) }
+    let names = model.needs.map(\.title) + (model.alerts ?? []).map(Words.title)
     let said = names.isEmpty ? "Nothing needs you." : names.prefix(5).joined(separator: ". ") + "."
     return .result(value: names.count, dialog: "\(said)")
   }

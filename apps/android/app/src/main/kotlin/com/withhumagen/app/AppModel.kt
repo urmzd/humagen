@@ -182,7 +182,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             val older = sessions.orEmpty().drop(page.sessions.size).filter { it.id !in fresh }
             if (older.isEmpty()) next = page.next
             sessions = page.sessions + older
-            alerts = waiting.filter { it.session != null && it.priority != "low" }
+            // A question already under "Needs you" is not said again as an alert.
+            val asked = needs.map { it.id }.toSet()
+            alerts = waiting.filter { it.session != null && it.priority != "low" && !(it.asks && it.session in asked) }
             problem = null
             app.notifier.show(updates, quiet = true)
         } catch (e: ApiError) {

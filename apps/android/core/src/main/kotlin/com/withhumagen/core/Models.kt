@@ -183,7 +183,10 @@ data class Alert(
     val priority: String? = null,
     val session: String? = null,
     val kind: String,
-)
+) {
+    /** It is a question of an agent's, which its session answers. */
+    val asks: Boolean get() = kind == "approval" || kind == "clarification"
+}
 
 @Serializable
 internal data class AlertPage(val alerts: List<Alert>)

@@ -120,7 +120,12 @@ final class AppModel {
       let older = (sessions ?? []).dropFirst(page.sessions.count).filter { !fresh.contains($0.id) }
       if older.isEmpty { next = page.next }
       sessions = page.sessions + older
-      alerts = waiting.filter { $0.session != nil && $0.priority != "low" }
+      // A question already under "Needs you" is not said again as an alert.
+      let asked = Set(needs.map(\.id))
+      alerts = waiting.filter { alert in
+        guard let session = alert.session, alert.priority != "low" else { return false }
+        return !alert.asks || !asked.contains(session)
+      }
       problem = nil
       await notifier.show(try await api.deliveries(), waiting: self.waiting, quiet: front)
     } catch {

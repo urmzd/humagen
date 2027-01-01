@@ -89,7 +89,12 @@ class AnswerTest {
         val page = read<SessionPage>("sessions.json")
         assertEquals(setOf(Status.DONE, Status.FAILED, Status.WAITING), page.sessions.map { it.status }.toSet())
         assertEquals(listOf("writer"), page.sessions.filter { it.waitsOnYou }.map { it.agent })
-        assertTrue(read<AlertPage>("alerts.json").alerts.any { it.title == "Annual prices are missing" })
+        val alerts = read<AlertPage>("alerts.json").alerts
+        assertEquals(
+            setOf("Annual prices are missing", "Helper failed", "Writer wants to write a file"),
+            alerts.map { Words.title(it) }.toSet(),
+        )
+        assertEquals(1, alerts.count { it.asks })
         assertTrue(read<DeliveryPage>("notifications.json").notifications.isNotEmpty())
         assertEquals(120.0, read<Agents>("agents.json").hues["writer"])
     }

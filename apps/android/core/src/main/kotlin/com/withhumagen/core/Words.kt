@@ -16,8 +16,17 @@ object Words {
         handle.split('-', '_', ' ').filter { it.isNotEmpty() }
             .joinToString(" ") { part -> part.replaceFirstChar { it.uppercase() } }
 
-    /** Words that start a line, such as an alert named after its agent's handle. */
-    fun sentence(text: String): String = text.replaceFirstChar { it.uppercase() }
+    /** What an alert says. The server names agents and tools by their handles. */
+    fun title(alert: Alert): String =
+        ASKED.matchEntire(alert.title)?.destructured?.let { (agent, tool) -> wants(name(agent), tool) }
+            ?: sentence(alert.title)
+
+    /** The line under it. */
+    fun detail(alert: Alert): String = if (alert.kind == "run_failed") failure(alert.body) else alert.body.orEmpty()
+
+    private val ASKED = Regex("(\\S+) wants to run (\\S+)")
+
+    private fun sentence(text: String) = text.replaceFirstChar { it.uppercase() }
 
     /** What a tool is doing, while it does it. */
     fun doing(tool: String): String = when (tool) {
@@ -34,13 +43,14 @@ object Words {
     fun ask(question: Question, agent: String): String {
         val tool = question.tool
         if (question.kind != "approval" || tool == null) return question.prompt
-        val who = name(agent)
-        return when (tool.name) {
-            "file_write" -> "$who wants to write a file"
-            "shell" -> "$who wants to run a command"
-            "web_fetch" -> "$who wants to read a web page"
-            else -> "$who wants to use ${name(tool.name)}"
-        }
+        return wants(name(agent), tool.name)
+    }
+
+    private fun wants(who: String, tool: String) = when (tool) {
+        "file_write" -> "$who wants to write a file"
+        "shell" -> "$who wants to run a command"
+        "web_fetch" -> "$who wants to read a web page"
+        else -> "$who wants to use ${name(tool)}"
     }
 
     /**

@@ -149,6 +149,9 @@ public struct Alert: Decodable, Sendable, Identifiable, Equatable {
   public let session: String?
   public let kind: String
   public let at: Date
+
+  /// It is a question of an agent's, which its session answers.
+  public var asks: Bool { kind == "approval" || kind == "clarification" }
 }
 
 struct AlertPage: Decodable { let alerts: [Alert] }
