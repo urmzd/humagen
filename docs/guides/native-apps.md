@@ -112,7 +112,7 @@ testdata/native         what a server answered, which both are tested against
 
 | What | Why it waits |
 |---|---|
-| Push from Apple and Google | It needs a signed app, and a sender on the server. Today the apps read updates themselves: at once while open, and when the system gives them a turn while closed, about every 15 minutes at best |
+| Push from Apple and Google | It needs a signed app, and a sender on the server. Today the apps read updates themselves: while open, for about 30 seconds after you leave them, and then when the system gives them a turn, about every 15 minutes at best |
 | A share extension, widgets and Live Activities on iPhone | They read the token from a shared keychain group, which needs a signing team |
 | Store releases and updates | They need signing |
 | A longer sign-in | A sign-in ends after 8 hours without use and 24 hours in all, as `humagenctl`'s does. That is short for a phone |
