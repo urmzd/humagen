@@ -1,5 +1,29 @@
 # Changelog
 
+<!-- sr:release 0.346.1 -->
+## 0.346.1 (2027-01-01)
+
+### Bug Fixes
+
+- **slack**: keep a private channel's people when its session changes meanwhile (#1066) ([f4c1bea](https://github.com/urmzd/humagen/commit/f4c1bea80dc1c03847897aa4e21da9864e42beab))
+
+### Misc
+
+- **deps**: bump actions/setup-go from 5 to 7 (#1063) ([5e48442](https://github.com/urmzd/humagen/commit/5e484425cea364957fd4e8a18477ea0c52112ac3))
+- **deps**: bump actions/setup-node from 4 to 7 (#1064) ([6d249ed](https://github.com/urmzd/humagen/commit/6d249edc5471a668ba2f229d29ba2b83274d8cc9))
+- **deps**: bump docker/build-push-action from 6 to 7 (#1062) ([b8833df](https://github.com/urmzd/humagen/commit/b8833df0889bcbbcf4e9f5a593c61a75330f00d6))
+- **deps**: bump actions/checkout from 4 to 7 (#1061) ([e4a5413](https://github.com/urmzd/humagen/commit/e4a5413313e5ba653c2b404ad643ac08c1a38669))
+- **deps**: bump docker/setup-buildx-action from 3 to 4 (#1060) ([9e79baa](https://github.com/urmzd/humagen/commit/9e79baa377a875bbfd0dc042733410d7d4e2a972))
+- **deps**: bump the go-minor-and-patch group across 1 directory with 16 updates (#1057) ([3782fba](https://github.com/urmzd/humagen/commit/3782fbafcaf439322a77f5706276cdb44fd9720a))
+- **deps**: bump aws-actions/configure-aws-credentials from 4 to 6 (#1052) ([d3b6edf](https://github.com/urmzd/humagen/commit/d3b6edf0a2e8d2d78456f67a6318fecb56a41d22))
+- **deps**: bump actions/upload-artifact from 4 to 7 (#1055) ([1817746](https://github.com/urmzd/humagen/commit/1817746943bcb8e188287f4a5c1d58b218fd892d))
+- **deps**: bump pnpm/action-setup from 4 to 6 (#1056) ([8f7da71](https://github.com/urmzd/humagen/commit/8f7da71093253e34b70f1df546f277bda14b1824))
+- **deps**: bump golangci/golangci-lint-action from 7 to 9 (#1054) ([cc6f37b](https://github.com/urmzd/humagen/commit/cc6f37bec211d13d25555e6a239c6eea9b79ee17))
+- **deps**: bump docker/setup-qemu-action from 3 to 4 (#1053) ([dd84fd8](https://github.com/urmzd/humagen/commit/dd84fd8fd7ab6c62bf4f409feeea76fc66c6ddc6))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.346.0...v0.346.1)
+
+
 <!-- sr:release 0.346.0 -->
 ## 0.346.0 (2026-12-31)
 
