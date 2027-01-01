@@ -27,11 +27,22 @@ const ANSWER = `The launch is on track. Three things are left:
 
 Run \`make release\` once the prices are in.`;
 
+/** A short name for a conversation, when the server asks for one. */
+const title = (text) =>
+  /release note/i.test(text)
+    ? "Release note for 2.4"
+    : /email/i.test(text)
+      ? "Launch email"
+      : /cannot/i.test(text)
+        ? "Refused question"
+        : "Launch status";
+
 /** What the model says to a request, by the last thing it was told. */
 function reply(messages) {
   const last = messages.at(-1);
   const asked = messages.findLast((m) => m.role === "user");
   const text = typeof asked?.content === "string" ? asked.content : JSON.stringify(asked?.content);
+  if (messages[0]?.role === "system" && /\btitle\b/i.test(messages[0].content)) return { text: title(text) };
   if (last?.role === "tool") return { text: "Done. I saved the release note to `release-note.md`." };
   if (/release note/i.test(text))
     return {

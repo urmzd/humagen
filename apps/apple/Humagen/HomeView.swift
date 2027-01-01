@@ -61,8 +61,8 @@ struct SessionRow: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(session.title).font(.body.weight(.medium)).lineLimit(1)
         HStack(spacing: 12) {
-          StateMark(status: session.status, onYou: session.waitsOnYou)
-          Text(session.updatedAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
+          StateMark(status: session.status, need: session.waitsOnYou ? Words.need(session) : nil)
+          Text(Words.ago(session.updatedAt))
             .font(.subheadline).foregroundStyle(Theme.muted)
         }
       }

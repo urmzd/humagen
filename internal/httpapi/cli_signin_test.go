@@ -223,6 +223,12 @@ func TestTheAppIsOpenedAtItsOwnLink(t *testing.T) {
 	if res.StatusCode != http.StatusOK || back.Scheme != "humagen" || back.Host != "signed-in" || back.Query().Get("state") != cliTestState {
 		t.Fatalf("the sign-in ended with %d at %s", res.StatusCode, back)
 	}
+	// What the app asks before it opens a browser, and no command is told.
+	for port, want := range map[string]any{"app": "app", "43210": nil} {
+		if _, out := f.do(t, nil, "GET", "/auth/cli?"+cliQuery(port).Encode(), "", "", "Accept", "application/json"); out["sign_in"] != "browser" || out["returns"] != want {
+			t.Fatalf("the check with %s = %v", port, out)
+		}
+	}
 	// The link a person presses when the page does not move on is the same.
 	if want := `<a href="` + html.EscapeString(appLink) + `?`; !strings.Contains(body, want) {
 		t.Fatalf("the page links nowhere: %s", body)

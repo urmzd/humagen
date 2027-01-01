@@ -54,12 +54,13 @@ struct AgentMark: View {
 /// A state of work: one shape and one word.
 struct StateMark: View {
   let status: SessionStatus
-  var onYou = false
+  /// What it waits on the person for, when it does.
+  var need: String?
 
   var body: some View {
     HStack(spacing: 6) {
-      Image(systemName: shape).font(.caption2.weight(.bold)).foregroundStyle(color)
-      Text(onYou ? "Needs you" : Words.status(status))
+      Image(systemName: shape).font(.caption2.weight(.bold)).foregroundStyle(color).accessibilityHidden(true)
+      Text(need ?? Words.status(status))
     }
     .font(.subheadline)
     .foregroundStyle(Theme.muted)

@@ -136,7 +136,8 @@ import Testing
   @Test func startsOverWhenATryFails() throws {
     var transcript = Transcript()
     let event = { (seq: UInt64, type: String, data: JSONValue) in
-      SessionUpdate.run(RunEvent(type: type, run: "r1", seq: seq, data: data))
+      SessionUpdate.run(
+        RunEvent(type: type, run: "r1", agent: "helper", session: "s", time: .now, seq: seq, data: data))
     }
     transcript.apply(.session(working))
     transcript.apply(event(1, "run.delta.text.v1", .object(["text": .string("Half an")])))
@@ -146,6 +147,25 @@ import Testing
     transcript.apply(event(4, "run.delta.text.v1", .object(["text": .string("A whole answer")])))
     #expect(transcript.text(transcript.messages[0]) == "A whole answer")
     #expect(transcript.live(transcript.messages[0])?.tool == nil)
+  }
+
+  /// The server sends no snapshot when a run starts, only what the run does.
+  @Test func showsARunBeforeASnapshotHasIt() throws {
+    let said = JSONValue.object(["text": .string("On it")])
+    let event = { (run: String, session: String) in
+      SessionUpdate.run(
+        RunEvent(
+          type: "run.delta.text.v1", run: run, agent: "writer", session: session, time: .now, seq: 1, data: said))
+    }
+    var transcript = Transcript()
+    transcript.apply(.session(working))
+    transcript.apply(event("r2", "s"))
+    #expect(transcript.messages.map(\.id) == ["r1", "r2"])
+    #expect(transcript.messages.last?.author.name == "writer")
+    #expect(transcript.messages.last.map(transcript.text) == "On it")
+    // A child session's run is read there.
+    transcript.apply(event("r3", "child"))
+    #expect(transcript.messages.map(\.id) == ["r1", "r2"])
   }
 
   private var working: Session {

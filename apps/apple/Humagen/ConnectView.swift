@@ -81,6 +81,7 @@ struct ConnectView: View {
       switch try await API(server: server, token: nil).signInKind() {
       case .none: try model.connect(server, token: nil)
       case .browser: signing = server
+      case .tooOld: problem = "Update your Humagen server first. This version cannot sign the app in."
       }
     } catch Server.Invalid.insecure {
       problem = "Only this device's own server can be reached without https."

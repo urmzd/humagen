@@ -21,7 +21,7 @@ final class ConversationModel {
 
   var title: String { transcript.session?.title ?? app.sessions?.first { $0.id == id }?.title ?? "" }
   var agent: String? { transcript.session?.agent }
-  var canStop: Bool { transcript.session?.status == .working && !busy.contains(id) }
+  var canStop: Bool { transcript.working && !busy.contains(id) }
 
   /// Follows the session for as long as it is on screen.
   func follow() async {

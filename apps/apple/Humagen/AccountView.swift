@@ -24,6 +24,7 @@ struct AccountView: View {
               await read()
             }
           }
+          .buttonStyle(EdgeButton())
         }
       }
       if model.phase == .ready {

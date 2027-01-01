@@ -47,6 +47,8 @@ public struct API: Sendable {
     /// Every request is the same person: a development server.
     case none
     case browser
+    /// The server is from before the apps, and would not come back to one.
+    case tooOld
   }
 
   /// How this server takes a person, asked before anything is opened.
@@ -56,8 +58,8 @@ public struct API: Sendable {
       return .none
     } catch .signedOut {
       // The server says here whether it can sign an app in at all.
-      let _: [String: String] = try await get(SignIn(server: server).page)
-      return .browser
+      let answer: [String: String] = try await get(SignIn(server: server).page)
+      return answer["returns"] == "app" ? .browser : .tooOld
     }
   }
 

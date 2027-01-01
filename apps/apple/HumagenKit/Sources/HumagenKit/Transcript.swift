@@ -9,6 +9,10 @@ public struct Transcript: Sendable, Equatable {
     /// The tool it is using now.
     public var tool: String?
     var seq: UInt64 = 0
+    /// Whose run it is, once an event of this session has said.
+    var agent: String?
+    var began = Date.distantPast
+    var over = false
   }
 
   public private(set) var session: Session?
@@ -18,8 +22,28 @@ public struct Transcript: Sendable, Equatable {
 
   public init() {}
 
-  public var messages: [Message] { earlier + (session?.messages ?? []) }
-  public var working: Bool { session?.status == .working || session?.status == .waiting }
+  public var messages: [Message] { settled + begun }
+
+  /// Something is working that a person may stop.
+  public var working: Bool { session?.status == .working || begun.contains { $0.status == .working } }
+
+  private var settled: [Message] { earlier + (session?.messages ?? []) }
+
+  /// Runs the server has told of by what they do and not yet in a snapshot:
+  /// it sends none when a run starts.
+  private var begun: [Message] {
+    let here = Set(settled.compactMap { $0.run?.id })
+    return live.filter { !here.contains($0.key) && $0.value.agent != nil }
+      .sorted { ($0.value.began, $0.key) < ($1.value.began, $1.key) }
+      .map { id, run in
+        let agent = run.agent ?? ""
+        return Message(
+          id: id, author: .init(kind: "agent", name: agent, display: nil), status: run.over ? .done : .working,
+          parts: [], at: run.began,
+          run: Run(id: id, agent: agent, status: "running", error: nil, question: nil, questions: nil),
+          ask: nil, message: nil)
+      }
+  }
 
   public func live(_ message: Message) -> Live? { message.run.flatMap { live[$0.id] } }
 
@@ -64,10 +88,16 @@ public struct Transcript: Sendable, Equatable {
   private mutating func take(_ event: RunEvent) {
     // The ledger says when a run is over. A stream opened late tells an ended
     // run's events again, and they say nothing new.
-    if messages.contains(where: { $0.run?.id == event.run && $0.status.over }) { return }
+    if settled.contains(where: { $0.run?.id == event.run && $0.status.over }) { return }
     var run = live[event.run] ?? Live()
     guard event.seq > run.seq else { return }
     run.seq = event.seq
+    if run.agent == nil, event.session == session?.id {
+      run.agent = event.agent
+      run.began = event.time
+    }
+    run.over = event.type == "run.completed.v1" || event.type == "run.stopped.v1"
+      || event.type == "run.failed.v1" && event.bool("terminal")
     switch event.type {
     case "run.accepted.v1":
       run.text = ""

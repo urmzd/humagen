@@ -44,7 +44,11 @@ private struct Conversation: View {
       .padding(Theme.edge)
       .frame(maxWidth: .infinity)
     }
-    .defaultScrollAnchor(.bottom)
+    // It opens at its end and stays there as an answer grows, and a short one
+    // starts at the top.
+    .defaultScrollAnchor(.bottom, for: .initialOffset)
+    .defaultScrollAnchor(.bottom, for: .sizeChanges)
+    .defaultScrollAnchor(.top, for: .alignment)
     .scrollDismissesKeyboard(.interactively)
     .background(Theme.bg)
     .navigationTitle(model.title)
@@ -110,7 +114,7 @@ private struct MessageView: View {
   private func failure(_ run: Run) -> some View {
     HStack(spacing: 12) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.bad)
+        Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(Theme.bad).accessibilityLabel("Failed")
         Text(Words.failure(run.error))
       }
       Spacer(minLength: 0)

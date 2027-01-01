@@ -4,6 +4,10 @@ import Foundation
 public struct RunEvent: Decodable, Sendable, Equatable {
   public let type: String
   public let run: String
+  public let agent: String?
+  /// The session the run belongs to: this one, or a child of it.
+  public let session: String?
+  public let time: Date
   public let seq: UInt64
   public let data: JSONValue?
 

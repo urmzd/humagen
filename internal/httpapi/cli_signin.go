@@ -136,7 +136,13 @@ func (a *Authn) handleCLI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
-		ok(w, http.StatusOK, map[string]string{"sign_in": "browser"})
+		answer := map[string]string{"sign_in": "browser"}
+		if c.App {
+			// A server from before the apps reads over app=1 and would end on
+			// a code to paste. This tells the app that this one comes back.
+			answer["returns"] = "app"
+		}
+		ok(w, http.StatusOK, answer)
 		return
 	}
 	host := ""

@@ -91,6 +91,11 @@ final class Delegate: NSObject, UNUserNotificationCenterDelegate {
       didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
       launched()
+      // Back is an arrow with a shaft: no chevrons (docs/reference/ui-standards.md).
+      let arrow = UIImage(systemName: "arrow.left")
+      let bar = UINavigationBar.appearance()
+      bar.backIndicatorImage = arrow
+      bar.backIndicatorTransitionMaskImage = arrow
       return true
     }
   }

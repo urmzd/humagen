@@ -50,6 +50,22 @@ public enum Words {
     return said.last.map { ".!?".contains($0) } == true ? said : said + "."
   }
 
+  /// How long ago, as short as it goes.
+  public static func ago(_ then: Date, now: Date = .now) -> String {
+    let minutes = Int(now.timeIntervalSince(then) / 60)
+    return switch minutes {
+    case ..<1: "now"
+    case ..<60: "\(minutes)m"
+    case ..<1440: "\(minutes / 60)h"
+    default: "\(minutes / 1440)d"
+    }
+  }
+
+  /// What a session waits on the person for.
+  public static func need(_ session: SessionSummary) -> String {
+    session.conversation.waitingKind == "approval" ? "Needs approval" : "Needs an answer"
+  }
+
   public static func status(_ status: SessionStatus) -> String {
     switch status {
     case .working: "Working"
