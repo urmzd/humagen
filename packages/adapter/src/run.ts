@@ -265,8 +265,8 @@ function stoppedCallLine(result: string | undefined): string | undefined {
 
 /**
  * What use_skill's result says of a skill whose run was stopped: "skill-runner
- * was stopped: Stopped by Ada" (SkillFindings.Stopped in
- * internal/platform/use_skill.go), or undefined for one that finished.
+ * was stopped: Stopped by Ada", or undefined for one that finished. A run from
+ * before an agent loaded skills into its own turn (load_skill) has one.
  */
 function stoppedSkillLine(result: string | undefined): string | undefined {
   try {

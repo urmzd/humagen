@@ -34,9 +34,9 @@ jobs:
     outputs:
       deploy: ${{ steps.gate.outputs.deploy }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -51,7 +51,7 @@ jobs:
           for f in index.html deploy/index.html 404.html llms.txt sitemap.xml robots.txt; do
             test -s "apps/site/dist/$f" || { echo "::error::apps/site/dist/$f is missing"; exit 1; }
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site
           path: apps/site/dist
@@ -91,7 +91,7 @@ jobs:
         with:
           name: site
           path: dist
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}

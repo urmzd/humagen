@@ -1,10 +1,20 @@
 ---
 import type { ImageMetadata } from "astro";
-import builderDark from "../assets/demo/builder-dark.png";
-import builderLight from "../assets/demo/builder-light.png";
 import Icon from "../components/Icon.astro";
 import Screen from "../components/Screen.astro";
-import { demo, docs, hero, journey, ownership, pages, site, team } from "../content/site";
+import {
+  asks,
+  change,
+  demo,
+  film,
+  hero,
+  install,
+  pages,
+  reasons,
+  record,
+  site,
+  steps,
+} from "../content/site";
 import Base from "../layouts/Base.astro";
 import { markIntro, outlineButton, primaryButton } from "../lib/console";
 import { ogImage } from "../lib/og";
@@ -18,150 +28,218 @@ const jsonLd = {
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Linux, macOS",
   license: "https://www.apache.org/licenses/LICENSE-2.0",
+  isAccessibleForFree: true,
   image: (await ogImage("home")).url,
   sameAs: site.repo,
 };
 
-const captures = import.meta.glob<ImageMetadata>("../assets/demo/{setup,result,signin}-*.png", {
-  import: "default",
-  eager: true,
-});
-const frame = (chapter: string, theme: string, size: string) => {
-  const image = captures[`../assets/demo/${chapter}-${theme}-${size}.png`];
-  if (!image) throw new Error(`Missing ${chapter} capture (${theme}, ${size})`);
-  return image;
+const captures = import.meta.glob<ImageMetadata>(
+  "../assets/demo/{signups,renewal,library,agent,approve,review}-{light,dark}-{wide,phone}.png",
+  { import: "default", eager: true },
+);
+/** One screen in both themes, at both sizes. */
+const screen = (name: string) => {
+  const take = (theme: string, size: string) => {
+    const image = captures[`../assets/demo/${name}-${theme}-${size}.png`];
+    if (!image) throw new Error(`Missing capture: ${name} (${theme}, ${size})`);
+    return image;
+  };
+  return {
+    light: { wide: take("light", "wide"), phone: take("light", "phone") },
+    dark: { wide: take("dark", "wide"), phone: take("dark", "phone") },
+  };
 };
-
-const takes = (chapter: string) => ({
-  light: { wide: frame(chapter, "light", "wide"), phone: frame(chapter, "light", "phone") },
-  dark: { wide: frame(chapter, "dark", "wide"), phone: frame(chapter, "dark", "phone") },
-});
-
-const chapters = journey.chapters.map((chapter) => ({ ...chapter, takes: takes(chapter.id) }));
+const logo = { GitHub: "github", Slack: "slack", Browser: "message" } as const;
 ---
 
 <Base page={pages.home} jsonLd={jsonLd}>
   <div class="landing">
     <section id="overview" class="landing-intro" aria-labelledby="hero-title">
-      <div class="landing-copy">
-        <div class="landing-mark" aria-hidden="true" set:html={markIntro()} />
-        <h1 id="hero-title" class="humagen-display">{hero.title}</h1>
-        <p>{hero.lede}</p>
-        <a class={primaryButton} href="/demo/shift-lead.mp4" id="explore">
-          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path fill="currentColor" d="M3 1 13 7 3 13Z"/></svg>
-          Explore the demo <span>0:32</span>
+      <div class="landing-mark" aria-hidden="true" set:html={markIntro()} />
+      <h1 id="hero-title" class="humagen-display">{hero.title}</h1>
+      <p class="landing-lede">{hero.lede}</p>
+      <div class="hero-actions">
+        <a class={primaryButton} href="#install" id="hero-action">{hero.action}</a>
+        <a class={outlineButton} href={film.file} id="film-action">
+          <Icon name="play" size={18} /> {film.action} <span class="film-length">{film.length}</span>
         </a>
       </div>
-      <a id="request" class="demo-preview" href="/demo/shift-lead.mp4" aria-label="Watch the Shift Lead demo">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset={builderDark.src} />
-          <img src={builderLight.src} width={builderLight.width} height={builderLight.height}
-            fetchpriority="high" alt={hero.alt} />
-        </picture>
-      </a>
-      <noscript><p>{demo.setup}</p></noscript>
-    </section>
-    <section id="steps" aria-labelledby="steps-title">
-      <h2 id="steps-title">{journey.heading}</h2>
-      <div class="examples">
-        {chapters.map(({ id, title, body, takes, alt }) => (
-          <article id={id}>
-            <h3>{title}</h3>
-            <p id={`${id}-description`}>{body}</p>
-            <a class="tour-zoom" href={takes.light.wide.src} aria-label={`Enlarge screenshot: ${title}`} data-title={title}>
-              <Screen {...takes} alt={alt} />
-              <span class="tour-expand" aria-hidden="true"><Icon name="maximize" /></span>
-            </a>
-          </article>
-        ))}
-      </div>
-    </section>
-    <section id="team" aria-labelledby="team-title">
-      <div>
-        <h2 id="team-title">{team.heading}</h2>
-        <ul>
-          {team.points.map(({ title, body }) => (
-            <li>
-              <h3>{title}</h3>
-              <p>{body}</p>
-            </li>
+      <figure class="demo" aria-label={demo.heading}>
+        <div class="demo-asks" role="group" aria-label={demo.choose} hidden>
+          {demo.items.map(({ id, say }, i) => (
+            <button type="button" aria-pressed={i === 0 ? "true" : "false"} aria-controls={`demo-${id}`}>{say}</button>
           ))}
-        </ul>
-        <a class="site-link" href={team.link.href}>{team.link.label}</a>
-      </div>
-      <Screen {...takes("signin")} alt={team.alt} />
+        </div>
+        {demo.items.map(({ id, say, shows }, i) => (
+          <div class="demo-take" id={`demo-${id}`} data-take={id} hidden={i > 0}>
+            <Screen {...screen(id)} alt={`${say} ${shows}`} eager={i === 0} />
+          </div>
+        ))}
+        <figcaption>{demo.note}</figcaption>
+      </figure>
     </section>
-    <section id="workspace" aria-labelledby="workspace-title">
-      <h2 id="workspace-title">{ownership.heading}</h2>
-      <div class="workspace-guide">
-        {ownership.choices.map(({ icon, title, body }) => (
-          <article>
-            <Icon name={icon} size={24} />
+    <section id="change" aria-labelledby="change-title">
+      <h2 id="change-title">{change.heading}</h2>
+      <table class="change">
+        <thead>
+          <tr><td></td><th scope="col">{change.before}</th><th scope="col">{change.after}</th></tr>
+        </thead>
+        <tbody>
+          {change.rows.map(({ about, before, after }) => (
+            <tr>
+              <th scope="row">{about}</th>
+              <td>{before}</td>
+              <td>{after}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+    <section id="how" aria-labelledby="how-title">
+      <h2 id="how-title">{steps.heading}</h2>
+      <ol class="steps">
+        <li>
+          <div><h3>{steps.agent.name}</h3><p>{steps.agent.value}</p></div>
+          <Screen {...screen("agent")} alt={steps.agent.alt} />
+        </li>
+        <li>
+          <div><h3>{steps.ask.name}</h3><p>{steps.ask.value}</p></div>
+          <ul class="asks">
+            {asks.map(({ place, say }) => (
+              <li><Icon name={logo[place]} size={20} /><span class="sr-only">{place}: </span><span>{say}</span></li>
+            ))}
+          </ul>
+        </li>
+        <li>
+          <div><h3>{steps.approve.name}</h3><p>{steps.approve.value}</p></div>
+          <Screen {...screen("approve")} alt={steps.approve.alt} />
+        </li>
+      </ol>
+    </section>
+    <section id="record" aria-labelledby="record-title">
+      <div class="record-words">
+        <h2 id="record-title">{record.heading}</h2>
+        <p>{record.body}</p>
+        <p class="record-source"><a class="site-link" href={record.link.href}>{record.link.label}</a></p>
+      </div>
+      <figure>
+        <Screen {...screen("review")} alt={record.alt} />
+        <figcaption>{record.note}</figcaption>
+      </figure>
+    </section>
+    <section id="why" aria-labelledby="why-title">
+      <h2 id="why-title">{reasons.heading}</h2>
+      <ul class="pairs">
+        {reasons.items.map(({ name, value }) => (
+          <li>
+            <h3>{name}</h3>
+            <p>{value}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+    <section id="install" aria-labelledby="install-title">
+      <h2 id="install-title">{install.heading}</h2>
+      <div class="start">
+        <h3>{install.start.title}</h3>
+        <p>{install.start.body}</p>
+        <div class="commands">
+          <pre tabindex="0" aria-label={install.start.title}><code>{install.start.commands.join("\n")}</code></pre>
+          <button type="button" aria-label="Copy the commands" hidden><Icon name="copy" size={18} /></button>
+          <span class="sr-only" role="status"></span>
+        </div>
+      </div>
+      <ul class="pairs">
+        {install.next.map(({ title, body, links }) => (
+          <li>
             <h3>{title}</h3>
             <p>{body}</p>
-          </article>
+            <p class="links">{links.map(({ label, href }) => <a class="site-link" href={href}>{label}</a>)}</p>
+          </li>
         ))}
-      </div>
-      <p class="workspace-vision">{ownership.vision}</p>
-      <a class={outlineButton} href={docs.href}>Set Up Your Workspace</a>
+      </ul>
     </section>
   </div>
-  <dialog class="tour-viewer demo-player" aria-labelledby="demo-title">
-    <form method="dialog">
-      <h2 id="demo-title">{demo.title}</h2>
-      <button aria-label="Close demo" autofocus>×</button>
-    </form>
-    <video controls playsinline preload="none" width="1640" height="1440"
-      poster="/demo/shift-lead.png" src="/demo/shift-lead.mp4" aria-label={demo.title}
-      aria-describedby="film-note setup-description result-description"></video>
-    <p id="film-note">{demo.setup} <a class="site-link" href="/demo/shift-lead.gif">GIF</a></p>
-  </dialog>
-  <dialog class="tour-viewer screenshot-viewer" aria-labelledby="viewer-heading">
-    <form method="dialog">
-      <h2 id="viewer-heading"></h2>
-      <button aria-label="Close screenshot" autofocus>×</button>
-    </form>
-    <div class="tour-image"></div>
+  <dialog id="film" aria-label={film.title} aria-describedby="film-summary">
+    <form method="dialog"><button type="submit" aria-label="Close"><Icon name="close" size={22} /></button></form>
+    <video controls playsinline preload="none" width="1600" height="900" poster={film.poster} src={film.file}></video>
+    <p id="film-summary" class="sr-only">{film.summary}</p>
+    <p class="film-credits"><a class="site-link" href={film.credits.href}>{film.credits.label}</a></p>
   </dialog>
   <script>
-    const player = document.querySelector<HTMLDialogElement>(".demo-player");
-    const film = player?.querySelector("video");
-    if (player?.showModal && film) {
-      for (const link of document.querySelectorAll<HTMLAnchorElement>(".landing-intro a")) {
-        link.setAttribute("aria-haspopup", "dialog");
-        link.addEventListener("click", (event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          player.showModal();
-          film.play().catch(() => film.focus());
-        });
-      }
-      player.addEventListener("close", () => {
-        film.pause();
-        film.currentTime = 0;
+    // Without this script the page shows the finished answers, the film opens as a file and the
+    // commands stay selectable text.
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const dark = matchMedia("(prefers-color-scheme: dark)");
+    const wide = matchMedia("(min-width: 48rem)");
+    const demo = document.querySelector<HTMLElement>(".demo");
+    if (demo) {
+      const asks = demo.querySelector<HTMLElement>(".demo-asks")!;
+      const takes = [...demo.querySelectorAll<HTMLElement>(".demo-take")];
+      // The recording plays once, over the picture of the finished answer, and then leaves it.
+      const play = (take: HTMLElement) => {
+        for (const old of demo.querySelectorAll("video")) old.remove();
+        if (still.matches) return;
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.setAttribute("aria-hidden", "true");
+        video.src = `/demo/${take.dataset.take}-${dark.matches ? "dark" : "light"}-${wide.matches ? "wide" : "phone"}.mp4`;
+        const end = () => video.remove();
+        video.addEventListener("ended", end);
+        video.addEventListener("error", end);
+        take.append(video);
+        video.play().catch(end);
+      };
+      asks.hidden = false;
+      const buttons = [...asks.querySelectorAll("button")];
+      buttons.forEach((button, i) =>
+        button.addEventListener("click", () => {
+          buttons.forEach((b, n) => {
+            b.setAttribute("aria-pressed", String(n === i));
+            takes[n]!.hidden = n !== i;
+          });
+          play(takes[i]!);
+        }),
+      );
+      new IntersectionObserver(
+        ([seen], watch) => {
+          if (!seen?.isIntersecting) return;
+          watch.disconnect();
+          play(takes.find((t) => !t.hidden)!);
+        },
+        { threshold: 0.4 },
+      ).observe(demo);
+    }
+    const room = document.querySelector<HTMLDialogElement>("#film");
+    const film = room?.querySelector("video");
+    if (room && film) {
+      document.querySelector("#film-action")!.addEventListener("click", (event) => {
+        event.preventDefault();
+        room.showModal();
+        film.play().catch(() => {});
       });
-      player.addEventListener("click", (event) => {
-        if (event.target === player) player.close();
+      room.addEventListener("close", () => film.pause());
+      room.addEventListener("click", (event) => {
+        if (event.target === room) room.close();
       });
     }
-    const viewer = document.querySelector<HTMLDialogElement>(".screenshot-viewer");
-    if (viewer?.showModal) {
-      const panel = viewer.querySelector(".tour-image")!;
-      const heading = viewer.querySelector("#viewer-heading")!;
-      for (const link of document.querySelectorAll<HTMLAnchorElement>(".tour-zoom")) {
-        link.addEventListener("click", (event) => {
-          if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-          event.preventDefault();
-          heading.textContent = link.dataset.title ?? "";
-          const image = link.querySelector("img")!.cloneNode() as HTMLImageElement;
-          image.src = link.querySelector("img")!.currentSrc || link.href;
-          panel.replaceChildren(image);
-          viewer.showModal();
-          panel.scrollTo(0, 0);
-        });
-      }
-      viewer.addEventListener("click", (event) => {
-        if (event.target === viewer) viewer.close();
+    for (const box of navigator.clipboard ? document.querySelectorAll(".commands") : []) {
+      const copy = box.querySelector("button")!;
+      const said = box.querySelector("[role=status]")!;
+      copy.hidden = false;
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(box.querySelector("code")!.textContent ?? "");
+          said.textContent = "Copied";
+        } catch {
+          said.textContent = "Could not copy. Select the text instead.";
+        }
+        said.classList.remove("sr-only");
+        setTimeout(() => {
+          said.textContent = "";
+          said.classList.add("sr-only");
+        }, 2500);
       });
     }
   </script>

@@ -64,7 +64,7 @@ const asked = () => net?.seen.filter((r) => r.method !== "GET").map((r) => `${r.
 test("Agent Store: every agent in one list, by what it is for, and none is there until it is added", async () => {
   server(builtinPackage());
   open();
-  assert.ok(await screen.findByText(words.count(0, 10)));
+  assert.ok(await screen.findByText(words.count(0, 9)));
   assert.ok(screen.getByRole("heading", { level: 1, name: words.title }));
   const parts = Object.fromEntries(
     [...document.querySelectorAll<HTMLElement>("[data-part]")].map((section) => [
@@ -77,7 +77,7 @@ test("Agent Store: every agent in one list, by what it is for, and none is there
   assert.deepEqual(Object.keys(parts), [...PARTS]);
   assert.deepEqual(parts.coordinator, ["humagen"]);
   assert.deepEqual(parts.recommended, ["approver", "housekeeper"]);
-  assert.equal(parts.optional?.length, 7);
+  assert.equal(parts.optional?.length, 6);
   // What the code agent calls comes along with it; the coordinator calls whichever is there.
   assert.ok(
     within(row("coder")).getByText(
@@ -167,7 +167,7 @@ test("Agent Store: a refusal is said, and the list is read again", async () => {
 test("Agent Store: who may not write agents reads the list, and a server with none says so", async () => {
   server(having(builtinPackage(), started));
   open({ canWrite: false });
-  assert.ok(await screen.findByText(words.count(3, 10)));
+  assert.ok(await screen.findByText(words.count(3, 9)));
   assert.equal(screen.queryByRole("button", { name: /^Add/ }), null);
   fireEvent.click(screen.getByRole("button", { name: "More for Approver" }));
   assert.deepEqual(
@@ -209,7 +209,7 @@ test("Agent Store: a row opens the agent's details, with its model and tools wri
 test("Agent Store: it is a page under Agents, with a way back and no line of explanation", async () => {
   server(having(builtinPackage(), started));
   open();
-  await screen.findByText(words.count(3, 10));
+  await screen.findByText(words.count(3, 9));
   fireEvent.click(screen.getByRole("button", { name: defaultCopy.navigation.agents }));
   assert.equal(window.location.pathname, "/agents");
 });

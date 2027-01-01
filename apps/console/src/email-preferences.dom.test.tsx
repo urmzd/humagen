@@ -68,6 +68,26 @@ test("an unconfigured account cannot enable email delivery", async () => {
   assert.equal((checkbox as HTMLInputElement).disabled, true);
 });
 
+test("details in notifications are off until the person saves them on", async () => {
+  mount(true);
+  const copy = defaultCopy.personalPreferences;
+  const details = await screen.findByRole("switch", { name: copy.notificationDetails });
+  assert.equal(details.getAttribute("aria-checked"), "false");
+  assert.ok(screen.getByText(copy.notificationDetailsHint));
+  fireEvent.click(details);
+  assert.equal(
+    net?.seen.some((r) => r.method === "PATCH"),
+    false,
+    "nothing is sent before Save",
+  );
+  fireEvent.click(screen.getByRole("button", { name: copy.save }));
+  await screen.findByRole("status");
+  const body = net?.seen.find((r) => r.method === "PATCH")?.body as {
+    personal: { notification_details: boolean };
+  };
+  assert.equal(body.personal.notification_details, true);
+});
+
 test("alert priorities stay off until explicitly saved with quiet hours and time zone", async () => {
   mount(true);
   const copy = defaultCopy.personalPreferences;

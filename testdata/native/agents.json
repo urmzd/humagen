@@ -1,0 +1,66 @@
+{
+  "acts_on": {},
+  "agents": [
+    {
+      "customized": true,
+      "update_available": false,
+      "spec": {
+        "name": "helper",
+        "description": "Answers questions about the launch",
+        "model": "native",
+        "provider": "native",
+        "system_prompt": "Answer briefly."
+      },
+      "rev": 1,
+      "hash": "sha256:a6d9e6de8d95621213133b3ddf6ba34d97804df5cffcf4eb073680f5639d98eb",
+      "created_at": "2027-01-01T03:37:55.339158Z",
+      "created_by": "file",
+      "created_by_name": "file"
+    },
+    {
+      "customized": true,
+      "update_available": false,
+      "spec": {
+        "name": "writer",
+        "description": "Writes release notes, and asks before it saves one",
+        "model": "native",
+        "provider": "native",
+        "system_prompt": "Answer briefly.",
+        "tools": [
+          "file_read",
+          "file_write"
+        ],
+        "approvals": [
+          "file_write"
+        ],
+        "self_approval": true
+      },
+      "rev": 1,
+      "hash": "sha256:ebc685a1dea27bbad0dfa2612c4a4c58fbfd65e99ce6312465e191a88d86db8f",
+      "created_at": "2027-01-01T03:37:55.339254Z",
+      "created_by": "file",
+      "created_by_name": "file"
+    }
+  ],
+  "builtin": [],
+  "enabled_in": {
+    "helper": [],
+    "writer": []
+  },
+  "homes": {
+    "helper": "~",
+    "writer": "~"
+  },
+  "hues": {
+    "helper": 150,
+    "writer": 120
+  },
+  "jobs": {
+    "helper": "custom",
+    "writer": "custom"
+  },
+  "looks": {},
+  "protected": [],
+  "scope_sessions": {},
+  "scopes": {}
+}

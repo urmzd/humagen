@@ -1,0 +1,246 @@
+{
+  "conversation": {
+    "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+    "title": "Release note for 2.4",
+    "named": true,
+    "origin": "api",
+    "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+    "channel": "general",
+    "agents": [
+      "writer"
+    ],
+    "people": [
+      "developer"
+    ],
+    "turns": 1,
+    "branches": 0,
+    "active": 1,
+    "waiting": 1,
+    "failed": 0,
+    "last": "Write the release note for version 2.4",
+    "last_by": "developer",
+    "created_at": "2026-12-31T21:38:01.408187-06:00",
+    "updated_at": "2027-01-01T03:38:01.417841Z",
+    "title_source": "generated",
+    "visibility": "private",
+    "messages": 1,
+    "waiting_for": "file_write",
+    "waiting_kind": "approval",
+    "waiting_on_you": true
+  },
+  "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+  "agent": "writer",
+  "parent": "console://07dade4745dddc4956a8f7d238196665",
+  "label": "509c2da5598a92597ffcf385",
+  "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+  "title": "Release note for 2.4",
+  "status": "waiting",
+  "updated_at": "2027-01-01T03:38:01.417841Z",
+  "usage": {
+    "own": {
+      "model_calls": 1,
+      "requests": 1,
+      "unpriced_calls": 1
+    },
+    "total": {
+      "model_calls": 1,
+      "requests": 1,
+      "unpriced_calls": 1
+    }
+  },
+  "thread": {
+    "session": {
+      "agent": "writer",
+      "parent": "console://07dade4745dddc4956a8f7d238196665",
+      "label": "509c2da5598a92597ffcf385"
+    },
+    "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+    "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+    "channel": "general",
+    "title": "Release note for 2.4",
+    "title_source": "generated",
+    "visibility": "private",
+    "participants": [
+      {
+        "kind": "person",
+        "name": "developer",
+        "owner": true,
+        "at": "2026-12-31T21:38:01.408187-06:00"
+      },
+      {
+        "kind": "agent",
+        "name": "writer",
+        "added_by": "developer",
+        "at": "2026-12-31T21:38:01.411775-06:00"
+      }
+    ],
+    "default": "writer",
+    "agents": [
+      "writer"
+    ],
+    "version": 2,
+    "created_by": "developer",
+    "created_at": "2026-12-31T21:38:01.408187-06:00",
+    "updated_at": "2026-12-31T21:38:01.411775-06:00"
+  },
+  "messages": [
+    {
+      "id": "m-1",
+      "session": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+      "author": {
+        "kind": "person",
+        "name": "Developer"
+      },
+      "status": "done",
+      "parts": [
+        {
+          "type": "text",
+          "text": "Write the release note for version 2.4"
+        }
+      ],
+      "at": "2026-12-31T21:38:01.408562-06:00",
+      "message": {
+        "id": "m-1",
+        "thread": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+        "by": "developer",
+        "name": "Developer",
+        "text": "Write the release note for version 2.4",
+        "mentions": [],
+        "via": "console",
+        "at": "2026-12-31T21:38:01.408562-06:00"
+      }
+    },
+    {
+      "id": "r024cc88568b08db56d944dff3b62549b",
+      "session": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+      "author": {
+        "kind": "agent",
+        "name": "writer",
+        "version": "1.0.0"
+      },
+      "status": "waiting",
+      "parts": [
+        {
+          "type": "text"
+        }
+      ],
+      "at": "2026-12-31T21:38:01.410744-06:00",
+      "run": {
+        "citations": [],
+        "id": "r024cc88568b08db56d944dff3b62549b",
+        "tag_id": "thread-s_ce3df298d1d7ddab9c69f53a525a4ba6-m-1-writer",
+        "tenant": "default",
+        "agent": "writer",
+        "rev": 1,
+        "origin": "api",
+        "text": "Write the release note for version 2.4",
+        "actor": {
+          "id": "dev",
+          "display": "Developer",
+          "user": "dev"
+        },
+        "root": "r024cc88568b08db56d944dff3b62549b",
+        "depth": 0,
+        "thread": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+        "prev": "m-1",
+        "routed": "all",
+        "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+        "channel": "general",
+        "message": "m-1",
+        "lease": 0,
+        "granted": 0,
+        "spent": 0,
+        "usage": {
+          "own": {
+            "model_calls": 1,
+            "requests": 1,
+            "unpriced_calls": 1
+          },
+          "total": {
+            "model_calls": 1,
+            "requests": 1,
+            "unpriced_calls": 1
+          },
+          "context": {
+            "model": "native"
+          }
+        },
+        "calls": 0,
+        "status": "parked",
+        "assistance": "needed",
+        "reason": "waiting on a person",
+        "question": {
+          "id": "int_743c0e1846c113026d1bdd1daecc4d58",
+          "kind": "approval",
+          "agent": "writer",
+          "prompt": "Allow writer to call file_write?",
+          "tool": {
+            "name": "file_write",
+            "call_id": "call_note",
+            "arguments": {
+              "content": "# Version 2.4\n\nAnnual plans, a status page and faster search.\n",
+              "path": "release-note.md"
+            },
+            "schema": {
+              "type": "object",
+              "required": [
+                "path",
+                "content"
+              ],
+              "properties": {
+                "content": {
+                  "type": "string",
+                  "description": "The whole file content; for format=native, the complete revision JSON"
+                },
+                "format": {
+                  "type": "string",
+                  "description": "native for editable DOCX, PPTX, XLSX or PDF; omit for text"
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Relative path, such as report.md or data/q3.csv"
+                }
+              }
+            }
+          },
+          "expires_at": "2027-01-02T03:38:01.416618Z",
+          "default": {
+            "question_id": "int_743c0e1846c113026d1bdd1daecc4d58",
+            "decision": "deny",
+            "note": "nobody answered before the question expired",
+            "expired": true
+          },
+          "at": "2027-01-01T03:38:01.416618Z"
+        },
+        "created_at": "2026-12-31T21:38:01.410744-06:00",
+        "updated_at": "2027-01-01T03:38:01.417841Z"
+      },
+      "ask": {
+        "question": "int_743c0e1846c113026d1bdd1daecc4d58",
+        "yours": true,
+        "for": "anyone"
+      }
+    }
+  ],
+  "children": [],
+  "links": [],
+  "people": [
+    {
+      "kind": "person",
+      "name": "developer",
+      "owner": true,
+      "at": "2026-12-31T21:38:01.408187-06:00"
+    }
+  ],
+  "cursor": "MjAyNy0wMS0wMVQwMzozODowMS40MTc4NDFa",
+  "who_answers": {
+    "mode": "agent",
+    "chosen": false,
+    "default": "agent",
+    "router": false
+  },
+  "coordinator": {
+    "agent": "writer",
+    "from": "thread"
+  }
+}

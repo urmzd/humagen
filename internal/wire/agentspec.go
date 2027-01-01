@@ -232,15 +232,18 @@ type Review struct {
 
 // Skills is what an agent may do with the skill library.
 type Skills struct {
-	// Loadable names the library skills the agent may load with use_skill,
-	// each run as a subagent of its own: skill names, or "*" for any skill
-	// of the run's project chain. A run a person asked for may also load
-	// that person's own skills the list allows. Empty loads none.
+	// Loadable limits the skills the agent may load with load_skill: skill
+	// names, or "*" for any library skill of the run's project chain. Empty
+	// is any library skill too, since loading one is a tool every agent
+	// has. A repository's skills are loaded only when the list names them
+	// (RepositorySkillPrefix). With any, a run a person asked for may also
+	// load that person's own skills.
 	Loadable []string `json:"loadable,omitempty"`
 }
 
-// AnySkill in Skills.Loadable lets an agent load any skill of its run's
-// project chain.
+// AnySkill in Skills.Loadable lets an agent load any library skill of its
+// run's project chain, as an empty list does. Beside a repository's skills it
+// says the library's are loaded too.
 const AnySkill = "*"
 
 // RepositorySkillPrefix separates repository skill names from library names.
@@ -253,15 +256,29 @@ const AnyRepositorySkill = RepositorySkillPrefix + "*"
 // MaxLoadableSkills bounds Skills.Loadable.
 const MaxLoadableSkills = 32
 
-// Loads reports whether the agent may load the skill name with use_skill.
+// loadable is what the spec's skills.loadable holds.
+func (s AgentSpec) loadable() []string {
+	if s.Skills == nil {
+		return nil
+	}
+	return s.Skills.Loadable
+}
+
+// Loads reports whether the agent may load the skill name with load_skill.
 func (s AgentSpec) Loads(name string) bool {
-	if s.Skills == nil || name == "" {
+	if name == "" {
 		return false
 	}
 	if strings.HasPrefix(name, RepositorySkillPrefix) {
-		return slices.Contains(s.Skills.Loadable, AnyRepositorySkill) || slices.Contains(s.Skills.Loadable, name)
+		return slices.Contains(s.loadable(), AnyRepositorySkill) || slices.Contains(s.loadable(), name)
 	}
-	return slices.Contains(s.Skills.Loadable, AnySkill) || slices.Contains(s.Skills.Loadable, name)
+	return s.LoadsAnySkill() || slices.Contains(s.loadable(), name)
+}
+
+// LoadsAnySkill reports whether the agent may load any library skill where it
+// runs: its list is empty, or says so (AnySkill).
+func (s AgentSpec) LoadsAnySkill() bool {
+	return len(s.loadable()) == 0 || slices.Contains(s.loadable(), AnySkill)
 }
 
 // loadableSkill is a skill's name as the library takes it (projects.ValidSkill).

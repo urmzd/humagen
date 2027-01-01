@@ -187,7 +187,7 @@ func (p *Platform) withNativeTools(req runtime.Request) runtime.Request {
 
 // privateReaders are the tools, beyond those that act with a person's own
 // account and tool groups, that may bring a person's private context into a
-// run (MarkPrivateContext). use_skill is not one: in a turn whose models run
+// run (MarkPrivateContext). load_skill is not one: in a turn whose models run
 // a tool of their own it loads no person's own skill (loadingPerson), so the
 // skills it may load never take a turn's native tools away. read_side_thread
 // is not one either: in such a turn it leaves private answers out

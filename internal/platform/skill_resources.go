@@ -2,10 +2,10 @@ package platform
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -17,12 +17,14 @@ import (
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/library"
 	"github.com/urmzd/humagen/pkg/projects"
-	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/skillfiles"
 )
 
 // maxPinnedSkills is how many skills one run's pin is read for.
 const maxPinnedSkills = 64
+
+// maxPinnedSkillsSize is the most bytes of pins one run is read with.
+const maxPinnedSkillsSize = 8 << 20
 
 // maxSkillFileRead is the largest supporting file skill_file_read (and
 // file_read) answers with. What it returns enters the model's context, so
@@ -33,19 +35,22 @@ const maxPinnedSkills = 64
 const maxSkillFileRead = 128 << 10
 
 // ToolSkillFileRead reads a supporting file of a skill the run is pinned
-// with. It is not a grant: no agent spec or skill tool list names it. A turn
-// is offered it exactly when its text lists skill: paths (withSkills), so
-// the text never names a tool the turn does not have.
+// with or loaded. It is not a grant: no agent spec or skill tool list names
+// it. A turn is offered it exactly when its text lists skill: paths
+// (withSkills) or a skill it may load would (withLoadedSkillFiles), so
+// neither names a tool the turn does not have.
 //
-// It reads only the packages the run was admitted with (readPinnedSkillFile):
-// no conversation file, no other skill, no path outside a package, at most
-// maxSkillFileRead bytes a file and maxSkillFileReads files an attempt of a
-// turn. What it can return is part of the skill the person chose for the
-// turn, whose instructions are already in the turn's text, so neither a
-// skill's tool list, a workspace's tools ceiling nor the action policy holds
-// it and no person is asked. Each call is
-// recorded on the run's stream as every tool call is, and a paused agent or
-// workspace stops it as it stops every tool (operationAdmissionRequest).
+// It reads only the packages the run was admitted with, and those of the
+// skills it may load itself (readPinnedSkillFile): no conversation file, no
+// other skill, no path outside a package, at most maxSkillFileRead bytes a
+// file and maxSkillFileReads files an attempt of a turn. What it can return
+// is part of a skill whose instructions the turn already has, or may load,
+// so it asks no person itself. A skill the run was not admitted with is held
+// as its load is: where the action policy or the agent's approvals have a
+// load wait, its files are read only once it is loaded, and a policy that
+// forbids reads refuses them (loadedSkillFile). Each call is recorded on the run's
+// stream as every tool call is, and a paused agent or workspace stops it as
+// it stops every tool (operationAdmissionRequest).
 const ToolSkillFileRead = wire.SkillFileRead
 
 // maxSkillFileReads is how many supporting files one attempt of a turn
@@ -76,7 +81,7 @@ func (t *skillFileTool) Definition() sdktypes.ToolDef {
 	}
 }
 
-func (t *skillFileTool) Execute(_ context.Context, args map[string]any) (string, error) {
+func (t *skillFileTool) Execute(ctx context.Context, args map[string]any) (string, error) {
 	if err := t.p.operationAdmissionRequest(t.req); err != nil {
 		return "", err
 	}
@@ -91,13 +96,14 @@ func (t *skillFileTool) Execute(_ context.Context, args map[string]any) (string,
 	}
 	t.reads++
 	t.mu.Unlock()
-	return t.p.readPinnedSkillFile(t.req, ToolSkillFileRead, requested)
+	return t.p.readPinnedSkillFile(ctx, t.req, ToolSkillFileRead, requested)
 }
 
 // readPinnedSkillFile reads only a package version pinned by this run's
-// admission. Through file_read, the ordinary file_read grant and action
-// policy still apply; through skill_file_read, they do not (ToolSkillFileRead).
-func (p *Platform) readPinnedSkillFile(req runtime.Request, tool, requested string) (string, error) {
+// admission, or the package of a skill the run may load (loadedSkillFile).
+// Through file_read, the ordinary file_read grant and action policy still
+// apply; through skill_file_read, they do not (ToolSkillFileRead).
+func (p *Platform) readPinnedSkillFile(ctx context.Context, req runtime.Request, tool, requested string) (string, error) {
 	name, path, ok := strings.Cut(strings.TrimPrefix(requested, "skill:"), "/")
 	if !ok || req.RunID == "" {
 		return "", fmt.Errorf("%w: no pinned skill file", ErrSandbox)
@@ -107,34 +113,38 @@ func (p *Platform) readPinnedSkillFile(req runtime.Request, tool, requested stri
 	if err != nil {
 		return "", fmt.Errorf("%w: no pinned skill file", ErrSandbox)
 	}
-	var pinned []pinnedSkill
-	raw := wire.Meta(run.Tag())[runs.MetaSkills]
-	if len(raw) > 2<<20 || json.Unmarshal([]byte(raw), &pinned) != nil || len(pinned) > maxPinnedSkills {
+	pinned, err := pinnedSkillsOf(wire.Meta(run.Tag()))
+	if err != nil {
 		return "", fmt.Errorf("%w: invalid pinned skills", ErrSandbox)
 	}
-	for _, skill := range pinned {
-		if skill.Name != name || skill.Repository == nil && (skill.PackageID == "" || skill.Version < 1) {
-			continue
-		}
-		pkg, err := p.pinnedPackage(req.Tenant, skill)
-		if err != nil {
-			return "", err
-		}
-		data, _, err := pkg.ReadResource(path, maxSkillFileRead)
-		switch {
-		case errors.Is(err, sdkskills.ErrResourceTooLarge):
-			return "", fmt.Errorf("%w: that skill file is over the %d bytes %s returns", ErrSandbox, maxSkillFileRead, tool)
-		case errors.Is(err, sdkskills.ErrOutsideSkillRoot):
-			return "", fmt.Errorf("%w: %q is outside the package of skill %s", ErrSandbox, path, name)
-		case errors.Is(err, sdkskills.ErrResourceNotFound):
-			return "", fmt.Errorf("%w: skill %s has no file %q", ErrSandbox, name, path)
-		}
-		if err != nil || !utf8.Valid(data) || strings.ContainsRune(string(data), 0) {
-			return "", fmt.Errorf("%w: that skill file is not readable text", ErrSandbox)
-		}
-		return string(data), nil
+	packaged := func(s pinnedSkill) bool {
+		return s.Name == name && (s.Repository != nil || s.PackageID != "" && s.Version > 0)
 	}
-	return "", fmt.Errorf("%w: skill %s is not one this turn uses", ErrSandbox, name)
+	var skill pinnedSkill
+	if i := slices.IndexFunc(pinned, packaged); i >= 0 {
+		skill = pinned[i]
+	} else if skill, err = p.loadedSkillFile(ctx, req, name); err != nil {
+		return "", err
+	} else if !packaged(skill) {
+		return "", fmt.Errorf("%w: skill %s has no file %q", ErrSandbox, name, path)
+	}
+	pkg, err := p.pinnedPackage(req.Tenant, skill)
+	if err != nil {
+		return "", err
+	}
+	data, _, err := pkg.ReadResource(path, maxSkillFileRead)
+	switch {
+	case errors.Is(err, sdkskills.ErrResourceTooLarge):
+		return "", fmt.Errorf("%w: that skill file is over the %d bytes %s returns", ErrSandbox, maxSkillFileRead, tool)
+	case errors.Is(err, sdkskills.ErrOutsideSkillRoot):
+		return "", fmt.Errorf("%w: %q is outside the package of skill %s", ErrSandbox, path, name)
+	case errors.Is(err, sdkskills.ErrResourceNotFound):
+		return "", fmt.Errorf("%w: skill %s has no file %q", ErrSandbox, name, path)
+	}
+	if err != nil || !utf8.Valid(data) || strings.ContainsRune(string(data), 0) {
+		return "", fmt.Errorf("%w: that skill file is not readable text", ErrSandbox)
+	}
+	return string(data), nil
 }
 
 // pinnedPackage is the package a run was pinned to: the revision the pin

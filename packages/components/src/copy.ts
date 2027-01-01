@@ -916,7 +916,6 @@ export const defaultCopy = {
         "security-reviewer": "Security review",
         "architect-reviewer": "Architecture review",
         "qa-reviewer": "QA review",
-        "skill-runner": "Skills",
         housekeeper: "Housekeeping",
       },
       /** The row under a job a switch turned on: which agent does it. */
@@ -3183,24 +3182,27 @@ export const defaultCopy = {
   },
   agentSkills: {
     title: "Skills",
-    hint: "Always puts a skill in every turn, at most 4. When needed runs it as a sub-agent when a task calls for it.",
+    hint: "Always puts a skill in every turn, at most 4. When needed lets the agent load it when a task calls for it.",
     add: "Add Skill",
-    empty: "It uses no skills.",
+    empty: "No skills added.",
+    /** What it may load on its own: any skill unless some are When needed. */
+    loadsAny:
+      "It may load any published skill when a task calls for one. Add a When needed skill to limit it to the ones here.",
+    loadsListed:
+      "It may load only the When needed skills here. A person can use any skill with /name.",
     use: (name: string) => `How it uses ${name}`,
     always: "Always",
     needed: "When needed",
     owners: { workspace: "Workspace", project: "Project", personal: "Personal" },
     any: "Any published skill",
-    anyHint: "When needed, it may run any Workspace or Project skill where it runs.",
+    anyHint: "When needed, it may load any Workspace or Project skill where it runs.",
     repository: "From the repository's settings.",
     elsewhere: "Not in a library it can read here. A run looks for it in its own project.",
     full: "At most 4 skills are Always.",
     personalOnly: "A Personal skill can only be Always.",
     covered: "Any published skill already covers it.",
     offByPolicy:
-      "When needed is off. The action policy does not let this agent call other agents, and When needed skills run as sub-agents.",
-    offByAlways: (name: string) =>
-      `When needed is off while ${name} is Always. Its tool limit leaves out use_skill, which runs When needed skills.`,
+      "When needed is off. The action policy does not let this agent read, and loading a skill is a read.",
     saveFirst: "Create the agent first.",
     stale: "The agent changed after its Always skills were kept. They stop until you keep them.",
     keep: "Keep Always Skills",
@@ -3211,13 +3213,13 @@ export const defaultCopy = {
   },
   agentSkillDefaults: {
     inspect: (name: string, version: number) => `Open ${name}, Version ${version}, in a new tab`,
-    tools: "Tool Restrictions",
-    noTools: "No Tools",
-    agentTools: "Not Restricted",
+    tools: "Tools it uses",
+    noTools: "None",
+    agentTools: "Not listed",
     review: "Review Default Skills",
     needsReview: "Default skills need review before another turn can start.",
     title: "Default skills",
-    help: "Choose up to four published revisions. Every turn uses these exact instructions and their tool restrictions.",
+    help: "Choose up to four published revisions. Every turn uses these exact instructions. The agent keeps its own tools.",
     scope: "Skill library scope",
     workspace: "Workspace",
     personal: "Personal",
@@ -3291,14 +3293,14 @@ export const defaultCopy = {
     inputs: "Inputs",
     outputs: "Outputs",
     steps: "Instructions",
-    tools: "Allowed Tools",
+    tools: "Tools It Uses",
     toolsHint:
-      "Exact tool names, one per line. Empty permits no tools. Agent and workspace restrictions still apply.",
-    limitTools: "Limit the tools of a run that uses this skill",
+      "Exact tool names, one per line, for people choosing an agent for this skill. The list grants no tool and takes none away.",
+    listTools: "List the tools this skill uses",
     toolsFromSkillFile:
-      "Imported: the limit is what SKILL.md declares in allowed-tools. Saving here sets it instead.",
-    toolsUnlimited:
-      "Not limited: a run that uses this skill keeps the agent's own tools. Its supporting files are always readable.",
+      "Imported: the list is what SKILL.md declares in allowed-tools. Saving here sets it instead.",
+    toolsNotListed:
+      "Not listed. An agent that uses this skill keeps its own tools, and can always read its supporting files.",
     save: "Save Draft",
     draft: "Draft",
     published: "Published",
@@ -3427,10 +3429,27 @@ export const defaultCopy = {
     multiple: "You have {count} updates to review in Humagen.",
     footer: "Notification preferences and quiet hours are available in Humagen.",
   },
-  /** What the server writes in a push notification. The title is the product's name. */
+  /** What a notification on a device says, pushed or shown by an open page. The title is the product's name. */
   pushNotifications: {
     multiple: "{count} updates",
     on: "Notifications are on for this device.",
+    /** One update, by its kind in the inbox: all a locked screen shows unless the person asks for details. */
+    kinds: {
+      alert: "An alert needs a look",
+      announcement: "There is a new announcement",
+      approval: "An approval is waiting",
+      artifact: "A file is ready",
+      budget: "A limit needs a look",
+      clarification: "A question is waiting",
+      failure: "Something failed",
+      memory: "A memory is waiting for review",
+      mention: "Someone mentioned you",
+      operation: "Work needs a person",
+      result: "A result is ready",
+      source: "A source needs a look",
+    },
+    /** One update of a kind this list does not name. */
+    other: "There is a new update",
   },
   personalPreferences: {
     profile: "Profile",
@@ -3502,7 +3521,11 @@ export const defaultCopy = {
       "On iPhone and iPad, add Humagen to your Home Screen first, then turn this on in the app.",
     browserBlocked: "This browser blocks notifications from this site. Allow them in its settings.",
     browserUnsupported: "This browser cannot show notifications.",
-    /** A browser notification's text: the one update, or how many a digest holds. */
+    /** Kept with the preferences, for every device the person turned on. */
+    notificationDetails: "Details in notifications",
+    notificationDetailsHint:
+      "Say what an update is about, such as the agent and what it asks. Anyone who can see your screen can read it. Off, a notification says only what kind of update came.",
+    /** A browser notification's text when a digest holds several updates. */
     browserUpdates: (n: number) => `${n} updates`,
     events: {
       approval: "Approvals",
@@ -6502,7 +6525,6 @@ export const defaultCopy = {
       "turn.ended": "A turn ends",
       "summary.due": "A conversation grows long",
       "alert.opened": "An alert opens",
-      "skill.loaded": "A skill is loaded",
     } as Record<string, string>,
   },
   /** Automations › Housekeeping: what each default handler did, over 7 days. */

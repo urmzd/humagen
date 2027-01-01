@@ -1,5 +1,70 @@
 # Upgrading
 
+## Notifications say what kind of update came
+
+A notification on a phone or a computer says "An approval is waiting" or "A question is
+waiting" in place of the update's subject, which can hold an agent's own words and
+showed on a locked screen. Each person who wants the subject back turns on Details in
+notifications under Settings, Notifications, and saves. It is off for everyone, people
+who already get notifications included. Email is unchanged.
+
+## Coordinators start with every tool they need
+
+- **The built-in coordinator reads the conversation's files.** It gains `file_list` and
+  `file_read`, which five of the built-in skills use. It still writes no files. A
+  workspace that has not changed its coordinator gets them with the update; one that
+  was changed keeps its own tools and is offered the update.
+- **The Project Coordinator template comes with schedules, the web and file reading.**
+  An agent already made from it keeps the tools it has: add the ones you want to it.
+- **A workspace that runs only on its own agents has the built-in skills**, in the `/`
+  menu and for its agents to load. Since built-in agents became optional, such a new
+  workspace had none. A skill of yours with the same name stays as it is.
+- **`/skill-creator` can save the draft itself**, when the agent has
+  `draft_library_skill` and the person approves. A draft is still tested and published
+  by a person.
+
+To keep a tool from every agent, leave it out of the workspace's `run.ceilings.tools`.
+
+## Agents load skills themselves
+
+**Breaking.** An agent uses a library skill by loading it into its own turn with one
+tool, `load_skill`. The `use_skill` tool, which handed the skill to a second agent, and
+the built-in `skill-runner` agent that ran it are gone.
+
+What you may see change:
+
+- **Every agent can load a published library skill.** `skills.loadable` used to turn
+  loading on. Now it limits it: a list allows the skills it names, and an agent with no
+  list, or an empty one, may load any skill published where it runs. To keep an agent to
+  a few skills, list them. To turn loading off for a workspace or a project, leave
+  `load_skill` out of its `run.ceilings.tools`, or forbid reads in the action policy: a
+  `ceilings.tools` list you already have that names neither `use_skill` nor `load_skill`
+  keeps it off. The approval agent and the housekeeper load none.
+- **A skill's tool list no longer limits a run.** The list, and an imported folder's
+  `allowed-tools`, now only say which tools the skill uses. An agent that uses a skill
+  keeps its own tools, and its grants, approvals and action policy still decide each
+  call. If a skill's list was what kept an agent from a tool, take the tool from the
+  agent or have it ask first.
+- **A session keeps its skills.** A skill named with `/<name>` or loaded by the agent is
+  given to that agent again on the session's later turns, up to four skills an agent.
+- **A person's `/<name>` and `$<name>` answer an unknown skill by its name**, and
+  `/repo:<name>` names a repository's skill as `$repo:<name>` does.
+
+What happens to what you have:
+
+- A spec, a tool ceiling or a restriction that names `use_skill` is read as naming
+  `load_skill`. Nothing needs to be edited.
+- An installed `skill-runner` that nobody changed is retired at the next start. One that
+  someone changed stays as an agent of the workspace, and nothing hands skills to it.
+- A skill run handed to `skill-runner` that had not finished is refused, and the agent
+  that asked is told. Ask it again.
+- Finished runs of `use_skill` still read as they did.
+- The `skill.loaded` system event is gone, with its default handler.
+- `preferences.platformAgents.roles.skill-runner`, `skillsLibrary.limitTools`,
+  `skillsLibrary.toolsUnlimited` and `systemEvents.names.skill.loaded` are gone from the
+  console. The server still starts with them in `branding.copy`, and their words are not
+  shown.
+
 ## Knowledge bases, and one name for each thing
 
 The console calls the three kinds of thing in the Library **Files**, **Artifacts**
@@ -527,6 +592,58 @@ record keys at the destination cause the transaction to roll back. Pending
 browser consent for the legacy account must restart. Free text and historical
 audit event payloads retain their original content. A run that can still execute
 must finish or be stopped before transferring its actor.
+
+## Only @humagen asks on GitHub
+
+**Breaking**, from v0.193.0. Only `@humagen`, or the app's login without `[bot]`, starts
+a run from a comment, a review, or a new issue or pull request. A mention of an agent
+alone, such as `@github-reviewer`, starts nothing.
+
+- Name an agent after the trigger: `@humagen ask <agent> ...` or `@humagen <agent>: ...`.
+- A question that names no agent goes to the default agent, not to the one that answered
+  there before. If `HUMAGEN_GITHUB_DEFAULT_AGENT` names a reviewer, unset it or set it to
+  the entry agent.
+- Remove the app's own login, such as `humagen[bot]=<agent>`, from
+  `HUMAGEN_GITHUB_BOTS`. It no longer changes who a mention asks.
+
+See [GitHub](../reference/github.md).
+
+## Automatic review is off unless switched on
+
+**Breaking**, from v0.191.0. A GitHub app with no `auto_review` setting no longer reviews
+pull requests by itself. To keep it, do one of these:
+
+- Set `github.auto_review.enabled` to `true` on the app's record.
+- Set `HUMAGEN_GITHUB_AUTO_REVIEW=true`.
+- Turn it on in one repository's [settings](../reference/github.md#repository-settings).
+
+## Two approval modes, Ask and Auto
+
+**Breaking**, from v0.170.0. Auto now also answers a question an agent asks a person,
+when the session already settles the answer. This was a mode of its own, Run and Answer.
+Sessions already on Auto gain it.
+
+- The API still takes `decide` and reads it as `auto`. It returns only `auto`.
+- Remove `approvals.decide`, `approvals.decideHint`, `approvals.decideFor`,
+  `approvals.askMeAgain` and `approvals.letAgentDecideAgain` from `branding.copy`. The
+  server does not start with them.
+
+## The Claude Code and Codex model kinds are gone
+
+**Breaking**, from v0.139.0. The server does not start with a model of kind `claude-code`
+or `codex` in its Platform document. Change each to a kind the server has, such as
+`anthropic` or `openai`, with a key for that provider.
+
+## Agents are independent of projects
+
+**Breaking**, from v0.95.0. Any agent answers in any project, unless an `allow` list
+leaves it out.
+
+- `workspace.agents.enable`, and a project's `agents.enable` and `agents.default`, are no
+  longer read, nor is a channel's `default`. The server still starts with them and says so.
+- Replace `workspace.baseline` with `workspace.agents.default`. The server does not start
+  with `baseline`.
+- An agent's `project` says only who sees the agent.
 
 Steps an operator runs once, after a release that needs them.
 

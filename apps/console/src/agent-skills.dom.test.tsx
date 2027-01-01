@@ -64,7 +64,7 @@ function open({
   workspace,
   personal = [],
   revisions = {},
-  callAgents,
+  reads,
   routes = {},
   onChanged = () => {},
 }: {
@@ -80,8 +80,8 @@ function open({
   personal?: object[];
   /** Each skill's revisions, by id. */
   revisions?: Record<string, object[]>;
-  /** The effective action rule for calling agents; unset, the policy is not read. */
-  callAgents?: "allow" | "ask" | "never";
+  /** The effective action rule for reads; unset, the policy is not read. */
+  reads?: "allow" | "ask" | "never";
   /** Routes answered otherwise than here. */
   routes?: Parameters<typeof stubFetch>[0];
   /** The agent was saved: the page reads it again. */
@@ -130,11 +130,11 @@ function open({
         () => ({ revisions: revisions[row.id] ?? [row] }),
       ]),
     ),
-    ...(callAgents && {
+    ...(reads && {
       "GET /api/v1/agents/reviewer/action-policy": () => ({
         scope: { kind: "agent", name: "reviewer" },
         rules: {},
-        effective: { call_agents: { level: callAgents, locked: true, sources: [] } },
+        effective: { read_context: { level: reads, locked: true, sources: [] } },
         version: 0,
         updated_by: "",
         updated_at: "",
@@ -386,24 +386,42 @@ test("only skills with a published revision are offered, at that revision", asyn
   assert.ok(within(await rowOf("go-style")).getByText(defaultCopy.agentSkillDefaults.version(1)));
 });
 
-test("an action policy that forbids calling agents turns When needed off and says why", async () => {
-  open({ callAgents: "never", extra: { skills: { loadable: ["deploy-check"] } } });
+test("an action policy that forbids reads turns When needed off and says why", async () => {
+  open({ reads: "never", extra: { skills: { loadable: ["deploy-check"] } } });
   await rowOf("deploy-check");
   assert.ok(await screen.findByText(copy.offByPolicy));
+  assert.equal(screen.queryByText(copy.loadsListed), null);
 });
 
-test("an Always skill whose tool limit leaves out use_skill turns When needed off", async () => {
-  const limited = { ...skill("go-style", { kind: "workspace" }), tools: ["file_read"] };
+test("the list says whether the agent may load any published skill or only the ones named", async () => {
+  // No library skill named is any skill, as the server reads it.
+  open({ always: [{ id: "skill-go-style", version: 1 }], extra: {} });
+  await rowOf("go-style");
+  assert.ok(screen.getByText(copy.loadsAny));
+  fireEvent.click(screen.getByRole("button", { name: addButton }));
+  assert.equal(screen.queryByRole("button", { name: new RegExp(`^${copy.any}`) }), null);
+  fireEvent.click(await screen.findByRole("button", { name: /^secure-review/ }));
+  await rowOf("secure-review");
+  assert.ok(screen.getByText(copy.loadsListed));
+  assert.equal(screen.queryByText(copy.loadsAny), null);
+});
+
+test("a repository's skills alone leave every published skill loadable", async () => {
+  open({ extra: { skills: { loadable: ["repo:*"] } } });
+  await rowOf("repo:*");
+  assert.ok(screen.getByText(copy.loadsAny));
+});
+
+test("an Always skill's tool list takes nothing from the agent", async () => {
+  const listed = { ...skill("go-style", { kind: "workspace" }), tools: ["file_read"] };
   open({
-    workspace: [limited, skill("secure-review", { kind: "workspace" })],
-    always: [{ id: limited.id, version: 1 }],
+    workspace: [listed, skill("secure-review", { kind: "workspace" })],
+    always: [{ id: listed.id, version: 1 }],
     extra: { skills: { loadable: ["deploy-check"] } },
   });
   await rowOf("deploy-check");
-  assert.ok(await screen.findByText(copy.offByAlways("go-style")));
-  // Its own row may still become When needed: that takes the limit away.
-  const go = await rowOf("go-style");
-  assert.equal(mode(go, copy.needed).title, "");
+  assert.equal(mode(await rowOf("go-style"), copy.needed).disabled, false);
+  assert.ok(screen.getByText(copy.loadsListed));
 });
 
 test("a refused Always save puts the agent back, keeps the Always skills it had, and keeps what was picked", async () => {

@@ -1,5 +1,143 @@
 # Changelog
 
+<!-- sr:release 0.347.0 -->
+## 0.347.0 (2027-01-01)
+
+### Features
+
+- native apps for iPhone, Mac and Android (#1065) ([442c530](https://github.com/urmzd/humagen/commit/442c530d57c43ef1aae19b95236f7135daf4f7a4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.346.1...v0.347.0)
+
+
+<!-- sr:release 0.346.1 -->
+## 0.346.1 (2027-01-01)
+
+### Bug Fixes
+
+- **slack**: keep a private channel's people when its session changes meanwhile (#1066) ([f4c1bea](https://github.com/urmzd/humagen/commit/f4c1bea80dc1c03847897aa4e21da9864e42beab))
+
+### Misc
+
+- **deps**: bump actions/setup-go from 5 to 7 (#1063) ([5e48442](https://github.com/urmzd/humagen/commit/5e484425cea364957fd4e8a18477ea0c52112ac3))
+- **deps**: bump actions/setup-node from 4 to 7 (#1064) ([6d249ed](https://github.com/urmzd/humagen/commit/6d249edc5471a668ba2f229d29ba2b83274d8cc9))
+- **deps**: bump docker/build-push-action from 6 to 7 (#1062) ([b8833df](https://github.com/urmzd/humagen/commit/b8833df0889bcbbcf4e9f5a593c61a75330f00d6))
+- **deps**: bump actions/checkout from 4 to 7 (#1061) ([e4a5413](https://github.com/urmzd/humagen/commit/e4a5413313e5ba653c2b404ad643ac08c1a38669))
+- **deps**: bump docker/setup-buildx-action from 3 to 4 (#1060) ([9e79baa](https://github.com/urmzd/humagen/commit/9e79baa377a875bbfd0dc042733410d7d4e2a972))
+- **deps**: bump the go-minor-and-patch group across 1 directory with 16 updates (#1057) ([3782fba](https://github.com/urmzd/humagen/commit/3782fbafcaf439322a77f5706276cdb44fd9720a))
+- **deps**: bump aws-actions/configure-aws-credentials from 4 to 6 (#1052) ([d3b6edf](https://github.com/urmzd/humagen/commit/d3b6edf0a2e8d2d78456f67a6318fecb56a41d22))
+- **deps**: bump actions/upload-artifact from 4 to 7 (#1055) ([1817746](https://github.com/urmzd/humagen/commit/1817746943bcb8e188287f4a5c1d58b218fd892d))
+- **deps**: bump pnpm/action-setup from 4 to 6 (#1056) ([8f7da71](https://github.com/urmzd/humagen/commit/8f7da71093253e34b70f1df546f277bda14b1824))
+- **deps**: bump golangci/golangci-lint-action from 7 to 9 (#1054) ([cc6f37b](https://github.com/urmzd/humagen/commit/cc6f37bec211d13d25555e6a239c6eea9b79ee17))
+- **deps**: bump docker/setup-qemu-action from 3 to 4 (#1053) ([dd84fd8](https://github.com/urmzd/humagen/commit/dd84fd8fd7ab6c62bf4f409feeea76fc66c6ddc6))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.346.0...v0.346.1)
+
+
+<!-- sr:release 0.346.0 -->
+## 0.346.0 (2026-12-31)
+
+### Features
+
+- **push**: say only what kind of update came, not its subject (#1046) ([5811eba](https://github.com/urmzd/humagen/commit/5811ebae440b088dd2db9b756ca75091b36e0950))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.345.0...v0.346.0)
+
+
+<!-- sr:release 0.345.0 -->
+## 0.345.0 (2026-12-31)
+
+### Features
+
+- **agents**: give every coordinator one default set of tools (#1050) ([e29a75a](https://github.com/urmzd/humagen/commit/e29a75a1bc0a53ec8549f602b89b2b5109da7c5c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.4...v0.345.0)
+
+
+<!-- sr:release 0.344.4 -->
+## 0.344.4 (2026-12-30)
+
+### Bug Fixes
+
+- **deps**: update pgx to v5.14.1 (#1049) ([be73023](https://github.com/urmzd/humagen/commit/be730237bef3503280d1edbbfacb8ccc0b14e10b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.3...v0.344.4)
+
+
+<!-- sr:release 0.344.3 -->
+## 0.344.3 (2026-12-29)
+
+### Bug Fixes
+
+- **console**: show a failed run beside one that passed on the same commit (#1047) ([77689ea](https://github.com/urmzd/humagen/commit/77689ea572a77ecc6ce05d8e7e9be1b3634a8e8e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.2...v0.344.3)
+
+
+<!-- sr:release 0.344.2 -->
+## 0.344.2 (2026-12-28)
+
+### Bug Fixes
+
+- **skills**: hold carried skills and skill files to the load rules (#1048) ([e4c181e](https://github.com/urmzd/humagen/commit/e4c181e8bcc8545df43913e4cddf238abc81408d))
+
+### Misc
+
+- **chart**: keep the Kubernetes schemas in the repository (#1045) ([0dbee06](https://github.com/urmzd/humagen/commit/0dbee063efaf173b8281c9bb880c378a5ec8737a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.1...v0.344.2)
+
+
+<!-- sr:release 0.344.1 -->
+## 0.344.1 (2026-12-27)
+
+### Bug Fixes
+
+- **sessions**: record only the sessions a live view shows (#1042) ([8949c36](https://github.com/urmzd/humagen/commit/8949c36f8c13c914f7aac06c1d5ff8b74e62ab5a))
+
+### Misc
+
+- **deps**: move lz4 off a withdrawn version (#1043) ([fdfc9a8](https://github.com/urmzd/humagen/commit/fdfc9a8ab642b2ae3ead608c0240ab665e2efc5c))
+- **httpapi**: wait for a stream to end before counting read records (#1041) ([7a11f0d](https://github.com/urmzd/humagen/commit/7a11f0d3f93f04bc634794399ad779e3b5aa70ca))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.344.0...v0.344.1)
+
+
+<!-- sr:release 0.344.0 -->
+## 0.344.0 (2026-12-27)
+
+### Breaking
+
+- **skills**: every agent loads skills itself, in its own turn (#1037) ([14f3c7e](https://github.com/urmzd/humagen/commit/14f3c7ecd4c9fab4f403adc09a0aa97e79e6c423))
+
+### Misc
+
+- **console**: wait for React's effects before a test goes on (#1036) ([de84ca3](https://github.com/urmzd/humagen/commit/de84ca3c6f3ae2fe465d558d8504892cf2f00786))
+- **site**: replace the film with a calm one that has no words (#1035) ([37c3e36](https://github.com/urmzd/humagen/commit/37c3e36b47a63ad880529b1c37531ca7b70c9b97))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.343.0...v0.344.0)
+
+
+<!-- sr:release 0.343.0 -->
+## 0.343.0 (2026-12-26)
+
+### Features
+
+- **site**: a launch page that sells a team of agents (#1032) ([51b1316](https://github.com/urmzd/humagen/commit/51b1316617aad40fd06a00f9b1c6b7b999c6c278))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.342.1...v0.343.0)
+
+
+<!-- sr:release 0.342.1 -->
+## 0.342.1 (2026-12-26)
+
+### Bug Fixes
+
+- **release**: publish release images only to GHCR (#1034) ([712a2a7](https://github.com/urmzd/humagen/commit/712a2a7e6121521fdd7f8f02d076e4fb21082e71))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.342.0...v0.342.1)
+
+
 <!-- sr:release 0.342.0 -->
 ## 0.342.0 (2026-12-26)
 
@@ -118,6 +256,16 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.334.1...v0.335.0)
 
 
+<!-- sr:release 0.334.1 -->
+## 0.334.1 (2026-12-24)
+
+### Bug Fixes
+
+- **memory**: hold memory search and installed files to the turn context's rules (#1016) ([742ba7d](https://github.com/urmzd/humagen/commit/742ba7de84e1394a8e7907399ace45267d352b84))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.334.0...v0.334.1)
+
+
 <!-- sr:release 0.334.0 -->
 ## 0.334.0 (2026-12-24)
 
@@ -126,6 +274,16 @@
 - apps follow the workspace's default, and one page runs each app (#1010) ([71b8ff7](https://github.com/urmzd/humagen/commit/71b8ff7756907d9d6b587a7ed9e2ec4a26ec8f9c))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.333.0...v0.334.0)
+
+
+<!-- sr:release 0.333.0 -->
+## 0.333.0 (2026-12-24)
+
+### Features
+
+- **console**: paste a Slack link to choose a channel (#1009) ([61a42de](https://github.com/urmzd/humagen/commit/61a42de5328e828c9d2c55514886da1f4755b6b1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.332.0...v0.333.0)
 
 
 <!-- sr:release 0.332.0 -->
@@ -299,6 +457,16 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.320.1...v0.320.2)
 
 
+<!-- sr:release 0.320.1 -->
+## 0.320.1 (2026-12-22)
+
+### Bug Fixes
+
+- **console**: link directly to the Humagen prompt guide (#989) ([1d20474](https://github.com/urmzd/humagen/commit/1d20474db0be30fd0c63e823f2e654d7a7e3df38))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.320.0...v0.320.1)
+
+
 <!-- sr:release 0.320.0 -->
 ## 0.320.0 (2026-12-22)
 
@@ -372,6 +540,16 @@
 - **console**: open live browsers only inside private computers (#977) ([d6f4e72](https://github.com/urmzd/humagen/commit/d6f4e72e412ed060d2dc65132386bbbfbda4fb66))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.314.1...v0.314.2)
+
+
+<!-- sr:release 0.314.1 -->
+## 0.314.1 (2026-12-21)
+
+### Bug Fixes
+
+- **slack**: replace retracted streamed drafts and ignore inter-session keys in listener (#978) ([30f0cf9](https://github.com/urmzd/humagen/commit/30f0cf98506e630e7e25e4c2884ac6e16f47625e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.314.0...v0.314.1)
 
 
 <!-- sr:release 0.314.0 -->
@@ -463,6 +641,17 @@
 - **console**: warn past 520 kB a chunk, just above the shell's shared one ([93e5b94](https://github.com/urmzd/humagen/commit/93e5b94a0a0439758e2f35da916cba2180eb9c4e))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.312.1...v0.313.0)
+
+
+<!-- sr:release 0.312.1 -->
+## 0.312.1 (2026-12-20)
+
+### Bug Fixes
+
+- **console**: move hard-coded words into copy and correct stale requirements (#966) ([14c7696](https://github.com/urmzd/humagen/commit/14c7696527b46970fab6654ca4e0348a92b80e79))
+- **console**: move hard-coded strings into copy and correct stale requirements ([fb58f2e](https://github.com/urmzd/humagen/commit/fb58f2e9e3fd910921e2928cb466ea0621404243))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.312.0...v0.312.1)
 
 
 <!-- sr:release 0.312.0 -->
@@ -586,6 +775,21 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.310.1...v0.310.2)
 
 
+<!-- sr:release 0.310.1 -->
+## 0.310.1 (2026-12-17)
+
+### Bug Fixes
+
+- **site**: restore the inline intro and focus the homepage on the agent builder (#946) ([a8ff5d8](https://github.com/urmzd/humagen/commit/a8ff5d8e95224a4afc652a441df8c6950ae5a9fd))
+- **site**: contain the animated intro and show the agent builder up front ([60bf716](https://github.com/urmzd/humagen/commit/60bf7166df36db679164da3aecd22f3f891c1d15))
+
+### Misc
+
+- **site**: separate header imports from setup ([fc4e640](https://github.com/urmzd/humagen/commit/fc4e640968d6fee5d3e30fd5b5d982951a17715f))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.310.0...v0.310.1)
+
+
 <!-- sr:release 0.310.0 -->
 ## 0.310.0 (2026-12-17)
 
@@ -654,6 +858,19 @@
 - **site**: launch the Humagen workspace tour with a real streamed revision (#941) ([73b31ba](https://github.com/urmzd/humagen/commit/73b31ba8210ca04da9392fcc935161c8f89ce1de))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.305.4...v0.306.0)
+
+
+<!-- sr:release 0.305.4 -->
+## 0.305.4 (2026-12-16)
+
+### Bug Fixes
+
+- **ci**: use verified mirror images for Humagen builds and tests (#942) ([3fb43ed](https://github.com/urmzd/humagen/commit/3fb43ed8d6218778077c08dc45e8bf0377992c8d))
+- **ci**: build guard and browser through the same mirror before smoke tests ([ac08bf1](https://github.com/urmzd/humagen/commit/ac08bf1234fabea92802848c718957605c61938e))
+- **ci**: use digest-pinned Google mirror images for Postgres and Buildx ([2eb57c5](https://github.com/urmzd/humagen/commit/2eb57c5b307761c4f967b6c5845deadf32c79e20))
+- **console**: reflect transcript retries in Active runs (#938) ([29c270b](https://github.com/urmzd/humagen/commit/29c270bafa8e663f43bbe4708d57963b3274b3d5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.305.3...v0.305.4)
 
 
 <!-- sr:release 0.305.3 -->
@@ -726,6 +943,38 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.304.0...v0.304.1)
 
 
+<!-- sr:release 0.304.0 -->
+## 0.304.0 (2026-12-16)
+
+### Features
+
+- **console**: summarize recorded steps and clarify queued replies ([00173cc](https://github.com/urmzd/humagen/commit/00173ccddefe7168dd8dd9a7bd9a097ef9f1de30))
+- **console**: open Details on session context and clarify terminal staging ([8cfb907](https://github.com/urmzd/humagen/commit/8cfb90799bc4805970d876399770cd00d05e6c7b))
+
+### Bug Fixes
+
+- **console**: keep session views reachable beside the conversation (#931) ([1bd4e22](https://github.com/urmzd/humagen/commit/1bd4e2240d74a1814ed4f271b560df24c98f25da))
+- **console**: consolidate conversation UI fixes from launch review (#920) ([d9205f9](https://github.com/urmzd/humagen/commit/d9205f983611d25c5f7669195dc9cc2134de7589))
+- **sessions**: show shared work and readable automatic PR reviews in Recents (#932) ([9062046](https://github.com/urmzd/humagen/commit/90620469e347335ed3f7f93ac5b40c4276ed67bb))
+- **console**: give the handoff disclosure a 44px touch target ([f902d6f](https://github.com/urmzd/humagen/commit/f902d6f81ee4840400a951d976ca727e5a6f4360))
+- **console**: give the conversation room while a phone keyboard is open ([f51f94c](https://github.com/urmzd/humagen/commit/f51f94c5c3c4da224091cb348cab3112904cfc2a))
+- **console**: align the sandbox Try Again with the panel's other rows ([287c61b](https://github.com/urmzd/humagen/commit/287c61b64581d0784ce5d53409f20babdcea497a))
+- **web**: put a failure's problem on its own line under its actions ([f7fce8d](https://github.com/urmzd/humagen/commit/f7fce8d5207c724822226c55760b4ecd89a64bf2))
+- **console**: keep the consolidated conversation fixes green ([192cd25](https://github.com/urmzd/humagen/commit/192cd2590c9934df970246a3cb656f83e891ec5d))
+- **console**: give narrow conversations a full-width draft and aligned controls ([9e51294](https://github.com/urmzd/humagen/commit/9e512944fe9c098491a75ee6db632288c402474e))
+- **console**: keep jump to latest clear of the visible transcript ([b630915](https://github.com/urmzd/humagen/commit/b630915c0a178d83509cd0f70e948f8f09c98ad1))
+- **console**: show new messages only after a saved session read ([2a7ca12](https://github.com/urmzd/humagen/commit/2a7ca120f4e41cee62462ff64d2cd773b4769bc4))
+- **console**: keep drafts, phone typing room and Retry within reach ([72b4c14](https://github.com/urmzd/humagen/commit/72b4c140b7f820e054c64a6224be1c0a459259a5))
+- **web**: keep the jump to latest on the composer's band, off the conversation ([060a3a0](https://github.com/urmzd/humagen/commit/060a3a0d50c4732a43193e362b73514a9aa170fe))
+- **console**: align conversation controls and simplify retries and forks ([2acb29f](https://github.com/urmzd/humagen/commit/2acb29fc042a82c9091cc5ea50a17fe5e61dfd14))
+
+### Misc
+
+- **console**: refresh terminal copy keys and select a handoff before checking confirmation ([cce8c9c](https://github.com/urmzd/humagen/commit/cce8c9ceba5b6b9466b372f650de895224735f05))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.303.2...v0.304.0)
+
+
 <!-- sr:release 0.303.2 -->
 ## 0.303.2 (2026-12-16)
 
@@ -738,6 +987,16 @@
 - **slack**: prove a person's plugins work in their own Slack DM only (#930) ([63d655a](https://github.com/urmzd/humagen/commit/63d655a049e288d8d34078ab39006bd7ec75666c))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.303.1...v0.303.2)
+
+
+<!-- sr:release 0.303.1 -->
+## 0.303.1 (2026-12-16)
+
+### Bug Fixes
+
+- **connectors**: keep idle Slack sockets and scope GitHub rate limits by resource (#921) ([f844de9](https://github.com/urmzd/humagen/commit/f844de94cde9150798234ae55bacfe783347d524))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.303.0...v0.303.1)
 
 
 <!-- sr:release 0.303.0 -->
@@ -816,6 +1075,28 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.299.0...v0.299.1)
 
 
+<!-- sr:release 0.299.0 -->
+## 0.299.0 (2026-12-15)
+
+### Features
+
+- **retention**: apply opt-in session and run retention with consistent totals (#910) ([f78454e](https://github.com/urmzd/humagen/commit/f78454e8384ef393fcc7cda357c4e648a7b53be3))
+- **console**: page alerts and audit records and search corpus readers (#909) ([35e7d2e](https://github.com/urmzd/humagen/commit/35e7d2e38dde1b1bc959381144d31d860321442c))
+- **platform**: coordinate locks and event consumers across replicas (#904) ([682a9ea](https://github.com/urmzd/humagen/commit/682a9eadc72b9c916b5e2fa9ba51d223b43d6cd2))
+- **sandbox**: support opt-in Kubernetes isolation with SDK v0.83.0 (#902) ([54216b7](https://github.com/urmzd/humagen/commit/54216b74905e72497b5c35e957c6e843e443cca7))
+- **scale**: bound replica capacity and test handover under load (#901) ([b7f409f](https://github.com/urmzd/humagen/commit/b7f409ffeefe992c8e6c8dad9792610056614f33))
+
+### Performance
+
+- **runs**: maintain bounded alert windows and run totals (#908) ([36c3b50](https://github.com/urmzd/humagen/commit/36c3b500dbed2db9915a3dcb3409621f628e39c3))
+- **search**: index message and run text with resumable backfill (#907) ([80e69a2](https://github.com/urmzd/humagen/commit/80e69a24ecab4b89e7be9bb615b23e26fcf17425))
+- **sessions**: page membership lists and repair legacy indexes (#906) ([daad823](https://github.com/urmzd/humagen/commit/daad8234dabc21a1ecff16d962a8cb8e4be611f4))
+- **search**: bound Drive reads and index directory lookups (#905) ([8241201](https://github.com/urmzd/humagen/commit/8241201ea93599dc626b80cb90c2ddb632fc0529))
+- **platform**: batch maintenance and deliver notifications by recipient (#903) ([9eef1a4](https://github.com/urmzd/humagen/commit/9eef1a415780c0ef6448fe53c0ce1a833ae29a0c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.298.0...v0.299.0)
+
+
 <!-- sr:release 0.298.0 -->
 ## 0.298.0 (2026-12-15)
 
@@ -834,6 +1115,41 @@
 - **console**: apply run events to the lists the console holds (#872) ([b8efc51](https://github.com/urmzd/humagen/commit/b8efc51fa72a4070ee69fdc3dd1970196d4077a4))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.297.1...v0.298.0)
+
+
+<!-- sr:release 0.297.1 -->
+## 0.297.1 (2026-12-15)
+
+### Bug Fixes
+
+- **projects**: personal projects stop counting toward the project cap (#867) ([856f2c7](https://github.com/urmzd/humagen/commit/856f2c76d7231b5802ef46ac8ba9289ecf34a8c8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.297.0...v0.297.1)
+
+
+<!-- sr:release 0.297.0 -->
+## 0.297.0 (2026-12-15)
+
+### Features
+
+- **review**: turn a review asked in any words into a real review (#862) ([c2374d6](https://github.com/urmzd/humagen/commit/c2374d617142c9469e42ffd1619c2feca26869f3))
+- **connections**: show reviewed MCP tools for a selected provider (#860) ([c4b6b9e](https://github.com/urmzd/humagen/commit/c4b6b9e249f9f30a3c82ad032fee69acb3c3a8f9))
+
+### Bug Fixes
+
+- **sessions**: find sessions stored under the legacy session ID (#864) ([9ba7253](https://github.com/urmzd/humagen/commit/9ba7253535a5ef51bd55f46b5a6e9402ecbda96c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.296.0...v0.297.0)
+
+
+<!-- sr:release 0.296.0 -->
+## 0.296.0 (2026-12-15)
+
+### Features
+
+- **github**: use one filtered PR lookup for the coordinator (#861) ([d5a5173](https://github.com/urmzd/humagen/commit/d5a5173db51a77252ed7ada76fa8e7bd41144f8e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.295.0...v0.296.0)
 
 
 <!-- sr:release 0.295.0 -->
@@ -892,6 +1208,16 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.293.1...v0.293.2)
 
 
+<!-- sr:release 0.293.1 -->
+## 0.293.1 (2026-12-13)
+
+### Bug Fixes
+
+- **console**: synchronize popup and backdrop motion (#857) ([f99d156](https://github.com/urmzd/humagen/commit/f99d1569424f54afa1127e3430378616c0dab728))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.293.0...v0.293.1)
+
+
 <!-- sr:release 0.293.0 -->
 ## 0.293.0 (2026-12-13)
 
@@ -917,6 +1243,21 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.291.1...v0.292.0)
 
 
+<!-- sr:release 0.291.1 -->
+## 0.291.1 (2026-12-13)
+
+### Bug Fixes
+
+- **agents**: migrate stored legacy policy hashes (#850) ([316b4f7](https://github.com/urmzd/humagen/commit/316b4f7c052f1ad4dce36b629e0e90aea446c9ac))
+
+### Performance
+
+- **notifications**: batch inbox and access checks per poll (#851) ([6f67bc1](https://github.com/urmzd/humagen/commit/6f67bc1b4abb3f1842de6b358d4f6c3941bba1c1))
+- **console**: refresh notifications on inbox events (#849) ([95af6cd](https://github.com/urmzd/humagen/commit/95af6cd8aa9226cb566855db46ff6ad051f5d3a0))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.291.0...v0.291.1)
+
+
 <!-- sr:release 0.291.0 -->
 ## 0.291.0 (2026-12-13)
 
@@ -939,6 +1280,16 @@
 - **console**: wait for Connect to enable before the Slack setup clicks it (#848) ([530fcea](https://github.com/urmzd/humagen/commit/530fcea0eaf35976201b38d4b26d08f99b62f579))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.289.0...v0.290.0)
+
+
+<!-- sr:release 0.289.0 -->
+## 0.289.0 (2026-12-12)
+
+### Features
+
+- **web**: guide the demo and improve workspace interactions (#847) ([c86231e](https://github.com/urmzd/humagen/commit/c86231e20683752dafa36564ce612bb5e2436917))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.288.0...v0.289.0)
 
 
 <!-- sr:release 0.288.0 -->
@@ -1028,6 +1379,45 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.283.0...v0.284.0)
 
 
+<!-- sr:release 0.283.0 -->
+## 0.283.0 (2026-12-11)
+
+### Features
+
+- **setup**: keep humagen.yaml in ~/.config/humagen on every system (#836) ([1825c9a](https://github.com/urmzd/humagen/commit/1825c9a78f173410c8cfe9cac9de6433e588fff1))
+- **console**: one callout for a failed turn; Report Issue files a bug action item (#832) ([0fb2a5d](https://github.com/urmzd/humagen/commit/0fb2a5de430ab0fa2ea72b910cf4ad9adfa8dc8c))
+- **console**: memory you can ask, personal and agent memory settings, calm motion (#824) ([91c5613](https://github.com/urmzd/humagen/commit/91c5613669a2e1a37b5144aabbc028c6175b19f8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.282.0...v0.283.0)
+
+
+<!-- sr:release 0.282.0 -->
+## 0.282.0 (2026-12-11)
+
+### Features
+
+- **console**: one component per job, starting with one Drawer (#818) ([0080f37](https://github.com/urmzd/humagen/commit/0080f37df7fac5b53de4188c8d9f3e8f54dfbce5))
+- **web**: draw a tool result that is a graph inside its call (#815) ([f05d781](https://github.com/urmzd/humagen/commit/f05d781735163994615308d87268d09e93408ed5))
+- **github**: push a tested fix to a pull request's own branch (#831) ([e169196](https://github.com/urmzd/humagen/commit/e1691962f0841302b560416f2839b5f86d07fb89))
+
+### Bug Fixes
+
+- **platform**: a When needed skill grants use_skill (#821) ([ce9d024](https://github.com/urmzd/humagen/commit/ce9d02444ef73679409d4b2e6c7972d32fa24078))
+- **auth**: browser sessions survive deploys and replicas; Sign In under the name (#827) ([fc80f41](https://github.com/urmzd/humagen/commit/fc80f41cb7c317a3df370467d90340c4a895e1fd))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.281.0...v0.282.0)
+
+
+<!-- sr:release 0.281.0 -->
+## 0.281.0 (2026-12-11)
+
+### Features
+
+- **console**: agents as cards; Skills, Knowledge and Store in the sidebar (#817) ([840124b](https://github.com/urmzd/humagen/commit/840124b666101cd58d10626e5b466f1af3698d52))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.280.0...v0.281.0)
+
+
 <!-- sr:release 0.280.0 -->
 ## 0.280.0 (2026-12-11)
 
@@ -1056,6 +1446,30 @@
 - share a skill with the workspace (RFC 0020, phase 1) (#822) ([90deeed](https://github.com/urmzd/humagen/commit/90deeeda6902b44436f22e93d9acc69af6f4c166))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.278.0...v0.279.0)
+
+
+<!-- sr:release 0.278.0 -->
+## 0.278.0 (2026-12-11)
+
+### Features
+
+- **setup**: add a model provider for every model key set (#830) ([d076e59](https://github.com/urmzd/humagen/commit/d076e59d74c8031d2e3697c4f06bb6c38709b34f))
+
+### Bug Fixes
+
+- **guard**: apply the last redaction and verify it before refusing (#826) ([18bd751](https://github.com/urmzd/humagen/commit/18bd751cceb547ca9291a9c3d43fbaa9c277bf5a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.277.2...v0.278.0)
+
+
+<!-- sr:release 0.277.2 -->
+## 0.277.2 (2026-12-11)
+
+### Bug Fixes
+
+- **github**: stop polling a deleted reply and keep status reactions per delivery (#825) ([88d684c](https://github.com/urmzd/humagen/commit/88d684c7442835b4c0fdf100753a7e9e592dd57a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.277.1...v0.277.2)
 
 
 <!-- sr:release 0.277.1 -->
@@ -1131,6 +1545,16 @@
 - **research**: verify current releases against publisher indexes (#807) ([d01de59](https://github.com/urmzd/humagen/commit/d01de595257010c20fca958288afbd2cb1f16e3c))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.272.0...v0.273.0)
+
+
+<!-- sr:release 0.272.0 -->
+## 0.272.0 (2026-12-10)
+
+### Features
+
+- **slack**: open approved GitHub drafts from linked direct messages (#808) ([d23910c](https://github.com/urmzd/humagen/commit/d23910c530f993364ea4e496d5866b257ace47ad))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.271.1...v0.272.0)
 
 
 <!-- sr:release 0.271.1 -->
@@ -1329,6 +1753,16 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.267.0...v0.267.1)
 
 
+<!-- sr:release 0.267.0 -->
+## 0.267.0 (2026-12-06)
+
+### Features
+
+- **console**: simplify mobile session actions and edit environments (#783) ([89faacf](https://github.com/urmzd/humagen/commit/89faacfae98ef81cda2ca2c4a8caff1c6c709768))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.266.0...v0.267.0)
+
+
 <!-- sr:release 0.266.0 -->
 ## 0.266.0 (2026-12-06)
 
@@ -1337,6 +1771,16 @@
 - **console**: add Files and revision verification drafts (#779) ([a16a2f8](https://github.com/urmzd/humagen/commit/a16a2f8f8b3566edba496f2890fce53064d882df))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.265.0...v0.266.0)
+
+
+<!-- sr:release 0.265.0 -->
+## 0.265.0 (2026-12-06)
+
+### Features
+
+- **files**: add scoped durable storage and pinned context (#778) ([9b7e09b](https://github.com/urmzd/humagen/commit/9b7e09b219a46aa9ccf53fbe501431e98a596879))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.264.0...v0.265.0)
 
 
 <!-- sr:release 0.264.0 -->
@@ -1357,6 +1801,16 @@
 - align session agents and artifact storage (#776) ([77885e1](https://github.com/urmzd/humagen/commit/77885e13f3bffb04f7285a088a4b762f49a4fbd2))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.263.0...v0.263.1)
+
+
+<!-- sr:release 0.263.0 -->
+## 0.263.0 (2026-12-06)
+
+### Features
+
+- restrict workspace session reads to creators and named admins (#775) ([7bab3d0](https://github.com/urmzd/humagen/commit/7bab3d0329465c696bbcc3b98efcf62ef74bf1a0))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.262.0...v0.263.0)
 
 
 <!-- sr:release 0.262.0 -->
@@ -1443,6 +1897,29 @@
 - Use Saige's `orchestration` packages in place of the old Flow imports. The orchestration namespace replaces Fiber in tables, events, and run records.
 - Drain runs and stop workers before changing versions. Existing databases and volumes need an offline cutover before reuse. A fresh installation uses the new names directly.
 
+<!-- sr:release 0.257.2 -->
+## 0.257.2 (2026-12-05)
+
+### Bug Fixes
+
+- **egress**: preserve audit decisions under load ([3d0384e](https://github.com/urmzd/humagen/commit/3d0384e3c299c15c734412730561a5d9afd981d5))
+- **artifacts**: bound allocation and record retention ([a8a687a](https://github.com/urmzd/humagen/commit/a8a687ab1a23877f160a024d30fe08c3ab3fe44d))
+- **slack**: verify machine principals for delegation ([ac37707](https://github.com/urmzd/humagen/commit/ac3770787bd1370d362081f9163e656157008a33))
+- **privacy**: gate personal MCP reads after private context ([1029501](https://github.com/urmzd/humagen/commit/1029501c686829cfaafd5f4fd72a8181850c7025))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.257.1...v0.257.2)
+
+
+<!-- sr:release 0.257.1 -->
+## 0.257.1 (2026-12-05)
+
+### Bug Fixes
+
+- **privacy**: check source eligibility before embedding data (#719) ([d31517d](https://github.com/urmzd/humagen/commit/d31517db25730aa843c5ee4adb6615b28b03773d))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.257.0...v0.257.1)
+
+
 <!-- sr:release 0.257.0 -->
 ## 0.257.0 (2026-12-04)
 
@@ -1497,6 +1974,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.254.0...v0.254.1)
 
 
+## 0.254.0 (2026-12-03)
+
+### Features
+
+- **platform**: add governed agent protocols, workflows and tracing (#706) ([0ae7f95](https://github.com/urmzd/humagen/commit/0ae7f9542298d5eeb8ed4ea7c56b9c68de03249e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.253.0...v0.254.0)
+
+
 ## 0.253.0 (2026-12-03)
 
 ### Features
@@ -1529,6 +2015,24 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.251.0...v0.252.0)
 
 
+## 0.251.0 (2026-12-03)
+
+### Features
+
+- **journal**: read Saige repository guidance records (#685) ([af41a56](https://github.com/urmzd/humagen/commit/af41a56afc6fd9df610571df80f28114d6c61c5a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.250.0...v0.251.0)
+
+
+## 0.250.0 (2026-12-03)
+
+### Features
+
+- **journal**: read Saige message records in run signals (#687) ([3ad21ab](https://github.com/urmzd/humagen/commit/3ad21abaf190372160b2f948011e42da77eed0ec))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.249.0...v0.250.0)
+
+
 ## 0.249.0 (2026-12-03)
 
 ### Features
@@ -1536,6 +2040,49 @@
 - **files**: reconnect isolated turns to durable working files (#694) ([26a4238](https://github.com/urmzd/humagen/commit/26a423836df276e790905e7cc23421facff0028e))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.248.0...v0.249.0)
+
+
+## 0.248.0 (2026-12-03)
+
+### Features
+
+- **journal**: record typed ingress in the dual journal (#688) ([9dddbb4](https://github.com/urmzd/humagen/commit/9dddbb4a5eb2a1bd606bf0a3af37b7f7341e66bb))
+- **files**: restore isolated attempt checkpoints (#692) ([f596183](https://github.com/urmzd/humagen/commit/f596183cf0da634e32cd6f985789c90161ce7812))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.247.0...v0.248.0)
+
+
+## 0.247.0 (2026-12-03)
+
+### Features
+
+- **files**: publish shared host working files from recorded turns (#686) ([5391787](https://github.com/urmzd/humagen/commit/53917879865d8b4b74225c64116001216d406a83))
+- **journal**: read Saige messages for spoken run answers (#680) ([7d103da](https://github.com/urmzd/humagen/commit/7d103da806e5d198f2f9e43a9575df139c97174c))
+- **drive**: store conversation working file versions (#681) ([44fa857](https://github.com/urmzd/humagen/commit/44fa8577ee0464182d2d1095578b376e717ac8a5))
+
+### Bug Fixes
+
+- **models**: preserve adapter configuration errors (#684) ([9c57793](https://github.com/urmzd/humagen/commit/9c5779380245d4ed2833df3510aed04a13d2d24f))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.246.2...v0.247.0)
+
+
+## 0.246.2 (2026-12-03)
+
+### Bug Fixes
+
+- **console**: align filters and put hub actions beside their tabs (#683) ([8baed7a](https://github.com/urmzd/humagen/commit/8baed7a0f6ad512fe844a7a6f8a4e69b92985f91))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.246.1...v0.246.2)
+
+
+## 0.246.1 (2026-12-03)
+
+### Bug Fixes
+
+- **platform**: check background owners can start runs (#682) ([02f7e8f](https://github.com/urmzd/humagen/commit/02f7e8f8184713445871389924582543fd267081))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.246.0...v0.246.1)
 
 
 ## 0.246.0 (2026-12-03)
@@ -1565,6 +2112,15 @@
 - **platform**: move the built-in fallback chain to current models (#672) ([3fe722e](https://github.com/urmzd/humagen/commit/3fe722e85e09165cc3714e5dde50d97d75aa2e87))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.243.0...v0.244.0)
+
+
+## 0.243.0 (2026-12-03)
+
+### Features
+
+- **ui**: clarify Humagen adoption and schedule controls (#673) ([260b6a3](https://github.com/urmzd/humagen/commit/260b6a3c5276bd1809fadcf8f456083afec88e8a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.242.1...v0.243.0)
 
 
 ## 0.242.1 (2026-12-03)
@@ -1612,6 +2168,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.239.1...v0.239.2)
 
 
+## 0.239.1 (2026-12-02)
+
+### Bug Fixes
+
+- **web**: load the session page first and whole (#664) ([855cf56](https://github.com/urmzd/humagen/commit/855cf56a08326c5e1dbb6c948a563bf17fc18acc))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.239.0...v0.239.1)
+
+
 ## 0.239.0 (2026-12-02)
 
 ### Features
@@ -1641,6 +2206,25 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.236.0...v0.237.0)
 
 
+## 0.236.0 (2026-12-02)
+
+### Features
+
+- **console**: show repository guidance in session details (#656) ([5e4457b](https://github.com/urmzd/humagen/commit/5e4457b16469fb3034011464e4d52f1c42e73ab9))
+- **repo**: pin repository guidance on accepted runs (#655) ([5cf3e37](https://github.com/urmzd/humagen/commit/5cf3e37e1eb542b47c19625b25bb84bb5fa70c3f))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.235.0...v0.236.0)
+
+
+## 0.235.0 (2026-12-02)
+
+### Features
+
+- **repo**: pin default-branch guidance snapshots (#653) ([2744768](https://github.com/urmzd/humagen/commit/2744768e13f607f8766e43034a7fb59d6486daa0))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.234.0...v0.235.0)
+
+
 ## 0.234.0 (2026-12-02)
 
 ### Features
@@ -1658,6 +2242,28 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.233.1...v0.234.0)
 
 
+## 0.233.1 (2026-12-02)
+
+### Bug Fixes
+
+- **platform**: an answer drawn from another person's transcript is a note for its asker's later requests too (#650) ([844c157](https://github.com/urmzd/humagen/commit/844c1572948ba34c83af74bc34a8d7302c107e8a))
+
+### Misc
+
+- **platform**: let ordinary tool retries finish (#651) ([c53c194](https://github.com/urmzd/humagen/commit/c53c194e4ea2fc67e509a70681210e1729bcb831))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.233.0...v0.233.1)
+
+
+## 0.233.0 (2026-12-02)
+
+### Features
+
+- **web**: the mark's six acts as boxes with eyes, in the theme's black or white (#646) ([b6a97e7](https://github.com/urmzd/humagen/commit/b6a97e708c7726a73bdb5847ef27c9d716a1f3d3))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.232.0...v0.233.0)
+
+
 ## 0.232.0 (2026-12-02)
 
 ### Features
@@ -1665,6 +2271,93 @@
 - **site**: the mark arrives above the landing page's headline (#643) ([0794afd](https://github.com/urmzd/humagen/commit/0794afdf68bb46d9efdc69cff93c70ccbc8ec4d9))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.231.0...v0.232.0)
+
+
+## 0.231.0 (2026-12-02)
+
+### Features
+
+- **console**: Humagen's mark is the default agent's face and the mark of work under way (#645) ([1dfbc73](https://github.com/urmzd/humagen/commit/1dfbc73088870dd10f5df1a94738375d0cc82c28))
+- **console**: a person with no role sees the product's intro, not an empty console (#642) ([c6abc67](https://github.com/urmzd/humagen/commit/c6abc67b98de0557e18e7f6703fafc41c1079876))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.230.0...v0.231.0)
+
+
+## 0.230.0 (2026-12-02)
+
+### Features
+
+- **skills**: suggest skills that fit a message that names none (#620) ([9c71f44](https://github.com/urmzd/humagen/commit/9c71f44735a1c135d5b1db3be84919920fbd0f72))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.229.0...v0.230.0)
+
+
+## 0.229.0 (2026-12-02)
+
+### Features
+
+- **channels**: restricted channels, read by their members alone (#626) ([6d5df43](https://github.com/urmzd/humagen/commit/6d5df43a86cb3299583ca282c3cc8a5e359fa12c))
+
+### Bug Fixes
+
+- **platform**: send a person's briefing and notes for their turn only, never into a transcript (#641) ([1740cff](https://github.com/urmzd/humagen/commit/1740cff896730a04853cc4c6a4986da38c031ae4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.228.1...v0.229.0)
+
+
+## 0.228.1 (2026-12-02)
+
+### Bug Fixes
+
+- **platform**: send a person's briefing and notes only where they alone read (#640) ([347b0d9](https://github.com/urmzd/humagen/commit/347b0d9977773665e9e26dd17a33f5d4291f5565))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.228.0...v0.228.1)
+
+
+## 0.228.0 (2026-12-02)
+
+### Features
+
+- **humagen**: record the public face, and hold a breaking change to its conditions (#637) ([8ea10b4](https://github.com/urmzd/humagen/commit/8ea10b43c30d34d7ecc8087bd528554c9ec4f8e7))
+
+### Performance
+
+- **console**: read an answer's journal when the answer comes on view, not for every answer on open (#644) ([8e14f97](https://github.com/urmzd/humagen/commit/8e14f97683a22b92e41373d98be1c21656dae808))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.227.0...v0.228.0)
+
+
+## 0.227.0 (2026-12-02)
+
+### Features
+
+- **threads**: summarize a long conversation's oldest turns for an agent joining it (#625) ([3845467](https://github.com/urmzd/humagen/commit/3845467163efe01c2d99b31687842de075ca5c8d))
+- **memory**: an agent's notes per project, read nearest first (#624) ([bba23ee](https://github.com/urmzd/humagen/commit/bba23eeb32081d9753442284c388ca24e487f4e1))
+
+### Performance
+
+- **console**: read a session once when it opens, not three to five times (#638) ([39d6f47](https://github.com/urmzd/humagen/commit/39d6f47c2187ba1b36a8d68cce606aa3070cf9f8))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.226.0...v0.227.0)
+
+
+## 0.226.0 (2026-12-02)
+
+### Features
+
+- **examples**: a template distribution, built and started from its own module in CI (#636) ([638d9a3](https://github.com/urmzd/humagen/commit/638d9a3be956602d9ffaa12dc356b6b694a84c49))
+- **humagen**: every public option takes types another module can name (#635) ([0e7c012](https://github.com/urmzd/humagen/commit/0e7c0129084199b841523e865989410530688e9d))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.225.0...v0.226.0)
+
+
+## 0.225.0 (2026-12-02)
+
+### Features
+
+- **memory**: conversation memory, and larger notes with a bounded prompt (#615) ([02444a0](https://github.com/urmzd/humagen/commit/02444a0dd13e89aee7b3bcfcdc7cfb879b3d9a00))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.224.0...v0.225.0)
 
 
 ## 0.224.0 (2026-12-02)
@@ -1695,6 +2388,45 @@
 - **console**: a change of screen waits on its own reads, and a press during the fade is taken (#631) ([02dab6a](https://github.com/urmzd/humagen/commit/02dab6aeea6f93e711f99935e41154ac7e0cf150))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.222.0...v0.223.0)
+
+
+## 0.222.0 (2026-12-02)
+
+### Features
+
+- **alerts**: suggest a triage for every alert as it opens (#621) ([e31ae76](https://github.com/urmzd/humagen/commit/e31ae76a4a29a50eaab3ede3a54d822f1dc724f2))
+- **voice**: live voice in a console session through a realtime provider (#618) ([c766da2](https://github.com/urmzd/humagen/commit/c766da27f5c88dbfc165fb6e6856cc35c2e8dd8e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.221.0...v0.222.0)
+
+
+## 0.221.0 (2026-12-02)
+
+### Features
+
+- **platform**: the entry agent uses the person's plugins, and a called run never does (#616) ([5e6cbb8](https://github.com/urmzd/humagen/commit/5e6cbb8410e800f56b53fc76ac58872fbe132fc2))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.220.0...v0.221.0)
+
+
+## 0.220.0 (2026-12-02)
+
+### Features
+
+- **sessions**: check a session's repositories out into its runs' sandboxes (#622) ([143f0c8](https://github.com/urmzd/humagen/commit/143f0c83fb7f8200b5c2c599067d9c9f95be6af7))
+- **sessions**: choose who answers a conversation, and hand a session to another agent (#623) ([8fee270](https://github.com/urmzd/humagen/commit/8fee270d3a32baf7bc9ae680e04c19aac610c088))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.219.0...v0.220.0)
+
+
+## 0.219.0 (2026-12-02)
+
+### Features
+
+- **context**: get_context reads a console session's own recent turns (#619) ([4c47e17](https://github.com/urmzd/humagen/commit/4c47e176ef162c4ad5293c275af60603578dded9))
+- **console**: flatten the new conversation landing page (#629) ([bf32c4e](https://github.com/urmzd/humagen/commit/bf32c4ed8ddf41caea46267ef4a6445b4babd49b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.218.0...v0.219.0)
 
 
 ## 0.218.0 (2026-12-02)
@@ -1832,6 +2564,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.208.9...v0.208.10)
 
 
+## 0.208.9 (2026-11-30)
+
+### Bug Fixes
+
+- **tools**: stop the tool call errors seen in production (#594) ([c4db636](https://github.com/urmzd/humagen/commit/c4db6369bdbed40a09f74b623448e38a52cadf9c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.208.8...v0.208.9)
+
+
 ## 0.208.8 (2026-11-30)
 
 ### Bug Fixes
@@ -1885,6 +2626,15 @@
 - **changes**: open or download a file that has no text to compare (#587) ([98d1b33](https://github.com/urmzd/humagen/commit/98d1b334e06cd263d83db58894b395eb4b02edfe))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.208.2...v0.208.3)
+
+
+## 0.208.2 (2026-11-29)
+
+### Bug Fixes
+
+- **tools**: take record_outcome's decisions as an array (#586) ([2562b10](https://github.com/urmzd/humagen/commit/2562b10cb1c6b106eef2bc926173aa93a5cdb709))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.208.1...v0.208.2)
 
 
 ## 0.208.1 (2026-11-29)
@@ -2240,6 +2990,39 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.196.0...v0.197.0)
 
 
+## 0.196.0 (2026-11-23)
+
+### Features
+
+- **github**: a reply becomes a review once, for the run a person started ([5cdef6a](https://github.com/urmzd/humagen/commit/5cdef6a470fed2d9485ecee64e3b6cd945a21f76))
+- **github**: reply or review shape on the run, prompt voice rules and docs ([ad6dd06](https://github.com/urmzd/humagen/commit/ad6dd0686393966dfb5fd86318ec15ee1e48ea9b))
+- **github**: host-chosen reply or review shape, and reviews that read as prose ([28b1068](https://github.com/urmzd/humagen/commit/28b1068a104ab72524a96d0cd61872dc9b293ad9))
+
+### Bug Fixes
+
+- **github**: a started review is kept on the run's record ([df96c13](https://github.com/urmzd/humagen/commit/df96c13ab02a5db2ad6f4336bc7fdf7964e5386b))
+- **github**: a focused review request is a review ([8af322c](https://github.com/urmzd/humagen/commit/8af322c74bcd3443366f391faedc1a8e5ccf7893))
+- **github**: stop pings and outside links, strict review asks, recover earlier-layout reviews ([4dc57ff](https://github.com/urmzd/humagen/commit/4dc57ffee3547ff7ede2c17584a2391306011b2e))
+
+### Misc
+
+- **github**: the store lists start_review among the lead reviewer's tools ([b7a76f2](https://github.com/urmzd/humagen/commit/b7a76f2bc6f8c348b3245fb9a815666701a0a8ce))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.195.6...v0.196.0)
+
+
+## 0.195.6 (2026-11-23)
+
+### Bug Fixes
+
+- **web**: show a failure's last line only, and read the model provider from its own error form ([6335312](https://github.com/urmzd/humagen/commit/63353120e708688ea2ec1109f86d29e6918b71cc))
+- **web**: keep a failed run's actions and show its error only where no sentence explains it ([b3d28fa](https://github.com/urmzd/humagen/commit/b3d28fa7b76ad71cfe92472fff95ec78ae86fb05))
+- **slack**: name a failed run's agent by its display name ([3528996](https://github.com/urmzd/humagen/commit/35289962f82fae03a33e429c5b07929344d3fdec))
+- **web**: show failed runs as one plain sentence ([4efcc06](https://github.com/urmzd/humagen/commit/4efcc06b2b8148781fdc2df43ee9ad1016f11f2c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.195.5...v0.195.6)
+
+
 ## 0.195.5 (2026-11-23)
 
 ### Bug Fixes
@@ -2249,6 +3032,15 @@
 - **web**: keep brand capitals in agent display names ([6e8d872](https://github.com/urmzd/humagen/commit/6e8d872dbcfacdcc35ced06aa5a26bb040663a31))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.195.4...v0.195.5)
+
+
+## 0.195.4 (2026-11-23)
+
+### Bug Fixes
+
+- **web**: place an alert by its time when its run's root read hangs ([bd0a853](https://github.com/urmzd/humagen/commit/bd0a8533a6f3f88b50fd393bde196939287f6a42))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.195.3...v0.195.4)
 
 
 ## 0.195.3 (2026-11-23)
@@ -2485,6 +3277,27 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.187.0...v0.188.0)
 
 
+## 0.187.0 (2026-11-22)
+
+### Features
+
+- **console**: Appearance everywhere an agent is styled; tests pick characters ([4a6316d](https://github.com/urmzd/humagen/commit/4a6316d676c1081bd97f7fc131f47324cec260e0))
+- **console**: Appearance picks a character and its color ([9983dc4](https://github.com/urmzd/humagen/commit/9983dc4aeea8189c57b1c18905414814cb15e858))
+- **agents**: a look keeps the character its mascot is drawn as ([15251dd](https://github.com/urmzd/humagen/commit/15251ddf091a3f900198c88ae17c2b64e138a3c0))
+
+### Bug Fixes
+
+- **agents**: the saved picture leaves out what the page hides, and its still never moves ([1526489](https://github.com/urmzd/humagen/commit/152648932dee2591b282c714359caf5704919837))
+- **agents**: the saved picture and the create preview draw the chosen character ([4394203](https://github.com/urmzd/humagen/commit/43942036cc26d82fe5b1bed547e0b9a3af6509cd))
+- **console**: the character picker names each character in full; the preview names the agent properly ([e657dae](https://github.com/urmzd/humagen/commit/e657dae782ddb820c7ffef8967eddbb16d203306))
+
+### Misc
+
+- merge the preview branch; keep Home within its budget ([8fd3995](https://github.com/urmzd/humagen/commit/8fd399566b7c57cd23479796b28229efbbf713c5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.186.0...v0.187.0)
+
+
 ## 0.186.0 (2026-11-22)
 
 ### Features
@@ -2589,6 +3402,38 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.184.0...v0.185.0)
 
 
+## 0.184.0 (2026-11-22)
+
+### Features
+
+- **console**: agents are shown by proper names ([aa6aeb7](https://github.com/urmzd/humagen/commit/aa6aeb779e4aae243468288021ed149e72a87ab2))
+- **console**: a turn with several agents reads as a conversation between them ([fe06440](https://github.com/urmzd/humagen/commit/fe06440f3706d39c072ff45a757935f2f4a0dc40))
+- **console**: each called agent is a full message with its own rating; Personal is not named ([95b678d](https://github.com/urmzd/humagen/commit/95b678d04416093bb99383f156c08bd9c4079bd0))
+- **console**: an agent's line in an answer has no chevron and no duration ([661b3d4](https://github.com/urmzd/humagen/commit/661b3d4103d311339d14f08ded7b6c127b925b40))
+- **console**: a called agent opens to its own full stream, and calls are not counted ([41853a9](https://github.com/urmzd/humagen/commit/41853a97500bcaea68e439162192257d99cb9e9d))
+- **console**: a called agent's thread has no expand sign ([5a5baac](https://github.com/urmzd/humagen/commit/5a5baac673b260f5e332b87b591d49a1b679d049))
+- **console**: the wave is a line that swings, not a filled shape ([fb7f1b9](https://github.com/urmzd/humagen/commit/fb7f1b92f211c25aa76643be39b624ad79133151))
+- **console**: the conversation's wave is one connected shape, and a person's message is flat ([58326d3](https://github.com/urmzd/humagen/commit/58326d3c068b928e3f6e4234d6f9ba0d6e9ee207))
+- **console**: no "Routed to" line above an answer ([72b6921](https://github.com/urmzd/humagen/commit/72b6921fa75dbe9d90dd4c9034fb2de5efa55394))
+- **console**: an answer has no activity control under it ([dbf507e](https://github.com/urmzd/humagen/commit/dbf507e0f025dae1846314f9bd297fec70cfa48a))
+
+### Bug Fixes
+
+- **console**: screens find agents by their proper names; keep Home within its budget ([4bdb68e](https://github.com/urmzd/humagen/commit/4bdb68edbd75da3cd2849343469d79c7f68dd8b4))
+- **console**: no line along the top of the sidebar ([6fc2a99](https://github.com/urmzd/humagen/commit/6fc2a994612be083c295052d3a50f552c89fa362))
+- **console**: a called agent's message is in its own color ([5836bc2](https://github.com/urmzd/humagen/commit/5836bc2843ecb150e988579ed8ea840291467811))
+- **console**: a step that waits on a person is drawn once in a thread ([b4edecb](https://github.com/urmzd/humagen/commit/b4edecbc9e407a0bbc72baaa26208c5e3d29d43d))
+- **console**: mark the wave's drawing as hidden in the form the linter reads ([bab660b](https://github.com/urmzd/humagen/commit/bab660bee0f1b3c6ab9f5165af31b5bde87977df))
+
+### Misc
+
+- **console**: sort imports ([cedbbbf](https://github.com/urmzd/humagen/commit/cedbbbf9084d90ca4c4e633549d8834548146810))
+- **console**: format and drop an unused import ([839b9da](https://github.com/urmzd/humagen/commit/839b9dad5eed3c640666d5eb2c84853333d8bbc9))
+- **screens**: remove a temporary capture script ([379f701](https://github.com/urmzd/humagen/commit/379f7013eb7c7d3fda8ccc27a94a9c14e21dadd5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.183.0...v0.184.0)
+
+
 ## 0.183.0 (2026-11-21)
 
 ### Features
@@ -2614,6 +3459,15 @@
 - **console**: the session panel says where a session is attached (#501) ([f805cfa](https://github.com/urmzd/humagen/commit/f805cfa038e0bf36aaa2de8289a6ec866afed160))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.180.0...v0.181.0)
+
+
+## 0.180.0 (2026-11-21)
+
+### Features
+
+- **sessions**: a session runs in an image, the default or the workspace's own (#486) ([de422c5](https://github.com/urmzd/humagen/commit/de422c50228b76edd03279987fd3399417519fdb))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.179.1...v0.180.0)
 
 
 ## 0.179.1 (2026-11-21)
@@ -2652,6 +3506,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.177.2...v0.178.0)
 
 
+## 0.177.2 (2026-11-21)
+
+### Bug Fixes
+
+- **console**: keep sidebar statuses on one line (#494) ([b37d9cc](https://github.com/urmzd/humagen/commit/b37d9cc916686b4bedaa0b5b588d28fc40efdff1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.177.1...v0.177.2)
+
+
 ## 0.177.1 (2026-11-21)
 
 ### Bug Fixes
@@ -2661,6 +3524,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.177.0...v0.177.1)
 
 
+## 0.177.0 (2026-11-21)
+
+### Features
+
+- **console**: sidebar v2: two-line rows, Participated, Pinned and Recent, a resizable sidebar (#472) ([27db4f0](https://github.com/urmzd/humagen/commit/27db4f085898b17a1d589925b75c50e6411bd2c1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.176.1...v0.177.0)
+
+
 ## 0.176.1 (2026-11-21)
 
 ### Bug Fixes
@@ -2668,6 +3540,33 @@
 - **slack**: follow a thread only once Slack holds the app's answer (#469) ([4f35b63](https://github.com/urmzd/humagen/commit/4f35b63ead581b9c1838bb39f0206d77d23cd26e))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.176.0...v0.176.1)
+
+
+## 0.176.0 (2026-11-21)
+
+### Features
+
+- **console**: show why work failed, what to connect, and rich references in a transcript (#471) ([14fece4](https://github.com/urmzd/humagen/commit/14fece4454933d79cd69d95cbf3901e90b90f4a4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.175.0...v0.176.0)
+
+
+## 0.175.0 (2026-11-21)
+
+### Features
+
+- **settings**: make model providers easy to add and pause (#492) ([55fb048](https://github.com/urmzd/humagen/commit/55fb048cf5522efba3cc0ecac53c10dc9ce185b2))
+
+### Bug Fixes
+
+- **console**: one voice for alerts, approvals and audit (#505) ([388b458](https://github.com/urmzd/humagen/commit/388b45836de387f7817dbddb5a7d3e3ae942ac10))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.174.3...v0.175.0)
+
+
+## 0.174.3 (2026-11-21)
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.174.2...v0.174.3)
 
 
 ## 0.174.2 (2026-11-21)
@@ -2688,6 +3587,81 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.174.0...v0.174.1)
 
 
+## 0.174.0 (2026-11-21)
+
+### Breaking
+
+- **console**: size composer controls consistently (#496) ([be8b70c](https://github.com/urmzd/humagen/commit/be8b70c4efdd35445fbd162f7d089674507c305c))
+
+### Features
+
+- **console**: give Home stable project shortcuts (#491) ([33faaa5](https://github.com/urmzd/humagen/commit/33faaa54abd95ded3d37f7451ac256db49acfba2))
+
+### Bug Fixes
+
+- **console**: combine workspace and read audit (#504) ([99c395c](https://github.com/urmzd/humagen/commit/99c395c2344fe5a788e8e6861a3fca11ded80f60))
+- **console**: keep approval decisions together (#493) ([67df6f3](https://github.com/urmzd/humagen/commit/67df6f3a22ba0118d317270e29f35f9348b87a8b))
+- **console**: remove duplicate session approval alerts (#499) ([7220092](https://github.com/urmzd/humagen/commit/7220092ee04ea75d3cd3c61f71b8e790e43366b5))
+- **console**: stabilize Alerts row actions (#490) ([ebd75f3](https://github.com/urmzd/humagen/commit/ebd75f3879eb35b4d5dac6a74f461936ca836ee0))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.173.0...v0.174.0)
+
+
+## 0.173.0 (2026-11-21)
+
+### Breaking
+
+- **console**: a project's page is a chat landing page (#484) ([d066269](https://github.com/urmzd/humagen/commit/d066269c514a7cf2064f0469ba763ec27f7fad98))
+
+### Performance
+
+- **api**: read a conversation list's first runs in batches, stop when the page is full (#417) ([e217141](https://github.com/urmzd/humagen/commit/e217141e94c79774b56c1bb44ecdf98da1a49a48))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.172.0...v0.173.0)
+
+
+## 0.172.0 (2026-11-21)
+
+### Breaking
+
+- **console**: one session panel with environment, context, connectors and changes (#475) ([14b15ae](https://github.com/urmzd/humagen/commit/14b15ae6715abcfeef402a0df8cff9ac139c9ba5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.171.1...v0.172.0)
+
+
+## 0.171.1 (2026-11-21)
+
+### Bug Fixes
+
+- **slack-sandbox**: the generated manifest names the bot Humagen (#497) ([1ebff0d](https://github.com/urmzd/humagen/commit/1ebff0d47f8b24a8d6884d3112f2973d605b9074))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.171.0...v0.171.1)
+
+
+## 0.171.0 (2026-11-21)
+
+### Breaking
+
+- **console**: floating composer over one conversation surface, with stop at two levels (#474) ([ceece10](https://github.com/urmzd/humagen/commit/ceece10a8ff48de242741d38a89b6b57e83f9b89))
+
+### Bug Fixes
+
+- **console**: a page that did not load says so once, with Retry as an icon (#478) ([98145ba](https://github.com/urmzd/humagen/commit/98145bad9bebd7f9ae43cebe88b1de3ef011db1e))
+- **web**: a failing assert on a DOM node no longer takes the machine down (#485) ([97bcd91](https://github.com/urmzd/humagen/commit/97bcd91aa6242df92c809e67510b24a16b1d905e))
+- **brand**: the mark sits square and the name reads Humagen (#483) ([8323864](https://github.com/urmzd/humagen/commit/8323864ee0f9ce12af1bca1ec214f1f170f92554))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.170.0...v0.171.0)
+
+
+## 0.170.0 (2026-11-21)
+
+### Breaking
+
+- **approvals**: two approval modes, Ask and Auto (#477) ([4b2a7ab](https://github.com/urmzd/humagen/commit/4b2a7ab30115e18fd8e3bf3d2ec0de1be124321e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.169.0...v0.170.0)
+
+
 ## 0.169.0 (2026-11-21)
 
 ### Features
@@ -2696,6 +3670,25 @@
 - **agents**: an agent's own Slack app, from its manifest and linked by its token (stack 5/6) (#467) ([5034ce7](https://github.com/urmzd/humagen/commit/5034ce765bb7b53539bd018ea6c9e9b0438115ee))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.168.0...v0.169.0)
+
+
+## 0.168.0 (2026-11-21)
+
+### Features
+
+- **slack**: /agent alone opens a picker of who to ask (stack 4/6) (#465) ([0f5f801](https://github.com/urmzd/humagen/commit/0f5f8012278689a286c8aa03b586ae960f2ccd4b))
+- **slack**: follow a thread the app answered, without a mention (stack 3/6) (#464) ([686664a](https://github.com/urmzd/humagen/commit/686664a000a1f986dde56d893378c3fa51d043ab))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.167.0...v0.168.0)
+
+
+## 0.167.0 (2026-11-21)
+
+### Features
+
+- **slack**: a thread stays with the agent it was asked for (stack 2/6) (#463) ([cf76152](https://github.com/urmzd/humagen/commit/cf76152e35ff6850b24835bdba49e6c995de8367))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.166.0...v0.167.0)
 
 
 ## 0.166.0 (2026-11-21)
@@ -2707,6 +3700,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.165.0...v0.166.0)
 
 
+## 0.165.0 (2026-11-21)
+
+### Features
+
+- **agents**: choose how each agent looks, and Slack posts as each agent (stack 1/6) (#461) ([b7fc936](https://github.com/urmzd/humagen/commit/b7fc9368f4e372cf2c8ebfeda8471cf5d6e655a1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.164.1...v0.165.0)
+
+
 ## 0.164.1 (2026-11-21)
 
 ### Bug Fixes
@@ -2714,6 +3716,15 @@
 - **console**: sidebar row preview card (#416) ([ae44611](https://github.com/urmzd/humagen/commit/ae44611277f8755246fbb642582c85c3b0fad75f))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.164.0...v0.164.1)
+
+
+## 0.164.0 (2026-11-21)
+
+### Features
+
+- **web**: draw the Home composer with the page, before agents load (#462) ([5e5d814](https://github.com/urmzd/humagen/commit/5e5d814331ba95da325d7826275953a42a5de468))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.163.0...v0.164.0)
 
 
 ## 0.163.0 (2026-11-21)
@@ -2728,6 +3739,24 @@
 - **slack**: no disclaimer or retry line on Slack answers (#423) ([182a702](https://github.com/urmzd/humagen/commit/182a702e98865ce54707a65cd9b408c6be1b60a4))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.162.1...v0.163.0)
+
+
+## 0.162.1 (2026-11-21)
+
+### Bug Fixes
+
+- **deps**: saige v0.46.1, which stops retrying a write GitHub will never take (#460) ([da1bacf](https://github.com/urmzd/humagen/commit/da1bacf2a481b9444a6b42749dd434694001a962))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.162.0...v0.162.1)
+
+
+## 0.162.0 (2026-11-20)
+
+### Features
+
+- **console**: approvals are one control that opens a menu of the modes (#459) ([ea6ace9](https://github.com/urmzd/humagen/commit/ea6ace98edb091e2cf406126f16d6d1710e57750))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.161.0...v0.162.0)
 
 
 ## 0.161.0 (2026-11-20)
@@ -2748,6 +3777,35 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.159.0...v0.160.0)
 
 
+## 0.159.0 (2026-11-20)
+
+### Features
+
+- **slack**: ask about a call, show the approval agent's reason, and set a thread's approvals (stack 5/6) (#456) ([e2378a1](https://github.com/urmzd/humagen/commit/e2378a18d5765ca6359b41a699d67ed53c19a506))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.158.0...v0.159.0)
+
+
+## 0.158.0 (2026-11-20)
+
+### Features
+
+- **schedules**: an agent proposes, and runs once, a schedule from a conversation (stack 4/6) (#455) ([42d274f](https://github.com/urmzd/humagen/commit/42d274fe525ebd6447739e0b08f8f3ac9310dac7))
+- **slack**: background work reports back in the Slack thread that asked (stack 3/6) (#454) ([5a337c9](https://github.com/urmzd/humagen/commit/5a337c9bfe2b4acd9bd2418fff7f9eeb1052806c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.157.0...v0.158.0)
+
+
+## 0.157.0 (2026-11-20)
+
+### Features
+
+- **slack**: show what the agent is doing above the reply box (stack 2/6) (#453) ([215ed9a](https://github.com/urmzd/humagen/commit/215ed9aa313d56b78ffddf9b8ff0229845c2c54e))
+- **web**: a cleaner console on a phone (stack 1/6) (#452) ([6a062bd](https://github.com/urmzd/humagen/commit/6a062bd9e04e4b72f0115079803cfed24a45c383))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.156.0...v0.157.0)
+
+
 ## 0.156.0 (2026-11-20)
 
 ### Features
@@ -2759,6 +3817,24 @@
 - **client**: a stream test names the request it reads (#451) ([32dc2fa](https://github.com/urmzd/humagen/commit/32dc2faf41b7cf913a07fcd2238a7e21c23a2ca4))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.155.0...v0.156.0)
+
+
+## 0.155.0 (2026-11-20)
+
+### Features
+
+- **background**: watches, goals and background tasks that notify the person (#447) ([239bff9](https://github.com/urmzd/humagen/commit/239bff948a15f04297b7769e8a748e10441eb565))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.154.0...v0.155.0)
+
+
+## 0.154.0 (2026-11-20)
+
+### Features
+
+- **slack**: the app the server starts acts for the people the spec maps (#450) ([ae777b0](https://github.com/urmzd/humagen/commit/ae777b012f12f4d5cd02db50ad6305837490642e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.153.0...v0.154.0)
 
 
 ## 0.153.0 (2026-11-20)
@@ -2802,6 +3878,50 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.149.0...v0.150.0)
 
 
+## 0.149.0 (2026-11-20)
+
+### Features
+
+- **console**: consolidated console review: alerts, plugins and apps, workbench, composer, sidebar (#436) ([3880e77](https://github.com/urmzd/humagen/commit/3880e772173e6e5a4553331ec9cea1ff442465a4))
+- **slack**: a code channel shows the run in its context bar and takes the conversation's title (#399) ([6846977](https://github.com/urmzd/humagen/commit/684697787af2f44dd424f6c49039d7bcbb4e5497))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.148.0...v0.149.0)
+
+
+## 0.148.0 (2026-11-20)
+
+### Features
+
+- **console**: show artifacts as cards with a picture of what each holds (#429) ([ab85120](https://github.com/urmzd/humagen/commit/ab851206ce8efb0718269df1c2d29d46714ac7c9))
+- **slack**: link to the conversation with an arrow, not a line of its own (#394) ([27f60c6](https://github.com/urmzd/humagen/commit/27f60c61cf6d51d906ce896536eb1064725464a1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.147.0...v0.148.0)
+
+
+## 0.147.0 (2026-11-20)
+
+### Features
+
+- **console**: the session workbench, with what a person did by hand sent in their next message (#432) ([6ca4a2f](https://github.com/urmzd/humagen/commit/6ca4a2f573126aa369d7c953eccaa33edcb6fecb))
+- **slack**: keep a turn's plan as a commentable canvas tab in a code channel (#400) ([b37727a](https://github.com/urmzd/humagen/commit/b37727a3d73f9bbb7f57681625f7dbe9fbf4d34c))
+- **api**: continue an imported document (#435) ([07ccb2d](https://github.com/urmzd/humagen/commit/07ccb2d80df94072b95df545840620b785b7e99d))
+
+### Bug Fixes
+
+- **slack**: read the public URL from HUMAGEN_PUBLIC_URL and never link this machine (#441) ([9437e8b](https://github.com/urmzd/humagen/commit/9437e8b5a8a48fa8ae7be4ce71e293ba68678b51))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.146.1...v0.147.0)
+
+
+## 0.146.1 (2026-11-20)
+
+### Bug Fixes
+
+- **slack**: keep an agent's card out of the middle of a sentence (#393) ([85c83d0](https://github.com/urmzd/humagen/commit/85c83d09c88fe97a7f26403c53d4bae04bc8725e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.146.0...v0.146.1)
+
+
 ## 0.146.0 (2026-11-20)
 
 ### Features
@@ -2811,6 +3931,26 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.145.0...v0.146.0)
 
 
+## 0.145.0 (2026-11-20)
+
+### Features
+
+- **slack**: answer a question in your own words, and show what was recorded on a card that no longer waits (#404) ([ed0eb2b](https://github.com/urmzd/humagen/commit/ed0eb2b5b836cd3f936718742642a2cfaa196d0c))
+- **slack**: a finished turn lists the files it changed (#401) ([ac01341](https://github.com/urmzd/humagen/commit/ac013410c67910c08a74afbe94e0d1e3bfff8921))
+- **site**: centre the hero on the product and drop the founder contact (#408) ([1296134](https://github.com/urmzd/humagen/commit/1296134384c39108c20d471592df26492b88781a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.144.1...v0.145.0)
+
+
+## 0.144.1 (2026-11-20)
+
+### Bug Fixes
+
+- **examples**: run every example profile on a native provider (#396) ([b8ff84c](https://github.com/urmzd/humagen/commit/b8ff84c49ffe9aef663075761f3b86acc6ce5c6b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.144.0...v0.144.1)
+
+
 ## 0.144.0 (2026-11-20)
 
 ### Breaking
@@ -2818,6 +3958,20 @@
 - **skills**: read a skill's own files without a tool grant (#397) ([49ddd83](https://github.com/urmzd/humagen/commit/49ddd83c9cc1e48e253139651ccfcc4dee7847ac))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.143.1...v0.144.0)
+
+
+## 0.143.1 (2026-11-20)
+
+### Bug Fixes
+
+- **import**: name what an agent file's import does not carry (#392) ([1dd4c64](https://github.com/urmzd/humagen/commit/1dd4c64e01c2f8981780aee6a246f35ea001daa6))
+- **console**: align the sidebar's session rows and make them links (#398) ([bce095f](https://github.com/urmzd/humagen/commit/bce095ffad9de0fc26423129a98573be2cc14b6c))
+
+### Misc
+
+- **import**: stop two imports racing on the test's own T (#402) ([8c3fffc](https://github.com/urmzd/humagen/commit/8c3fffce496ed814376e2723e6e790b089cbc474))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.143.0...v0.143.1)
 
 
 ## 0.143.0 (2026-11-20)
@@ -2836,6 +3990,19 @@
 - **threads**: imported origin and seed (#387) ([a310a33](https://github.com/urmzd/humagen/commit/a310a33c8df384a0596c9416df0cc768bfb29056))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.141.2...v0.142.0)
+
+
+## 0.141.2 (2026-11-20)
+
+### Performance
+
+- **console**: stop a thread re-parsing its markdown on every key and token (#389) ([29a9017](https://github.com/urmzd/humagen/commit/29a9017e57f0b6042df893df68fc35409e80aeae))
+
+### Misc
+
+- give each package 20 minutes under the race detector (#382) ([ab20120](https://github.com/urmzd/humagen/commit/ab201208771a6d34063d0ad3a3a0d47f9fee4575))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.141.1...v0.141.2)
 
 
 ## 0.141.1 (2026-11-19)
@@ -2958,6 +4125,20 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.137.1...v0.137.2)
 
 
+## 0.137.1 (2026-11-18)
+
+### Bug Fixes
+
+- **console**: name the composer, Alerts link and account button validly ([8b96ff7](https://github.com/urmzd/humagen/commit/8b96ff7cc7c3a6f59283cb8c6bbf30b4a08f2205))
+
+### Misc
+
+- **screens**: find a sidebar link by its visible label, with or without a count ([75a6023](https://github.com/urmzd/humagen/commit/75a602343aa7f301750f7878e513fd2afcf11ec6))
+- **copy**: regenerate the product copy keys ([33700f8](https://github.com/urmzd/humagen/commit/33700f813c3236efe3c7d2ff7d6641fe71b1b03a))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.137.0...v0.137.1)
+
+
 ## 0.137.0 (2026-11-18)
 
 ### Features
@@ -2996,6 +4177,15 @@
 - **platform**: hand back a run delivered again while this process executes it (#368) ([92f678c](https://github.com/urmzd/humagen/commit/92f678ce7c1c8d4b35eaf915977fc22a84be267d))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.135.5...v0.135.6)
+
+
+## 0.135.5 (2026-11-17)
+
+### Bug Fixes
+
+- **memory**: send a note with the artifact version it was drawn from (#366) ([c766dd0](https://github.com/urmzd/humagen/commit/c766dd0ace7bc619abf7b617519de841f93c07ac))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.135.4...v0.135.5)
 
 
 ## 0.135.4 (2026-11-17)
@@ -3038,6 +4228,16 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.135.1...v0.135.2)
 
 
+## 0.135.1 (2026-11-17)
+
+### Bug Fixes
+
+- **runs**: do not end a run from the ledger while its usage cannot be read ([9b40089](https://github.com/urmzd/humagen/commit/9b4008922389b3204b66e5c37514612561b3c9ad))
+- **runs**: end a run from the ledger with the usage it recorded ([8492ebf](https://github.com/urmzd/humagen/commit/8492ebfc9511e7c81397cd378dae8e8a444399b9))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.135.0...v0.135.1)
+
+
 ## 0.135.0 (2026-11-17)
 
 ### Features
@@ -3057,6 +4257,20 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.134.0...v0.135.0)
 
 
+## 0.134.0 (2026-11-17)
+
+### Features
+
+- **browser**: verify uploaded pixels against a changed page ([fa936f2](https://github.com/urmzd/humagen/commit/fa936f2f163b806576c58de0418518e30b8394c7))
+
+### Misc
+
+- **browser**: require changed screenshot response bytes ([a388ac1](https://github.com/urmzd/humagen/commit/a388ac11fc254fd12bc95bfb21060144441197a7))
+- **browser**: reject code evaluation during pixel comparison ([51840de](https://github.com/urmzd/humagen/commit/51840dee30d5664c8ff5c9ca89625dab29787ed4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.133.0...v0.134.0)
+
+
 ## 0.133.0 (2026-11-17)
 
 ### Features
@@ -3066,6 +4280,55 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.132.0...v0.133.0)
 
 
+## 0.132.0 (2026-11-17)
+
+### Features
+
+- **models**: the travel researcher reads the annual regulation edition when the official page refuses ([aec062d](https://github.com/urmzd/humagen/commit/aec062d7505fe043677c7c162201421bdca6709a))
+- **models**: configure working out a refund path and writing only what is approved ([ce65791](https://github.com/urmzd/humagen/commit/ce657918d893fa6c61f8b0881c6a0e11facb772a))
+- **models**: configure a sourced chronology from a folder of records ([ae6962e](https://github.com/urmzd/humagen/commit/ae6962e981ce742347ee0c1be67f854d68bf2928))
+- **models**: configure account-backed raster generation ([5426167](https://github.com/urmzd/humagen/commit/542616773478cd751f8ac6f59f9e4a96a6bce008))
+
+### Bug Fixes
+
+- **models**: the travel researcher leads with conditions and quotes what starts a deadline ([f15648e](https://github.com/urmzd/humagen/commit/f15648e00b7bef7bae6089304aec7b385117daf2))
+- **models**: the chronology checker refuses a certainty that is not one of the three words ([e81be7e](https://github.com/urmzd/humagen/commit/e81be7e116f917ef9b8e8fdfe58240550e7c4201))
+- **models**: a chronology row's date must be stated by its own quote ([0afc09f](https://github.com/urmzd/humagen/commit/0afc09ffe4b059e9834b2e96cd86d9f8647e7ecf))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.131.0...v0.132.0)
+
+
+## 0.131.0 (2026-11-17)
+
+### Features
+
+- **models**: configure reading and organizing a local folder ([32bc4aa](https://github.com/urmzd/humagen/commit/32bc4aab90333467c5bef0782a6407fb8699317d))
+
+### Bug Fixes
+
+- **models**: the local files checker checks each file where the plan puts it ([20584be](https://github.com/urmzd/humagen/commit/20584bea041229559ba639c3a8225ba731f329e4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.130.0...v0.131.0)
+
+
+## 0.130.0 (2026-11-17)
+
+### Features
+
+- **models**: configure editing a document and auditing a workbook ([b1c734a](https://github.com/urmzd/humagen/commit/b1c734a0d1b695e84480868853e3ed3d8401c8ce))
+- **browser**: exercise connected tabs through a signed-in CLI ([18bcf29](https://github.com/urmzd/humagen/commit/18bcf290479c2eb394aaab40b0e421759cdd654c))
+
+### Bug Fixes
+
+- **browser**: isolate downloads and verify inline image transport ([95fee10](https://github.com/urmzd/humagen/commit/95fee101869bfe7dace243b099c739b22b80131b))
+
+### Misc
+
+- **library**: race new skills a wave of state.MaxTries at a time ([150b9d9](https://github.com/urmzd/humagen/commit/150b9d9cadffa4c4859a51da6e4c47b5be726226))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.129.0...v0.130.0)
+
+
 ## 0.129.0 (2026-11-17)
 
 ### Features
@@ -3073,6 +4336,40 @@
 - **cli**: import sessions by project (#342) ([60ed4c4](https://github.com/urmzd/humagen/commit/60ed4c4820b9d6564cff0aff5788b63625c6e697))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.128.0...v0.129.0)
+
+
+## 0.128.0 (2026-11-17)
+
+### Features
+
+- **models**: configure public source search and page retrieval (#345) ([4e0ff56](https://github.com/urmzd/humagen/commit/4e0ff5620ff187599f244fb1c7f8d460eab0c0a4))
+- **console**: an assignment shows its checks and opens the run that answered (#343) ([a3163ea](https://github.com/urmzd/humagen/commit/a3163eab57d4aa36fbbd4cadb985731d2ccc65d3))
+- **cli**: imported sessions keep tool results, attachments and lineage (#331) ([5339bcf](https://github.com/urmzd/humagen/commit/5339bcf91cef40119ba26b75e7a4398a31b75abc))
+- **library**: a scope holds 256 skills (#336) ([eeed73c](https://github.com/urmzd/humagen/commit/eeed73c49ac326c94164d27c650cf64baea084f3))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.127.0...v0.128.0)
+
+
+## 0.127.0 (2026-11-17)
+
+### Features
+
+- **models**: carry a conversation on from a Claude Code or Codex session (#340) ([9961025](https://github.com/urmzd/humagen/commit/9961025313bd077f7d6a973770b1c67e143a6ce1))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.126.0...v0.127.0)
+
+
+## 0.126.0 (2026-11-17)
+
+### Features
+
+- **tools**: connect a pinned native Mac desktop worker ([58f2411](https://github.com/urmzd/humagen/commit/58f241142bc30e0c6a3e817163e227e76b1e4cce))
+
+### Bug Fixes
+
+- **tools**: pin desktop schemas for foreground authority ([c00a52e](https://github.com/urmzd/humagen/commit/c00a52e963afd3457d3f18faff72fd2bc1b84828))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.125.0...v0.126.0)
 
 
 ## 0.125.0 (2026-11-17)
@@ -3088,6 +4385,16 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.124.1...v0.125.0)
 
 
+## 0.124.1 (2026-11-17)
+
+### Bug Fixes
+
+- **markdown**: reserve room for cloned code padding ([3cd4bcb](https://github.com/urmzd/humagen/commit/3cd4bcbd58d6de3e0544b7982759d97be366f74b))
+- **markdown**: preserve padding on wrapped inline code ([c753ba2](https://github.com/urmzd/humagen/commit/c753ba22f220eb10e2464866ec08d9b617dd1286))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.124.0...v0.124.1)
+
+
 ## 0.124.0 (2026-11-17)
 
 ### Features
@@ -3101,6 +4408,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.123.1...v0.124.0)
 
 
+## 0.123.1 (2026-11-17)
+
+### Bug Fixes
+
+- **console**: keep posted uploads visible in the conversation (#337) ([250556e](https://github.com/urmzd/humagen/commit/250556effef33744aa06c34aa97bdf961e74c521))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.123.0...v0.123.1)
+
+
 ## 0.123.0 (2026-11-17)
 
 ### Features
@@ -3111,6 +4427,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.122.0...v0.123.0)
 
 
+## 0.122.0 (2026-11-17)
+
+### Features
+
+- **browser**: connect a pinned Playwright worker (#334) ([c665bea](https://github.com/urmzd/humagen/commit/c665bea0291557efb987e5d5068e717f055e1b1e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.121.0...v0.122.0)
+
+
 ## 0.121.0 (2026-11-17)
 
 ### Features
@@ -3119,6 +4444,15 @@
 - **cli**: import sessions, skills and agents from other assistants (#328) ([bf8fa87](https://github.com/urmzd/humagen/commit/bf8fa87e5f569f09af0f58e182b33b343fcb2928))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.120.0...v0.121.0)
+
+
+## 0.120.0 (2026-11-17)
+
+### Features
+
+- **content**: preserve uploads and rich MCP media (#330) ([2faf7c8](https://github.com/urmzd/humagen/commit/2faf7c8768ec3c4d82d224e783357de43dfb0d8e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.119.0...v0.120.0)
 
 
 ## 0.119.0 (2026-11-14)
@@ -3175,6 +4509,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.117.2...v0.117.3)
 
 
+## 0.117.2 (2026-11-11)
+
+### Bug Fixes
+
+- **usage**: opening the counters cannot deadlock with a call being counted (#322) ([4bf84b4](https://github.com/urmzd/humagen/commit/4bf84b4323f63e2fc0170e5ef1eb69eb15752542))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.117.1...v0.117.2)
+
+
 ## 0.117.1 (2026-11-11)
 
 ### Bug Fixes
@@ -3191,6 +4534,17 @@
 - **console**: Workspace settings › Voice sets up the workspace's voice provider (#261) ([e1b9659](https://github.com/urmzd/humagen/commit/e1b96595b1d8de0ab9abad1a3108e8e0264cb0d7))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.116.0...v0.117.0)
+
+
+## 0.116.0 (2026-11-10)
+
+### Features
+
+- **voice**: Slack voice clips are heard, and answered with a spoken clip (#273) ([0bf1dd8](https://github.com/urmzd/humagen/commit/0bf1dd838d75199f7ab293ec14ebac7747e93251))
+- **voice**: voice mode's API, hearing a session and speaking a run's answer (#260) ([84da74c](https://github.com/urmzd/humagen/commit/84da74c485bb79da4fa156c9b0b3b3350d870c21))
+- **voice**: a workspace voice provider, Groq or OpenAI, set up by an admin (#249) ([8cd2fb0](https://github.com/urmzd/humagen/commit/8cd2fb05e92ed3e9b79ead3c5b35db1d7c146faa))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.115.0...v0.116.0)
 
 
 ## 0.115.0 (2026-11-10)
@@ -3242,6 +4596,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.113.0...v0.114.0)
 
 
+## 0.113.0 (2026-11-09)
+
+### Features
+
+- **agents**: one answer per message; the entry agent and mentions on the agent tool (#315) ([70696d3](https://github.com/urmzd/humagen/commit/70696d3f78756ad84049ba3eca358dd42f61deca))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.112.0...v0.113.0)
+
+
 ## 0.112.0 (2026-11-09)
 
 ### Features
@@ -3270,6 +4633,49 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.110.0...v0.111.0)
 
 
+## 0.110.0 (2026-11-09)
+
+### Features
+
+- **agents**: the builder folds into the entry agent, humagen (#307) ([fd256f3](https://github.com/urmzd/humagen/commit/fd256f39d1e4eb2f7dd5e216f5875d4d9d39e5de))
+
+### Bug Fixes
+
+- **github**: act only on people who may write to the repository (#310) ([6e0eae0](https://github.com/urmzd/humagen/commit/6e0eae06be50d2e7b4432c0c36f6f6a5310c6dad))
+- **connectors**: every webhook delivery says what became of it (#309) ([f31d1ab](https://github.com/urmzd/humagen/commit/f31d1ab3d704eb79de7cd6c465d7a9ea1ba63a7b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.109.0...v0.110.0)
+
+
+## 0.109.0 (2026-11-09)
+
+### Features
+
+- **web**: answer an agent's question to a person in Activity (#306) ([a8ee6f0](https://github.com/urmzd/humagen/commit/a8ee6f0f7b5932fba635c7adacfffada154d7a37))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.108.0...v0.109.0)
+
+
+## 0.108.0 (2026-11-09)
+
+### Features
+
+- **web**: Connections cards are the shared item card (#305) ([53d2feb](https://github.com/urmzd/humagen/commit/53d2febfa5467f11830a5a71fcdd0d251eec9dc5))
+- **web**: name the audience a session's place reported in its header (#304) ([152b7f8](https://github.com/urmzd/humagen/commit/152b7f82114491ad893e77fbb005b5850f9543d8))
+- **messages**: a trace lists the questions a run asked a person, with the call that asked (#303) ([b2303ad](https://github.com/urmzd/humagen/commit/b2303ad83322b845fc373283849ee483f78b023b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.107.0...v0.108.0)
+
+
+## 0.107.0 (2026-11-09)
+
+### Features
+
+- **web**: keep a running answer's activity current (#302) ([502587d](https://github.com/urmzd/humagen/commit/502587d62b3e448f138bdef6787384060386f5c3))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.106.0...v0.107.0)
+
+
 ## 0.106.0 (2026-11-09)
 
 ### Features
@@ -3277,6 +4683,24 @@
 - **web**: answer in Activity by the call that waits, on the message (#301) ([4bc3e43](https://github.com/urmzd/humagen/commit/4bc3e43562c614f88bed2a75649fd916d6109881))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.105.0...v0.106.0)
+
+
+## 0.105.0 (2026-11-09)
+
+### Features
+
+- **web**: read each answer's activity from its trace (#299) ([ded53a3](https://github.com/urmzd/humagen/commit/ded53a37bb96d6857b2c1adca15482e40f3cae5e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.104.0...v0.105.0)
+
+
+## 0.104.0 (2026-11-09)
+
+### Features
+
+- **messages**: answer what waits at a tool call by its tool_use_id (#300) ([671ed16](https://github.com/urmzd/humagen/commit/671ed16787969415b14dd6d48fd6c3dac5485908))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.103.0...v0.104.0)
 
 
 ## 0.103.0 (2026-11-09)
@@ -3297,6 +4721,25 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.101.0...v0.102.0)
 
 
+## 0.101.0 (2026-11-09)
+
+### Features
+
+- **console**: show the entry agent's pick and answers inline (#266) ([c509245](https://github.com/urmzd/humagen/commit/c5092454339065121279ce9478cb3df41bcd71b7))
+- **messages**: get_context, feedback and stop (#283) ([58572f7](https://github.com/urmzd/humagen/commit/58572f7706fd17a2f0c39cb55d26a429ea4d8a2b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.100.1...v0.101.0)
+
+
+## 0.100.1 (2026-11-09)
+
+### Bug Fixes
+
+- **web**: answer an approval in Activity on its run (#298) ([1303ecd](https://github.com/urmzd/humagen/commit/1303ecdd748954f95147d410b4f4a73e71895eb4))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.100.0...v0.100.1)
+
+
 ## 0.100.0 (2026-11-09)
 
 ### Features
@@ -3315,6 +4758,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.99.1...v0.99.2)
 
 
+## 0.99.1 (2026-11-09)
+
+### Bug Fixes
+
+- **platform**: untagged surface messages land on the entry agent (#295) ([377a71b](https://github.com/urmzd/humagen/commit/377a71b075c385a4eb93527441df349293c2f1a7))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.99.0...v0.99.1)
+
+
 ## 0.99.0 (2026-11-08)
 
 ### Features
@@ -3323,6 +4775,18 @@
 - **console**: one Details panel: progress, agents, outputs, environment and what a session used (#293) ([26a466c](https://github.com/urmzd/humagen/commit/26a466c7154a66a3815231156c6913bcf7e3ee94))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.98.0...v0.99.0)
+
+
+## 0.98.0 (2026-11-08)
+
+### Features
+
+- **console**: the composer picks no project; approvals are one press (#275) ([f43380f](https://github.com/urmzd/humagen/commit/f43380fec141d26d67103c1401a07f587883e306))
+- **console**: an agent's home is its Access, never where it lives (#274) ([7e77aba](https://github.com/urmzd/humagen/commit/7e77aba7fe2206834389949b496f6954a390b165))
+- **console**: a project is one page beside its sessions, on the shared patterns (#272) ([eef7233](https://github.com/urmzd/humagen/commit/eef7233fea5d0d7c7ccac753ad8879f316c24433))
+- **console**: a response is one message; its activity is folded from its stream (#287) ([ef37149](https://github.com/urmzd/humagen/commit/ef37149f81ea2a30a63a471758f25a8e0985d10e))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.97.1...v0.98.0)
 
 
 ## 0.97.1 (2026-11-08)
@@ -3357,6 +4821,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.96.0...v0.97.0)
 
 
+## 0.96.0 (2026-11-08)
+
+### Features
+
+- **sessions**: the entry agent owns console roots and picks who answers (#264) ([c648026](https://github.com/urmzd/humagen/commit/c648026d2446c29594d8f7e262ab857f693d1e8c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.95.0...v0.96.0)
+
+
 ## 0.95.0 (2026-11-08)
 
 ### Breaking
@@ -3369,6 +4842,28 @@
 - **console**: Projects is a grid of cards with search, sort and pins (#268) ([33aeb44](https://github.com/urmzd/humagen/commit/33aeb44285156db16eea063881a847f9b9a861fc))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.94.0...v0.95.0)
+
+
+## 0.94.0 (2026-11-08)
+
+### Features
+
+- **knowledge**: corpora, named bodies of knowledge that hold sources (#244) ([bb20d08](https://github.com/urmzd/humagen/commit/bb20d089e670bf978f10b33adefe11e414f52e83))
+- **projects**: each scheduled run is a session in its project (#257) ([4823b6d](https://github.com/urmzd/humagen/commit/4823b6d54bd52739dafff564a53e8677fe95dfe3))
+- **join**: find agents by searching their prompts (#246) ([ff9886b](https://github.com/urmzd/humagen/commit/ff9886b327a89f917e37cec802a54885061274a2))
+- **github**: agents never approve; each finding names who found it (#258) ([38e115d](https://github.com/urmzd/humagen/commit/38e115d458ffabb6068483e565ea2fadc1e05b65))
+- **console**: tabs head their pages, Connections in Settings, Appearance is the theme (#243) ([021b391](https://github.com/urmzd/humagen/commit/021b391850adc67b438bfdb546a5131cf5770198))
+
+### Bug Fixes
+
+- **console**: Fork sits in the answer's row; More actions only holds two or more (#250) ([dd3d0b8](https://github.com/urmzd/humagen/commit/dd3d0b8d0e0e50a6ec7974d16ff796d12884d1be))
+- **console**: Connections is Apps and MCPs, never tool server (#245) ([1ff0e9a](https://github.com/urmzd/humagen/commit/1ff0e9ad07d2715ed6f8a9ee3fb971eef648b502))
+
+### Misc
+
+- **deps**: pin orchagent v0.5.0 (#242) ([110a39c](https://github.com/urmzd/humagen/commit/110a39ce1a9a614d5d8987fb01c63f50722be311))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.93.0...v0.94.0)
 
 
 ## 0.93.0 (2026-11-08)
@@ -3501,6 +4996,28 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.84.0...v0.85.0)
 
 
+## 0.84.0 (2026-11-05)
+
+### Features
+
+- **helm**: let KEDA read a passwordless Postgres URL from the worker's env (#213) ([37e24c6](https://github.com/urmzd/humagen/commit/37e24c653688cfd0b0bd572117a17900c1e29983))
+
+### Bug Fixes
+
+- **github**: let installations grant CI status and file reads as read context (#214) ([8efc626](https://github.com/urmzd/humagen/commit/8efc626268146b9afc962dc03c834bddc78492f5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.83.1...v0.84.0)
+
+
+## 0.83.1 (2026-11-05)
+
+### Bug Fixes
+
+- atomic evals suite cap and loud alert-rule failure in projects migration (#212) ([766fe63](https://github.com/urmzd/humagen/commit/766fe63203d54becb943e03596cda5dfb9de705c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.83.0...v0.83.1)
+
+
 ## 0.83.0 (2026-11-04)
 
 ### Features
@@ -3527,6 +5044,25 @@
 - **review**: add GitHub issue and pull request workspace tabs (#203) ([761a7d8](https://github.com/urmzd/humagen/commit/761a7d820e4bbd54d5e7b58c03a9c55e15983090))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.81.0...v0.82.0)
+
+
+## 0.81.0 (2026-11-04)
+
+### Features
+
+- **console**: browse and manage connector catalog metadata (#202) ([b6f36f8](https://github.com/urmzd/humagen/commit/b6f36f861e35b8830eb03e9fbaa1e482cea758ae))
+- **catalog**: add Snowflake and storage connectors (#197) ([12ec672](https://github.com/urmzd/humagen/commit/12ec6729cd29da13c3caac555c20ca7c2973b009))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.80.0...v0.81.0)
+
+
+## 0.80.0 (2026-11-04)
+
+### Features
+
+- **conversations**: replay turns with a chosen agent (#211) ([66a28f9](https://github.com/urmzd/humagen/commit/66a28f95603ff28aab8c0eebd6dc81c7b06729d3))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.79.0...v0.80.0)
 
 
 ## 0.79.0 (2026-11-04)
@@ -3563,6 +5099,24 @@
 - **automations**: build schedules and signed GitHub event rules (#200) ([e9f4019](https://github.com/urmzd/humagen/commit/e9f4019a441c82e1be1b7cdfff0f0cc663ef45b4))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.75.0...v0.76.0)
+
+
+## 0.75.0 (2026-11-03)
+
+### Features
+
+- **sidebar**: previews of a conversation and a turn, and a one-time search tip (#192) ([390fa96](https://github.com/urmzd/humagen/commit/390fa96aab479305dc2cda2ebe9052388cf7c204))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.74.1...v0.75.0)
+
+
+## 0.74.1 (2026-11-03)
+
+### Bug Fixes
+
+- **memory**: mount the run project before read-only ancestors (#196) ([6f4044e](https://github.com/urmzd/humagen/commit/6f4044ea365643815f7dbb0e5e5d5fd483a4ad17))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.74.0...v0.74.1)
 
 
 ## 0.74.0 (2026-11-03)
@@ -3614,6 +5168,19 @@
 - **console**: structured reviews read as a card, with cited code in place (#184) ([49e8b93](https://github.com/urmzd/humagen/commit/49e8b938028c298676004905cd3956ecc4fc47df))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.69.0...v0.70.0)
+
+
+## 0.69.0 (2026-11-03)
+
+### Breaking
+
+- depend on orchagent for flow, durable and sandbox (#181) ([4279a7c](https://github.com/urmzd/humagen/commit/4279a7cfd73a4fe05a5e5a77c687d87962b08c80))
+
+### Features
+
+- **console**: a three-dot More control after a page's primary action (#185) ([c550d73](https://github.com/urmzd/humagen/commit/c550d736889736172d8022082b6e542bb30fef36))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.68.0...v0.69.0)
 
 
 ## 0.68.0 (2026-11-01)
@@ -3670,6 +5237,33 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.62.0...v0.63.0)
 
 
+## 0.62.0 (2026-10-31)
+
+### Features
+
+- **platform**: process roles and one leader per database (#163) ([7569add](https://github.com/urmzd/humagen/commit/7569add6da6426ad3c24e7c2844ceecfe1c51fb9))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.61.0...v0.62.0)
+
+
+## 0.61.0 (2026-10-31)
+
+### Features
+
+- **state**: compare-and-set update, bounded reads and a tenant directory for per-request stores (#159) ([69d9f62](https://github.com/urmzd/humagen/commit/69d9f629bc28b29615849057a92fe565179c3fc3))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.60.0...v0.61.0)
+
+
+## 0.60.0 (2026-10-31)
+
+### Features
+
+- **bus**: per-tenant consumer groups for egress, the observer and dispatch (RFC 0006) (#162) ([38b06ad](https://github.com/urmzd/humagen/commit/38b06adf97c12ee2a40f5d845ccb4d5490494f1c))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.59.0...v0.60.0)
+
+
 ## 0.59.0 (2026-10-31)
 
 ### Features
@@ -3707,6 +5301,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.55.0...v0.56.0)
 
 
+## 0.55.0 (2026-10-31)
+
+### Features
+
+- **catalog**: BigQuery connector with crawl and cost-capped queries (RFC 0005, change 2, 2/3) (#155) ([be699ea](https://github.com/urmzd/humagen/commit/be699ead7a28ecfd6fcecb775cd421598a3be2dc))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.54.0...v0.55.0)
+
+
 ## 0.54.0 (2026-10-31)
 
 ### Features
@@ -3714,6 +5317,15 @@
 - **catalog**: tenant-scoped catalog store with hybrid search (#154) ([12df401](https://github.com/urmzd/humagen/commit/12df4014cb047edde78ea0f5929b5280e4f535ad))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.53.0...v0.54.0)
+
+
+## 0.53.0 (2026-10-31)
+
+### Features
+
+- install a run's memory on lease and keep it on release (RFC 0004) (#152) ([c6696a7](https://github.com/urmzd/humagen/commit/c6696a7a331751a70389f49355f74ff431902db6))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.52.0...v0.53.0)
 
 
 ## 0.52.0 (2026-10-31)
@@ -3732,6 +5344,15 @@
 - feedback prompt capture, configured-runtime compaction budget, held-call docs (#149) ([ece3f25](https://github.com/urmzd/humagen/commit/ece3f257d99641342def7d8ffa04c1c642c7badf))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.51.0...v0.51.1)
+
+
+## 0.51.0 (2026-10-31)
+
+### Features
+
+- **signals**: fold a run's events and ratings into its signals (#147) ([77d7788](https://github.com/urmzd/humagen/commit/77d7788debea8cdedc0121544b5cb91489108e21))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.50.0...v0.51.0)
 
 
 ## 0.50.0 (2026-10-31)
@@ -3794,6 +5415,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.46.2...v0.47.0)
 
 
+## 0.46.2 (2026-10-30)
+
+### Bug Fixes
+
+- **turn/native**: fold a compact request that arrived before the next model call (#136) ([bf27190](https://github.com/urmzd/humagen/commit/bf27190ad52eefc6aeb10a4dcc974a62f8e422b2))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.46.1...v0.46.2)
+
+
 ## 0.46.1 (2026-10-30)
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.46.0...v0.46.1)
@@ -3826,6 +5456,15 @@
 - **console**: keep the New Source intro fixed while the catalog scrolls (#129) ([cd683a8](https://github.com/urmzd/humagen/commit/cd683a8e8e9fdd4c9a5064f087a25f3201dfb36f))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.43.0...v0.44.0)
+
+
+## 0.43.0 (2026-10-30)
+
+### Features
+
+- **state**: per-request reads and versioned writes (#124) ([8b45274](https://github.com/urmzd/humagen/commit/8b452741274044342a5f58d198145a1144d74f84))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.42.0...v0.43.0)
 
 
 ## 0.42.0 (2026-10-30)
@@ -3933,6 +5572,15 @@
 - agent experience in the console, Google models and provider health (#110) ([a273654](https://github.com/urmzd/humagen/commit/a273654e175157c06215d58d6f7ae6b988e6135b))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.34.0...v0.35.0)
+
+
+## 0.34.0 (2026-10-29)
+
+### Features
+
+- dark-theme branding assets and smoother console motion (#109) ([69ea342](https://github.com/urmzd/humagen/commit/69ea342fda4ba9fda2c4825c1f9eda1692932ed5))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.33.0...v0.34.0)
 
 
 ## 0.33.0 (2026-10-29)
@@ -4068,6 +5716,15 @@
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.31.0...v0.31.1)
 
 
+## 0.31.0 (2026-10-27)
+
+### Breaking
+
+- replace @auto with a dynamic router where each agent decides whether to join (#102) ([b6d78e0](https://github.com/urmzd/humagen/commit/b6d78e04da8d9898b09e32afe40b54fd9069bea9))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.30.0...v0.31.0)
+
+
 ## 0.30.0 (2026-10-27)
 
 ### Features
@@ -4084,6 +5741,15 @@
 - Postgres is the event bus; the Redis bus is removed (#100) ([fe2294a](https://github.com/urmzd/humagen/commit/fe2294a7a087e8a5936ea385d4f15a05835c08de))
 
 [Full Changelog](https://github.com/urmzd/humagen/compare/v0.28.0...v0.29.0)
+
+
+## 0.28.0 (2026-10-27)
+
+### Features
+
+- unify workspace navigation and enforce source access (#99) ([c47c531](https://github.com/urmzd/humagen/commit/c47c531c136b08ba2e1bf013cd88423d8bb65311))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.27.3...v0.28.0)
 
 
 ## 0.27.3 (2026-10-27)

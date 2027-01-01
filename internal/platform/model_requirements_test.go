@@ -1,7 +1,9 @@
 package platform
 
 import (
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,7 +28,7 @@ func TestInstallingLeavesOutAgentsNoModelCanRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, a := range packages[0].Agents {
-		if a.Name == BuiltinSkillRunner || a.Name == BuiltinApprover {
+		if a.Name == BuiltinApprover {
 			if !strings.Contains(a.ModelIssue, "structured output") || a.Provider != "" || a.Model != "" {
 				t.Fatalf("blocked agent %+v", a)
 			}
@@ -37,13 +39,11 @@ func TestInstallingLeavesOutAgentsNoModelCanRun(t *testing.T) {
 	// The agents a configured model can run are installed; the others wait,
 	// saying why.
 	out, err := p.InstallPackage(ctx, who, BuiltinPackage)
-	if err != nil || len(out.Added) != len(packages[0].Agents)-2 || !out.Package.Installed {
+	if err != nil || len(out.Added) != len(packages[0].Agents)-1 || !out.Package.Installed {
 		t.Fatalf("install: %+v, %v", out, err)
 	}
-	for _, name := range []string{BuiltinSkillRunner, BuiltinApprover} {
-		if _, err = p.Catalog().Get(ctx, who.Tenant, name, 0); !errors.Is(err, wire.ErrNotFound) {
-			t.Fatalf("@%s was installed with no model to run it: %v", name, err)
-		}
+	if _, err = p.Catalog().Get(ctx, who.Tenant, BuiltinApprover, 0); !errors.Is(err, wire.ErrNotFound) {
+		t.Fatalf("@%s was installed with no model to run it: %v", BuiltinApprover, err)
 	}
 	// The first compatible model for structured output lies beyond the fallback limit.
 	for _, name := range []string{"second", "third", "fourth", "fifth"} {
@@ -51,7 +51,7 @@ func TestInstallingLeavesOutAgentsNoModelCanRun(t *testing.T) {
 	}
 	set("schema", "gpt-4.1")
 	installForTest(t, p, who.Tenant, BuiltinPackage)
-	for _, name := range []string{BuiltinSkillRunner, BuiltinApprover, BuiltinWriter} {
+	for _, name := range []string{BuiltinApprover, BuiltinWriter} {
 		r, err := p.Catalog().Get(ctx, who.Tenant, name, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -67,11 +67,20 @@ func TestInstallingLeavesOutAgentsNoModelCanRun(t *testing.T) {
 	if _, err = p.SetModelProviderEnabled(ctx, who, "schema", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = p.ResetAgent(ctx, who, BuiltinSkillRunner, 0); !errors.Is(err, ErrModelProvider) {
+	if _, err = p.ResetAgent(ctx, who, BuiltinApprover, 0); !errors.Is(err, ErrModelProvider) {
 		t.Fatalf("reset: %v", err)
 	}
 	if _, err = p.RemovePackage(ctx, who, BuiltinPackage, false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// structuredSpec is an agent that answers in a schema, on the models of chain
+// in order.
+func structuredSpec(chain []wire.ModelRef) wire.AgentSpec {
+	return wire.AgentSpec{
+		Name: "judge", Provider: chain[0].Provider, Model: chain[0].Model, Fallbacks: slices.Clone(chain[1:]),
+		SystemPrompt: "Judge it.", Output: &wire.Output{Schema: json.RawMessage(`{"type":"object","properties":{"verdict":{"type":"string"}},"required":["verdict"]}`)},
 	}
 }
 
@@ -81,7 +90,7 @@ func TestPinnedModelRequirements(t *testing.T) {
 	if _, err := p.SetModelProvider(ctx, who, "team", ModelProviderInput{Kind: KindOpenAI, Key: "test"}); err != nil {
 		t.Fatal(err)
 	}
-	s := skillRunnerSpec([]wire.ModelRef{{Provider: "team", Model: "gpt-4-turbo"}, {Provider: "team", Model: "gpt-4.1"}, {Provider: "team", Model: "text-embedding-3"}})
+	s := structuredSpec([]wire.ModelRef{{Provider: "team", Model: "gpt-4-turbo"}, {Provider: "team", Model: "gpt-4.1"}, {Provider: "team", Model: "text-embedding-3"}})
 	if err := p.checkChosenModels(who.Tenant, s); err != nil {
 		t.Fatalf("valid fallback: %v", err)
 	}
@@ -121,7 +130,7 @@ func TestPrivateModelCapabilitiesStayWithProviderAndWorkspace(t *testing.T) {
 	set("globex", "second", in)
 	in.ModelCapabilities = spec.ModelCapabilities{"private": {"streaming", "tools", "structured_output"}}
 	set("acme", "second", in)
-	s := skillRunnerSpec([]wire.ModelRef{{Provider: "first", Model: "private"}, {Provider: "second", Model: "private"}})
+	s := structuredSpec([]wire.ModelRef{{Provider: "first", Model: "private"}, {Provider: "second", Model: "private"}})
 	def, err := wire.EvaluationDefinition(s)
 	if err != nil {
 		t.Fatal(err)

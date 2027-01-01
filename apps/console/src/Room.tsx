@@ -259,13 +259,17 @@ function answersShort(a: ThreadAnswers | undefined): string {
 }
 
 /**
- * A refused tag as the message wrote it: `$review`, `@sme:billing`, or an
+ * A refused tag as the message wrote it: `/review`, `$review`, `@sme:billing`, or an
  * item of a mention kind with its kind (`@role:finance`, `@team:finance`),
  * read from the message's own words where they name it.
  */
 function written(r: ThreadMention, text: string): string {
   if (r.kind === "sme") return `@sme${r.name ? `:${r.name}` : ""}`;
-  if (r.kind === "skill") return text.includes(`$${r.name}`) ? `$${r.name}` : `@skill:${r.name}`;
+  if (r.kind === "skill")
+    return (
+      ["$", "/"].map((mark) => mark + r.name).find((tag) => text.includes(tag)) ??
+      `@skill:${r.name}`
+    );
   if (r.kind === "role" || r.kind === "person") {
     const esc = r.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const kind = new RegExp(`@([a-z][a-z0-9-]{0,31}):${esc}(?![A-Za-z0-9._-])`).exec(text)?.[1];
@@ -594,6 +598,15 @@ export function followupNote(m: ThreadMessage): string {
 }
 
 /**
+ * Why a message that named a skill it could not have went unanswered, as a
+ * sentence. It stays with the message, so a new session and a reload say it.
+ */
+export function refusedSkill(m: ThreadMessage): string {
+  const why = m.mentions.find((t) => t.kind === "skill" && t.refused)?.refused ?? "";
+  return why && `${why.charAt(0).toUpperCase()}${why.slice(1)}.`;
+}
+
+/**
  * A person's message: who posted it, when, and what it says. The reader's own
  * sit on the right as a compact bubble with no mark, as in any chat; everyone
  * else's sit on the left under their mark and name. A message that follows
@@ -655,6 +668,7 @@ export function MessageView({
     );
   const unanswered = unansweredLine(m);
   const followup = followupNote(m);
+  const refused = refusedSkill(m);
   // What the person did by hand before sending is drawn closed, apart from their words.
   const { text: said, activity } = splitHumanActivity(m.text);
   const byHand = activity ? <HumanActivityNote activity={activity} mine={mine} /> : null;
@@ -692,6 +706,7 @@ export function MessageView({
       )}
       {followup && <span data-followup={m.followup?.outcome}>{followup}</span>}
       {unanswered && <span data-unanswered="">{unanswered}</span>}
+      {refused && <span data-refused="">{refused}</span>}
     </>
   );
   const row = (
@@ -758,7 +773,7 @@ export function MessageView({
             </NameTime>
           </p>
         ) : (
-          (followup || unanswered || m.from_session || m.edited_at) && (
+          (followup || unanswered || refused || m.from_session || m.edited_at) && (
             <p className="flex flex-wrap items-baseline gap-x-2 text-aui-xs text-aui-muted">
               {notes}
             </p>

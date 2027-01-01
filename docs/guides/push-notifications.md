@@ -23,6 +23,19 @@ hours. Nothing from before a person's first device was turned on is sent.
 Pressing a notification opens its update in Humagen; a console that is already open goes there and
 keeps what was being written.
 
+## What the lock screen says
+
+Anyone near a phone can read a notification on it, so one says only what kind of
+update came, such as "An approval is waiting" or "A question is waiting". Pressing
+it opens the update.
+
+To see which agent it is and what it asks, turn on Details in notifications on the
+same page and save. It is off until a person turns it on, and holds for every device
+they turned notifications on for, a computer that shows them while the console is
+open included. A device set to hide previews hides the text either way.
+
+## Signing out
+
 Signing out stops notifications on that device. A session that ends by itself
 does not: the person's own permissions decide what is sent, and are checked
 each time. When someone else signs in on the same device and has notifications
@@ -76,11 +89,15 @@ that it cannot.
 
 ## What is sent
 
-A notification holds the product's name, the update's subject or how many a
-digest holds, the address it opens, and the number for the icon. It is
+A notification holds the product's name, what kind of update came or how many a
+digest holds, the address it opens, and the number for the icon. With Details in
+notifications on, it holds the update's subject in place of its kind. It is
 encrypted for the one device (RFC 8291), so a push service sees which device
-it is for, when, and how long it is, never what it says. The subject shows on
-the device's lock screen unless the device hides previews.
+it is for, when, and how long it is, never what it says.
+
+`branding.copy` can replace the words of each kind: `pushNotifications.kinds.approval`
+and the rest, and `pushNotifications.other` for one with no words of its own.
+`{name}` in them is the product's name.
 
 The server signs with a key pair of its own (RFC 8292), made the first time it
 is needed and kept in the state store. Devices are tied to it: after a state

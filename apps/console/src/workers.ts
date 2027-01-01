@@ -7,13 +7,13 @@ import { workspaceCoordinator } from "./branding.ts";
 const ROLES: ReadonlySet<AgentJob> = new Set<AgentJob>(["approval", "housekeeper", "skill_runner"]);
 
 /**
- * The platform roles by name: the approval agent, the housekeeper and
- * skill-runner (internal/platform/builtin.go, use_skill.go). Current servers
- * mark them `specialist`, as they mark the platform's reviewers, so a role is
- * known by its name while the server's `builtin` list holds that name. Not
- * every built-in is a role: architect-reviewer takes work like any agent.
+ * The platform roles by name: the approval agent and the housekeeper
+ * (platformRoles in internal/platform). Current servers mark them
+ * `specialist`, as they mark the platform's reviewers, so a role is known by
+ * its name. Not every built-in is a role: architect-reviewer takes work like
+ * any agent.
  */
-export const ROLE_NAMES: ReadonlySet<string> = new Set(["approver", "housekeeper", "skill-runner"]);
+export const ROLE_NAMES: ReadonlySet<string> = new Set(["approver", "housekeeper"]);
 
 /** An agent's job, or undefined while the list has not said. */
 export const agentJob = (name: string): AgentJob | undefined =>

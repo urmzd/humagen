@@ -416,6 +416,8 @@ export interface GitHubWorkflow {
   name: string;
   head_sha: string;
   run_attempt: number;
+  /** What started the run, such as push or pull_request. */
+  event?: string;
   status: string;
   conclusion: string;
   html_url: string;
@@ -1123,14 +1125,15 @@ export interface AgentReview {
   block_on?: "error" | "warning" | "info";
 }
 
-/** What the agent may do with the skill library beyond the skills a
-person names. Left out, it loads none.
+/** Which library skills the agent may load on its own with `load_skill`.
+Left out, any skill published where it runs. A person may name any
+skill with `/name` whatever this says.
  */
 export interface AgentSkills {
-  /** The skills the agent may load with `use_skill` as a subagent.
-`*` opts into library skills. `repo:<name>` or `repo:*` opts
-into skills that the run's repository settings offer.
-Empty loads none.
+  /** The library skills the agent may load, by name. `*`, or no
+library skill named, is any skill published where it runs.
+`repo:<name>` or `repo:*` adds the skills that the run's
+repository settings offer, which are never loaded unnamed.
  */
   loadable?: string[];
 }
@@ -1371,7 +1374,7 @@ export interface LibrarySkillDefinition {
   outputs?: string;
   /** Immutable package files. SKILL.md supplies metadata and instructions. Omitted on compact list responses and legacy revisions. */
   files?: LibrarySkillFile[];
-  /** The tools a run that uses the skill is limited to, intersected with the agent's grants. Absent does not limit them: the agent's own tools apply. Empty permits no tools. A package's `allowed-tools` narrows the list, and narrows an absent list to the tools it names. A draft with `via: import` takes no list (400 for a non-empty one; an empty one reads as none): it is limited only as its `SKILL.md` declares, at most 128 names of at most 128 characters, and is stored and answered so. Whatever the list, a run is offered `skill_file_read` to read the supporting files of the skills it uses; the list may not name it (400). */
+  /** The tools the skill says it uses, for a person choosing an agent for it. It grants no tool and takes none away: a run that uses the skill keeps its agent's own tools, limits and approvals. Absent says nothing, and empty says it uses none. A package's `allowed-tools` narrows the list, and fills an absent one with the tools it names. A draft with `via: import` takes no list (400 for a non-empty one; an empty one reads as none): its list is what its `SKILL.md` declares, at most 128 names of at most 128 characters, and is stored and answered so. A run that uses a skill with supporting files is offered `skill_file_read` to read them; the list may not name it (400). */
   tools?: string[];
 }
 
@@ -1391,7 +1394,7 @@ export interface LibraryProvenance {
 
 /** A skill's uses in the last 13 weeks, by every revision. A run counts
 once, when it is admitted with the skill: named with `/name`, an
-agent's default, or loaded with `use_skill`. Tests, evals, the
+agent's default, or loaded with `load_skill`. Tests, evals, the
 platform's own runs, runs in a private conversation or a restricted
 channel, and runs that carry a person's own notes, skills or
 credential are not counted. Counts hold every project; `named` names
@@ -4352,7 +4355,7 @@ export interface EventContract {
 
 /** One system event, as Settings › Workspace › Events shows it. */
 export interface EventItem {
-  key: "message.unaddressed" | "call.held" | "session.started" | "turn.ended" | "summary.due" | "alert.opened" | "skill.loaded" | "schedule.fired" | "pull_request.merged" | "maintenance" | "evals.scheduled";
+  key: "message.unaddressed" | "call.held" | "session.started" | "turn.ended" | "summary.due" | "alert.opened" | "schedule.fired" | "pull_request.merged" | "maintenance" | "evals.scheduled";
   name: string;
   job: string;
   /** The catalog type it arrives as. */
@@ -4588,6 +4591,8 @@ export interface PersonalPreferences {
   manual_approvals?: boolean;
   /** Offer published skills that match a message that names none, for the person to pick, and tell an agent that may load skills the same shortlist. Off by default. */
   suggest_skills?: boolean;
+  /** Let a notification on your devices say what an update is about, where whoever sees the screen reads it. Off, it says only what kind of update came. */
+  notification_details?: boolean;
   /** With remember on, let a turn that reached outside the workspace with tools (a tool server's, your own, source search) propose notes to your memory. Off by default. */
   remember_from_tools?: boolean;
 }
@@ -8771,6 +8776,7 @@ export interface ListSignInProvidersResponse {
 
 export interface AskCommandSignInResponse {
   sign_in: "browser";
+  returns: "app";
 }
 
 export interface ApproveCommandSignInBody {

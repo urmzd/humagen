@@ -2,6 +2,12 @@
 
 Status: slices 1 to 6 are built (#810). What each slice built and left out is in the [architecture overview](../architecture/overview.md). The gaps this RFC answers are in the [gap register](../plans/2026-12-gap-register.md).
 
+> **Superseded in part (2026-12-27):** `use_skill` and the `skill-runner` agent are
+> gone. An agent loads a skill into its own turn with `load_skill`, no second agent
+> runs it, and a skill's tool list limits no run
+> ([spec](../reference/spec.md), [upgrade notes](../guides/upgrading.md#agents-load-skills-themselves)).
+> Where this document names either, read it as history.
+
 ## Goal
 
 A new workspace answers in its first minute. When it cannot, it says why before anyone sends a message.

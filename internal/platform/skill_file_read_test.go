@@ -586,13 +586,18 @@ func TestSkillFileReadAsksNoOneAndLeavesOtherApprovals(t *testing.T) {
 	})
 }
 
-// Whatever a turn's tools are narrowed to, by the agent's grants or by a
-// skill's tool list, a turn whose text names a tool for reading skill files
-// is offered that tool, and a turn that is offered it is told of it.
+// Whatever tools an agent is granted, and whatever its skill's tool list
+// says, a turn whose text names a tool for reading skill files is offered
+// that tool, and a turn that is offered it is told of it.
 func TestTheTurnTextAndTheTurnsToolsAgree(t *testing.T) {
 	s := skillShelfOf(t, func(*testing.T) state.Store { return state.NewMemory() })
-	if _, err := s.p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: "granted", Provider: "reader", Model: "m", SystemPrompt: "Answer.", Tools: []string{platform.ToolFileRead}}, "test"); err != nil {
-		t.Fatal(err)
+	// Both may load only the skills without files, so what a turn is offered
+	// to read files with is for the skill it was sent.
+	bare := &wire.Skills{Loadable: []string{"shape-t-bare", "shape-t-fileread-bare", "shape-t-websearch-bare"}}
+	for name, tools := range map[string][]string{"plain": nil, "granted": {platform.ToolFileRead}} {
+		if _, err := s.p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: name, Provider: "reader", Model: "m", SystemPrompt: "Answer.", Tools: tools, Skills: bare}, "test"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	type skill struct {
 		name  string
@@ -623,7 +628,7 @@ func TestTheTurnTextAndTheTurnsToolsAgree(t *testing.T) {
 			skills = append(skills, skill{name, tools, files})
 		}
 	}
-	for _, agent := range []string{"reader", "granted"} {
+	for _, agent := range []string{"plain", "granted"} {
 		for _, sk := range skills {
 			posted, err := s.p.StartThread(t.Context(), s.who, platform.ThreadInput{Project: s.shared, Agents: []string{agent}, Text: "$" + sk.name + " Go"})
 			if err != nil || len(posted.Runs) != 1 {
@@ -843,8 +848,8 @@ func TestAnImportTakesNoToolList(t *testing.T) {
 		stored := mustRevision(t, s.p, s.who, r)
 		view := s.p.LibraryView(s.who, stored)
 		want := []string{platform.ToolFileRead, platform.ToolFileList}
-		if !slices.Equal(stored.Tools, want) || !slices.Equal(view.Tools, want) || !slices.Equal(stored.ToolLimit(), want) {
-			t.Fatalf("stored %v, answered %v, applied %v; want %v", stored.Tools, view.Tools, stored.ToolLimit(), want)
+		if !slices.Equal(stored.Tools, want) || !slices.Equal(view.Tools, want) || !slices.Equal(stored.ToolsUsed(), want) {
+			t.Fatalf("stored %v, answered %v, applied %v; want %v", stored.Tools, view.Tools, stored.ToolsUsed(), want)
 		}
 	})
 }
@@ -910,13 +915,11 @@ func TestAToolsCeilingKeepsTheSkillsOwnFiles(t *testing.T) {
 	}
 }
 
-// An imported skill limits a run's tools only as its SKILL.md declares: one
-// that declares nothing leaves the agent's own tools, whether it was
-// imported now (no list) or before (the empty list the import then wrote
-// whatever the folder said); an empty allowed-tools allows none; and an
-// empty list saved in the editor allows none. Every one still reads its own
-// files.
-func TestAnImportedSkillLimitsToolsOnlyAsItsFolderDeclares(t *testing.T) {
+// The tools a skill says it uses take none from the agent that uses it,
+// whatever wrote the list: an import whose SKILL.md declares some, none or
+// nothing, one from before imports read the folder, or the editor. Every
+// one reads its own files.
+func TestASkillsToolListTakesNoToolAway(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		s := skillShelfOf(t, open)
 		if _, err := s.p.Agents.Create(t.Context(), tenant, wire.AgentSpec{Name: "granted", Provider: "reader", Model: "m", SystemPrompt: "Answer.", Tools: []string{platform.ToolFileRead}}, "test"); err != nil {
@@ -928,31 +931,30 @@ func TestAnImportedSkillLimitsToolsOnlyAsItsFolderDeclares(t *testing.T) {
 			return d
 		}
 		cases := []struct {
-			name     string
-			draft    func(d library.Definition) (library.Revision, error)
-			d        library.Definition
-			fileRead bool
+			name  string
+			draft func(d library.Definition) (library.Revision, error)
+			d     library.Definition
 		}{
 			{"imported-now", func(d library.Definition) (library.Revision, error) {
 				d.Tools = nil
 				return s.p.ImportSkill(s.who, s.scope, d, 0)
-			}, declares("imported-now", ""), true},
+			}, declares("imported-now", "")},
 			{"imported-before", func(d library.Definition) (library.Revision, error) {
 				// As the store holds a revision an earlier import wrote.
 				d.Tools = []string{}
 				return s.p.SkillLibrary.Import(tenant, "ada", s.scope, d, 0, time.Now())
-			}, declares("imported-before", ""), true},
+			}, declares("imported-before", "")},
 			{"imported-none", func(d library.Definition) (library.Revision, error) {
 				d.Tools = nil
 				return s.p.ImportSkill(s.who, s.scope, d, 0)
-			}, declares("imported-none", "allowed-tools: \"\"\n"), false},
+			}, declares("imported-none", "allowed-tools: \"\"\n")},
 			{"imported-narrow", func(d library.Definition) (library.Revision, error) {
 				d.Tools = nil
 				return s.p.ImportSkill(s.who, s.scope, d, 0)
-			}, declares("imported-narrow", "allowed-tools: file_read web_search\n"), true},
+			}, declares("imported-narrow", "allowed-tools: web_search\n")},
 			{"edited-none", func(d library.Definition) (library.Revision, error) {
 				return s.p.DraftSkill(s.who, s.scope, d, 0, nil)
-			}, declares("edited-none", ""), false},
+			}, declares("edited-none", "")},
 		}
 		for _, c := range cases {
 			r, err := c.draft(c.d)
@@ -974,8 +976,8 @@ func TestAnImportedSkillLimitsToolsOnlyAsItsFolderDeclares(t *testing.T) {
 			if got.Status != runs.Completed || len(calls) != 1 || calls[0].isError || calls[0].result != importedGuide {
 				t.Errorf("%s: the skill's own file was not read: %s %+v", c.name, got.Status, calls)
 			}
-			if has := slices.Contains(offered[0], platform.ToolFileRead); has != c.fileRead {
-				t.Errorf("%s: offered %v; the agent's file_read kept: %v, want %v", c.name, offered[0], has, c.fileRead)
+			if !slices.Contains(offered[0], platform.ToolFileRead) {
+				t.Errorf("%s: offered %v, without the agent's file_read", c.name, offered[0])
 			}
 		}
 	})

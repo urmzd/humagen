@@ -279,7 +279,7 @@ func TestASessionIsNeverHandedToAPlatformRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	await(t, p, sessionRun(t, root).ID, runs.Completed)
-	for _, role := range []string{platform.BuiltinApprover, platform.BuiltinHousekeeper, platform.BuiltinSkillRunner} {
+	for _, role := range []string{platform.BuiltinApprover, platform.BuiltinHousekeeper} {
 		_, err := p.HandOff(ctx, admin, root.ID, "@"+role)
 		if !errors.Is(err, threads.ErrInvalid) || !strings.Contains(err.Error(), "platform role") {
 			t.Fatalf("handing off to @%s = %v", role, err)

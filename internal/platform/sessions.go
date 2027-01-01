@@ -185,6 +185,11 @@ func (p *Platform) sessionAgent(ctx context.Context, who auth.Principal, project
 	if err != nil {
 		return "", "", err
 	}
+	// A skill nobody has is refused in the words that refuse it in a
+	// message, before the tags of agents and people are.
+	if err := threads.UnknownSkill(mentions); err != nil {
+		return "", "", err
+	}
 	for _, m := range mentions {
 		if m.Refused != "" {
 			return "", "", fmt.Errorf("%w: No agent or person named @%s", threads.ErrInvalid, m.Name)

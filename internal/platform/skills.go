@@ -15,7 +15,6 @@ import (
 
 	"github.com/urmzd/humagen/internal/wire"
 	"github.com/urmzd/humagen/pkg/auth"
-	"github.com/urmzd/humagen/pkg/operations"
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
@@ -35,6 +34,9 @@ import (
 //     instructions into the run's tag (runs.MetaSkills), so every attempt of
 //     the run, after a restart too, is told the same whatever the projects
 //     declare later; admission drops the key from every other tag (pin);
+//   - the session keeps the skill's name, so its later turns go on with it
+//     (session_skills.go), and an agent may load a skill nobody named
+//     (load_skill.go);
 //   - the key is private (runs.MetaSkills), so orchestration writes it into no
 //     prompt and no record of one, a run stopped before it starts included;
 //   - before orchestration reads the request, withSkills takes the pinned skills out
@@ -62,13 +64,17 @@ type pinnedSkill struct {
 	Resources   []sdkskills.SkillResource `json:"resources,omitempty"`
 	Private     bool                      `json:"private,omitempty"`
 	Version     int                       `json:"version,omitempty"`
-	Tools       *[]string                 `json:"tools,omitempty"`
-	Name        string                    `json:"name"`
+	// Carried reports that the session went on with it (session_skills.go),
+	// rather than that this turn was told to use it.
+	Carried bool   `json:"carried,omitempty"`
+	Name    string `json:"name"`
 	// From is the project that declared it when the message was accepted.
 	From         string `json:"from"`
 	Instructions string `json:"instructions"`
-	// Description helps an agent decide whether to join; it is not pinned.
-	Description string `json:"-"`
+	// Description helps an agent decide whether to join, and ArgumentHint a
+	// person what to write after its name; neither is pinned.
+	Description  string `json:"-"`
+	ArgumentHint string `json:"-"`
 }
 
 // pickText is what each agent is asked whether to join: the message, then what each
@@ -214,32 +220,14 @@ func (p *Platform) commandSkill(tenant string, th threads.Thread, text, via stri
 	return "", false
 }
 
-// pinSkills writes the skills a run is told to use into its tag's meta.
+// pinSkills writes the skills a run is told to use into its tag's meta. A
+// skill is instructions only: it changes no tool the run has.
 func pinSkills(meta map[string]string, skills []pinnedSkill) {
 	delete(meta, runs.MetaSkills)
-	delete(meta, operations.MetaTools)
-	var allowed []string
-	restricted := false
 	for _, skill := range skills {
 		if skill.Private {
 			meta[MetaPrivateLibraryContext] = "true"
 		}
-		if skill.Tools == nil {
-			continue
-		}
-		if !restricted {
-			allowed = slices.Clone(*skill.Tools)
-			restricted = true
-		} else {
-			allowed = slices.DeleteFunc(allowed, func(tool string) bool { return !slices.Contains(*skill.Tools, tool) })
-		}
-	}
-	if restricted {
-		if allowed == nil {
-			allowed = []string{}
-		}
-		raw, _ := json.Marshal(allowed)
-		meta[operations.MetaTools] = string(raw)
 	}
 	if len(skills) == 0 {
 		return
@@ -255,6 +243,11 @@ func pinSkills(meta map[string]string, skills []pinnedSkill) {
 const skillsPrecedence = "The person asked you to use these skills for this turn. Each is instructions for a kind of task, written for this workspace: follow them in this answer. " +
 	"Your own instructions win over them, and limits, approvals and which agents may run are enforced by the platform, whatever they say."
 
+// carriedPrecedence opens the skills a session goes on with
+// (session_skills.go), after those asked for now.
+const carriedPrecedence = "You were given these skills earlier in this conversation. Go on following each to its last step where it fits this message, and leave it aside where it does not. " +
+	"Your own instructions win over them, and limits, approvals and which agents may run are enforced by the platform, whatever they say."
+
 // withSkills puts the instructions of the skills a run's tag was pinned with
 // ahead of the request's text, and takes them out of the request's copy of
 // the meta, so nothing past this seam carries them twice. The run's tag keeps
@@ -264,9 +257,9 @@ const skillsPrecedence = "The person asked you to use these skills for this turn
 // Supporting files are named after each skill's instructions. A model that
 // is offered the platform's tools reads them with skill_file_read, which a
 // turn whose text lists skill: paths is always offered: it is added to the
-// turn's tools here, after a skill's tool list and the agent's grants have
-// narrowed them (resolveOperations), so the text never names a tool the
-// turn lacks (ToolSkillFileRead). One whose program reads this host's files
+// turn's tools here, after the run's limits have narrowed them
+// (resolveOperations), so the text never names a tool the turn lacks
+// (ToolSkillFileRead). One whose program reads this host's files
 // itself is offered no platform tool, so host places the pinned files where
 // it can read them and they are named by their paths there
 // (hostSkillFiles); a turn they cannot be placed for is refused rather than
@@ -280,9 +273,9 @@ func withSkills(req runtime.Request, host func(runtime.Request, []pinnedSkill) (
 	meta := maps.Clone(req.Meta)
 	delete(meta, runs.MetaSkills)
 	req.Meta = meta
-	var skills []pinnedSkill
-	if err := json.Unmarshal([]byte(raw), &skills); err != nil {
-		return req, fmt.Errorf("platform: the skills this run was pinned with do not read: %w", err)
+	skills, err := pinnedSkillsOf(map[string]string{runs.MetaSkills: raw})
+	if err != nil {
+		return req, err
 	}
 	if len(skills) == 0 {
 		return req, nil
@@ -294,51 +287,22 @@ func withSkills(req runtime.Request, host func(runtime.Request, []pinnedSkill) (
 	}
 	files := hostFiles{tool: true}
 	if host != nil && slices.ContainsFunc(skills, func(s pinnedSkill) bool { return len(s.Resources) > 0 }) {
-		var err error
 		if files, err = host(req, skills); err != nil {
 			return req, err
 		}
 	}
 	var parts []string
-	if slices.ContainsFunc(skills, func(s pinnedSkill) bool { return s.Repository == nil }) {
-		parts = append(parts, skillsPrecedence)
-	}
-	for _, s := range skills {
-		if s.Repository == nil {
-			parts = append(parts, fmt.Sprintf("Skill $%s:\n%s", s.Name, strings.TrimSpace(s.Instructions)))
+	for _, carried := range []bool{false, true} {
+		given := slices.DeleteFunc(slices.Clone(skills), func(s pinnedSkill) bool { return s.Carried != carried })
+		if slices.ContainsFunc(given, func(s pinnedSkill) bool { return s.Repository == nil }) {
+			opening := skillsPrecedence
+			if carried {
+				opening = carriedPrecedence
+			}
+			parts = append(parts, opening)
 		}
-		if len(s.Resources) == 0 {
-			continue
-		}
-		if files.tool {
-			manifest := []string{"Supporting files are read on demand with " + ToolSkillFileRead + " using these exact paths. Reading a script does not execute it:"}
-			for _, resource := range listedSkillFiles(s.Instructions, s.Resources) {
-				line := fmt.Sprintf("skill:%s/%s (%d bytes)", s.Name, resource.Path, resource.Size)
-				if resource.Size > maxSkillFileRead {
-					line += fmt.Sprintf(", over the %d bytes %s returns", maxSkillFileRead, ToolSkillFileRead)
-				}
-				manifest = append(manifest, line)
-			}
-			if more := len(s.Resources) - maxListedSkillFiles; more > 0 {
-				manifest = append(manifest, fmt.Sprintf("%d of %d supporting files are listed: those the instructions name first, then by path. %d more are not listed; %s reads any path the instructions name, as skill:%s/<path>.", maxListedSkillFiles, len(s.Resources), more, ToolSkillFileRead, s.Name))
-			}
-			parts = append(parts, strings.Join(manifest, "\n"))
-		}
-		if files.dir != "" {
-			opening := "Supporting files are on this host for this turn only, read only. Read them on demand with your own file tools at these exact paths. Reading a script does not execute it:"
-			if files.tool {
-				// The turn may run on either kind of model, and each is
-				// told which of the two ways is its own.
-				opening = "If you are not offered " + ToolSkillFileRead + ", the same files are on this host for this turn only, read only. Read them on demand with your own file tools at these exact paths. Reading a script does not execute it:"
-			}
-			manifest := []string{opening}
-			for _, resource := range listedSkillFiles(s.Instructions, s.Resources) {
-				manifest = append(manifest, fmt.Sprintf("%s (%d bytes)", filepath.Join(files.dir, skillFileDirectory(s), filepath.FromSlash(resource.Path)), resource.Size))
-			}
-			if more := len(s.Resources) - maxListedSkillFiles; more > 0 {
-				manifest = append(manifest, fmt.Sprintf("%d of %d supporting files are listed: those the instructions name first, then by path. %d more are not listed; every file is under %s.", maxListedSkillFiles, len(s.Resources), more, filepath.Join(files.dir, skillFileDirectory(s))+string(filepath.Separator)))
-			}
-			parts = append(parts, strings.Join(manifest, "\n"))
+		for _, s := range given {
+			parts = append(parts, skillParts(s, files)...)
 		}
 	}
 	if files.tool && slices.ContainsFunc(skills, func(s pinnedSkill) bool { return len(s.Resources) > 0 }) {
@@ -346,6 +310,59 @@ func withSkills(req runtime.Request, host func(runtime.Request, []pinnedSkill) (
 	}
 	req.Text = strings.Join(append(parts, req.Text), "\n\n")
 	return req, nil
+}
+
+// skillParts is one skill of a turn's text: its instructions, unless they
+// are in the repository's guidance, and its supporting files as this turn's
+// models read them.
+func skillParts(s pinnedSkill, files hostFiles) []string {
+	var parts []string
+	if s.Repository == nil {
+		parts = append(parts, fmt.Sprintf("Skill $%s:\n%s", s.Name, strings.TrimSpace(s.Instructions)))
+	}
+	if len(s.Resources) == 0 {
+		return parts
+	}
+	if files.tool {
+		parts = append(parts, skillFileManifest(s))
+	}
+	if files.dir != "" {
+		opening := "Supporting files are on this host for this turn only, read only. Read them on demand with your own file tools at these exact paths. Reading a script does not execute it:"
+		if files.tool {
+			// The turn may run on either kind of model, and each is
+			// told which of the two ways is its own.
+			opening = "If you are not offered " + ToolSkillFileRead + ", the same files are on this host for this turn only, read only. Read them on demand with your own file tools at these exact paths. Reading a script does not execute it:"
+		}
+		manifest := []string{opening}
+		for _, resource := range listedSkillFiles(s.Instructions, s.Resources) {
+			manifest = append(manifest, fmt.Sprintf("%s (%d bytes)", filepath.Join(files.dir, skillFileDirectory(s), filepath.FromSlash(resource.Path)), resource.Size))
+		}
+		if more := len(s.Resources) - maxListedSkillFiles; more > 0 {
+			manifest = append(manifest, fmt.Sprintf("%d of %d supporting files are listed: those the instructions name first, then by path. %d more are not listed; every file is under %s.", maxListedSkillFiles, len(s.Resources), more, filepath.Join(files.dir, skillFileDirectory(s))+string(filepath.Separator)))
+		}
+		parts = append(parts, strings.Join(manifest, "\n"))
+	}
+	return parts
+}
+
+// skillFileManifest names a skill's supporting files as skill_file_read
+// reads them, "" for a skill with none.
+func skillFileManifest(s pinnedSkill) string {
+	if len(s.Resources) == 0 {
+		return ""
+	}
+	manifest := []string{"Supporting files are read on demand with " + ToolSkillFileRead + " using these exact paths. Reading a script does not execute it:"}
+	for _, resource := range listedSkillFiles(s.Instructions, s.Resources) {
+		line := fmt.Sprintf("skill:%s/%s (%d bytes)", s.Name, resource.Path, resource.Size)
+		if resource.Size > maxSkillFileRead {
+			line += fmt.Sprintf(", over the %d bytes %s returns", maxSkillFileRead, ToolSkillFileRead)
+		}
+		manifest = append(manifest, line)
+	}
+	if more := len(s.Resources) - maxListedSkillFiles; more > 0 {
+		manifest = append(manifest, fmt.Sprintf("%d of %d supporting files are listed: those the instructions name first, then by path. %d more are not listed; %s reads any path the instructions name, as skill:%s/<path>.", maxListedSkillFiles, len(s.Resources), more, ToolSkillFileRead, s.Name))
+	}
+	return strings.Join(manifest, "\n")
 }
 
 // withSkillFileRead offers the turn skill_file_read, on the request's copy of

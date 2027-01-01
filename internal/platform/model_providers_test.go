@@ -577,7 +577,7 @@ func TestWorkspaceModelsFollowProviderSetup(t *testing.T) {
 			t.Fatalf("store %s: %s/%s %v", a.Name, a.Provider, a.Model, a.Fallbacks)
 		}
 	}
-	for _, name := range []string{p.cfg.EntryAgent, BuiltinApprover, BuiltinHousekeeper, BuiltinWriter, BuiltinSkillRunner} {
+	for _, name := range []string{p.cfg.EntryAgent, BuiltinApprover, BuiltinHousekeeper, BuiltinWriter} {
 		s := get(name).Spec
 		want := BuiltinChain[2].Model
 		if name == BuiltinHousekeeper {

@@ -42,8 +42,8 @@ makes it unnecessary for the cases an enterprise has.
   (`docs/reference/authorization.md`). `deploy` takes the image to run
   (`image` in `pkg/spec/system.go`), so a distribution's own image needs no
   code.
-- **Release.** A release tags the Go module and pushes one image to the
-  Artifact Registry the deploy pulls from (`.github/workflows/release.yml`).
+- **Release.** A release tags the Go module and pushes one image to
+  `ghcr.io/urmzd/humagen` (`.github/workflows/release.yml`).
   The repository is public. The module is at v0.217.0.
 
 ## What is missing

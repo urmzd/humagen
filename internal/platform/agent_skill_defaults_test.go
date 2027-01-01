@@ -86,7 +86,7 @@ func TestAgentDefaultSkillsUseExactPublishedRevisionInEveryTurn(t *testing.T) {
 		}
 		run = await(t, p, run.ID, runs.Completed)
 		raw := wire.Meta(run.Tag())[runs.MetaSkills]
-		if !strings.Contains(raw, first.Instructions) || strings.Contains(raw, definition.Instructions) || wire.Meta(run.Tag())[operations.MetaTools] != "[]" {
+		if !strings.Contains(raw, first.Instructions) || strings.Contains(raw, definition.Instructions) || wire.Meta(run.Tag())[operations.MetaTools] != "" {
 			t.Fatalf("default was not compiled by normal skill path: %s", raw)
 		}
 
