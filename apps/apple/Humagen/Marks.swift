@@ -89,6 +89,27 @@ struct StateMark: View {
   }
 }
 
+/// The place of rows that are being read for the first time. It is still.
+struct SkeletonRows: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 20) {
+      ForEach(0..<3, id: \.self) { row in
+        HStack(spacing: 12) {
+          Circle().frame(width: 32, height: 32)
+          VStack(alignment: .leading, spacing: 8) {
+            RoundedRectangle(cornerRadius: 4).frame(width: [220, 160, 190][row], height: 14)
+            RoundedRectangle(cornerRadius: 4).frame(width: 96, height: 12)
+          }
+        }
+      }
+    }
+    .foregroundStyle(Theme.subtle)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement()
+    .accessibilityLabel("Loading")
+  }
+}
+
 /// What is missing, and the one way to fill it.
 struct EmptyState: View {
   let title: String

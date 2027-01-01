@@ -128,6 +128,7 @@ private fun HomeScreen(model: AppModel) {
             }
             section("Needs you", model.needs, model)
             section("Recent", model.sessions.orEmpty().filter { !it.waitsOnYou }.take(5), model)
+            if (model.sessions == null && model.problem == null) item { SkeletonRows() }
         }
     }
     if (account) ModalBottomSheet({ account = false }, containerColor = colors.bg) { Account(model) }
@@ -194,6 +195,7 @@ private fun SessionsScreen(model: AppModel) {
     ) { inside ->
         val sessions = model.sessions
         Refreshed(model, inside) {
+            if (sessions == null && model.problem == null) item { SkeletonRows() }
             if (sessions?.isEmpty() == true) item { Empty("No sessions yet", "New Session") { model.compose("") } }
             items(sessions.orEmpty(), key = { it.id }) { SessionRow(model, it, last = it === sessions?.last()) }
             if (model.next.isNotEmpty()) item { TextLink("See More") { model.loadMore() } }
@@ -211,6 +213,7 @@ private fun AlertsScreen(model: AppModel) {
     ) { inside ->
         val alerts = model.alerts
         Refreshed(model, inside) {
+            if (alerts == null && model.problem == null) item { SkeletonRows() }
             if (alerts?.isEmpty() == true) item { Empty("No alerts are open") }
             items(alerts.orEmpty(), key = { it.id }) { AlertRow(model, it, last = it === alerts?.last()) }
         }

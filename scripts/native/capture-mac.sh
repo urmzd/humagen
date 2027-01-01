@@ -7,4 +7,8 @@ app=$1 out=$2 link=${3:-humagen://new}
 folder=$("$app/Contents/MacOS/Humagen" -server "${HUMAGEN_URL:-http://127.0.0.1:8181}" -capture all -place "$link" 2>/dev/null | tail -1)
 [ -d "$folder" ] || { echo "the app drew nothing" >&2; exit 1; }
 mkdir -p "$out"
-cp "$folder"/*.png "$out"/
+for name in main menu account; do
+  for look in light dark; do
+    cp "$folder/$name-$look.png" "$out/" || { echo "the app did not draw $name in $look" >&2; exit 1; }
+  done
+done

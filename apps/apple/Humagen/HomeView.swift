@@ -18,6 +18,7 @@ struct HomeView: View {
         #if os(iOS)
           let recent = (model.sessions ?? []).filter { !$0.waitsOnYou }.prefix(5)
           if !recent.isEmpty { rows("Recent", Array(recent)) }
+          if model.sessions == nil, model.problem == nil { SkeletonRows() }
         #endif
       }
       .frame(maxWidth: Theme.column, alignment: .leading)
@@ -104,6 +105,7 @@ struct SessionsView: View {
       } else {
         List {
           if let problem = model.problem { ProblemLine(text: problem) { await model.refresh() } }
+          if model.sessions == nil, model.problem == nil { SkeletonRows().listRowBackground(Theme.bg).listRowSeparator(.hidden) }
           ForEach(found) { session in
             Button { model.place = .session(session.id) } label: { SessionRow(session: session) }
               .buttonStyle(.plain)
@@ -134,6 +136,7 @@ struct AlertsView: View {
       } else {
         List {
           if let problem = model.problem { ProblemLine(text: problem) { await model.refresh() } }
+          if model.alerts == nil, model.problem == nil { SkeletonRows().listRowBackground(Theme.bg).listRowSeparator(.hidden) }
           ForEach(model.alerts ?? []) { alert in
             HStack(alignment: .center, spacing: 12) {
               Button { if let id = alert.session { model.place = .session(id) } } label: {

@@ -9,10 +9,15 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +31,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.withhumagen.core.Status
@@ -103,6 +110,25 @@ fun StateMark(status: Status, need: String? = null) {
             Status.WORKING, Status.OTHER -> Unit
         }
         Text(need ?: Words.status(status), color = colors.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+    }
+}
+
+/** The place of rows that are being read for the first time. It is still. */
+@Composable
+fun SkeletonRows() {
+    Column(
+        Modifier.padding(top = 16.dp).semantics { contentDescription = "Loading" },
+        Arrangement.spacedBy(20.dp),
+    ) {
+        for (width in listOf(220.dp, 160.dp, 190.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(32.dp).background(colors.subtle, CircleShape))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(width, 14.dp).background(colors.subtle, RoundedCornerShape(4.dp)))
+                    Box(Modifier.size(96.dp, 12.dp).background(colors.subtle, RoundedCornerShape(4.dp)))
+                }
+            }
+        }
     }
 }
 
