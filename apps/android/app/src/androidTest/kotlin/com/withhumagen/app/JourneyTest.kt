@@ -14,10 +14,8 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.core.net.toUri
-import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,16 +35,15 @@ class JourneyTest {
     private val context = instrumentation.targetContext
     private val arguments = InstrumentationRegistry.getArguments()
     private val look = arguments.getString("look", "light")
-    private lateinit var app: ActivityScenario<MainActivity>
 
+    /** Each test starts the app as its icon does, with nothing kept and nothing left from the one before. */
     @Before
     fun start() {
         Keep(context).forget()
-        app = ActivityScenario.launch(MainActivity::class.java)
+        context.startActivity(
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
     }
-
-    @After
-    fun stop() = app.close()
 
     @Test
     fun asksApprovesAndStops() {

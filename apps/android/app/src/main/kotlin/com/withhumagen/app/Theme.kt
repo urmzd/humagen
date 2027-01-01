@@ -9,6 +9,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -92,7 +93,10 @@ fun HumagenTheme(content: @Composable () -> Unit) {
         error = now.bad,
         surfaceTint = Color.Transparent,
     )
-    CompositionLocalProvider(Local provides now) { MaterialTheme(colorScheme = scheme, content = content) }
+    CompositionLocalProvider(Local provides now) {
+        // A surface gives words their color on a screen that has no scaffold.
+        MaterialTheme(colorScheme = scheme) { Surface(color = now.bg, contentColor = now.fg, content = content) }
+    }
 }
 
 private val Shape = RoundedCornerShape(10.dp)
