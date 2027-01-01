@@ -28,7 +28,11 @@ const (
 func cliQuery(port string) url.Values {
 	sum := sha256.Sum256([]byte(cliVerifier))
 	q := url.Values{"challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "state": {cliTestState}}
-	if port != "" {
+	switch port {
+	case "":
+	case "app":
+		q.Set("app", "1")
+	default:
 		q.Set("port", port)
 	}
 	return q
@@ -210,6 +214,28 @@ func TestACommandElsewhereIsShownACode(t *testing.T) {
 	}
 }
 
+// The Humagen app listens on no port. It is opened at its own link, which is
+// fixed here and never read from the address.
+func TestTheAppIsOpenedAtItsOwnLink(t *testing.T) {
+	f := newFixture(t)
+	res, body := f.cliSignIn(t, "app", "code=c")
+	back := onward(t, body)
+	if res.StatusCode != http.StatusOK || back.Scheme != "humagen" || back.Host != "signed-in" || back.Query().Get("state") != cliTestState {
+		t.Fatalf("the sign-in ended with %d at %s", res.StatusCode, back)
+	}
+	// The link a person presses when the page does not move on is the same.
+	if want := `<a href="` + html.EscapeString(appLink) + `?`; !strings.Contains(body, want) {
+		t.Fatalf("the page links nowhere: %s", body)
+	}
+	if status, out := f.trade(t, back.Query().Get("code"), cliVerifier); status != http.StatusOK || out["token"] == nil {
+		t.Fatalf("the app's code = %d %v", status, out)
+	}
+	res, body = f.cliSignIn(t, "app", "error=access_denied")
+	if back := onward(t, body); res.StatusCode != http.StatusForbidden || back.Scheme != "humagen" || back.Query().Get("error") != "refused" {
+		t.Fatalf("a refusal = %d to %s", res.StatusCode, back)
+	}
+}
+
 func TestACommandIsToldWhenItsSignInFails(t *testing.T) {
 	f := newFixture(t)
 	res, body := f.cliSignIn(t, "43210", "error=access_denied")
@@ -280,6 +306,8 @@ func TestOnlyACommandsOwnAddressStartsItsSignIn(t *testing.T) {
 		"a low port":      func(q url.Values) { q.Set("port", "80") },
 		"an address":      func(q url.Values) { q.Set("port", "43210@evil.example") },
 		"an empty port":   func(q url.Values) { q.Set("port", "") },
+		"an app's link":   func(q url.Values) { q.Del("port"); q.Set("app", "evil://here") },
+		"an app and port": func(q url.Values) { q.Set("app", "1") },
 	} {
 		q := cliQuery("43210")
 		change(q)
