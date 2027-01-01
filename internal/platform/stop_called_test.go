@@ -9,7 +9,6 @@ import (
 	"github.com/urmzd/humagen-sdk/orchestration/runtime"
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/call"
-	"github.com/urmzd/humagen/pkg/library"
 	"github.com/urmzd/humagen/pkg/runs"
 )
 
@@ -158,37 +157,5 @@ func TestAStoppedMentionedAgentGivesWhatItHadSaidToTheOneAnswer(t *testing.T) {
 		if len(sent) != 1 || !strings.Contains(sent[0], want) {
 			t.Errorf("the one answer was not told %q: %s", want, sent)
 		}
-	}
-}
-
-// A skill's run that a person stops hands back what it had written as its
-// summary. It offers nobody a followup, since a skill's run cannot go on.
-func TestAStoppedSkillHandsBackWhatItHadWritten(t *testing.T) {
-	c := &cast{
-		says:  map[string][][]sdktypes.Delta{"lead": {loadingSkill("load-1", "secure-review"), say("Merged the findings.")}},
-		talks: map[string]talk{platform.BuiltinSkillRunner: {text: "The handler logs a token"}},
-	}
-	p := loading(t, c, map[string][]string{"lead": {"secure-review"}}, platform.Config{Limits: call.Limits{MaxDepth: 2, MaxFanOut: 4}})
-	publishSkill(t, p, admin.Subject, library.Scope{Kind: "workspace"}, "secure-review", "FOLLOW THE SECURE REVIEW CHECKLIST", nil)
-	first, err := p.Converse(t.Context(), tenant, platform.Turn{ID: "stop-skill", Agent: "lead", Text: "Review the login change."})
-	if err != nil {
-		t.Fatal(err)
-	}
-	child := called(t, p, first.ID, platform.BuiltinSkillRunner, runs.Running)
-	within(t, "the skill is writing", func() bool { _, ok := c.talking.Load(platform.BuiltinSkillRunner); return ok })
-	if _, err := p.StopRun(t.Context(), admin, child.ID); err != nil {
-		t.Fatal(err)
-	}
-	await(t, p, child.ID, runs.Stopped)
-	await(t, p, first.ID, runs.Completed)
-	sent := c.requests("lead")
-	last := sent[len(sent)-1]
-	for _, want := range []string{`"stopped":"` + platform.BuiltinSkillRunner + " was stopped: Stopped by ada", "The handler logs a token"} {
-		if !strings.Contains(last, want) {
-			t.Errorf("the caller did not read %q: %s", want, last)
-		}
-	}
-	if strings.Contains(last, "with followup") {
-		t.Errorf("a stopped skill offered a followup: %s", last)
 	}
 }

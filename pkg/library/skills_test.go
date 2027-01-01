@@ -112,10 +112,10 @@ func importDraftsARevisionMarkedAsImported(t *testing.T, open func(*testing.T) s
 }
 
 // A tool list that is absent stays absent, and an empty one stays empty,
-// through what is stored and read back: absent does not limit a run's tools
-// and empty allows none. An imported revision is limited only as its
+// through what is stored and read back: absent says nothing of a skill's
+// tools and empty says it uses none. An imported revision uses what its
 // SKILL.md declares, the empty list an earlier import wrote included; an
-// edit saved in the editor is limited as stored.
+// edit saved in the editor is read as stored.
 func TestAToolListKeepsAbsentApartFromEmpty(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		s, err := Open(open(t))
@@ -161,7 +161,7 @@ func TestAToolListKeepsAbsentApartFromEmpty(t *testing.T) {
 			if (r.Tools == nil) != (c.stored == nil) || !slices.Equal(r.Tools, c.stored) {
 				t.Errorf("%s stored %#v, want %#v", c.name, r.Tools, c.stored)
 			}
-			if limit := r.ToolLimit(); (limit == nil) != (c.limit == nil) || !slices.Equal(limit, c.limit) {
+			if limit := r.ToolsUsed(); (limit == nil) != (c.limit == nil) || !slices.Equal(limit, c.limit) {
 				t.Errorf("%s limits to %#v, want %#v", c.name, limit, c.limit)
 			}
 		}
@@ -169,11 +169,10 @@ func TestAToolListKeepsAbsentApartFromEmpty(t *testing.T) {
 }
 
 // A revision an import wrote before this release holds the empty list that
-// import sent whatever the folder said. It is read with the limit its
-// SKILL.md declares, a list past the bounds read as allowing none, and the
-// next write of the record stores what is read, so the store, what it
-// answers and what limits a run agree.
-func TestAnEarlierImportIsReadWithItsDeclaredLimit(t *testing.T) {
+// import sent whatever the folder said. It is read with the tools its
+// SKILL.md declares, a list past the bounds read as none, and the next write
+// of the record stores what is read, so the store and what it answers agree.
+func TestAnEarlierImportIsReadWithItsDeclaredTools(t *testing.T) {
 	statetest.Each(t, func(t *testing.T, open func(*testing.T) state.Store) {
 		s, err := Open(open(t))
 		if err != nil {
@@ -214,7 +213,7 @@ func TestAnEarlierImportIsReadWithItsDeclaredLimit(t *testing.T) {
 				if err != nil || len(rows) != 1 {
 					t.Fatalf("%s %s: %v", c.name, when, err)
 				}
-				if got := rows[0].Tools; (got == nil) != (c.limit == nil) || !slices.Equal(got, c.limit) || !slices.Equal(rows[0].ToolLimit(), c.limit) {
+				if got := rows[0].Tools; (got == nil) != (c.limit == nil) || !slices.Equal(got, c.limit) || !slices.Equal(rows[0].ToolsUsed(), c.limit) {
 					t.Fatalf("%s %s: read %#v, want %#v", c.name, when, got, c.limit)
 				}
 			}

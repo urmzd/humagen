@@ -208,7 +208,7 @@ func (p *Platform) personalMemoryReaches(run runs.Run, project, person string) b
 // run unless a person approves (turnContext's rule). Files cannot ask, so Ask
 // withholds them as Never does; memory_search is the way to ask.
 func (p *Platform) memoryReadWithheld(run runs.Run) bool {
-	level := p.actionDecision(run.Tenant, p.RunPlace(run.Tenant, run).Project, p.actingAgents(run.Tenant, run.ID, run.Agent), p.operationPerson(run), operations.ReadContext)
+	level := p.actionDecision(run.Tenant, p.RunPlace(run.Tenant, run).Project, run.Agent, p.operationPerson(run), operations.ReadContext)
 	return level == operations.Ask || level == operations.Never || wire.Meta(run.Tag())[operations.MetaForceAsk] == "true"
 }
 

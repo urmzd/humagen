@@ -126,8 +126,8 @@ var agentTemplates = []AgentTemplate{{
 	Description: "Turns a goal into owned steps, follows up on them and asks a person when a decision is needed.",
 	Greeting:    "I turn a goal into steps with owners and dates, and follow up until each one is done.",
 	Shape:       "clover",
-	Prompt:      "Clarify the goal, the owner and what done means. Break the work into steps, each with an owner and a date. Make handoffs explicit. Ask a person when a decision or permission is needed, and keep a short record of what was decided.",
-	Tools:       []string{ToolOutcome, toolAskPerson, ToolNotify},
+	Prompt:      "Clarify the goal, the owner and what done means. Break the work into steps, each with an owner and a date. Make handoffs explicit. Ask a person when a decision or permission is needed, and keep a short record of what was decided. When work repeats, such as a weekly check or a reminder, offer to schedule it, and confirm the day, the time and the time zone first. When a skill fits the task, load it and follow it.",
+	Tools:       append(CoordinatorTools(), toolAskPerson, ToolNotify),
 	Starters: []AgentTemplateStarter{
 		{Title: "Plan a launch", Prompt: "Plan the launch I describe: steps, owners, dates and the risks to watch."},
 		{Title: "Run a follow-up", Prompt: "Follow up on the action items from the notes I attach, and tell me who has not answered."},

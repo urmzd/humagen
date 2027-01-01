@@ -307,9 +307,9 @@ func (e callExecutor) Turn(ctx context.Context, def turn.Pinned, in turn.Input, 
 				req.History = append(req.History, native.Message{Role: native.Role(m.Role), Text: m.Text})
 			}
 			req.Text = prepared.Messages[len(prepared.Messages)-1].Text
-			// The skills the host pinned on a call (a loaded skill,
-			// use_skill.go) lead its text, as withSkills put them ahead
-			// of any run's.
+			// The skills a call was admitted with, its agent's own or its
+			// session's, lead its text, as withSkills put them ahead of
+			// any run's.
 			if _, pinned := wire.Meta(in.Trigger)[runs.MetaSkills]; pinned && resolved != asked && strings.HasSuffix(resolved, asked) {
 				req.Text = resolved[:len(resolved)-len(asked)] + req.Text
 			}

@@ -24,7 +24,8 @@ Each run answers `NONE` when it finds nothing: only other answers are posted.
 
 ## Grant the tools
 
-An agent has these tools only when its revision names them. The builder may
+The built-in coordinator has these tools, and so does an agent made from the Project
+Coordinator template. Any other agent has them only when its revision names them. The builder may
 propose them like any other grantable tool.
 
 | Tool | What it does | Card |

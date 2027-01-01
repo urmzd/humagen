@@ -238,7 +238,7 @@ export interface AgentSpec {
   tagged_only?: boolean;
   /** When set, the only people who may answer a question the agent asks. */
   answerers?: string[];
-  /** Library skills it may load as sub-agents. */
+  /** The library skills it may load on its own: any published one unless some are named. */
   skills?: { loadable?: string[] };
   /** How its reviews decide; absent is never and error. */
   review?: { approve?: "never" | "when_clean"; block_on?: "error" | "warning" | "info" };

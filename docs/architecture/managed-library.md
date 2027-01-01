@@ -127,54 +127,43 @@ refuses the run with the words that refuse the message. A draft, another
 project's skill or another person's own skill is never used.
 
 Existing test, publish, promotion and agent-binding workflows remain. A package
-never grants tools through frontmatter. A revision's `tools` is the list a run
-that uses it is limited to, intersected with the agent's own grants:
+never grants tools through frontmatter, and never takes one away. A
+revision's `tools` says which tools the skill uses, for a person choosing an
+agent for it: absent says nothing, and `[]` says it uses none. A run that
+uses the skill keeps its agent's own tools, and each call it makes is held to
+the agent's grants, the run's ceilings, the action policy and its approvals,
+as any call is.
 
-| `tools` | A run that uses the skill |
-|---|---|
-| absent | keeps the agent's own tools |
-| `[]` | is offered none of them |
-| a list | is offered those the agent holds |
-
-A run that uses several skills is limited to what every limiting skill
-allows. `allowed-tools` narrows the list, and narrows an absent list to the
-tools it names. A list or an `allowed-tools` holds at most 128 names of at
-most 128 characters. The editor shows an absent list as not limited, and its
-"Limit the tools" box sets an empty one; for an imported revision it says the
-limit is what `SKILL.md` declares. `humagenctl import skills` and a folder
-opened in the editor send no list, so an imported skill limits a run only as
-its `SKILL.md` declares; `allowed-tools: ""` allows none. The draft route
-refuses a tool list with `via: import`, other than the empty one an import
-before this release sent, which reads as none, so what is stored is what
-applies. A `SKILL.md` past the bounds is refused, naming them, by the import
-and its dry run alike.
-
-A revision with `via: import` (an import since v0.138.1) is read that way
-however it was stored: those imports wrote `[]` whatever the folder said,
-which withdrew every tool, `file_read` included, from a run that used the
-skill, and no person chose it. The store reads it with its `SKILL.md`'s
-limit, one past the bounds as allowing none, and answers that, and the next
-write of the record stores it. An import before v0.138.1 has no mark, keeps
-`[]` and gives a run no tool; clearing the box in the editor and publishing
-the new revision lifts it ([upgrade notes](../guides/deploy.md#upgrading-what-an-imported-skill-limits)).
-A choice saved in the editor is a revision without `via: import` and is read
-as stored. Promotion carries the limit a revision is used with.
+`allowed-tools` narrows the list, and fills an absent one with the tools it
+names. A list or an `allowed-tools` holds at most 128 names of at most 128
+characters. `humagenctl import skills` and a folder opened in the editor send
+no list, so an imported skill lists what its `SKILL.md` declares. The draft
+route refuses a tool list with `via: import`, other than an empty one, which
+reads as none. A `SKILL.md` past the bounds is refused, naming them, by the
+import and its dry run alike. A revision with `via: import` is read with the
+tools its `SKILL.md` declares however it was stored, since imports from
+v0.138.1 wrote `[]` whatever the folder said, and the next write of the record
+stores that. A list saved in the editor is a revision without `via: import`
+and is read as stored.
 
 The admitted run pins the selected revision, hash and resource manifest. A
-run whose skills have supporting files is offered `skill_file_read`, whatever
-its tools are limited to and whatever the agent is granted, and the turn's
-text names it with each file's `skill:<name>/<path>`: the text never names a
-tool the run lacks (`TestTheTurnTextAndTheTurnsToolsAgree`). It is not a
+run whose skills have supporting files, or that may load one that has, is
+offered `skill_file_read`, whatever the agent is granted, and the turn's text
+or the load names it with each file's `skill:<name>/<path>`: neither names a
+tool the run lacks (`TestTheTurnTextAndTheTurnsToolsAgree`,
+`TestASkillLoadedMidTurnHasItsFilesRead`). It is not a
 grant: an agent's tools, a skill's tool list and a `SKILL.md`'s
 `allowed-tools` may not name it, and one that does is refused with the
-reason. It reads only the packages the run was
-admitted with, in the run's tenant and at the pinned hash. A path outside a
+reason. It reads only the packages the run was admitted with, at the pinned
+hash, and those of the skills it may load, in the run's tenant. A path outside a
 package, another skill's file, a conversation file and a missing file are
-each refused with the reason. It discloses nothing the person did not choose
-for the turn, whose instructions are already in its text, so neither a
-skill's tool list nor the action policy holds it and nobody is asked, in a
-skill's test too; a paused agent or workspace stops it, and each call is
-recorded on the run as any tool call is. Each attempt of a turn reads at
+each refused with the reason. For a skill the run was admitted with it asks
+nobody, in a skill's test too. For one the run may load it follows the load:
+an action policy that forbids reads refuses it, and unless the policy allows
+reads and the agent's approvals do not name `load_skill`, it reads only a skill
+the run or its session has loaded, so a load that waits for a person holds the
+files too (`TestASkillsFilesWaitForItsApproval`). A paused agent or workspace
+stops it, and each call is recorded on the run as any tool call is. Each attempt of a turn reads at
 most 64 files with it; a retried attempt counts again. A workspace's
 `ceilings.tools`, `[]` included, does not take it away: it reaches only what
 the run was given. `file_read` still reads `skill:` paths for an agent granted

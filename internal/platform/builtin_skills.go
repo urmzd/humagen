@@ -62,9 +62,11 @@ var reconcileReceiptsInstructions string
 //go:embed builtin_skills/plan-meeting.md
 var planMeetingInstructions string
 
-// builtinSkills are the skills every workspace starts with, in its workspace
-// scope. People can invoke them from the chat bar's / menu without installing
-// an agent package. A skill uses the running agent's existing tool grants.
+// builtinSkills are the skills every workspace with an agent has, in its
+// workspace scope. People can invoke them from the chat bar's / menu, and an
+// agent can load them, without installing a built-in agent. A skill uses the
+// running agent's existing tool grants, so the coordinator holds every tool
+// one names.
 func builtinSkills() []library.Definition {
 	return []library.Definition{{
 		Skill: projects.Skill{
@@ -125,7 +127,7 @@ func builtinSkills() []library.Definition {
 			ArgumentHint: "author, repository or review queue",
 			Instructions: strings.TrimSpace(triagePrsInstructions),
 		},
-		Tools: []string{ToolGitHubPersonalPulls, ToolGitHubRecentMerges, "github_workflow_status", ToolGetContext},
+		Tools: []string{ToolGitHubListPulls, ToolGitHubRecentMerges, "github_workflow_status", ToolGetContext},
 	}, {
 		Skill: projects.Skill{
 			Name:         "diagnose-failure",
@@ -199,7 +201,7 @@ func (p *Platform) ensureBuiltinSkills(tenant string) error {
 			if latest.By != builtinSkillOwner {
 				continue
 			}
-			// A nil tool limit inherits grants. An empty limit denies all.
+			// A nil list says nothing of the tools it uses. An empty one says none.
 			same := latest.Description == want.Description && latest.Instructions == want.Instructions && latest.ArgumentHint == want.ArgumentHint &&
 				(latest.Tools == nil) == (want.Tools == nil) && slices.Equal(latest.Tools, want.Tools)
 			if same && !latest.PublishedAt.IsZero() {

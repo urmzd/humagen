@@ -33,7 +33,7 @@ chain's skills come first; the person's own are offered only where they alone
 read the conversation. Picking one writes it into the message; nothing is
 applied until the message names it. An agent that may load skills answering
 such a person's message is told the same shortlist, drawn from what its pinned
-revision may load where it runs, and loads one only by calling `use_skill`.
+revision may load where it runs, and loads one only by calling `load_skill`.
 
 Profile names are consumed by new messages and real turn actors without changing
 the authenticated subject. Briefing preferences enter real turns. Personal

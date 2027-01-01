@@ -22,6 +22,8 @@ import (
 
 	"github.com/urmzd/humagen/internal/platform"
 	"github.com/urmzd/humagen/pkg/client"
+	"github.com/urmzd/humagen/pkg/library"
+	"github.com/urmzd/humagen/pkg/projects"
 )
 
 // These tests hold pkg/client, the API client the humagen CLI builds on, to
@@ -403,6 +405,29 @@ func TestTheClientDrivesARealSession(t *testing.T) {
 	if i < 0 || agents[i].Job == "" || agents[i].Rev != 1 || agents[i].Spec.Provider != "openai" || !slices.Contains(agents[i].Spec.Tools, "ask_person") {
 		t.Fatalf("Agents = %+v", agents)
 	}
+	scope := library.Scope{Kind: "workspace"}
+	draft, err := f.p.SkillLibrary.Draft("acme", "ana", scope, library.Definition{Skill: projects.Skill{Name: "review", Description: "Reviews a change", ArgumentHint: "[path]", Instructions: "Review it."}}, 0, nil, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.p.SkillLibrary.Tested("acme", scope, draft.Name, draft.Version, "trusted-fixture-test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.p.SkillLibrary.Publish("acme", "ana", scope, draft.Name, draft.Version, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	skills, err := c.Skills(ctx, "~")
+	if err != nil || !slices.Contains(skills, client.Skill{Name: "review", Description: "Reviews a change", ArgumentHint: "[path]"}) {
+		t.Fatalf("Skills = %+v, %v", skills, err)
+	}
+	var named struct {
+		Skills []json.RawMessage `json:"skills"`
+	}
+	if err := json.Unmarshal(rawAnswer(t, f, ana, "/api/skills"), &named); err != nil || len(named.Skills) == 0 {
+		t.Fatalf("GET /api/skills = %+v, %v", named, err)
+	}
+	mirrors[client.Skill](t, "GET /api/skills", named.Skills[0])
+
 	marks, err := c.AgentMarks(ctx, "asker", "nobody")
 	if _, hued := marks.Hues["asker"]; err != nil || !hued || len(marks.Hues) != 1 {
 		t.Fatalf("AgentMarks = %+v, %v", marks, err)

@@ -104,9 +104,9 @@ func (p *Platform) draftSkill(who auth.Principal, scope library.Scope, definitio
 			return library.Revision{}, fmt.Errorf("%w: publish a revision before promoting it", library.ErrConflict)
 		}
 		// Promotion carries exactly the selected revision, never edited
-		// content, with the tool limit it is used with.
+		// content, with the tools it says it uses.
 		definition = source.Definition
-		definition.Tools = source.ToolLimit()
+		definition.Tools = source.ToolsUsed()
 	}
 	action := "draft"
 	if from != nil {
@@ -500,7 +500,7 @@ func (p *Platform) librarySkill(tenant, project, person, name string) (pinnedSki
 	for _, pr := range p.Projects.Tree(tenant).Chain(project) {
 		for _, legacy := range pr.Skills {
 			if legacy.Name == name {
-				return pinnedSkill{Name: name, From: pr.Name, Instructions: legacy.Instructions, Description: legacy.Description}, true
+				return pinnedSkill{Name: name, From: pr.Name, Instructions: legacy.Instructions, Description: legacy.Description, ArgumentHint: legacy.ArgumentHint}, true
 			}
 		}
 		scope := library.Scope{Kind: "project", Project: pr.Name}
@@ -519,12 +519,7 @@ func (p *Platform) librarySkill(tenant, project, person, name string) (pinnedSki
 	return pinnedSkill{}, false
 }
 func pinRevision(r library.Revision) pinnedSkill {
-	pinned := pinnedSkill{Private: r.Scope.Kind == "personal", Name: r.Name, From: r.Scope.Project, Instructions: r.Instructions, Description: r.Description, Version: r.Version}
-	// A revision that does not limit the run's tools pins no limit
-	// (library.Revision.ToolLimit), so the agent's own grants apply.
-	if tools := r.ToolLimit(); tools != nil {
-		pinned.Tools = &tools
-	}
+	pinned := pinnedSkill{Private: r.Scope.Kind == "personal", Name: r.Name, From: r.Scope.Project, Instructions: r.Instructions, Description: r.Description, ArgumentHint: r.ArgumentHint, Version: r.Version}
 	if r.Files != nil {
 		pinned.PackageID = r.ID
 		if pkg, err := r.Package(); err == nil {
@@ -548,7 +543,7 @@ func (p *Platform) LibraryView(who auth.Principal, r library.Revision) library.R
 	// from before allowed-tools was read is not its limit. Recorded test
 	// results are answered as SkillTestResults, for the tests the reader
 	// may see.
-	r.Tools = r.ToolLimit()
+	r.Tools = r.ToolsUsed()
 	r.Results = nil
 	if r.OriginRun != "" && !p.Seer(who).RunID(r.OriginRun) {
 		r.OriginRun = ""
@@ -694,5 +689,5 @@ func (p *Platform) ownSkills(tenant, person string, taken []pinnedSkill, room in
 
 // skillRef is a resolved skill as a list names it.
 func skillRef(s pinnedSkill) projects.SkillRef {
-	return projects.SkillRef{Name: s.Name, Description: s.Description, From: s.From}
+	return projects.SkillRef{Name: s.Name, Description: s.Description, ArgumentHint: s.ArgumentHint, From: s.From}
 }

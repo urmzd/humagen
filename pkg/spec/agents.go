@@ -30,18 +30,23 @@ const maxAgentList = 64
 // BuiltinAgents are the platform's own agents, which a file may name without
 // declaring and which live in no project. A test holds them to the
 // platform's.
-var BuiltinAgents = []string{"writer", "analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "skill-runner", "approver", "housekeeper", "coder"}
+var BuiltinAgents = []string{"writer", "analyst", "code-reviewer", "security-reviewer", "architect-reviewer", "qa-reviewer", "approver", "housekeeper", "coder"}
 
 // platformAgents are those of them the platform does its own work through,
 // whose names no agent of the file's may take. A file may declare an agent
 // of its own by any other built-in agent's name.
-var platformAgents = []string{"skill-runner", "approver", "housekeeper"}
+var platformAgents = []string{"approver", "housekeeper"}
+
+// skillRunner was the platform's agent that ran one skill for another. The
+// platform has none now, and a file that still names it in a list goes on
+// starting.
+const skillRunner = "skill-runner"
 
 // formerAgents are the names the platform's agents had before, which a file
 // written then still names.
 func formerAgents() []string {
 	out := slices.Collect(maps.Keys(legacy.BuiltinAgents()))
-	return slices.Sorted(slices.Values(slices.AppendSeq(out, maps.Keys(legacy.RenamedAgents()))))
+	return slices.Sorted(slices.Values(append(slices.AppendSeq(out, maps.Keys(legacy.RenamedAgents())), skillRunner)))
 }
 
 // level is one place an agent list is set: the workspace or a project.

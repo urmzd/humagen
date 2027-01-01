@@ -118,6 +118,28 @@ func TestReviewedPullCIUsesLatestAttemptAtHead(t *testing.T) {
 	}
 }
 
+// A workflow that runs on both push and pull_request has two runs on one
+// commit, and neither replaces the other.
+func TestReviewedPullCIReadsTheRunOfEachEvent(t *testing.T) {
+	run := func(id int64, event, status, conclusion string) github.WorkflowRun {
+		return github.WorkflowRun{ID: id, Name: "tests", Event: event, HeadSHA: sourceCommit, Attempt: 1, Status: status, Conclusion: conclusion}
+	}
+	failed, passed := run(1, "push", "completed", "failure"), run(2, "pull_request", "completed", "success")
+	for name, tc := range map[string]struct {
+		rows []github.WorkflowRun
+		want string
+	}{
+		"one failed":                  {[]github.WorkflowRun{passed, failed}, "failure"},
+		"one is running":              {[]github.WorkflowRun{passed, run(1, "push", "in_progress", "")}, "pending"},
+		"the failed one passed later": {[]github.WorkflowRun{run(3, "push", "completed", "success"), passed, failed}, "success"},
+		"one could not start":         {[]github.WorkflowRun{passed, run(1, "push", "completed", "startup_failure")}, "failure"},
+	} {
+		if got := reviewedPullCI(tc.rows, sourceCommit); got != tc.want {
+			t.Errorf("%s: %s, want %s", name, got, tc.want)
+		}
+	}
+}
+
 // A review a run submitted lists from the run index, with the pull request
 // and the counts it holds, beside a stored answer in the old format.
 func TestReviewedPullsReadSubmittedReviews(t *testing.T) {

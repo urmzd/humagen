@@ -12,6 +12,7 @@ import { type AgentSpec, api } from "./api.ts";
 import { Tag } from "./cards.tsx";
 import { type Pickable, PickMany } from "./PickMany.tsx";
 import { button, Problem, Section, Segmented, SkeletonRows } from "./ui.tsx";
+import { ROLE_NAMES } from "./workers.ts";
 
 // One list of the skills an agent uses. Each row is a library skill and one
 // choice of how it is used:
@@ -19,7 +20,10 @@ import { button, Problem, Section, Segmented, SkeletonRows } from "./ui.tsx";
 //   Always       its exact revision is pinned on every turn (the agent's
 //                default skills, PUT /api/v1/agents/{name}/skills), at most 4.
 //   When needed  its name is in the spec's skills.loadable, and a run loads
-//                the latest published revision as a sub-agent (use_skill).
+//                the latest published revision into its own turn (load_skill).
+//
+// A spec that names no library skill lets a run load any published one, so
+// the list always says which of the two holds.
 //
 // The two are kept in different places, so the page's one Save writes both:
 // the spec as a new revision, then the Always skills for that revision
@@ -33,8 +37,6 @@ import { button, Problem, Section, Segmented, SkeletonRows } from "./ui.tsx";
 
 /** At most this many skills are Always (library.MaxDefaultSkills). */
 export const MAX_ALWAYS = 4;
-/** The tool a When needed skill runs through. The server gives it to an agent with one. */
-const USE_SKILL = "use_skill";
 /** In `skills.loadable`, alone: any published skill of the run's project chain. */
 export const ANY = "*";
 const REPO = "repo:";
@@ -134,28 +136,21 @@ export function skillRows(
 }
 
 /**
- * Why the agent's When needed skills cannot run, or null when they can. The
- * server gives use_skill to an agent with a When needed skill, and two things
- * still take it away on every turn: the action policy that holds the agent
- * forbids calling agents (`callAgents`, its effective level), or an Always
- * skill limits the turn's tools to a list without use_skill. The row `except`
- * does not count: making it When needed takes its limit away.
+ * Why the agent can load no skill when needed, or null when it can. Loading
+ * one is a read, so the action policy that holds the agent turns it off by
+ * forbidding reads (`reads`, its effective level).
  */
-export function neededOff(
-  callAgents: string | undefined,
-  rows: SkillRow[],
-  except?: string,
-): string | null {
-  const copy = defaultCopy.agentSkills;
-  if (callAgents === "never") return copy.offByPolicy;
-  const limit = rows.find(
-    (r) =>
-      r.mode === "always" &&
-      r.key !== except &&
-      r.skill?.tools !== undefined &&
-      !r.skill.tools.includes(USE_SKILL),
-  );
-  return limit ? copy.offByAlways(limit.name) : null;
+export function neededOff(reads: string | undefined): string | null {
+  return reads === "never" ? defaultCopy.agentSkills.offByPolicy : null;
+}
+
+/**
+ * Whether `loadable` lets a run load any published skill: it names `*`, or no
+ * library skill at all. A repository's skills are named on their own (wire's
+ * AgentSpec.LoadsAnySkill).
+ */
+export function loadsAny(loadable: string[]): boolean {
+  return loadable.includes(ANY) || loadable.every((name) => name.startsWith(REPO));
 }
 
 /**
@@ -435,17 +430,17 @@ export function AgentSkills({
   }, [refIds, revisions]);
 
   // Whether the action policy that holds every run of a saved agent lets it
-  // call agents, which a When needed skill is. Unread, nothing is said.
+  // read, which loading a skill is. Unread, nothing is said.
   const agent = saved?.name ?? "";
-  const [callAgents, setCallAgents] = useState<string | undefined>();
+  const [reads, setReads] = useState<string | undefined>();
   useEffect(() => {
-    setCallAgents(undefined);
+    setReads(undefined);
     if (!agent) return;
     let live = true;
     api
       .actionPolicy("agent", agent)
       .then((p) => {
-        if (live) setCallAgents(p.effective?.call_agents?.level);
+        if (live) setReads(p.effective?.read_context?.level);
       })
       .catch(() => {});
     return () => {
@@ -459,7 +454,13 @@ export function AgentSkills({
   const canAlways = !!always?.saved && canWrite;
   const rows = skillRows(refs, loadable, offers ?? [], revisions, readable);
   const room = canAlways && refs.length < MAX_ALWAYS;
-  const off = neededOff(callAgents, rows);
+  const off = neededOff(reads);
+  // A platform role does one job and loads no skill of its own.
+  const loads = ROLE_NAMES.has(agent)
+    ? null
+    : loadsAny(loadable)
+      ? copy.loadsAny
+      : copy.loadsListed;
 
   const write = (nextRefs: AgentSkillRef[], nextNames: string[]) => {
     if (always && nextRefs !== refs) always.setRefs(nextRefs);
@@ -484,7 +485,7 @@ export function AgentSkills({
       hint: [copy.owners[o.owner], o.skill.description].filter(Boolean).join(" · "),
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
-  if (canSpec && readable && !anyOn && !off)
+  if (canSpec && readable && !loadsAny(loadable) && !off)
     offered.push({ value: `name:${ANY}`, label: copy.any, hint: copy.anyHint });
 
   const pick = (next: string[]) => {
@@ -538,8 +539,6 @@ export function AgentSkills({
           : refs.length >= MAX_ALWAYS
             ? copy.full
             : undefined;
-    // Making this row When needed takes its own tool limit away.
-    const rowOff = neededOff(callAgents, rows, row.key);
     const neededWhyNot =
       row.mode === "needed"
         ? undefined
@@ -547,7 +546,7 @@ export function AgentSkills({
           ? copy.personalOnly
           : anyOn
             ? copy.covered
-            : (rowOff ?? undefined);
+            : (off ?? undefined);
     return (
       <>
         {row.owner && (
@@ -582,7 +581,7 @@ export function AgentSkills({
                 label: copy.needed,
                 disabled:
                   row.mode !== "needed" &&
-                  (!canSpec || !canAlways || row.owner === "personal" || anyOn || !!rowOff),
+                  (!canSpec || !canAlways || row.owner === "personal" || anyOn || !!off),
                 title: neededWhyNot,
               },
             ]}
@@ -602,7 +601,7 @@ export function AgentSkills({
     <Section title={copy.title} hint={copy.hint}>
       <Problem message={problem ?? always?.problem ?? null} />
       {!readable && <p className="text-aui-xs text-aui-muted">{copy.unreadable}</p>}
-      {off && rows.some((r) => r.mode === "needed") && <p className="text-aui-sm">{off}</p>}
+      {!loading && (off ?? loads) && <p className="text-aui-sm">{off ?? loads}</p>}
       {always?.stale && !always.dirty && (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-aui-sm">{copy.stale}</p>

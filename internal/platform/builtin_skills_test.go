@@ -119,7 +119,8 @@ func TestBuiltinSkillsKeepASkillAtItsRevisionLimit(t *testing.T) {
 	}
 }
 
-func TestTeamSkillsPinOnlyReadTools(t *testing.T) {
+// The tools a team skill says it uses only read.
+func TestTeamSkillsUseOnlyReadTools(t *testing.T) {
 	p, _ := configured(t, Config{PreinstallBuiltins: true, ShipBuiltins: true})
 	if err := p.EnsureBuiltins(t.Context(), "acme"); err != nil {
 		t.Fatal(err)
@@ -129,16 +130,12 @@ func TestTeamSkillsPinOnlyReadTools(t *testing.T) {
 		case "agent-creator", "skill-creator", "verify-work", "recover-context":
 			continue
 		}
-		for _, person := range []string{"ada", "ben"} {
-			skill, ok := p.librarySkill("acme", "", person, def.Name)
-			if !ok || skill.Tools == nil || len(*skill.Tools) == 0 {
-				t.Fatalf("%s has no limit for %s", def.Name, person)
-			}
-			for _, name := range *skill.Tools {
-				tool, ok := p.runTool(name)
-				if !ok || !tool.ReadOnly {
-					t.Errorf("%s allows %s", def.Name, name)
-				}
+		if _, ok := p.librarySkill("acme", "", "ada", def.Name); !ok || len(def.Tools) == 0 {
+			t.Fatalf("%s is not published, or names no tools", def.Name)
+		}
+		for _, name := range def.Tools {
+			if tool, ok := p.runTool(name); !ok || !tool.ReadOnly {
+				t.Errorf("%s uses %s", def.Name, name)
 			}
 		}
 	}

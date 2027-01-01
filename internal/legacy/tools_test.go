@@ -13,6 +13,7 @@ func TestEarlierNamesOfTheAgentToolReadAsIt(t *testing.T) {
 	for name, want := range map[string]string{
 		"call_agent": "agent", "delegate_task": "agent", "agent": "agent",
 		"tag_helper": "tag_helper", "file_read": "file_read", "session_call": "session_call",
+		"use_skill": "load_skill", "load_skill": "load_skill",
 	} {
 		if got := legacy.ToolName(name); got != want {
 			t.Errorf("%s reads as %s, want %s", name, got, want)
@@ -26,6 +27,27 @@ func TestEarlierNamesOfTheAgentToolReadAsIt(t *testing.T) {
 	}
 	if _, ok := legacy.TagTarget("tag_"); ok {
 		t.Error("tag_ names no agent")
+	}
+}
+
+// A list that names use_skill reads as naming load_skill, once and in its
+// place, and any other list is as it was.
+func TestUseSkillReadsAsLoadSkill(t *testing.T) {
+	for _, tc := range []struct{ names, want []string }{
+		{[]string{"file_read", "use_skill", "web_search"}, []string{"file_read", "load_skill", "web_search"}},
+		{[]string{"use_skill", "load_skill"}, []string{"load_skill"}},
+		{[]string{"load_skill", "use_skill"}, []string{"load_skill"}},
+		{[]string{"file_read"}, []string{"file_read"}},
+		{[]string{}, []string{}},
+		{nil, nil},
+	} {
+		if got := legacy.WithoutUseSkill(tc.names); !slices.Equal(got, tc.want) || (got == nil) != (tc.want == nil) {
+			t.Errorf("%v reads as %v, want %v", tc.names, got, tc.want)
+		}
+	}
+	names := []string{"use_skill"}
+	if legacy.WithoutUseSkill(names); names[0] != "use_skill" {
+		t.Error("reading a saved list changed it")
 	}
 }
 

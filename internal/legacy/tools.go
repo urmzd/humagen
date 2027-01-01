@@ -37,12 +37,43 @@ func TagTarget(name string) (agent string, ok bool) {
 	return agent, ok && agent != ""
 }
 
+// UseSkillTool ran a library skill as an agent of its own, skill-runner. An
+// agent now loads the skill into its own turn with LoadSkillTool, and a saved
+// spec, a tool ceiling or a run's tool restriction that names the former is
+// read as naming the latter.
+const (
+	UseSkillTool  = "use_skill"
+	LoadSkillTool = "load_skill"
+)
+
+// WithoutUseSkill reads a list of tool names with UseSkillTool as
+// LoadSkillTool, once. A list that does not name it is returned as it is.
+func WithoutUseSkill(names []string) []string {
+	if !slices.Contains(names, UseSkillTool) {
+		return names
+	}
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		if name == UseSkillTool {
+			name = LoadSkillTool
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // ToolName is the tool a stored name reads as now: the agent tool for an
-// earlier name of it, and the name itself otherwise. A "tag_<agent>" name
-// stays as it is, since it also says which agent.
+// earlier name of it, LoadSkillTool for UseSkillTool, and the name itself
+// otherwise. A "tag_<agent>" name stays as it is, since it also says which
+// agent.
 func ToolName(name string) string {
-	if IsAgentTool(name) {
+	switch {
+	case IsAgentTool(name):
 		return AgentTool
+	case name == UseSkillTool:
+		return LoadSkillTool
 	}
 	return name
 }

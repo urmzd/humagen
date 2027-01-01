@@ -282,7 +282,8 @@ func sideEntries(agent string, history []carriedTurn) []thread.Entry {
 
 // plantSide puts what a side thread starts from in place: its agent's
 // history, the summaries the session keeps of that same history, so a long
-// one is sent as the session sends it, and a copy of the session's files.
+// one is sent as the session sends it, the skills it was given there, and a
+// copy of the session's files.
 func (p *Platform) plantSide(ctx context.Context, tenant, parent string, rec session.Record, seed sideSeed) error {
 	journal, to := p.said, rec.ThreadKey()
 	if err := thread.Fork(ctx, journal, seed.from, to, seed.through); err != nil {
@@ -296,6 +297,9 @@ func (p *Platform) plantSide(ctx context.Context, tenant, parent string, rec ses
 		rest = rest[len(batch):]
 	}
 	if err := p.copySummaries(tenant, parent, rec.ID, seed.through); err != nil {
+		return err
+	}
+	if err := p.copySkills(tenant, parent, rec.ID); err != nil {
 		return err
 	}
 	return p.copyFiles(ctx, tenant, parent, rec.ID)

@@ -88,6 +88,8 @@ func (f *pushFixture) prefer(subject string, change func(*prefs.Personal)) {
 	f.Helper()
 	own := prefs.DefaultPersonal()
 	own.Notifications["alert"] = prefs.Immediate
+	// What a test reads is which update came, so it asks for details.
+	own.NotificationDetails = true
 	change(&own)
 	if _, err := f.p.Prefs.SetPersonal(tenant, subject, own); err != nil {
 		f.Fatal(err)
@@ -441,6 +443,57 @@ func TestAPushIsNeverSentPastWhatThePersonMayStillSee(t *testing.T) {
 		if text := string(row.Value); strings.Contains(text, "Secret") || strings.Contains(text, "push.apple.com") {
 			t.Fatalf("the queue holds %s", text)
 		}
+	}
+}
+
+// Anyone near a locked phone reads what a push says, and a subject may hold
+// an agent's own words: unless the person asked for details, no push says
+// more than what kind of update came.
+func TestAPushSaysOnlyItsKindUnlessThePersonAsksForDetails(t *testing.T) {
+	const secret = "deployer wants to run terraform_apply"
+	kinds := map[inbox.Kind]string{
+		inbox.KindAlert:         "An alert needs a look",
+		inbox.KindAnnouncement:  "There is a new announcement",
+		inbox.KindApproval:      "An approval is waiting",
+		inbox.KindArtifact:      "A file is ready",
+		inbox.KindBudget:        "A limit needs a look",
+		inbox.KindClarification: "A question is waiting",
+		inbox.KindFailure:       "Something failed",
+		inbox.KindMemory:        "A memory is waiting for review",
+		inbox.KindMention:       "Someone mentioned you",
+		inbox.KindOperation:     "Work needs a person",
+		inbox.KindResult:        "A result is ready",
+		inbox.KindSource:        "A source needs a look",
+		"new-kind":              "There is a new update",
+	}
+	own := platform.WordingOf(platform.Wording{})
+	for kind, want := range kinds {
+		item := platform.NotificationItem{Kind: kind, Subject: secret}
+		if got := platform.PushText(own, item, false); got != want {
+			t.Errorf("%s says %q, want %q", kind, got, want)
+		}
+		if got := platform.PushText(own, item, true); got != secret {
+			t.Errorf("%s with details says %q", kind, got)
+		}
+	}
+
+	f := newPushFixture(t, nil, pushPolicy)
+	phone := pushtest.NewBrowser("https://web.push.apple.com/phone")
+	f.turnOn(f.who("ada", "reader"), phone)
+	f.prefer("ada", func(own *prefs.Personal) { own.NotificationDetails = prefs.DefaultPersonal().NotificationDetails })
+	f.now = f.now.Add(time.Minute)
+	id := f.raise("one", "ada", secret)
+	sent := f.deliver(1)
+	text, err := phone.Read(sent[0].Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "deployer") || strings.Contains(text, "terraform") {
+		t.Fatalf("the push gives the subject away: %s", text)
+	}
+	// It still opens the update itself.
+	if got := f.read(phone, sent[0]); got.Body != "An alert needs a look" || got.URL != "/alerts/updates?message="+id {
+		t.Fatalf("%+v", got)
 	}
 }
 
