@@ -1,21 +1,20 @@
 package com.withhumagen.app
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -46,12 +45,22 @@ class Notifier(private val context: Context, private val keep: Keep) {
         )
     }
 
+    /** Reads once more shortly after the person leaves: an agent often asks for an approval within seconds. */
+    fun soon() {
+        if (!allowed || keep.server == null) return
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "soon",
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<Updates>().setInitialDelay(20, TimeUnit.SECONDS).build(),
+        )
+    }
+
     val allowed: Boolean get() = manager.areNotificationsEnabled()
 
     /** Shows what has not been shown. What is already on screen is not said twice. */
-    @SuppressLint("MissingPermission") // `allowed` holds the permission too, which lint does not see.
+    @SuppressLint("MissingPermission") // `allowed` is false without it.
     fun show(deliveries: List<Delivery>, quiet: Boolean) {
-        if (!allowed || (Build.VERSION.SDK_INT >= 33 && !granted())) return
+        if (!allowed) return
         val told = keep.told
         val fresh = deliveries.filter { it.id !in told }
         if (fresh.isEmpty()) return
@@ -77,9 +86,6 @@ class Notifier(private val context: Context, private val keep: Keep) {
     }
 
     fun clear() = manager.cancelAll()
-
-    private fun granted() =
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     private companion object {
         const val CHANNEL = "updates"

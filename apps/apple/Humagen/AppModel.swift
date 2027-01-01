@@ -34,7 +34,15 @@ final class AppModel {
   var draft = ""
   /// The conversation on screen, for the Mac's menus.
   var conversation: ConversationModel?
-  var front = true { didSet { if front, !oldValue { Task { await refresh() } } } }
+  var front = true {
+    didSet {
+      guard front != oldValue else { return }
+      if front { Task { await refresh() } }
+      #if os(iOS)
+        front ? stopStaying() : stay()
+      #endif
+    }
+  }
 
   private let tokens = TokenStore()
   private let notifier = Notifier()
@@ -77,7 +85,7 @@ final class AppModel {
     polling = Task { [weak self] in
       while !Task.isCancelled {
         await self?.refresh()
-        try? await Task.sleep(for: .seconds(self?.front == true ? 10 : 30))
+        try? await Task.sleep(for: .seconds(self?.front == true ? 10 : Self.away))
       }
     }
   }
@@ -181,7 +189,25 @@ final class AppModel {
     return kept.isEmpty ? Words.name(agent) : kept
   }
 
-  #if os(iOS)
+  #if os(macOS)
+    /// How often, in seconds, an app that is not in front reads what changed.
+    private static let away = 30
+  #else
+    private static let away = 5
+    private var staying = UIBackgroundTaskIdentifier.invalid
+
+    /// The system lets an app that leaves the screen run on for about 30
+    /// seconds, if it asks. An agent often asks for an approval within them.
+    private func stay() {
+      staying = UIApplication.shared.beginBackgroundTask { [weak self] in self?.stopStaying() }
+    }
+
+    private func stopStaying() {
+      guard staying != .invalid else { return }
+      UIApplication.shared.endBackgroundTask(staying)
+      staying = .invalid
+    }
+
     /// Asks the system for a turn while the app is away. It decides when.
     func scheduleRefresh() {
       let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
