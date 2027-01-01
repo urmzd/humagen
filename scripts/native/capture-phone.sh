@@ -10,6 +10,9 @@ session() {
   curl -fs "$url/api/v1/sessions?roots=true&mine=true" |
     node -e 'const d=JSON.parse(require("fs").readFileSync(0));console.log(d.sessions.find(s=>s.status===process.argv[1]).id)' "$1"
 }
+# The first start after an install is slow in a simulator.
+xcrun simctl launch "$device" "$id" -server "$url" >/dev/null
+sleep 8
 for look in light dark; do
   xcrun simctl ui "$device" appearance "$look"
   for screen in home alerts waiting done failed; do
