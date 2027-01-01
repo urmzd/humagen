@@ -1,0 +1,158 @@
+{
+  "next": "",
+  "sessions": [
+    {
+      "conversation": {
+        "id": "s_1db88fdcb15d8cbf8fe16163d4f7b16b",
+        "title": "Refused question",
+        "named": true,
+        "origin": "api",
+        "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+        "channel": "general",
+        "agents": [
+          "helper"
+        ],
+        "people": [
+          "developer"
+        ],
+        "turns": 1,
+        "branches": 0,
+        "active": 0,
+        "waiting": 0,
+        "failed": 1,
+        "last": "A question that cannot be answered",
+        "last_by": "developer",
+        "created_at": "2026-12-31T21:37:56.891985-06:00",
+        "updated_at": "2026-12-31T21:38:00.797767-06:00",
+        "title_source": "generated",
+        "visibility": "private",
+        "messages": 1,
+        "waiting_on_you": false,
+        "failure": "durable: max attempts exhausted: runtime: run r408c352ab70a6cd50b4c3f12fb73467d: agent \"helper\" vers"
+      },
+      "id": "s_1db88fdcb15d8cbf8fe16163d4f7b16b",
+      "agent": "helper",
+      "parent": "console://596df78c010bbc72c93ebc3350666b75",
+      "label": "3c7791ce576fa0f784b7e2c3",
+      "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+      "title": "Refused question",
+      "status": "failed",
+      "updated_at": "2026-12-31T21:38:00.797767-06:00"
+    },
+    {
+      "conversation": {
+        "id": "s_4b8a787e636589f421b96c175b70432f",
+        "title": "Launch status",
+        "named": true,
+        "origin": "api",
+        "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+        "channel": "general",
+        "agents": [
+          "helper"
+        ],
+        "people": [
+          "developer"
+        ],
+        "turns": 1,
+        "branches": 0,
+        "active": 0,
+        "waiting": 0,
+        "failed": 0,
+        "last": "The launch is on track. Three things are left:",
+        "last_by": "helper",
+        "last_agent": true,
+        "created_at": "2026-12-31T21:37:55.506501-06:00",
+        "updated_at": "2027-01-01T03:37:56.818994Z",
+        "title_source": "generated",
+        "visibility": "private",
+        "messages": 1,
+        "waiting_on_you": false
+      },
+      "id": "s_4b8a787e636589f421b96c175b70432f",
+      "agent": "helper",
+      "parent": "console://51c9d83eaf7365a3329642866c2155b2",
+      "label": "a36e8aa0a2544ccd155a4406",
+      "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+      "title": "Launch status",
+      "status": "done",
+      "updated_at": "2027-01-01T03:37:56.818994Z"
+    },
+    {
+      "conversation": {
+        "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+        "title": "Release note for 2.4",
+        "named": true,
+        "origin": "api",
+        "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+        "channel": "general",
+        "agents": [
+          "writer"
+        ],
+        "people": [
+          "developer"
+        ],
+        "turns": 1,
+        "branches": 0,
+        "active": 1,
+        "waiting": 1,
+        "failed": 0,
+        "last": "Write the release note for version 2.4",
+        "last_by": "developer",
+        "created_at": "2026-12-31T21:38:01.408187-06:00",
+        "updated_at": "2027-01-01T03:38:01.417841Z",
+        "title_source": "generated",
+        "visibility": "private",
+        "messages": 1,
+        "waiting_for": "file_write",
+        "waiting_kind": "approval",
+        "waiting_on_you": true
+      },
+      "id": "s_ce3df298d1d7ddab9c69f53a525a4ba6",
+      "agent": "writer",
+      "parent": "console://07dade4745dddc4956a8f7d238196665",
+      "label": "509c2da5598a92597ffcf385",
+      "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+      "title": "Release note for 2.4",
+      "status": "waiting",
+      "updated_at": "2027-01-01T03:38:01.417841Z"
+    },
+    {
+      "conversation": {
+        "id": "s_df918dc185f4c938802ba40f713f2454",
+        "title": "Launch email",
+        "named": true,
+        "origin": "api",
+        "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+        "channel": "general",
+        "agents": [
+          "helper"
+        ],
+        "people": [
+          "developer"
+        ],
+        "turns": 1,
+        "branches": 0,
+        "active": 0,
+        "waiting": 0,
+        "failed": 0,
+        "last": "Dana approved the last draft this morning.",
+        "last_by": "helper",
+        "last_agent": true,
+        "created_at": "2026-12-31T21:38:01.525463-06:00",
+        "updated_at": "2027-01-01T03:38:01.772809Z",
+        "title_source": "generated",
+        "visibility": "private",
+        "messages": 1,
+        "waiting_on_you": false
+      },
+      "id": "s_df918dc185f4c938802ba40f713f2454",
+      "agent": "helper",
+      "parent": "console://d8d29b5d027f0ea339e2defb972cbda1",
+      "label": "971ecad6cb03887fd26dc039",
+      "project": "personal-8fcc5a97b6ad70aace3aed98e16d9fe346d8520ad89a36c3",
+      "title": "Launch email",
+      "status": "done",
+      "updated_at": "2027-01-01T03:38:01.772809Z"
+    }
+  ]
+}

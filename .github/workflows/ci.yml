@@ -18,12 +18,12 @@ jobs:
     name: Format
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # No module cache here. gofmt downloads nothing, and this job ends
       # first, so it would save an empty cache under the key every Go job
       # shares. A key is written once: the others would then restore nothing
       # and download every module from the proxy on every run.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -40,8 +40,8 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Check SDK dependency direction
@@ -88,8 +88,8 @@ jobs:
       HUMAGEN_POSTGRES_TEST_URL: postgres://humagen:humagen@localhost:5432/humagen?sslmode=disable
       HUMAGEN_RUNS_POSTGRES_TEST_URL: postgres://humagen:humagen@localhost:5432/humagen?sslmode=disable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Packages in this shard
@@ -140,7 +140,7 @@ jobs:
         run: |
           echo "A test shard did not pass: ${{ needs.test-shard.result }}"
           exit 1
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           pattern: test-log-*
@@ -188,8 +188,8 @@ jobs:
     name: Distribution
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Vet, test and build the template from its own module, and check its spec
@@ -223,7 +223,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: A breaking change says so
@@ -239,7 +239,7 @@ jobs:
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.workflow == 'CI')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Did the change touch the image?
@@ -252,7 +252,7 @@ jobs:
             echo "image=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.changed.outputs.image == 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           # The builder itself must start before its registry mirror can help.
           driver-opts: image=mirror.gcr.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -261,7 +261,7 @@ jobs:
               mirrors = ["mirror.gcr.io"]
       - name: Build the image
         if: steps.changed.outputs.image == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: false
@@ -285,7 +285,7 @@ jobs:
           image: mirror.gcr.io/tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
       - name: Build the image for linux/arm64
         if: steps.changed.outputs.image == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/arm64
@@ -307,7 +307,7 @@ jobs:
             echo "image=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.browser.outputs.image == 'true' && steps.changed.outputs.image != 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
         with:
           # The builder itself must start before its registry mirror can help.
           driver-opts: image=mirror.gcr.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
@@ -325,7 +325,7 @@ jobs:
             humagen-computer:ci timeout 90 python3 - < deploy/computer/smoke.py
       - name: Build the browser image
         if: steps.browser.outputs.image == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: deploy/browser
           push: false
@@ -334,7 +334,7 @@ jobs:
           cache-from: type=gha,scope=browser
           cache-to: type=gha,mode=max,scope=browser
       - if: steps.browser.outputs.image == 'true'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: The browser image serves the reviewed tools to a real page
@@ -352,8 +352,8 @@ jobs:
     name: Helm chart
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: azure/setup-helm@v4
@@ -367,13 +367,13 @@ jobs:
     name: UI, console and Slack
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: pnpm install --frozen-lockfile
@@ -406,7 +406,7 @@ jobs:
       SCREENS_OUT: .screens/${{ matrix.color-scheme }}
       SCREENS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Did the change touch the console?
@@ -420,12 +420,12 @@ jobs:
       - if: steps.changed.outputs.ui == 'true'
         uses: pnpm/action-setup@v6
       - if: steps.changed.outputs.ui == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
       - if: steps.changed.outputs.ui == 'true'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       # The runner's own Chrome takes the screenshots: nothing is downloaded.
@@ -449,9 +449,9 @@ jobs:
     timeout-minutes: 30
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -462,11 +462,11 @@ jobs:
     name: API contract and client
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
         with:
           version: 11.6.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - name: Lint the spec

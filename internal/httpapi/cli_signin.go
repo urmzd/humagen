@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	htmltemplate "html/template"
 	"net"
 	"net/http"
 	"net/url"
@@ -29,6 +30,11 @@ import (
 // verifier the command never sent through the browser. POST /auth/cli/token
 // trades it for a token that names a session kept here, so it holds the roles
 // the policy grants now, ends when the person is disabled, and can be revoked.
+//
+// The Humagen apps (apps/apple, apps/android) sign in the same way. They name
+// themselves with app=1 in place of a port, and the code goes to the one link
+// they open at. Another app may claim that link, so, as with a port, a code is
+// worth nothing without the verifier.
 
 const (
 	// cliTokenPrefix starts every token humagenctl holds, so one is told
@@ -40,6 +46,9 @@ const (
 	cliCodeTTL = 5 * time.Minute
 	// maxCLIToken bounds the body of POST /auth/cli/token.
 	maxCLIToken = 4 << 10
+	// appLink is where a sign-in the Humagen app asked for ends. It is fixed,
+	// so no address in a request says where a code goes.
+	appLink = "humagen://signed-in"
 )
 
 var (
@@ -56,7 +65,13 @@ type cliRequest struct {
 	// is a command on another machine: the code is shown for the person to
 	// paste.
 	Port int `json:"port,omitempty"`
+	// App is the Humagen app on this browser's device, which listens on no
+	// port: it is opened at appLink.
+	App bool `json:"app,omitempty"`
 }
+
+// waits says something on this browser's device takes the answer.
+func (c *cliRequest) waits() bool { return c.App || c.Port != 0 }
 
 // readCLIRequest reads the request an address makes. The command names a port
 // and never an address, so a code goes to this browser's machine or nowhere.
@@ -72,14 +87,25 @@ func readCLIRequest(q url.Values) (*cliRequest, bool) {
 		}
 		c.Port = port
 	}
+	if q.Has("app") {
+		if q.Get("app") != "1" || c.Port != 0 {
+			return nil, false
+		}
+		c.App = true
+	}
 	return c, true
 }
 
-// back is the address of the command's own listener, answered with key.
-func (c *cliRequest) back(key, value string) string {
-	u := url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(c.Port)), Path: "/callback",
-		RawQuery: url.Values{key: {value}, "state": {c.State}}.Encode()}
-	return u.String()
+// back is the address of whatever waits for the sign-in, answered with key.
+// The page that links to it lets a template write no scheme but the web's,
+// so this says the address is this server's own.
+func (c *cliRequest) back(key, value string) htmltemplate.URL {
+	answer := url.Values{key: {value}, "state": {c.State}}.Encode()
+	if c.App {
+		return htmltemplate.URL(appLink + "?" + answer)
+	}
+	u := url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(c.Port)), Path: "/callback", RawQuery: answer}
+	return htmltemplate.URL(u.String())
 }
 
 // cliRequested is the request r makes, or nil once it is answered that this
@@ -110,14 +136,24 @@ func (a *Authn) handleCLI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !strings.Contains(r.Header.Get("Accept"), "text/html") {
-		ok(w, http.StatusOK, map[string]string{"sign_in": "browser"})
+		answer := map[string]string{"sign_in": "browser"}
+		if c.App {
+			// A server from before the apps reads over app=1 and would end on
+			// a code to paste. This tells the app that this one comes back.
+			answer["returns"] = "app"
+		}
+		ok(w, http.StatusOK, answer)
 		return
 	}
 	host := ""
 	if u, err := url.Parse(a.OAuth.RedirectURL); err == nil {
 		host = u.Host
 	}
-	a.showSignInPage(w, http.StatusOK, signInPage{Title: "Sign in to humagenctl", Host: host, Ask: true, Paste: c.Port == 0, Choices: a.choices()})
+	title := "Sign in to humagenctl"
+	if c.App {
+		title = "Sign in to the Humagen app"
+	}
+	a.showSignInPage(w, http.StatusOK, signInPage{Title: title, Host: host, Ask: true, App: c.App, Paste: !c.waits(), Choices: a.choices()})
 }
 
 // handleCLIApprove starts the sign-in a person said yes to. Only a form on
@@ -138,7 +174,7 @@ func (a *Authn) handleCLIApprove(w http.ResponseWriter, r *http.Request) {
 		pageProblem(w, r, http.StatusServiceUnavailable, "sign_in_unavailable", "sign-in is unavailable, try again")
 		return
 	}
-	a.showSignInPage(w, http.StatusOK, signInPage{Title: "Opening sign-in", Onward: to})
+	a.showSignInPage(w, http.StatusOK, signInPage{Title: "Opening sign-in", Onward: htmltemplate.URL(to)})
 }
 
 // finishCLI ends a command's sign-in with a code for the person it verified.
@@ -148,17 +184,21 @@ func (a *Authn) finishCLI(w http.ResponseWriter, r *http.Request, kept auth.Kept
 		a.cliProblem(w, r, c, "unavailable", "sign-in could not be recorded", http.StatusServiceUnavailable)
 		return
 	}
-	if c.Port == 0 {
+	if !c.waits() {
 		a.showSignInPage(w, http.StatusOK, signInPage{Title: "Paste this code into your terminal", Code: code})
 		return
 	}
-	a.showSignInPage(w, http.StatusOK, signInPage{Title: "Returning to your terminal", Onward: c.back("code", code)})
+	title := "Returning to your terminal"
+	if c.App {
+		title = "Returning to the app"
+	}
+	a.showSignInPage(w, http.StatusOK, signInPage{Title: title, Onward: c.back("code", code)})
 }
 
 // cliProblem says why a command's sign-in did not finish: to the command when
 // it listens, so it stops waiting, or else to the person.
 func (a *Authn) cliProblem(w http.ResponseWriter, r *http.Request, c *cliRequest, code, text string, status int) {
-	if c.Port == 0 {
+	if !c.waits() {
 		pageProblem(w, r, status, "sign_in_"+code, text)
 		return
 	}

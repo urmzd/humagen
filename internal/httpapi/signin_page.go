@@ -21,7 +21,9 @@ type signInPage struct {
 	Title string
 	// Ask is the question, for a command here or, with Paste, elsewhere.
 	Ask, Paste bool
-	Host       string
+	// App says it is the Humagen app that asks.
+	App  bool
+	Host string
 	// Choices are the ways to sign in, when there are several.
 	Choices []signInChoice
 	// Links are the same for a browser that was sent to sign in.
@@ -34,7 +36,7 @@ type signInPage struct {
 	// redirect because a browser holds every redirect after a form to the
 	// form-action of the page the form was on, which can name neither the
 	// provider's own hops nor the command's port.
-	Onward string
+	Onward htmltemplate.URL
 
 	Look signInLook
 }
@@ -133,10 +135,10 @@ small { display: block; margin-top: 1rem; color: var(--quiet); font-size: .875re
 {{else}}<svg class="mark" viewBox="4 4 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="2.5"/><rect x="18" y="5" width="9" height="9" rx="2.5"/><rect x="5" y="18" width="9" height="9" rx="2.5"/><rect x="18" y="18" width="9" height="9" rx="2.5"/></svg>
 {{end}}<p class="name"><strong>{{.Name}}</strong></p>
 {{end}}<h1>{{.Title}}</h1>
-{{if .Ask}}<p>{{if .Paste}}humagenctl on another computer{{else}}humagenctl on this computer{{end}} asks to sign in to <strong>{{.Host}}</strong> as you. It can then do what you can do there, for up to 24 hours.</p>
+{{if .Ask}}<p>{{if .App}}The Humagen app on this device{{else if .Paste}}humagenctl on another computer{{else}}humagenctl on this computer{{end}} asks to sign in to <strong>{{.Host}}</strong> as you. It can then do what you can do there, for up to 24 hours.</p>
 <form method="post">{{range .Choices}}<button type="submit" name="provider" value="{{.ID}}">Continue with {{.Name}}</button>
 {{else}}<button type="submit">Continue</button>{{end}}</form>
-<small>If you did not just run humagenctl login{{if .Paste}} yourself{{end}}, close this page.</small>
+<small>If you did not just {{if .App}}press Sign In in the app{{else}}run humagenctl login{{if .Paste}} yourself{{end}}{{end}}, close this page.</small>
 {{else if .Links}}<div class="ways">{{range .Links}}<a class="way" href="{{.To}}">Continue with {{.Name}}</a>
 {{end}}</div>
 {{else if .Email}}{{with .Email}}{{if .Problem}}<p role="alert">{{.Problem}}</p>
