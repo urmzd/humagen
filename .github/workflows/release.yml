@@ -346,7 +346,7 @@ jobs:
       - name: The release commit
         run: echo "SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
