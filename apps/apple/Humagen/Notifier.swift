@@ -63,18 +63,23 @@ final class Notifier {
 }
 
 /// Opens what a pressed notification is about.
-final class Delegate: NSObject, UNUserNotificationCenterDelegate {
+@MainActor
+final class Delegate: NSObject, @preconcurrency UNUserNotificationCenterDelegate {
   fileprivate func launched() { UNUserNotificationCenter.current().delegate = self }
 
-  func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-    guard let text = response.notification.request.content.userInfo["link"] as? String, let link = URL(string: text)
-    else { return }
-    await MainActor.run {
+  // Not the `async` form: that one answers the system off the main thread, and
+  // UIKit ends the app for it.
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler done: @escaping () -> Void
+  ) {
+    if let text = response.notification.request.content.userInfo["link"] as? String, let link = URL(string: text) {
       AppModel.shared.open(link)
       #if os(macOS)
         NSApp.activate()
       #endif
     }
+    done()
   }
 }
 
