@@ -36,7 +36,7 @@
     "validate": "SLACK_VALIDATE=1 node --import tsx --test --test-concurrency=1 src/app.test.tsx src/details.test.tsx src/questions.test.tsx"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.2.4",
     "@humagen/adapter": "workspace:*",
     "@humagen/components": "workspace:*",
     "@humagen/core": "workspace:*",

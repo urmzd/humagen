@@ -20,7 +20,7 @@
     "api-paths:check": "node scripts/api-v1-paths.mjs"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.2.4",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.0",
