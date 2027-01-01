@@ -3099,8 +3099,8 @@ these layouts.
 The alert center reads session alerts, with Mine/Everyone, priority, state and
 source filters, bulk Resolve/Snooze, and Undo for successful changes.
 The backend filters source by alert kind and orders sessions using only visible
-open attention. Per-priority preferences govern delivery; an unset preference
-grants no delivery. Recorded answers settle question alerts, while reading or
+open attention. Per-priority preferences govern delivery, and approvals and
+questions go by their own (DES-155); an unset preference grants no delivery. Recorded answers settle question alerts, while reading or
 a terminal run without an answer does not. Connection authentication failures
 join a private owner session with sanitized reconnect attention. See
 [session alerts](../guides/session-alerts.md).

@@ -23,7 +23,14 @@ The mailbox those deliveries come from is Alerts > Updates, at
 `/alerts/updates`.
 
 Session alerts select Immediately, Digest or Off by priority (Urgent, Normal,
-Low). Older transport-only rows keep their per-kind setting during migration.
+Low). An approval or a question an agent asks is a Normal alert, and goes by the
+person's own setting for Approvals or Questions in place of Normal's
+(`alertSetting` in `internal/platform/session_alert_delivery.go`): Immediately
+reaches them at once, and Off is off, whatever Normal says. Preferences saved
+with no such setting use Normal's for it (`Personal.Setting` in `pkg/prefs`).
+The console's poll, email and push all decide this way. Older transport-only
+rows keep their per-kind setting during migration.
+
 A new person starts on Urgent Immediately, Normal Digest and Low Off, with
 approvals and questions an agent asks them Immediately, so whatever waits on
 them reaches them. Every other kind starts Off, and email still needs their

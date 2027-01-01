@@ -29,8 +29,16 @@ Personal `notifications` settings accept `urgent`, `normal` and `low`, each
 with `immediate`, `digest` or `off`. Suggested settings are Immediate, Digest
 and Off respectively. Unset settings stay Off; email still requires separate
 opt-in and a configured authorized recipient. Quiet hours and current access
-are rechecked before delivery. Canonical priority settings replace the legacy
-kind setting for session alerts. Older non-session transport rows keep their
+are rechecked before delivery.
+
+An approval or a question an agent asks goes by its own setting, `approval` or
+`clarification`, and not by its alert's priority, which is Normal. Both start
+on `immediate`, so the person is reached at once in the console, by email and
+by push. `off` is off, whatever `normal` says, and quiet hours hold either one
+until they end. With no such setting saved, `normal` decides.
+
+For every other session alert, canonical priority settings replace the legacy
+kind setting. Older non-session transport rows keep their
 kind setting during migration. Internal inbox rows provide compatibility
 transport only; reading one does not change canonical attention. Interrupted
 transport projection is repaired from the durable alert on a later poll.
