@@ -1,0 +1,34 @@
+{
+  "notifications": [
+    {
+      "id": "ntf-GA6DXGFUCZUHZF4AEUTFVCGVIE",
+      "mode": "immediate",
+      "at": "2027-01-01T00:27:22.434055Z",
+      "items": [
+        {
+          "inbox": "m-1",
+          "kind": "alert",
+          "subject": "helper failed",
+          "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+          "thread": "s_1d8764b953f67eca45bb18581fecfd7d",
+          "at": "2026-12-31T18:27:20.881561-06:00"
+        }
+      ]
+    },
+    {
+      "id": "ntf-VQNRBGHTUQSDRVI7MP47KUPEBZ",
+      "mode": "immediate",
+      "at": "2027-01-01T00:27:22.434055Z",
+      "items": [
+        {
+          "inbox": "m-3",
+          "kind": "alert",
+          "subject": "Annual prices are missing",
+          "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+          "thread": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+          "at": "2027-01-01T00:27:21.941091Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,198 @@
+{
+  "conversation": {
+    "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+    "title": "The launch is on track. Three",
+    "named": true,
+    "origin": "api",
+    "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+    "channel": "general",
+    "agents": [
+      "helper"
+    ],
+    "people": [
+      "developer"
+    ],
+    "turns": 1,
+    "branches": 0,
+    "active": 0,
+    "waiting": 0,
+    "failed": 0,
+    "last": "The launch is on track. Three things are left:",
+    "last_by": "helper",
+    "last_agent": true,
+    "created_at": "2026-12-31T18:27:15.940176-06:00",
+    "updated_at": "2027-01-01T00:27:17.278496Z",
+    "title_source": "generated",
+    "visibility": "private",
+    "messages": 1,
+    "waiting_on_you": false
+  },
+  "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+  "agent": "helper",
+  "parent": "console://0dca47ccb919ebabc45d9d9971ebf636",
+  "label": "b38ef921537a4b0ac44b8926",
+  "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+  "title": "The launch is on track. Three",
+  "status": "done",
+  "updated_at": "2027-01-01T00:27:17.278496Z",
+  "usage": {
+    "own": {
+      "model_calls": 1,
+      "requests": 1,
+      "unpriced_calls": 1
+    },
+    "total": {
+      "model_calls": 1,
+      "requests": 1,
+      "unpriced_calls": 1
+    }
+  },
+  "thread": {
+    "session": {
+      "agent": "helper",
+      "parent": "console://0dca47ccb919ebabc45d9d9971ebf636",
+      "label": "b38ef921537a4b0ac44b8926"
+    },
+    "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+    "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+    "channel": "general",
+    "title": "The launch is on track. Three",
+    "title_source": "generated",
+    "visibility": "private",
+    "participants": [
+      {
+        "kind": "person",
+        "name": "developer",
+        "owner": true,
+        "at": "2026-12-31T18:27:15.940176-06:00"
+      },
+      {
+        "kind": "agent",
+        "name": "helper",
+        "added_by": "developer",
+        "at": "2026-12-31T18:27:15.946045-06:00"
+      }
+    ],
+    "default": "helper",
+    "agents": [
+      "helper"
+    ],
+    "version": 2,
+    "created_by": "developer",
+    "created_at": "2026-12-31T18:27:15.940176-06:00",
+    "updated_at": "2026-12-31T18:27:15.946045-06:00"
+  },
+  "messages": [
+    {
+      "id": "m-1",
+      "session": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+      "author": {
+        "kind": "person",
+        "name": "Developer"
+      },
+      "status": "done",
+      "parts": [
+        {
+          "type": "text",
+          "text": "Where are we with the launch?"
+        }
+      ],
+      "at": "2026-12-31T18:27:15.940692-06:00",
+      "message": {
+        "id": "m-1",
+        "thread": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+        "by": "developer",
+        "name": "Developer",
+        "text": "Where are we with the launch?",
+        "mentions": [],
+        "via": "console",
+        "at": "2026-12-31T18:27:15.940692-06:00"
+      }
+    },
+    {
+      "id": "r56888b1006d01b8fdacb8393996ca14d",
+      "session": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+      "author": {
+        "kind": "agent",
+        "name": "helper",
+        "version": "1.0.0"
+      },
+      "status": "done",
+      "parts": [
+        {
+          "type": "text",
+          "text": "The launch is on track. Three things are left:\n\n1. **Pricing page**: copy is final, the table needs its annual prices.\n2. **Status page**: live, with alerts going to the on-call channel.\n3. **Email**: waiting on Dana to approve the last draft.\n\nRun `make release` once the prices are in."
+        }
+      ],
+      "at": "2026-12-31T18:27:15.944704-06:00",
+      "run": {
+        "citations": [],
+        "id": "r56888b1006d01b8fdacb8393996ca14d",
+        "tag_id": "thread-s_f6e68e01bc7dcb0fdc5cc07de6364de5-m-1-helper",
+        "tenant": "default",
+        "agent": "helper",
+        "rev": 1,
+        "origin": "api",
+        "text": "Where are we with the launch?",
+        "actor": {
+          "id": "dev",
+          "display": "Developer",
+          "user": "dev"
+        },
+        "root": "r56888b1006d01b8fdacb8393996ca14d",
+        "depth": 0,
+        "thread": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+        "prev": "m-1",
+        "routed": "all",
+        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "channel": "general",
+        "message": "m-1",
+        "lease": 0,
+        "granted": 0,
+        "spent": 0,
+        "usage": {
+          "own": {
+            "model_calls": 1,
+            "requests": 1,
+            "unpriced_calls": 1
+          },
+          "total": {
+            "model_calls": 1,
+            "requests": 1,
+            "unpriced_calls": 1
+          },
+          "context": {
+            "model": "native"
+          }
+        },
+        "calls": 0,
+        "status": "completed",
+        "assistance": "none",
+        "answer": "The launch is on track. Three things are left:\n\n1. **Pricing page**: copy is final, the table needs its annual prices.\n2. **Status page**: live, with alerts going to the on-call channel.\n3. **Email**: waiting on Dana to approve the last draft.\n\nRun `make release` once the prices are in.",
+        "created_at": "2026-12-31T18:27:15.944704-06:00",
+        "updated_at": "2027-01-01T00:27:17.278496Z"
+      }
+    }
+  ],
+  "children": [],
+  "links": [],
+  "people": [
+    {
+      "kind": "person",
+      "name": "developer",
+      "owner": true,
+      "at": "2026-12-31T18:27:15.940176-06:00"
+    }
+  ],
+  "cursor": "MjAyNy0wMS0wMVQwMDoyNzoxNy4yNzg0OTZa",
+  "who_answers": {
+    "mode": "agent",
+    "chosen": false,
+    "default": "agent",
+    "router": false
+  },
+  "coordinator": {
+    "agent": "helper",
+    "from": "thread"
+  }
+}

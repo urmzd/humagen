@@ -1,0 +1,48 @@
+{
+  "ask_name": true,
+  "email_notifications_available": false,
+  "first_admin": true,
+  "handle": "developer",
+  "permissions": [
+    "agents:read",
+    "agents:write",
+    "runs:read",
+    "runs:write",
+    "a2a:use",
+    "schedules:read",
+    "schedules:write",
+    "alerts:read",
+    "alerts:write",
+    "knowledge:read",
+    "knowledge:write",
+    "knowledge:import",
+    "evals:read",
+    "evals:write",
+    "billing:read",
+    "billing:write",
+    "artifacts:read",
+    "artifacts:write",
+    "clients:read",
+    "clients:write",
+    "projects:read",
+    "projects:write",
+    "projects:govern",
+    "people:read",
+    "people:write",
+    "speech:write"
+  ],
+  "personal_project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+  "principal": {
+    "subject": "dev",
+    "tenant": "default",
+    "kind": "user",
+    "name": "Developer",
+    "roles": [
+      "admin"
+    ]
+  },
+  "ready": {
+    "ok": true
+  },
+  "welcome_announcement": "m-4"
+}

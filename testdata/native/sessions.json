@@ -1,0 +1,120 @@
+{
+  "next": "",
+  "sessions": [
+    {
+      "conversation": {
+        "id": "s_1d8764b953f67eca45bb18581fecfd7d",
+        "title": "A question that cannot be answered",
+        "named": true,
+        "origin": "api",
+        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "channel": "general",
+        "agents": [
+          "helper"
+        ],
+        "people": [
+          "developer"
+        ],
+        "turns": 1,
+        "branches": 0,
+        "active": 0,
+        "waiting": 0,
+        "failed": 1,
+        "last": "A question that cannot be answered",
+        "last_by": "developer",
+        "created_at": "2026-12-31T18:27:17.336487-06:00",
+        "updated_at": "2026-12-31T18:27:20.881561-06:00",
+        "title_source": "placeholder",
+        "visibility": "private",
+        "messages": 1,
+        "waiting_on_you": false,
+        "failure": "durable: max attempts exhausted: runtime: run r38e803ff1eee4ae22614bba0f856c09d: agent \"helper\" vers"
+      },
+      "id": "s_1d8764b953f67eca45bb18581fecfd7d",
+      "agent": "helper",
+      "parent": "console://615a7ce0ca1ae27056e40267af8c14d0",
+      "label": "3764156222a42986fc7d48c2",
+      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+      "title": "A question that cannot be answered",
+      "status": "failed",
+      "updated_at": "2026-12-31T18:27:20.881561-06:00"
+    },
+    {
+      "conversation": {
+        "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+        "title": "The launch is on track. Three",
+        "named": true,
+        "origin": "api",
+        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "channel": "general",
+        "agents": [
+          "helper"
+        ],
+        "people": [
+          "developer"
+        ],
+        "turns": 1,
+        "branches": 0,
+        "active": 0,
+        "waiting": 0,
+        "failed": 0,
+        "last": "The launch is on track. Three things are left:",
+        "last_by": "helper",
+        "last_agent": true,
+        "created_at": "2026-12-31T18:27:15.940176-06:00",
+        "updated_at": "2027-01-01T00:27:17.278496Z",
+        "title_source": "generated",
+        "visibility": "private",
+        "messages": 1,
+        "waiting_on_you": false
+      },
+      "id": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+      "agent": "helper",
+      "parent": "console://0dca47ccb919ebabc45d9d9971ebf636",
+      "label": "b38ef921537a4b0ac44b8926",
+      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+      "title": "The launch is on track. Three",
+      "status": "done",
+      "updated_at": "2027-01-01T00:27:17.278496Z"
+    },
+    {
+      "conversation": {
+        "id": "s_32bfd18c8264e5d3b7d58fac2dc993e7",
+        "title": "Write the release note for version 2.4",
+        "named": true,
+        "origin": "api",
+        "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+        "channel": "general",
+        "agents": [
+          "writer"
+        ],
+        "people": [
+          "developer"
+        ],
+        "turns": 1,
+        "branches": 0,
+        "active": 1,
+        "waiting": 1,
+        "failed": 0,
+        "last": "Write the release note for version 2.4",
+        "last_by": "developer",
+        "created_at": "2026-12-31T18:27:21.820948-06:00",
+        "updated_at": "2027-01-01T00:27:21.835343Z",
+        "title_source": "placeholder",
+        "visibility": "private",
+        "messages": 1,
+        "waiting_for": "file_write",
+        "waiting_kind": "approval",
+        "waiting_on_you": true
+      },
+      "id": "s_32bfd18c8264e5d3b7d58fac2dc993e7",
+      "agent": "writer",
+      "parent": "console://0e21870ba705195d06d24f6048e727f0",
+      "label": "56e7ab3971d84386a844cac8",
+      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+      "title": "Write the release note for version 2.4",
+      "status": "waiting",
+      "updated_at": "2027-01-01T00:27:21.835343Z"
+    }
+  ]
+}

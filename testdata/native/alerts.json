@@ -1,0 +1,72 @@
+{
+  "alerts": [
+    {
+      "id": "al-3",
+      "session": "s_f6e68e01bc7dcb0fdc5cc07de6364de5",
+      "message": "r56888b1006d01b8fdacb8393996ca14d",
+      "priority": "urgent",
+      "state": "open",
+      "who": [
+        "developer"
+      ],
+      "rule": "",
+      "kind": "session",
+      "severity": "critical",
+      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+      "title": "Annual prices are missing",
+      "body": "The pricing page goes live tomorrow without them.",
+      "at": "2027-01-01T00:27:21.941091Z",
+      "triage": {
+        "source": "rules",
+        "cause": "The pricing page goes live tomorrow without them.",
+        "severity": "critical",
+        "next_step": "Open the session and do what it asks.",
+        "at": "2027-01-01T00:27:21.941091Z"
+      }
+    },
+    {
+      "id": "al-1",
+      "session": "s_1d8764b953f67eca45bb18581fecfd7d",
+      "priority": "urgent",
+      "state": "open",
+      "rule": "any-run-fails",
+      "kind": "run_failed",
+      "severity": "critical",
+      "agent": "helper",
+      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+      "run_id": "r38e803ff1eee4ae22614bba0f856c09d",
+      "title": "helper failed",
+      "body": "durable: max attempts exhausted: runtime: run r38e803ff1eee4ae22614bba0f856c09d: agent \"helper\" version 1.0.0: runtime: run r38e803ff1eee4ae22614bba0f856c09d: task 7bec5b8c1262259afccafe90813c48ba: native: agent \"helper\" version 1.0.0: provider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.\nprovider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.",
+      "at": "2026-12-31T18:27:20.881561-06:00",
+      "triage": {
+        "source": "rules",
+        "cause": "helper failed: provider openai (model native, status 400): OpenAI API error: 400 Bad Request: The model refused this request.",
+        "severity": "critical",
+        "next_step": "Check the run's last steps.",
+        "at": "2026-12-31T18:27:20.881561-06:00"
+      }
+    },
+    {
+      "id": "al-2",
+      "session": "s_32bfd18c8264e5d3b7d58fac2dc993e7",
+      "priority": "normal",
+      "state": "open",
+      "action": "approve",
+      "rule": "",
+      "kind": "approval",
+      "severity": "warning",
+      "agent": "writer",
+      "project": "personal-d49ced6faf2bb19c12004719a9961551a3c1996336d3dfca",
+      "run_id": "r579a0fd617cfb80f0986c9483b7ff104",
+      "title": "writer wants to run file_write",
+      "at": "2027-01-01T00:27:21.831811Z",
+      "triage": {
+        "source": "rules",
+        "cause": "Waiting for a person to approve a tool call.",
+        "severity": "warning",
+        "next_step": "Review the approval in its session, and allow or deny it.",
+        "at": "2027-01-01T00:27:21.831811Z"
+      }
+    }
+  ]
+}

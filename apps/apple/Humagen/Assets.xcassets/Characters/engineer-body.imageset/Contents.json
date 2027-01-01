@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "engineer-body.png",
+      "idiom": "universal"
+    }
+  ],
+  "properties": {
+    "template-rendering-intent": "template"
+  },
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

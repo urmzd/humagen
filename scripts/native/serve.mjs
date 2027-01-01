@@ -44,6 +44,7 @@ function reply(messages) {
       },
     };
   if (/cannot be answered/i.test(text)) return { fail: true };
+  if (/email/i.test(text)) return { text: "Dana approved the last draft this morning.", wait: 25 };
   if (/take your time/i.test(text)) return { text: `${ANSWER}\n\n${ANSWER}`, wait: 400 };
   return { text: ANSWER, wait: 25 };
 }
@@ -84,6 +85,11 @@ const model = createServer(async (req, res) => {
 });
 await new Promise((done) => model.listen(0, "127.0.0.1", done));
 
+const provider = (name) => `    - name: ${name}
+      kind: openai
+      builtin_model: native
+      model_capabilities: {native: [streaming, tools, structured_output]}
+      openai: {base_url: "http://127.0.0.1:${model.address().port}/v1", key: {ref: env:HUMAGEN_NATIVE_MODEL_KEY}}`;
 const dir = mkdtempSync(join(tmpdir(), "humagen-native-"));
 const agent = (name, description, more = "") => `    - spec:
         name: ${name}
@@ -101,9 +107,9 @@ metadata:
   display_name: Humagen
 spec:
   models:
-    - name: native
-      kind: openai
-      openai: {base_url: "http://127.0.0.1:${model.address().port}/v1", key: {ref: env:HUMAGEN_NATIVE_MODEL_KEY}}
+${provider("native")}
+      # The platform's own agents name anthropic first; here it is the same model.
+${provider("anthropic")}
   agents:
 ${agent("helper", "Answers questions about the launch")}${agent(
     "writer",
@@ -136,6 +142,11 @@ const stop = () => {
 };
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
+// What goes wrong while seeding ends the server too.
+process.on("uncaughtException", (error) => {
+  console.error(error);
+  server.kill();
+});
 server.on("exit", (code) => {
   stop();
   process.exit(code ?? 0);
