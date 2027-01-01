@@ -16,6 +16,10 @@ public struct Me: Decodable, Sendable, Equatable {
   public let principal: Principal
   public let handle: String?
   public let ready: Readiness?
+  /// Everything they may do, such as `alerts:read`. Absent is nothing at all.
+  public let permissions: [String]?
+
+  public func may(_ permission: String) -> Bool { permissions?.contains(permission) ?? false }
 
   /// What to call the person.
   public var name: String { principal.name ?? handle ?? "You" }

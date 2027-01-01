@@ -59,7 +59,9 @@ struct Composer: View {
     .padding(.horizontal, Theme.edge).padding(.vertical, 8)
     .frame(maxWidth: .infinity)
     .background(Theme.bg)
-    .photosPicker(isPresented: $choosing, selection: $photos, maxSelectionCount: Upload.most, matching: .images)
+    .photosPicker(isPresented: $choosing, selection: $photos, maxSelectionCount: Upload.most, matching: .images,
+      // A model reads JPEG, and not every one reads what a phone keeps.
+      preferredItemEncoding: .compatible)
     .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { take($0) }
     .onChange(of: photos) { Task { await takePhotos() } }
     .dropDestination(for: URL.self) { urls, _ in
@@ -139,8 +141,10 @@ struct Composer: View {
   private func takePhotos() async {
     for item in photos {
       guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
-      let type = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
-      add(Upload(name: "Photo \(files.count + 1).\(type)", data: data))
+      // What the bytes are, which may not be what the library kept.
+      let type = CGImageSourceCreateWithData(data as CFData, nil).flatMap(CGImageSourceGetType)
+        .flatMap { UTType($0 as String)?.preferredFilenameExtension }
+      add(Upload(name: "Photo \(files.count + 1).\(type ?? "jpg")", data: data))
     }
     photos = []
   }

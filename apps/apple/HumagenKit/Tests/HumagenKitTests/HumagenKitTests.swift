@@ -65,7 +65,9 @@ import Testing
 
 @Suite struct AnswerTests {
   @Test func readsWhatTheServerAnswers() throws {
-    #expect(try Fixture.read("me.json", as: Me.self).name == "Developer")
+    let me = try Fixture.read("me.json", as: Me.self)
+    #expect(me.name == "Developer")
+    #expect(me.may("alerts:read") && !me.may("nothing:read"))
     let page = try Fixture.read("sessions.json", as: SessionPage.self)
     #expect(Set(page.sessions.map(\.status)) == [.done, .failed, .waiting])
     #expect(page.sessions.filter(\.waitsOnYou).map(\.agent) == ["writer"])

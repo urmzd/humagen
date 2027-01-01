@@ -33,9 +33,16 @@ internal object Time : KSerializer<Instant> {
 }
 
 @Serializable
-data class Me(val principal: Principal, val handle: String? = null) {
+data class Me(
+    val principal: Principal,
+    val handle: String? = null,
+    /** Everything they may do, such as `alerts:read`. Absent is nothing at all. */
+    val permissions: List<String>? = null,
+) {
     @Serializable
     data class Principal(val subject: String, val tenant: String, val name: String? = null)
+
+    fun may(permission: String): Boolean = permission in permissions.orEmpty()
 
     /** What to call the person. */
     val name: String get() = principal.name ?: handle ?: "You"

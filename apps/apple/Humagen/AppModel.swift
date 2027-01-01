@@ -110,10 +110,12 @@ final class AppModel {
   func refresh() async {
     guard let api else { return }
     do throws(APIError) {
-      if me == nil { me = try await api.me() }
-      if agents == nil { agents = try await api.agents() }
+      let who = if let me { me } else { try await api.me() }
+      me = who
+      // A read a person's role does not allow is left out, so it stops no other.
+      if agents == nil, who.may("agents:read") { agents = try await api.agents() }
       let page = try await api.sessions()
-      let waiting = try await api.alerts()
+      let waiting = who.may("alerts:read") ? try await api.alerts() : []
       guard self.api?.server == api.server else { return }
       // Pages a person asked for stay under the newest one.
       let fresh = Set(page.sessions.map(\.id))

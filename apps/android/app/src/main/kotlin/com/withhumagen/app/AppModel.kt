@@ -178,10 +178,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     suspend fun refresh() {
         val api = api ?: return
         try {
-            if (me == null) me = api.me()
-            if (agents == null) agents = api.agents()
+            val who = me ?: api.me().also { me = it }
+            // A read a person's role does not allow is left out, so it stops no other.
+            if (agents == null && who.may("agents:read")) agents = api.agents()
             val page = api.sessions()
-            val waiting = api.alerts()
+            val waiting = if (who.may("alerts:read")) api.alerts() else emptyList()
             val updates = api.deliveries()
             if (this.api !== api) return
             // Pages a person asked for stay under the newest one.

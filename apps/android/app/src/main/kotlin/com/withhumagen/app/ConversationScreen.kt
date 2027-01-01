@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -189,7 +190,9 @@ fun ConversationScreen(app: AppModel, id: String) {
         LaunchedEffect(last?.id, length, now.sending, last?.status) {
             if (last != null && (!opened || atEnd || now.sending != null)) {
                 opened = true
+                // The last message, and then its end: it may be longer than the screen.
                 list.scrollToItem(Int.MAX_VALUE)
+                list.scrollBy(1_000_000f)
             }
         }
         LazyColumn(

@@ -85,7 +85,10 @@ class SignInTest {
 class AnswerTest {
     @Test
     fun `reads what the server answers`() {
-        assertEquals("Developer", read<Me>("me.json").name)
+        val me = read<Me>("me.json")
+        assertEquals("Developer", me.name)
+        assertTrue(me.may("alerts:read") && !me.may("nothing:read"))
+        assertFalse(api.decodeFromString<Me>("""{"principal":{"subject":"a","tenant":"t"},"permissions":null}""").may("alerts:read"))
         val page = read<SessionPage>("sessions.json")
         assertEquals(setOf(Status.DONE, Status.FAILED, Status.WAITING), page.sessions.map { it.status }.toSet())
         assertEquals(listOf("writer"), page.sessions.filter { it.waitsOnYou }.map { it.agent })
