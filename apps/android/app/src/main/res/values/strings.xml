@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Humagen</string>
+    <string name="new_session">New Session</string>
+    <string name="alerts">Alerts</string>
+    <string name="updates">Updates</string>
+</resources>

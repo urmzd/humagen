@@ -3051,14 +3051,16 @@ nothing: the person's yes is the POST. A request that does not accept
 `text/html` is the command checking that this server can sign it in,
 and is answered as JSON. Under development auth, and under Tailscale
 or IAP sign-in, there is no token to give: 400 with code
-`cli_sign_in_unsupported`. A script has no use for this route.
+`cli_sign_in_unsupported`. A script has no use for this route. The
+Humagen apps open the same page, with `app=1`.
  */
-  async askCommandSignIn(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<AskCommandSignInResponse> {
+  async askCommandSignIn(challenge: string, state: string, port?: number, app?: "1", options?: RequestOptions): Promise<AskCommandSignInResponse> {
     let path = "/auth/cli";
     const _q = new URLSearchParams();
     if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (port !== undefined && port !== null) _q.set("port", String(port));
+    if (app !== undefined && app !== null) _q.set("app", String(app));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.request<AskCommandSignInResponse>("GET", path, {
@@ -3066,12 +3068,13 @@ or IAP sign-in, there is no token to give: 400 with code
     });
   }
 
-  async askCommandSignInRaw(challenge: string, state: string, port?: number, options?: RequestOptions): Promise<ApiResponse<AskCommandSignInResponse>> {
+  async askCommandSignInRaw(challenge: string, state: string, port?: number, app?: "1", options?: RequestOptions): Promise<ApiResponse<AskCommandSignInResponse>> {
     let path = "/auth/cli";
     const _q = new URLSearchParams();
     if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (port !== undefined && port !== null) _q.set("port", String(port));
+    if (app !== undefined && app !== null) _q.set("app", String(app));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<AskCommandSignInResponse>("GET", path, {
@@ -3082,17 +3085,19 @@ or IAP sign-in, there is no token to give: 400 with code
   /** The form on the page `GET /auth/cli` shows. It sets the
 `humagen_login` cookie and answers a page that goes on to the
 identity provider. `/auth/callback` then ends on a page that sends
-the command a code at `http://127.0.0.1:{port}/callback`, or shows
-the code when no port was named. When the sign-in fails, the command
+the command a code at `http://127.0.0.1:{port}/callback`, opens the
+Humagen app at `humagen://signed-in` with it, or shows the code when
+neither was named. When the sign-in fails, the command or the app
 is sent `error` as `refused`, `unverified`, `outsider` or
 `unavailable`. A request from another site is refused.
  */
-  async approveCommandSignIn(challenge: string, state: string, port?: number, body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<string> {
+  async approveCommandSignIn(challenge: string, state: string, port?: number, app?: "1", body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<string> {
     let path = "/auth/cli";
     const _q = new URLSearchParams();
     if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (port !== undefined && port !== null) _q.set("port", String(port));
+    if (app !== undefined && app !== null) _q.set("app", String(app));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.request<string>("POST", path, {
@@ -3102,12 +3107,13 @@ is sent `error` as `refused`, `unverified`, `outsider` or
     });
   }
 
-  async approveCommandSignInRaw(challenge: string, state: string, port?: number, body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<ApiResponse<string>> {
+  async approveCommandSignInRaw(challenge: string, state: string, port?: number, app?: "1", body?: ApproveCommandSignInBody, options?: RequestOptions): Promise<ApiResponse<string>> {
     let path = "/auth/cli";
     const _q = new URLSearchParams();
     if (challenge !== undefined && challenge !== null) _q.set("challenge", String(challenge));
     if (state !== undefined && state !== null) _q.set("state", String(state));
     if (port !== undefined && port !== null) _q.set("port", String(port));
+    if (app !== undefined && app !== null) _q.set("app", String(app));
     const _qs = _q.toString();
     if (_qs) path += `?${_qs}`;
     return this.rawRequest<string>("POST", path, {

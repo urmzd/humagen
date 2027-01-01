@@ -8776,6 +8776,7 @@ export interface ListSignInProvidersResponse {
 
 export interface AskCommandSignInResponse {
   sign_in: "browser";
+  returns: "app";
 }
 
 export interface ApproveCommandSignInBody {
