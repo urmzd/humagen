@@ -789,6 +789,8 @@ goes to `humagen://signed-in`, the link the app opens at.
 
 ### What neither protects against
 
+- Any program on the device can open this page with a secret of its own. Only the
+  person's no stops it, which is why the page names who asks and where.
 - The keychain protects the token at rest and from other users. A program
   running as the same person may read it.
 - Under Identity-Aware Proxy and Tailscale sign-in there is no command-line
