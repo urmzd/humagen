@@ -23,7 +23,7 @@ jobs:
       # first, so it would save an empty cache under the key every Go job
       # shares. A key is written once: the others would then restore nothing
       # and download every module from the proxy on every run.
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: false
@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Check SDK dependency direction
@@ -89,7 +89,7 @@ jobs:
       HUMAGEN_RUNS_POSTGRES_TEST_URL: postgres://humagen:humagen@localhost:5432/humagen?sslmode=disable
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Packages in this shard
@@ -189,7 +189,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Vet, test and build the template from its own module, and check its spec
@@ -334,7 +334,7 @@ jobs:
           cache-from: type=gha,scope=browser
           cache-to: type=gha,mode=max,scope=browser
       - if: steps.browser.outputs.image == 'true'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: The browser image serves the reviewed tools to a real page
@@ -353,7 +353,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - uses: azure/setup-helm@v4
@@ -373,7 +373,7 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: pnpm install --frozen-lockfile
@@ -425,7 +425,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - if: steps.changed.outputs.ui == 'true'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       # The runner's own Chrome takes the screenshots: nothing is downloaded.
