@@ -60,7 +60,11 @@ jobs:
           set -o pipefail
           xcodebuild -project apps/apple/Humagen.xcodeproj -scheme Humagen -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/phone ARCHS=arm64 build | tail -40
+      # Pictures for a reviewer. A runner's simulator can take minutes to start,
+      # and does not decide whether the app is right.
       - name: Capture the phone's screens
+        timeout-minutes: 12
+        continue-on-error: true
         run: |
           device=$(xcrun simctl list devices available | grep -oE 'iPhone 17 \([0-9A-F-]{36}\)' | head -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$device" -b
