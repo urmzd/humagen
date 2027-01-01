@@ -124,12 +124,25 @@ func (s *Store) SetBrowserTimezone(tenant, subject, zone string) (Preferences, e
 	})
 }
 
+// Setting is how the person set a kind of update to reach them, whatever the
+// hour, and "" when they set nothing for it. An approval or a question an
+// agent asks goes by their setting for it alone, Off included. Preferences
+// saved before those had settings may hold none: it then goes by theirs for
+// Normal alerts, the priority it is raised at.
+func (p Personal) Setting(kind string) Delivery {
+	mode := p.Notifications[kind]
+	if mode == "" && (kind == "approval" || kind == "clarification") {
+		mode = p.Notifications["normal"]
+	}
+	return mode
+}
+
 // NotificationDelivery is a dispatch policy, not a transport. A dispatcher must
 // still authorize each inbox item and implement its chosen provider. Quiet
 // hours narrow immediate delivery to digest, including across midnight and DST.
 // Missing configuration defaults to off, so saving a profile starts no dispatch.
 func (p Personal) NotificationDelivery(kind string, at time.Time) Delivery {
-	mode := p.Notifications[kind]
+	mode := p.Setting(kind)
 	if mode == "" {
 		return Off
 	}

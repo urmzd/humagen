@@ -278,7 +278,7 @@ func due(p prefs.Personal, kind string, at time.Time) time.Time {
 	if quiet := QuietUntil(p, at); !quiet.IsZero() {
 		return quiet
 	}
-	if p.Notifications[kind] == prefs.Immediate {
+	if p.Setting(kind) == prefs.Immediate {
 		return at
 	}
 	next := at.Truncate(DigestEvery).Add(DigestEvery)
@@ -347,8 +347,8 @@ func (s *Store) reconcile(tenant, subject, cursor string, read person, candidate
 		if old, ok := rows[candidate.Message]; ok && old.Stamp.Equal(candidate.Stamp) {
 			continue
 		}
-		mode, configured := p.Notifications[candidate.Kind]
-		if !configured {
+		mode := p.Setting(candidate.Kind)
+		if mode == "" {
 			continue
 		}
 		if _, ok := rows[candidate.Message]; !ok {

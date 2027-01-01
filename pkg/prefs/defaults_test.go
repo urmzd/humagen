@@ -38,6 +38,33 @@ func TestANewPersonIsReachedWhenSomethingWaitsOnThem(t *testing.T) {
 	}
 }
 
+// An approval or a question goes by the person's own setting for it, Off
+// included, and by theirs for Normal alerts only when they have none. No
+// other kind borrows a setting, and one with none is off.
+func TestWhatAnAgentAsksGoesByItsOwnSetting(t *testing.T) {
+	noon := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	for _, kind := range []string{"approval", "clarification"} {
+		for _, c := range []struct {
+			set  map[string]Delivery
+			want Delivery
+		}{
+			{map[string]Delivery{kind: Immediate, "normal": Digest}, Immediate},
+			{map[string]Delivery{kind: Digest, "normal": Immediate}, Digest},
+			{map[string]Delivery{kind: Off, "normal": Immediate}, Off},
+			{map[string]Delivery{"normal": Digest, "urgent": Immediate}, Digest},
+			{map[string]Delivery{"normal": Off}, Off},
+			{nil, Off},
+		} {
+			if got := (Personal{Notifications: c.set}).NotificationDelivery(kind, noon); got != c.want {
+				t.Errorf("%s with %v = %s, want %s", kind, c.set, got, c.want)
+			}
+		}
+	}
+	if got := (Personal{Notifications: map[string]Delivery{"normal": Immediate}}).NotificationDelivery("mention", noon); got != Off {
+		t.Errorf("a mention borrowed Normal's setting: %s", got)
+	}
+}
+
 // The browser's zone is saved once, at first sign-in, and only while the
 // person has not set one: a zone they saved, or an earlier browser's, stays.
 func TestTheBrowsersZoneIsSavedOnceAndOnlyWhenUnset(t *testing.T) {
