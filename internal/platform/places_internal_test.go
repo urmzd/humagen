@@ -24,6 +24,7 @@ import (
 	"github.com/urmzd/humagen/pkg/projects"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/state"
+	"github.com/urmzd/humagen/pkg/threads"
 )
 
 // primarySlack is a primary sign-in platform with the embedded Slack app,
@@ -193,6 +194,45 @@ func TestAPrivateChannelsProjectIsItsMembers(t *testing.T) {
 	}
 	if b.p.Seer(bo).Project(first.Project) || b.p.SeesThread(bo, first.ID) {
 		t.Fatal("someone who left the channel still reads it")
+	}
+}
+
+// A private channel's people are kept when the session changes between being
+// read and being written, as when it is named in the background: nobody's
+// message is refused for it, and who left is read from what it holds now.
+func TestAPrivateChannelsPeopleAreKeptWhenTheSessionChangesMeanwhile(t *testing.T) {
+	b := newPrimarySlack(t)
+	first, err := b.asks("U0ANA", "C0PLANS", "", "<@UAPP> plan the lease renewal", "", &SurfaceAudience{Type: ChannelPrivate, Members: []string{"U0ANA"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.p.titling.Wait()
+	read, err := b.p.Threads.Get(b.tenantID, first.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, renamed, err := b.p.Threads.Retitle(b.tenantID, first.ID, b.p.now(), func(threads.Thread) (string, string, bool) {
+		return "Lease renewal plan", threads.TitleGenerated, true
+	}); err != nil || !renamed {
+		t.Fatalf("renamed %v: %v", renamed, err)
+	}
+	ana, bo := threads.Participant{Kind: threads.Person, Name: b.anaID}, threads.Participant{Kind: threads.Person, Name: b.boID}
+	holdsBo := func() bool {
+		t.Helper()
+		th, err := b.p.Threads.Get(b.tenantID, first.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(th.Participants, func(pt threads.Participant) bool { return pt.Kind == bo.Kind && pt.Name == bo.Name })
+	}
+	if err := b.p.keepAudience(b.tenantID, read, []threads.Participant{ana, bo}, false); err != nil || !holdsBo() {
+		t.Fatalf("someone who joined while the session was named: kept %v, %v", holdsBo(), err)
+	}
+	// read is older than Bo's joining. A third person makes it a write, so
+	// this finds the change and sees that Bo is there to leave.
+	cy := threads.Participant{Kind: threads.Person, Name: "cy"}
+	if err := b.p.keepAudience(b.tenantID, read, []threads.Participant{ana, cy}, false); err != nil || holdsBo() {
+		t.Fatalf("someone who left while the session was named: kept %v, %v", holdsBo(), err)
 	}
 }
 
