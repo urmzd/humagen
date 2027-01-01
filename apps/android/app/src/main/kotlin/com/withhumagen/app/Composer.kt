@@ -1,7 +1,9 @@
 package com.withhumagen.app
 
 import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,8 +62,11 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
 import com.withhumagen.core.ApiError
 import com.withhumagen.core.Upload
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -225,14 +230,18 @@ fun SentFile(app: AppModel, name: String, index: Int, message: String, session: 
 /** A file as what it looks like, over its name: the picture, or its first lines. */
 @Composable
 private fun FileThumb(file: Upload, onRemove: (() -> Unit)?) {
-    val picture by produceState<ImageBitmap?>(null, file.data) { value = withContext(Dispatchers.Default) { picture(file) } }
+    val picture by produceState<ImageBitmap?>(null, file.data) { value = withContext(Dispatchers.IO) { page(file) ?: picture(file) } }
     val words by produceState<String?>(null, file.data) { value = withContext(Dispatchers.Default) { firstLines(file) } }
     Column(Modifier.width(112.dp), Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.size(112.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(colors.subtle), Alignment.Center) {
+        Box(
+            Modifier.size(112.dp, 76.dp).clip(RoundedCornerShape(10.dp)).background(colors.subtle)
+                .border(1.dp, colors.border, RoundedCornerShape(10.dp)),
+            Alignment.Center,
+        ) {
             val shown = picture
             val said = words
             when {
-                shown != null -> Image(shown, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                shown != null -> Image(shown, null, Modifier.fillMaxSize(), alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
                 said != null -> Text(
                     said,
                     Modifier.fillMaxSize().padding(6.dp),
@@ -252,6 +261,30 @@ private fun FileThumb(file: Upload, onRemove: (() -> Unit)?) {
             }
         }
         Text(file.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+    }
+}
+
+/** A PDF's first page. The system draws only a file it can seek in, so it is put down for as long as that takes. */
+private fun page(file: Upload): ImageBitmap? {
+    if (file.data.size < 5 || file.data.copyOf(5).decodeToString() != "%PDF-") return null
+    val kept = File.createTempFile("page", ".pdf")
+    return try {
+        kept.writeBytes(file.data)
+        PdfRenderer(ParcelFileDescriptor.open(kept, ParcelFileDescriptor.MODE_READ_ONLY)).use { document ->
+            document.openPage(0).use { page ->
+                val picture = createBitmap(336, (336L * page.height / page.width).toInt().coerceIn(1, 1000))
+                picture.eraseColor(android.graphics.Color.WHITE)
+                page.render(picture, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                picture.asImageBitmap()
+            }
+        }
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        // It has a password.
+        null
+    } finally {
+        kept.delete()
     }
 }
 

@@ -189,7 +189,7 @@ struct SentFile: View {
 
 extension Upload {
   /// The file on disk, for the system to draw or show.
-  fileprivate func written() throws -> URL {
+  fileprivate nonisolated func written() throws -> URL {
     let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let url = folder.appending(path: URL(filePath: name).lastPathComponent)
@@ -198,7 +198,8 @@ extension Upload {
   }
 }
 
-/// A file as what it looks like, over its name.
+/// A file as what it looks like, over its name: the picture, its first lines,
+/// or its first page. Its kind, when it has none of them.
 struct FileThumb: View {
   let file: Upload
   /// Takes it off the message. Absent once it is sent.
@@ -207,41 +208,76 @@ struct FileThumb: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Group {
-        if let picture {
-          Image(decorative: picture, scale: 2).resizable().scaledToFill()
-        } else {
-          Image(systemName: "doc").font(.title2).foregroundStyle(Theme.muted)
-        }
-      }
-      .frame(width: 112, height: 76)
-      .background(Theme.subtle)
-      .clipShape(.rect(cornerRadius: 10))
-      .overlay(alignment: .topTrailing) {
-        if let remove {
-          Button(action: remove) {
-            Image(systemName: "xmark.circle.fill").font(.title3)
-              .symbolRenderingMode(.palette).foregroundStyle(Theme.onPrimary, Theme.primary)
-              .frame(width: 32, height: 32)
+      // A page and a picture are cut at their foot, so what they start with shows.
+      Color.clear.frame(width: 112, height: 76)
+        .overlay(alignment: .top) {
+          if let picture {
+            Image(decorative: picture, scale: 1).resizable().scaledToFill()
+          } else if let words = file.firstLines {
+            Text(words).font(.system(size: 7, design: .monospaced)).lineLimit(8)
+              .padding(6).frame(width: 112, height: 76, alignment: .topLeading)
+          } else {
+            Image(systemName: "doc").font(.title2).foregroundStyle(Theme.muted).frame(width: 112, height: 76)
           }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Remove \(file.name)")
         }
-      }
+        .background(Theme.subtle)
+        .clipShape(.rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.border) }
+        .overlay(alignment: .topTrailing) {
+          if let remove {
+            Button(action: remove) {
+              Image(systemName: "xmark.circle.fill").font(.title3)
+                .symbolRenderingMode(.palette).foregroundStyle(Theme.onPrimary, Theme.primary)
+                .frame(width: 32, height: 32)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(file.name)")
+          }
+        }
       Text(file.name).font(.caption).lineLimit(1).truncationMode(.middle)
     }
     .frame(width: 112)
     .task(id: file.data.count) { picture = await Self.draw(file) }
   }
 
-  /// The system's own picture of a file: a photo, a page, or its first lines.
-  private static func draw(_ file: Upload) async -> CGImage? {
-    guard !file.data.isEmpty, let url = try? file.written() else { return nil }
+  private nonisolated static func draw(_ file: Upload) async -> CGImage? {
+    guard !file.data.isEmpty else { return nil }
+    if let source = CGImageSourceCreateWithData(file.data as CFData, nil), CGImageSourceGetCount(source) > 0 {
+      // No larger than its card needs, and the way up it was taken.
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 480,
+      ]
+      if let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) { return picture }
+    }
+    if let provider = CGDataProvider(data: file.data as CFData), let page = CGPDFDocument(provider)?.page(at: 1) {
+      return draw(page)
+    }
+    if file.firstLines != nil { return nil }
+    // A document of another kind, which the system may know how to draw.
+    guard let url = try? file.written() else { return nil }
     defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-    do {
-      let request = QLThumbnailGenerator.Request(
-        fileAt: url, size: CGSize(width: 112, height: 112), scale: 2, representationTypes: .thumbnail)
-      return try await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
-    } catch { return nil }
+    let request = QLThumbnailGenerator.Request(
+      fileAt: url, size: CGSize(width: 112, height: 150), scale: 3, representationTypes: .thumbnail)
+    return try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).cgImage
+  }
+
+  private nonisolated static func draw(_ page: CGPDFPage) -> CGImage? {
+    let box = page.getBoxRect(.cropBox)
+    guard box.width > 0, box.height > 0 else { return nil }
+    let scale = 336 / box.width
+    let size = CGSize(width: 336, height: min(box.height * scale, 1000))
+    guard
+      let context = CGContext(
+        data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { return nil }
+    context.setFillColor(gray: 1, alpha: 1)
+    context.fill(CGRect(origin: .zero, size: size))
+    context.translateBy(x: 0, y: size.height - box.height * scale)
+    context.scaleBy(x: scale, y: scale)
+    context.translateBy(x: -box.minX, y: -box.minY)
+    context.drawPDFPage(page)
+    return context.makeImage()
   }
 }

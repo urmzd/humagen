@@ -199,6 +199,17 @@ public struct Upload: Encodable, Sendable, Equatable {
   /// What one message may carry in all.
   public static let limit = 25 << 20
   public static let most = 5
+
+  /// A text file's first lines, as many as its card shows. Nothing for any
+  /// other kind.
+  public var firstLines: String? {
+    // A cut may fall inside a letter, so up to three bytes more are let go.
+    let start = data.prefix(600)
+    guard !start.isEmpty, !start.contains(0),
+      let text = (0...3).lazy.compactMap({ String(data: start.dropLast($0), encoding: .utf8) }).first
+    else { return nil }
+    return text.split(separator: "\n", omittingEmptySubsequences: false).prefix(8).joined(separator: "\n")
+  }
 }
 
 /// JSON of any shape: a tool's arguments.

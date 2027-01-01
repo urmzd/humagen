@@ -99,6 +99,15 @@ import Testing
     #expect(value.text == "file_name: a\nn: 2\non: yes")
   }
 
+  @Test func showsATextFilesFirstLines() {
+    let lines = { (data: Data) in Upload(name: "f", data: data).firstLines }
+    #expect(lines(Data("plan,annual\nTeam,\n".utf8)) == "plan,annual\nTeam,\n")
+    #expect(lines(Data(String(repeating: "é\n", count: 400).utf8)) == Array(repeating: "é", count: 8).joined(separator: "\n"))
+    #expect(lines(Data(("x" + String(repeating: "é", count: 400)).utf8))?.count == 300)
+    #expect(lines(Data([0x89, 0x50, 0x4E, 0x47, 0])) == nil)
+    #expect(lines(Data()) == nil)
+  }
+
   @Test(arguments: [
     ("2026-12-31T18:22:51.429779-06:00", 1_798_762_971.429779),
     ("2027-01-01T00:22:51.401077Z", 1_798_762_971.401077),
