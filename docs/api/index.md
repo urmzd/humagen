@@ -72,6 +72,7 @@ the calls to each alias in `humagen_http_legacy_requests_total`.
 | A local server with development sign-in (`make dev`, `-auth=dev`) | None. Every request is the same admin. The server refuses this mode off loopback. |
 | A browser | The `humagen_session` cookie that sign-in at `/auth/login` sets. |
 | A person on the command line | The token [`humagenctl login`](../reference/cli.md#sign-in) gets from the server: `Authorization: Bearer <token>`. It acts as the person, with the roles they hold, until they sign out. |
+| A person in a [native app](../guides/native-apps.md) | The same token, which the app gets when its sign-in page opens it again. |
 | A machine | An OIDC client-credentials access token. It may do exactly what its `humagen:<permission>` scopes allow. |
 
 Humagen issues no lasting API keys. A person's token comes from signing in,

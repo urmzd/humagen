@@ -3203,13 +3203,15 @@ paths:
         `text/html` is the command checking that this server can sign it in,
         and is answered as JSON. Under development auth, and under Tailscale
         or IAP sign-in, there is no token to give: 400 with code
-        `cli_sign_in_unsupported`. A script has no use for this route.
+        `cli_sign_in_unsupported`. A script has no use for this route. The
+        Humagen apps open the same page, with `app=1`.
       x-permission: public
       security: []
       parameters:
         - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
         - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
-        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, with no `app`, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+        - {name: app, in: query, description: "`1` when the Humagen app on this device asks. The answer goes to `humagen://signed-in`. Refused with `port`.", schema: {type: string, enum: ["1"]}}
       responses:
         "200":
           description: The question, or that this server can sign a command in.
@@ -3222,6 +3224,7 @@ paths:
                 required: [sign_in]
                 properties:
                   sign_in: {type: string, enum: [browser]}
+                  returns: {type: string, enum: [app], description: "With `app=1`: the sign-in ends by opening the app. A server that leaves it out is too old to."}
         "400":
           description: The address is not one `humagenctl login` makes, or this server's sign-in gives no token.
           content:
@@ -3237,8 +3240,9 @@ paths:
         The form on the page `GET /auth/cli` shows. It sets the
         `humagen_login` cookie and answers a page that goes on to the
         identity provider. `/auth/callback` then ends on a page that sends
-        the command a code at `http://127.0.0.1:{port}/callback`, or shows
-        the code when no port was named. When the sign-in fails, the command
+        the command a code at `http://127.0.0.1:{port}/callback`, opens the
+        Humagen app at `humagen://signed-in` with it, or shows the code when
+        neither was named. When the sign-in fails, the command or the app
         is sent `error` as `refused`, `unverified`, `outsider` or
         `unavailable`. A request from another site is refused.
       x-permission: public
@@ -3246,7 +3250,8 @@ paths:
       parameters:
         - {name: challenge, in: query, required: true, description: "The command's PKCE challenge (S256).", schema: {type: string, pattern: "^[A-Za-z0-9_-]{43}$"}}
         - {name: state, in: query, required: true, description: "What the command expects back with the code.", schema: {type: string, pattern: "^[A-Za-z0-9_-]{16,128}$"}}
-        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+        - {name: port, in: query, description: "Where the command listens on 127.0.0.1. Left out, with no `app`, the sign-in ends on a page that shows the code to paste.", schema: {type: integer, minimum: 1024, maximum: 65535}}
+        - {name: app, in: query, description: "`1` when the Humagen app on this device asks. The answer goes to `humagen://signed-in`. Refused with `port`.", schema: {type: string, enum: ["1"]}}
       requestBody:
         description: Which way to sign in, when the server offers several.
         required: false

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	htmltemplate "html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -276,7 +277,7 @@ func (a *Authn) continueLink(w http.ResponseWriter, r *http.Request, who identit
 		}
 		// A page and not a redirect: this answers the form on the first
 		// provider's page, whose form-action need not allow the second.
-		a.showSignInPage(w, http.StatusOK, signInPage{Title: "Opening " + adding.Name, Onward: to})
+		a.showSignInPage(w, http.StatusOK, signInPage{Title: "Opening " + adding.Name, Onward: htmltemplate.URL(to)})
 		return
 	}
 	person, err := a.bindPerson(r.Context(), current)
