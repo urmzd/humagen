@@ -42,10 +42,12 @@ type ReadyReport struct {
 	Fixing bool
 
 	// ChangesBy asked for changes. NeedsReview says the branch's rules want
-	// an approval, from Reviewers when any were asked.
+	// an approval, from Reviewers when any were asked. Unnamed is how many
+	// more were asked that GitHub does not name to the host.
 	ChangesBy   []string
 	NeedsReview bool
 	Reviewers   []string
+	Unnamed     int
 	// Threads are the unresolved review threads, by address, and MoreThreads
 	// says there may be others.
 	Threads     []string
@@ -104,6 +106,13 @@ func (r ReadyReport) rows() []readyRow {
 		who := "A reviewer"
 		if len(r.Reviewers) > 0 {
 			who = people(r.Reviewers)
+		}
+		if r.Unnamed > 0 {
+			hidden := fmt.Sprintf("%d %s GitHub does not name to %s", r.Unnamed, noun(r.Unnamed, "reviewer"), cell(r.Product))
+			if len(r.Reviewers) > 0 {
+				hidden = who + ", and " + hidden
+			}
+			who = hidden
 		}
 		add("It needs an approval", who)
 	}

@@ -58,6 +58,20 @@ func TestAReadyReportIsReadyOnlyWhenNothingIsLeft(t *testing.T) {
 	}
 }
 
+// A reviewer GitHub does not name, such as a team the App may not see, is
+// counted rather than left out.
+func TestAReadyReportCountsReviewersItCannotName(t *testing.T) {
+	for want, r := range map[string]ReadyReport{
+		"| It needs an approval | 1 reviewer GitHub does not name to Humagen |":          {Unnamed: 1},
+		"| It needs an approval | bo, and 2 reviewers GitHub does not name to Humagen |": {Unnamed: 2, Reviewers: []string{"bo"}},
+	} {
+		r.Product, r.Base, r.NeedsReview = "Humagen", "main", true
+		if got := r.Markdown(); !strings.Contains(got, want) {
+			t.Errorf("want %s in\n%s", want, got)
+		}
+	}
+}
+
 // Names and branches people chose neither notify anyone nor break the table.
 func TestAReadyReportNamesNobodyWithAMention(t *testing.T) {
 	r := ReadyReport{Product: "Humagen", Base: "a|b`c", Author: "ana", ChangesBy: []string{"rex[bot]"}, Conflicts: true,
