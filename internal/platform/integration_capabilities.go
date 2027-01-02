@@ -83,6 +83,12 @@ func (p *Platform) ClientCapabilities(tenant, id string) (InstallationCapabiliti
 				Enabled: c.AllowsAction(ToolGitHubPushPR), Category: string(p.categoryOf(ToolGitHubPushPR)),
 			})
 		}
+		if st.pusher != nil && st.workflows != nil && len(out.Actions) < 32 {
+			out.Actions = append(out.Actions, InstallationAction{
+				ID: ToolGitHubRerunCI, Description: "Rerun a failed GitHub Actions run once on a commit of a pull request someone asked to have watched",
+				Enabled: c.AllowsAction(ToolGitHubRerunCI), Category: string(p.categoryOf(ToolGitHubRerunCI)),
+			})
+		}
 	}
 	return out, nil
 }

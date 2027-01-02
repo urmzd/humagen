@@ -338,7 +338,7 @@ func (p *Platform) builtinSpecs() []wire.AgentSpec {
 		Effort:       "high",
 		MaxSteps:     ReviewerMaxSteps,
 		SystemPrompt: coderPrompt,
-		Tools:        append(append(append(coderWrites(), "github_workflow_status"), reviewTools()...), leadReviewTools()...),
+		Tools:        append(append(append(coderWrites(), "github_workflow_status", ToolGitHubCILog, ToolGitHubRerunCI), reviewTools()...), leadReviewTools()...),
 		Access:       wire.Access{Spawn: reviewSpecialists()},
 	}, {
 		Name:         BuiltinSecurityReviewer,

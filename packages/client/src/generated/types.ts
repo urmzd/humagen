@@ -6435,6 +6435,8 @@ export interface GitHubRepoSettings {
   cross_surface_reads?: boolean;
   /** `never`, its one value, keeps every agent's reviews here from approving. Left out, each agent's review policy applies, and a save that leaves it out keeps what was set. */
   approve?: string;
+  /** What Humagen does when CI fails on a pull request someone asked it to watch (`@humagen watch`). `suggest` explains the failure and proposes a fix; `fix` also pushes a small one whose check passed. Left out, it does nothing. */
+  ci_fixes?: "suggest" | "fix";
   updated_at: string;
   updated_by?: string;
 }
@@ -6483,6 +6485,8 @@ export interface GitHubRepositoryInput {
   cross_surface_reads?: boolean;
   /** `never` keeps reviews here from approving, and empty removes it so each agent's review policy applies. Absent keeps what was set. */
   approve?: "" | "never";
+  /** What Humagen does when CI fails on a watched pull request. Absent, empty or `off` does nothing, so a save that leaves it out turns it off. */
+  ci_fixes?: "" | "off" | "suggest" | "fix";
   version: number;
 }
 
@@ -6509,7 +6513,7 @@ settings (`/api/v1/clients/{id}/repositories`) override it there.
   login?: string;
   action_repositories?: string[];
   fix_pull_requests?: boolean;
-  /** Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default. */
+  /** Lets a pull request's session push a tested fix to that pull request's own branch, for the person whose comment started the turn, or who asked for a pull request's CI to be watched, when they can write to the repository. The `github_push_pr_branch` action must be allowed too. Off by default. */
   push_pull_requests?: boolean;
 }
 

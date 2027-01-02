@@ -535,7 +535,10 @@ them.
 ## Installation controls and bridge direction
 
 `GET /api/v1/clients/{id}/capabilities` lists supported verified event families and
-native actions actually registered by the current adapter. A versioned `PUT`
+native actions actually registered by the current adapter. A GitHub App's list
+also has the actions Humagen's own tools take through it:
+`github_open_draft_pull_request`, `github_push_pr_branch` and
+`github_rerun_ci`. A versioned `PUT`
 saves explicit event/action lists and `deliver_outcomes`. Empty lists disable
 those capabilities. Existing installations without a saved policy keep their
 configured behavior. An installation added through the console starts with every

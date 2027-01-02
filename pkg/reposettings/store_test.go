@@ -195,6 +195,26 @@ func TestARepositoryMayKeepReviewsFromApproving(t *testing.T) {
 }
 
 // A client keeps settings for at most MaxPerClient repositories.
+// CI fixes are off as nothing, so settings that only say off keep no record,
+// and a save that leaves them out turns them off.
+func TestCIFixesAreOffUnlessSaid(t *testing.T) {
+	s := Open(nil)
+	now := time.Now()
+	if it, err := s.Put("acme", "gh", Settings{Repository: "acme/site", CIFixes: " OFF "}, 0, "ada", now); err != nil || it.Version != 0 || it.CIFixes != "" {
+		t.Fatalf("off = %+v, %v", it, err)
+	}
+	on, err := s.Put("acme", "gh", Settings{Repository: "acme/site", CIFixes: "Fix"}, 0, "ada", now)
+	if err != nil || on.CIFixes != CIFixesFix {
+		t.Fatalf("fix = %+v, %v", on, err)
+	}
+	if _, err := s.Put("acme", "gh", Settings{Repository: "acme/site", CIFixes: "always"}, on.Version, "ada", now); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("always = %v", err)
+	}
+	if it, err := s.Put("acme", "gh", Settings{Repository: "acme/site", Agent: "lead"}, on.Version, "ada", now); err != nil || it.CIFixes != "" {
+		t.Fatalf("left out = %+v, %v", it, err)
+	}
+}
+
 func TestSettingsAreBounded(t *testing.T) {
 	s := Open(nil)
 	for i := range MaxPerClient {

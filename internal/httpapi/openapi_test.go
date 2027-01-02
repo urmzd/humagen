@@ -2489,6 +2489,16 @@ func TestResponsesMatchTheSpec(t *testing.T) {
 	if _, has := obj(cleared.field("settings"))["approve"]; has {
 		t.Errorf("an empty approve: %s", cleared.raw)
 	}
+	// CI fixes are off unless a save says so, and a save that does not ends them.
+	fixing := c.call(acme, "PUT", repoRoute, "/api/clients/gh/repositories/acme/site", fmt.Sprintf(`{"version":%v,"instructions":"Kept for the contract.","ci_fixes":"fix"}`, cleared.field("version")), http.StatusOK)
+	if obj(fixing.field("settings"))["ci_fixes"] != "fix" {
+		t.Errorf("a save with ci_fixes: %s", fixing.raw)
+	}
+	c.call(acme, "PUT", repoRoute, "/api/clients/gh/repositories/acme/site", fmt.Sprintf(`{"version":%v,"ci_fixes":"always"}`, fixing.field("version")), http.StatusBadRequest)
+	cleared = c.call(acme, "PUT", repoRoute, "/api/clients/gh/repositories/acme/site", fmt.Sprintf(`{"version":%v,"instructions":"Kept for the contract."}`, fixing.field("version")), http.StatusOK)
+	if _, has := obj(cleared.field("settings"))["ci_fixes"]; has {
+		t.Errorf("a save without ci_fixes: %s", cleared.raw)
+	}
 	clientGuidance := strings.Replace(gh, `"read_repositories"`, `"repo_context":{"instructions":true,"skills":"offer"},"read_repositories"`, 1)
 	c.call(acme, "PUT", "/api/v1/clients/{id}", "/api/v1/clients/gh", clientGuidance, http.StatusOK)
 	if got := c.call(acme, "GET", repoRoute, "/api/clients/gh/repositories/acme/site", "", http.StatusOK); obj(got.field("repo_context"))["skills"] != "offer" {
