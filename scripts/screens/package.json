@@ -12,8 +12,8 @@
     "showcase": "node --experimental-strip-types showcase-live.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
-    "playwright-core": "1.56.1",
+    "@types/node": "^26.6.12",
+    "playwright-core": "1.66.1",
     "typescript": "^6.0.0"
   }
 }

@@ -21,12 +21,12 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.2.4",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "turbo": "^2.11.7",
+    "turbo": "^2.11.17",
     "typescript": "^6.0.0",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.2"
   }
 }
