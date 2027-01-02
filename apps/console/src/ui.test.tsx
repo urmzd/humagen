@@ -6,7 +6,7 @@ import { WebSurface } from "@humagen/renderweb";
 import { AgentMessage, agentInitials } from "@humagen/web";
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
+import { type ESTree, parseSync } from "vite";
 import { sampleTrees } from "./activity.fixtures.ts";
 import { type Run, turnOf } from "./adapter.ts";
 import type { Me, ProjectView, ScheduleView, ThreadSummary } from "./api.ts";
@@ -214,63 +214,59 @@ const M = 1_000_000;
  * template, a call such as `cn`, a list or a sum, and the strings inside them.
  */
 function besideTextControls(file: string, text: string): string[] {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const { program, errors } = parseSync(file, text);
+  assert.equal(errors.length, 0, `${file} was not read: ${errors[0]?.message}`);
   const shared = new Set<string>(file === "ui.tsx" ? ["textAction", "textLink"] : []);
-  for (const statement of source.statements) {
-    const named = ts.isImportDeclaration(statement) && statement.importClause?.namedBindings;
-    if (
-      named &&
-      ts.isNamedImports(named) &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      statement.moduleSpecifier.text === "./ui.tsx"
-    )
-      for (const el of named.elements)
-        if (["textAction", "textLink"].includes((el.propertyName ?? el.name).text))
-          shared.add(el.name.text);
+  for (const statement of program.body) {
+    if (statement.type !== "ImportDeclaration" || statement.source.value !== "./ui.tsx") continue;
+    for (const el of statement.specifiers)
+      if (
+        el.type === "ImportSpecifier" &&
+        el.imported.type === "Identifier" &&
+        ["textAction", "textLink"].includes(el.imported.name)
+      )
+        shared.add(el.local.name);
   }
-  const composes = (n: ts.Node) =>
-    ts.isTemplateSpan(n) ||
-    ts.isTemplateExpression(n) ||
-    ts.isParenthesizedExpression(n) ||
-    ts.isConditionalExpression(n) ||
-    ts.isArrayLiteralExpression(n) ||
-    ts.isCallExpression(n) ||
-    (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken);
-  const strings = (n: ts.Node, skip: Set<ts.Node>, out: string[] = []): string[] => {
-    if (skip.has(n)) return out;
-    if (
-      ts.isStringLiteral(n) ||
-      ts.isNoSubstitutionTemplateLiteral(n) ||
-      ts.isTemplateHead(n) ||
-      ts.isTemplateMiddle(n) ||
-      ts.isTemplateTail(n)
-    )
-      out.push(n.text);
-    else
-      ts.forEachChild(n, (c) => {
-        strings(c, skip, out);
-      });
-    return out;
+  // A template keeps its strings and its expressions apart, so what a node
+  // holds is put back in the order it was written.
+  const parts = (n: ESTree.Node): ESTree.Node[] =>
+    Object.values(n)
+      .flat()
+      .filter((c): c is ESTree.Node => typeof c?.type === "string")
+      .sort((a, b) => a.start - b.start);
+  const composes = (n: ESTree.Node) =>
+    n.type === "TemplateLiteral" ||
+    n.type === "ParenthesizedExpression" ||
+    n.type === "ConditionalExpression" ||
+    n.type === "ArrayExpression" ||
+    n.type === "CallExpression" ||
+    (n.type === "BinaryExpression" && n.operator === "+");
+  const strings = (n: ESTree.Node, skip: Set<ESTree.Node>): string[] => {
+    if (skip.has(n)) return [];
+    if (n.type === "Literal") return typeof n.value === "string" ? [n.value] : [];
+    if (n.type === "TemplateElement") return [n.value.cooked ?? ""];
+    return parts(n).flatMap((c) => strings(c, skip));
   };
   const sides = /(?:^|\s)(?:[\w-]+:)*-?[pm][xlrse]?-/;
-  const places = new Map<ts.Node, Set<ts.Node>>();
-  const visit = (n: ts.Node) => {
-    if (ts.isIdentifier(n) && shared.has(n.text)) {
-      let place: ts.Node = n;
-      const skip = new Set<ts.Node>();
-      while (place.parent && composes(place.parent)) {
-        const up: ts.Node = place.parent;
+  const places = new Map<ESTree.Node, Set<ESTree.Node>>();
+  /** Visits a node with what it is inside, from the file down. */
+  const visit = (n: ESTree.Node, inside: ESTree.Node[]) => {
+    if (n.type === "Identifier" && shared.has(n.name)) {
+      let place: ESTree.Node = n;
+      const skip = new Set<ESTree.Node>();
+      for (const up of [...inside].reverse()) {
+        if (!composes(up)) break;
         // A conditional chooses the control or something else: the rest of it is not beside it.
-        if (ts.isConditionalExpression(up))
-          for (const other of [up.condition, up.whenTrue, up.whenFalse])
+        if (up.type === "ConditionalExpression")
+          for (const other of [up.test, up.consequent, up.alternate])
             if (other !== place) skip.add(other);
         place = up;
       }
       if (place !== n && !places.has(place)) places.set(place, skip);
     }
-    ts.forEachChild(n, visit);
+    for (const c of parts(n)) visit(c, [...inside, n]);
   };
-  visit(source);
+  visit(program, []);
   return [...places].flatMap(([place, skip]) => {
     const classes = strings(place, skip).join(" ").trim().replace(/\s+/g, " ");
     return sides.test(classes) ? [classes] : [];
