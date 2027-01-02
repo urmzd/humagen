@@ -1177,13 +1177,20 @@ The runs:
   another run, up to 3 runs for each commit. After that the failure is left to
   the [event automations](#event-automations). A redelivery or a person's own
   rerun of a failure already worked on starts nothing.
+- **At most 10 runs start on a pull request in any 24 hours**, whoever pushed and
+  under both settings. Humagen then says so once, with the time the next one may
+  start, and leaves later failures alone until then. `@humagen watch` does not
+  lift this limit. Asked after that time, it works on what still fails on the
+  latest commit.
 - **Only pull requests from the same repository.** A fork's failure starts
   nothing, nor does a failure of a commit that is no longer the head.
 - **Workflows on `pull_request` and on `push` count**, when they end in
   `failure`. GitHub must name one pull request for the run: one on a branch
   with two open pull requests starts nothing.
 - **Humagen's own commits count.** No event rule acts on them, so the count of
-  fixes in a row is what ends a loop.
+  fixes in a row is what ends a loop. A program that pushes with a person's
+  token looks like that person and starts that count again, so the limit of a
+  day ends a loop with one.
 - **It acts for nobody.** The run holds none of the watcher's credentials. It
   is filed with the pull request's session, with a conversation of its own.
 - **The code agent works on it** (`coder`). The connection must route to it. One
