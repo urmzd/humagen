@@ -27,9 +27,9 @@ curl -s http://127.0.0.1:9090/metrics
 
 The listener serves `/metrics` and nothing else. It asks for no sign-in, so
 give it an address only the scraper reaches: loopback, or a pod port that a
-network policy opens to the collector alone. The API listener never serves
-metrics. A worker (`-role=worker`) serves them too: its statements and its
-connection pool.
+network policy opens to the collector alone. An address already in use stops
+the start. The API listener never serves metrics. A worker (`-role=worker`)
+serves them too: its statements and its connection pool.
 
 On Kubernetes with the chart, pass the flag through `extraArgs`:
 

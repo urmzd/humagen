@@ -80,6 +80,9 @@ type Options struct {
 	ctx       context.Context
 	ready     func(addr string)
 	slackDone func(tenant string, err error)
+	// scrape, for tests, is called with the address of the metrics listener
+	// once it is bound.
+	scrape func(addr string)
 	// signals, for tests, stands for the process's SIGTERM and Ctrl-C.
 	signals <-chan os.Signal
 	// running, for tests, is called with the platform once it runs, in
@@ -861,12 +864,26 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	// A worker has metrics too: its statements and its pool.
 	if *metricsAddr != "" {
+		sln, err := net.Listen("tcp", *metricsAddr)
+		if err != nil {
+			for _, l := range []net.Listener{ln, mln, wln} {
+				if l != nil {
+					_ = l.Close()
+				}
+			}
+			stop()
+			<-ran
+			return err
+		}
+		if o.scrape != nil {
+			o.scrape(sln.Addr().String())
+		}
 		mux := http.NewServeMux()
 		mux.Handle("GET /metrics", counted.Handler())
 		scrape = &http.Server{Addr: *metricsAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 16}
 		go func() {
-			log.Info("metrics listening", "addr", *metricsAddr)
-			if err := scrape.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			log.Info("metrics listening", "addr", sln.Addr().String())
+			if err := scrape.Serve(sln); !errors.Is(err, http.ErrServerClosed) {
 				errc <- err
 			}
 		}()
