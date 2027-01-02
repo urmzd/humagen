@@ -75,6 +75,11 @@ type ([who a comment asks](../reference/github.md#who-a-comment-asks)).
 three reviewers come with it. A review only reads:
 it is offered no shell, and nothing that writes to your repository.
 
+To have failing CI worked on, turn on **Failing CI** in the repository's
+settings (**Settings**, **Apps**, your GitHub app, **Repositories**), then
+comment `@humagen watch` on a pull request. `@humagen stop` ends it. Both are
+off until you do ([CI fixes](../reference/github.md#ci-fixes)).
+
 ## Options
 
 | Flag | Use |

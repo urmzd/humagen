@@ -29,8 +29,16 @@ Personal `notifications` settings accept `urgent`, `normal` and `low`, each
 with `immediate`, `digest` or `off`. Suggested settings are Immediate, Digest
 and Off respectively. Unset settings stay Off; email still requires separate
 opt-in and a configured authorized recipient. Quiet hours and current access
-are rechecked before delivery. Canonical priority settings replace the legacy
-kind setting for session alerts. Older non-session transport rows keep their
+are rechecked before delivery.
+
+An approval or a question an agent asks goes by its own setting, `approval` or
+`clarification`, and not by its alert's priority, which is Normal. Both start
+on `immediate`, so the person is reached at once in the console, by email and
+by push. `off` is off, whatever `normal` says, and quiet hours hold either one
+until they end. With no such setting saved, `normal` decides.
+
+For every other session alert, canonical priority settings replace the legacy
+kind setting. Older non-session transport rows keep their
 kind setting during migration. Internal inbox rows provide compatibility
 transport only; reading one does not change canonical attention. Interrupted
 transport projection is repaired from the durable alert on a later poll.
@@ -65,7 +73,7 @@ a reason, or answers on its current revision failed their online checks in
 the last 7 days. It is for the agent's manager in Agent controls, when that
 person may approve agent changes and sees the agent. Otherwise it is for
 `role:admin`. Its title names the agent and the number of flagged answers,
-such as "Humagen Writer: 2 flagged answers", and its body gives counts by
+such as "Writer: 2 flagged answers", and its body gives counts by
 reason, such as "Incomplete 1, Wrong 1". It never quotes a message. A count
 holds only the runs its reader may read in their own right.
 
@@ -142,6 +150,9 @@ session, counts in the badge and resolves itself once its cause is gone:
    `workspace.housekeeping` in the spec file.
 4. Automatic review paused on a pull request in the last week.
 5. Automatic review is on while the agent that reviews is not installed.
+6. A system event's group set events aside. It raises one alert a day while
+   any are held.
+7. A system event's group is more than 5 minutes behind.
 
 All but the first are for `role:admin`. One a person resolves while its cause
 stays returns after a day. See

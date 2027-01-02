@@ -61,6 +61,18 @@ const (
 // approve.
 const ApproveNever = "never"
 
+// What Humagen may do about a failing check on a pull request someone asked
+// it to watch ("@humagen watch"). Left out, it does nothing: the default.
+const (
+	// CIFixesOff is how a caller writes the default. It is kept as nothing.
+	CIFixesOff = "off"
+	// CIFixesSuggest explains the failure and proposes a fix. Nothing is
+	// pushed.
+	CIFixesSuggest = "suggest"
+	// CIFixesFix also pushes a small fix whose check passed.
+	CIFixesFix = "fix"
+)
+
 // Reads are the reads a repository may turn on, in the order they are made.
 var Reads = []string{ReadPullDiff, ReadLinkedIssues}
 
@@ -111,14 +123,19 @@ type Settings struct {
 	// ClearApprove, on a write, removes Approve. A write that leaves
 	// Approve empty without it keeps what was set, so a caller that does
 	// not know the field never clears it. It is never kept.
-	ClearApprove bool      `json:"-"`
-	UpdatedAt    time.Time `json:"updated_at"`
-	UpdatedBy    string    `json:"updated_by,omitempty"`
+	ClearApprove bool `json:"-"`
+	// CIFixes is what Humagen may do about failing checks on the pull
+	// requests people asked it to watch here: CIFixesSuggest or CIFixesFix.
+	// Empty is off. A write that leaves it out turns it off, so a caller
+	// that does not know the field never keeps pushes on.
+	CIFixes   string    `json:"ci_fixes,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+	UpdatedBy string    `json:"updated_by,omitempty"`
 }
 
 // IsZero reports whether the settings change nothing.
 func (s Settings) IsZero() bool {
-	return s.AutoReview == nil && s.Agent == "" && s.Instructions == "" && len(s.Reads) == 0 && s.RepoContext == nil && s.CrossSurfaceReads == nil && s.Approve == ""
+	return s.AutoReview == nil && s.Agent == "" && s.Instructions == "" && len(s.Reads) == 0 && s.RepoContext == nil && s.CrossSurfaceReads == nil && s.Approve == "" && s.CIFixes == ""
 }
 
 // NeverApproves reports whether the settings keep reviews here from
@@ -139,6 +156,9 @@ func (s Settings) Normalize() Settings {
 	s.Agent = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s.Agent), "@"))
 	s.Instructions = strings.TrimSpace(s.Instructions)
 	s.Approve = strings.ToLower(strings.TrimSpace(s.Approve))
+	if s.CIFixes = strings.ToLower(strings.TrimSpace(s.CIFixes)); s.CIFixes == CIFixesOff {
+		s.CIFixes = ""
+	}
 	s.RepoContext = s.RepoContext.Clone()
 	if s.AutoReview != nil {
 		a := *s.AutoReview
@@ -187,6 +207,9 @@ func (s Settings) Validate() error {
 	}
 	if s.Approve != "" && s.Approve != ApproveNever {
 		problems = append(problems, fmt.Sprintf("approve is %q or left out; a repository can only keep reviews from approving", ApproveNever))
+	}
+	if s.CIFixes != "" && s.CIFixes != CIFixesSuggest && s.CIFixes != CIFixesFix {
+		problems = append(problems, fmt.Sprintf("ci_fixes is %q, %q or %q", CIFixesOff, CIFixesSuggest, CIFixesFix))
 	}
 	if err := s.RepoContext.Validate(); err != nil {
 		problems = append(problems, err.Error())

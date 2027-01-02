@@ -10,6 +10,7 @@ Report vulnerabilities as described in [SECURITY.md](https://github.com/urmzd/hu
 | A person in a browser | OpenID Connect authorization code flow with PKCE, run by the server. The browser holds an opaque session cookie and never a token. | Roles, from the policy's grants |
 | A local development user through Tailscale Serve | Serve identity headers from a loopback peer at the configured HTTPS host | Roles, from subject or anyone grants |
 | A person using `humagenctl` | A token the server gave it after the person signed in in their browser, as `Authorization: Bearer` ([Sign-in from the command line](#sign-in-from-the-command-line)) | Roles, from the policy's grants |
+| A person in a native app | The same kind of token, kept in the keychain or encrypted by the Android Keystore ([Sign-in from an app](#sign-in-from-an-app)) | Roles, from the policy's grants |
 | A machine | A client-credentials access token as `Authorization: Bearer` | Exactly the scopes on the token |
 | The Slack app the server starts, under Tailscale or IAP sign-in | A token the server made for it at start, as `Authorization: Bearer`, from a loopback peer on the machine listener only | Exactly the scopes the server gives it |
 
@@ -218,7 +219,7 @@ no permission, grants nothing.
   A Kubernetes driver, where Humagen asks for instances without holding root
   anywhere, is not built. `host` runs commands on
   Humagen's own machine inside its operating system's sandbox, for one person's
-  local server only. `unisolated` and `local` run tools with Humagen's own
+  local server only: `humagenctl serve` and `worker` refuse it. `unisolated` and `local` run tools with Humagen's own
   privileges, and the shell is refused under `unisolated`.
 - **Tenant is never taken from a request.** It comes from the deployment or a
   verified token claim. A body that carries a `tenant` field is rejected.
@@ -771,8 +772,27 @@ adding to the vault, is done in the console.
 A token from the identity provider still signs no person in, so another
 application that holds one cannot use it here.
 
-What it does not protect against:
+### Sign-in from an app
 
+The [native apps](../guides/native-apps.md) sign in the same way, with one
+difference. They open `/auth/cli` with `app=1` in place of a port, and the code
+goes to `humagen://signed-in`, the link the app opens at.
+
+- That link is fixed in the server. A request cannot name another address.
+- Another app on the device may claim the same link and read the code. The code
+  is worth nothing to it: trading it takes the PKCE verifier, which the app never
+  sends through the browser, and a wrong verifier spends the code.
+- The page says that the Humagen app on this device asks, so a person who did
+  not press Sign In in the app can close it.
+- An app refuses an answer whose state is not the one it made, and an address
+  without `https` that is not its own device.
+- The server's check answers `returns: app`, so an app does not start a sign-in
+  that an older server would end on a code to paste.
+
+### What neither protects against
+
+- Any program on the device can open this page with a secret of its own. Only the
+  person's no stops it, which is why the page names who asks and where.
 - The keychain protects the token at rest and from other users. A program
   running as the same person may read it.
 - Under Identity-Aware Proxy and Tailscale sign-in there is no command-line

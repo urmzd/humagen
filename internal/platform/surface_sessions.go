@@ -513,29 +513,38 @@ func (p *Platform) audienceOf(c clients.Client, ref SurfaceRef, person auth.Prin
 // keepAudience makes a private root's people the conversation's members
 // now: members who joined are added, people who left are removed. Its
 // agents, and the person who started it, stay. With partial, people are only
-// some of the members, so nobody is removed.
+// some of the members, so nobody is removed. th may have changed since it was
+// read, as when its session is named in the background: who joined and who
+// left is then worked out again from what it holds now.
 func (p *Platform) keepAudience(tenant string, th threads.Thread, people []threads.Participant, partial bool) error {
 	want := map[string]bool{}
 	for _, pt := range people {
 		want[pt.Name] = true
 	}
-	var add []threads.Participant
-	for _, pt := range people {
-		if !slices.ContainsFunc(th.Participants, func(have threads.Participant) bool { return have.Kind == threads.Person && have.Name == pt.Name }) {
-			add = append(add, pt)
+	for {
+		var add []threads.Participant
+		for _, pt := range people {
+			if !slices.ContainsFunc(th.Participants, func(have threads.Participant) bool { return have.Kind == threads.Person && have.Name == pt.Name }) {
+				add = append(add, pt)
+			}
+		}
+		var remove []string
+		for _, have := range th.Participants {
+			if !partial && have.Kind == threads.Person && !have.Owner && !want[have.Name] {
+				remove = append(remove, have.Name)
+			}
+		}
+		if len(add) == 0 && len(remove) == 0 {
+			return nil
+		}
+		_, err := p.Threads.Participants(tenant, th.ID, th.Version, add, remove, func(threads.Participant) bool { return true }, "surface", p.now())
+		if !errors.Is(err, threads.ErrVersion) {
+			return err
+		}
+		if th, err = p.Threads.Get(tenant, th.ID); err != nil {
+			return err
 		}
 	}
-	var remove []string
-	for _, have := range th.Participants {
-		if !partial && have.Kind == threads.Person && !have.Owner && !want[have.Name] {
-			remove = append(remove, have.Name)
-		}
-	}
-	if len(add) == 0 && len(remove) == 0 {
-		return nil
-	}
-	_, err := p.Threads.Participants(tenant, th.ID, th.Version, add, remove, func(threads.Participant) bool { return true }, "surface", p.now())
-	return err
 }
 
 // reportsMember says whether a private channel's or a group direct

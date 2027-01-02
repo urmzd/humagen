@@ -30,7 +30,7 @@ func recheck(tenant string, read person, p prefs.Personal, now time.Time) []stat
 		e := r.Entry
 		original := e
 		if !e.Acknowledged && !e.Suppressed {
-			configured := p.Notifications[e.Kind]
+			configured := p.Setting(e.Kind)
 			if configured == "" {
 				configured = prefs.Off
 			}

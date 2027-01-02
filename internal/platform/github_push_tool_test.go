@@ -41,10 +41,25 @@ type pushingApp struct {
 	mu     sync.Mutex
 	pushes []github.PullPush
 	answer error
+	// head changes where the pull request's head is.
+	head func(*github.PullHead)
+	// writes says who can write to the repository, nil for everyone.
+	writes func(id int64) (bool, error)
+}
+
+func (a *pushingApp) CanWriteAs(_ context.Context, _ github.Ref, id int64) (bool, error) {
+	if a.writes == nil {
+		return true, nil
+	}
+	return a.writes(id)
 }
 
 func (a *pushingApp) PullHead(_ context.Context, ref github.Ref) (github.PullHead, error) {
-	return github.PullHead{Number: ref.Number, State: "open", SHA: pullHeadSHA, Branch: "fix-ci", Repository: "acme/site", DefaultBranch: "main", Base: "acme/site"}, nil
+	at := github.PullHead{Number: ref.Number, State: "open", SHA: pullHeadSHA, Branch: "fix-ci", Repository: "acme/site", DefaultBranch: "main", Base: "acme/site"}
+	if a.head != nil {
+		a.head(&at)
+	}
+	return at, nil
 }
 
 func (a *pushingApp) PushPullHead(_ context.Context, ref github.Ref, push github.PullPush) (github.PushResult, error) {
@@ -70,6 +85,14 @@ type pushStage struct {
 // a failing check at its head. mutate changes the client.
 func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	t.Helper()
+	return stagePushOf(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}, platform.BuiltinCoder: {say("Done.")}}}, mutate)
+}
+
+// stagePushOf is stagePush with agents that say what c has. The code agent
+// has its tools for GitHub.
+func stagePushOf(t *testing.T, c *cast, mutate func(*clients.Client)) *pushStage {
+	t.Helper()
+	c.tools = map[string][]string{platform.BuiltinCoder: {"github_workflow_status", platform.ToolGitHubCILog, platform.ToolGitHubRerunCI, platform.ToolGitHubPushPR}}
 	f := &fakes{}
 	host := newCodeHost(t)
 	host.add("acme/site", "fix-ci", pullHeadSHA, map[string]string{"ci/check.sh": failingScript, "README.md": "# site\n"})
@@ -85,8 +108,9 @@ func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 	cfg := f.config()
 	cfg.GitHubAPI = func(string) github.API { return app }
 	cfg.Sandbox = isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}, Name: "test"}
+	cfg.Policy = operators(t, "ana")
 	cfg.Log = slog.New(slog.NewTextHandler(t.Output(), &slog.HandlerOptions{Level: slog.LevelWarn}))
-	p := stage(t, &cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}}}, cfg)
+	p := stage(t, c, cfg)
 	if _, err := p.CreateProject(t.Context(), tenant, projects.Writer{By: "ada"}, platform.ProjectInput{Name: "site"}); err != nil {
 		t.Fatal(err)
 	}

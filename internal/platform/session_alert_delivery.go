@@ -158,6 +158,17 @@ func (p *Platform) repairSessionAlerts(seer *Seer, who auth.Principal, at time.T
 	return nil
 }
 
+// alertSetting is which of a person's notification settings a session alert
+// goes by: theirs for approvals or for questions when it stands for one an
+// agent asks, which waits on them, and its priority's otherwise.
+func alertSetting(a alerts.Alert) string {
+	switch a.Kind {
+	case alerts.Kind(inbox.KindApproval), alerts.Kind(inbox.KindClarification):
+		return string(a.Kind)
+	}
+	return string(a.Priority)
+}
+
 // attentionPolicy rechecks canonical state and access immediately before
 // dispatch, from the alerts the poll read (attend). Transport reads never
 // resolve or suppress canonical attention. seer answers what the reader may
@@ -171,7 +182,7 @@ func (p *Platform) attentionPolicy(seer *Seer, who auth.Principal, m inbox.Messa
 	}
 	if canonical {
 		a = a.View(at)
-		return string(a.Priority), a.State == alerts.OpenState && who.Can(auth.AlertsRead) && sessionAlertFor(a, who) && seer.Alert(a)
+		return alertSetting(a), a.State == alerts.OpenState && who.Can(auth.AlertsRead) && sessionAlertFor(a, who) && seer.Alert(a)
 	}
 	return string(m.Kind), who.Can(reads(m.Kind)) && seer.Message(m) && m.Unread && !m.Hidden && m.State == inbox.Open
 }

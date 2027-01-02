@@ -243,6 +243,10 @@ type serveDefaults struct {
 	envModels bool
 	// welcome, start's, is said once the server listens (first_run.go).
 	welcome *welcome
+	// hostSandbox, start's, accepts -sandbox=host. Its commands run on this
+	// machine with no CPU or memory limit, which is for the person whose
+	// machine it is and not for a server others share.
+	hostSandbox bool
 }
 
 func serve(o Options, args []string, d serveDefaults) error {
@@ -364,6 +368,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	}
 	if err := fs.Parse(append(file.args, args...)); err != nil {
 		return err
+	}
+	if sandboxing.confined() && !d.hostSandbox {
+		return errors.New("the host sandbox runs commands on this machine, for one person's local server: only humagenctl start takes -sandbox=host (or sandbox.kind: host). Use docker or kubernetes here")
 	}
 	workdirs, err := hostWorkdirsOf(*addr, *hostWorkdirs, given(fs, "host-workdirs"))
 	if err != nil {

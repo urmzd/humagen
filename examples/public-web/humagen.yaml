@@ -8,7 +8,7 @@
 #
 # Limits a person would otherwise miss: web_fetch reads one page as text, at
 # most 40,000 characters, and refuses a PDF, an image or a private address;
-# a native turn makes at most 10 rounds of tool calls.
+# a native turn makes at most 16 rounds of tool calls.
 api_version: humagen/v1
 kind: System
 metadata: {name: public-web-local}

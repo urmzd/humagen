@@ -41,7 +41,7 @@ func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFla
 		runtime = spec.RuntimeGVisor
 	}
 	return sandboxFlags{
-		kind:            fs.String("sandbox", "docker", `where a run's tools execute: "docker", an isolated instance per run; "kubernetes", a pod per run, set in the spec's sandbox block; "host", on this machine inside its sandbox (macOS): commands write only the session's directory and reach no network; "local" or "unisolated", on this host unprotected, for development only`),
+		kind:            fs.String("sandbox", "docker", `where a run's tools execute: "docker", an isolated instance per run; "kubernetes", a pod per run, set in the spec's sandbox block; "host", with humagenctl start only, on this machine inside its sandbox (macOS): commands write only the session's directory and reach no network; "local" or "unisolated", on this host unprotected, for development only`),
 		runtime:         fs.String("sandbox-runtime", runtime, `with -sandbox=docker, the OCI runtime: "runsc" (gVisor) or "runc", which shares the host's kernel and is refused without -sandbox-insecure-development-runtime`),
 		insecure:        fs.Bool("sandbox-insecure-development-runtime", insecure, `with -sandbox=docker, accept a runtime that shares the host's kernel, such as runc. For development machines without gVisor, running your own code`),
 		image:           fs.String("sandbox-image", spec.DefaultSandboxImage, "with -sandbox=docker or kubernetes, the image a run's shell and files are in"),

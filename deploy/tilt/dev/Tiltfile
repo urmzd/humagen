@@ -99,7 +99,7 @@ def humagen_dev(
         built console from it).
     auth: -auth. "dev" signs everyone in as admin on loopback; "mock" offers
         personas from a loopback identity provider on 127.0.0.1:8081.
-    seed: -seed, the example agents on the offline model. Defaults to on when
+    seed: -seed, the alert rule a new workspace starts with. Defaults to on when
         no spec is given.
     state: "postgres" keeps conversations across restarts; "memory" does not;
         None leaves it to the spec.
@@ -238,7 +238,7 @@ def humagen_dev(
     if agent_specs:
         args += ['-agent-specs', ','.join(agent_specs)]
     if seed:
-        args += ['-seed', '-builtin-provider', 'offline', '-builtin-model', 'offline']
+        args += ['-seed']
     if state:
         args += ['-state', state]
     args += extra_args

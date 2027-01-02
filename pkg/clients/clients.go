@@ -335,8 +335,9 @@ type GitHubOptions struct {
 	FixPullRequests bool `json:"fix_pull_requests,omitempty"`
 	// PushPullRequests lets a pull request's session push a tested fix to
 	// that pull request's own branch, for the person whose comment started
-	// the turn when they may write to the repository. The
-	// github_push_pr_branch action must be allowed too. Off by default.
+	// the turn, or who asked for a pull request's CI to be watched, when
+	// they may write to the repository. The github_push_pr_branch action
+	// must be allowed too. Off by default.
 	PushPullRequests bool `json:"push_pull_requests,omitempty"`
 	// ActionRepositories explicitly grant writes from another surface to exact repositories.
 	ActionRepositories []string           `json:"action_repositories,omitempty"`

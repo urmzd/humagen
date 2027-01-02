@@ -29,6 +29,10 @@ const (
 	// admittedAutoReview is an automatic review the client's or the
 	// repository's settings started.
 	admittedAutoReview = "auto_review"
+	// admittedCIFix is a run a failing check started on a pull request
+	// someone asked to have watched (ci_watch.go). It acts on that person's
+	// authority while the watch lasts, and as nobody.
+	admittedCIFix = "ci_fix"
 )
 
 // The tag keys the reason is kept under. Only stamp writes them.
@@ -41,8 +45,9 @@ const (
 	metaGitHubAdmittedIn = "_humagen.github_admitted_in"
 )
 
-// githubAdmission is why a GitHub client took a run: the kind, the asker's
-// login or the automation's name, and the repository. The zero value is no
+// githubAdmission is why a GitHub client took a run: the kind, the login of
+// the asker or of whoever asked for a watch, or the automation's name, and
+// the repository. The zero value is no
 // reason.
 type githubAdmission struct {
 	kind, by, repo string
@@ -70,7 +75,7 @@ func (a githubAdmission) stampOn(tag *event.Envelope, surface clients.Surface) {
 	if a.authorID > 0 {
 		wire.SetMeta(tag, metaGitHubAuthorID, strconv.FormatInt(a.authorID, 10))
 	}
-	if a.kind == admittedAsker && a.userID > 0 {
+	if (a.kind == admittedAsker || a.kind == admittedCIFix) && a.userID > 0 {
 		wire.SetMeta(tag, metaGitHubAdmittedID, strconv.FormatInt(a.userID, 10))
 	}
 	if a.repo != "" {
@@ -129,6 +134,33 @@ func (p *Platform) githubClientOwns(owner runs.Run) bool {
 		set.Repository = repo
 		_, review := inRepo(c, set)
 		return review.On()
+	case admittedCIFix:
+		return p.watchHolds(c, repo, owner)
 	}
 	return false
+}
+
+// watchHolds reports whether a run a failing check started may go on: the
+// repository still allows CI fixes, its pull request is still watched, and
+// the person who asked for that may still start work.
+func (p *Platform) watchHolds(c clients.Client, repo string, owner runs.Run) bool {
+	set, read := p.repoSettingsOf(c, repo)
+	on, kind, number, ok := channelRepository(owner.Tag().Channel)
+	if repo == "" || !read || set.CIFixes == "" || !ok || kind != "pull" || !strings.EqualFold(on, repo) {
+		return false
+	}
+	if _, watched := p.PullWatchOf(c.Tenant, c.ID, repo, number); !watched {
+		return false
+	}
+	meta := wire.Meta(owner.Tag())
+	id, _ := strconv.ParseInt(meta[metaGitHubAdmittedID], 10, 64)
+	return p.mayWatch(c, meta[metaGitHubAdmittedBy], id)
+}
+
+// hostStarted reports whether the platform raised a run on a pull request
+// by itself, an automatic review or work on a failing check: it is filed
+// with its pull request and keeps a conversation of its own.
+func hostStarted(tag event.Envelope) bool {
+	kind := wire.Meta(tag)[metaGitHubAdmitted]
+	return kind == admittedAutoReview || kind == admittedCIFix
 }

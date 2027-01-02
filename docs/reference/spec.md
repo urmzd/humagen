@@ -370,7 +370,7 @@ follow-up turn sees what the last one wrote.
 |----------------|-----------------|-----|
 | `docker` (default) | Containers with no network, a read-only root, no capabilities, a non-root user, a seccomp profile stricter than Docker's default and resource limits, on `runtime: runsc` (gVisor) unless it says `runc` with `insecure_development_runtime: true` | Production |
 | `kubernetes` | A pod per run, created through the Kubernetes API in a namespace kept for sandboxes, on the `gvisor` RuntimeClass: no route out, a read-only root, no capabilities, a non-root user and resource limits ([Kubernetes sandbox](#kubernetes-sandbox)) | Production on a cluster, where capacity grows with nodes |
-| `host` | Processes of this machine inside its own sandbox (Seatbelt; macOS only). A command writes the session's directory and temporary space, reads system and toolchain paths, has no network and cannot write `.git`. CPU, memory, process and disk limits are not enforced ([Host sandbox](#host-sandbox)) | One person, on their own machine, without Docker |
+| `host` | Processes of this machine inside its own sandbox (Seatbelt; macOS only). A command writes the session's directory and temporary space, reads system and toolchain paths, has no network and cannot write `.git`. CPU, memory, process and disk limits are not enforced ([Host sandbox](#host-sandbox)) | One person, on their own machine, without Docker. Only `humagenctl start` takes it |
 | `local` | Host processes, with the server's privileges, in a directory laid out like an instance. The shell works | Development without Docker |
 | `unisolated` | This host, as before the sandbox: files in the conversation's directory, stdio servers as host processes. The shell is refused | Development and tests |
 
@@ -379,6 +379,10 @@ follow-up turn sees what the last one wrote.
 ```sh
 humagenctl start -sandbox=host
 ```
+
+`humagenctl serve` and `humagenctl worker` refuse it, from the flag or from
+`sandbox.kind: host`: a server others share must not run their commands on its
+own machine.
 
 A command in it cannot write what git, an editor or a coding agent would later
 run as you: `.git`, a file named `HEAD`, a repository kept under another name,
@@ -2837,6 +2841,8 @@ resolves itself once its cause is gone. There is no cap.
 | The day's housekeeping ceiling held a job, or the day's tally could not be read. Raised as the first job is held, once each time the ceiling holds the day; while the tally cannot be written, once in each server process. | `role:admin` | `/settings/workspace` | The UTC day ends, or the ceiling changes and the day is under it. |
 | Automatic review paused on a pull request in the last 7 days. | `role:admin` | The repository's settings | Review resumes on every paused pull request, or a week passes. |
 | Automatic review is on while the agent that reviews is a built-in agent the workspace has not added. | `role:admin` | `/agent-store` | The agent is added, or automatic review is off. |
+| A system event's group holds events it set aside after every try. One alert a day. | `role:admin` | `/automations/housekeeping` | No event is set aside. |
+| A system event's group is more than 5 minutes behind. | `role:admin` | `/automations/housekeeping` | It catches up. |
 
 One a person resolves while its cause stays returns after a day. A pass reads
 at most 200 pull requests of each GitHub app.

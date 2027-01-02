@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,11 +78,36 @@ func TestAFailedStartKeepsTheRunningServersToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := serve(Options{}, []string{"-auth=dev", "-sandbox=host", "-sandbox-loopback", "-addr=" + taken.Addr().String()}, serveDefaults{}); err == nil {
+	if err := serve(Options{}, []string{"-auth=dev", "-sandbox=host", "-sandbox-loopback", "-addr=" + taken.Addr().String()}, serveDefaults{hostSandbox: true}); err == nil {
 		t.Fatal("a server started on a taken port")
 	}
 	if kept, err := os.ReadFile(client.DevTokenPath(port)); err != nil || strings.TrimSpace(string(kept)) != token {
 		t.Fatalf("the running server's token was replaced or removed: %v", err)
+	}
+}
+
+// The host sandbox is for the person whose machine it is: serve and worker
+// refuse it, named by the flag or by a file, and start takes it.
+func TestOnlyStartTakesTheHostSandbox(t *testing.T) {
+	t.Setenv("HUMAGEN_HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "humagen.yaml")
+	if err := os.WriteFile(path, []byte("api_version: humagen/v1\nkind: System\nmetadata: {name: humagen}\nspec:\n  sandbox: {kind: host}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, args := range map[string][]string{
+		"the flag": {"-auth=dev", "-addr=127.0.0.1:0", "-sandbox=host"},
+		"a file":   {"-auth=dev", "-addr=127.0.0.1:0", "-f", path},
+	} {
+		for role, d := range map[string]serveDefaults{"serve": {}, "worker": {role: platform.RoleWorker}} {
+			if err := serve(Options{}, args, d); err == nil || !strings.Contains(err.Error(), "only humagenctl start takes -sandbox=host") {
+				t.Errorf("%s, %s: err = %v", role, name, err)
+			}
+		}
+		// It gets past the sandbox and stops at the next thing wrong.
+		err := start(Options{}, append(slices.Clone(args), "-schedule-catch-up=-1s"), strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "-schedule-catch-up") {
+			t.Errorf("start, %s: err = %v", name, err)
+		}
 	}
 }
 
@@ -153,7 +180,7 @@ func TestServeSaysHowToSignIn(t *testing.T) {
 	var said lockedBuffer
 	done := make(chan error, 1)
 	go func() {
-		done <- serve(Options{ctx: ctx, ready: func(a string) { listening <- a }}, []string{"-auth=dev", "-sandbox=host", "-sandbox-loopback", "-addr=" + addr}, serveDefaults{notes: &said})
+		done <- serve(Options{ctx: ctx, ready: func(a string) { listening <- a }}, []string{"-auth=dev", "-sandbox=host", "-sandbox-loopback", "-addr=" + addr}, serveDefaults{notes: &said, hostSandbox: true})
 	}()
 	select {
 	case <-listening:

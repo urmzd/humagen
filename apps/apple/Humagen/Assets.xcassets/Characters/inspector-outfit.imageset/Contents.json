@@ -1,0 +1,15 @@
+{
+  "images": [
+    {
+      "filename": "inspector-outfit.png",
+      "idiom": "universal"
+    }
+  ],
+  "properties": {
+    "template-rendering-intent": "original"
+  },
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

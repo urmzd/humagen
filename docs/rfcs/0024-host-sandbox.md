@@ -2,7 +2,7 @@
 
 Status: proposed. Steps 1 to 3 are in review (urmzd/humagen-sdk#311 and the change that adds the `host` sandbox kind), and so is step 4 (urmzd/humagen-sdk#313). Steps 5 and 6 are not built.
 
-Not built from steps 1 to 3: the tool caches kept by Humagen, the locale and cache variables, and `serve` refusing `host`. Today `serve` accepts it. A command gets `PATH`, `HOME`, `TMPDIR` and `HUMAGEN_WORKDIR`.
+Not built from steps 1 to 3: the tool caches kept by Humagen, and the locale and cache variables. A command gets `PATH`, `HOME`, `TMPDIR` and `HUMAGEN_WORKDIR`.
 
 Checked in code on `origin/main` (`de84ca3c6`, humagen-sdk v0.90.1) on 2026-12-26. Seatbelt tests ran on macOS 26.3.1. The findings below are from macOS; the SDK tests step 4 on Linux.
 

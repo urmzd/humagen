@@ -692,6 +692,8 @@ func (p *Platform) dial(c clients.Client, secrets resolved) (*seat, error) {
 		if pusher, ok := api.(github.PullPushAPI); ok && (app || p.cfg.GitHubAPI != nil) {
 			st.pusher = pusher
 		}
+		st.workflows, _ = api.(github.WorkflowAPI)
+		st.jobLogs, _ = api.(github.JobLogAPI)
 		st.guidance, _ = api.(repoguidance.GitHubAPI)
 		if files, ok := api.(github.FileAPI); ok {
 			st.files = files

@@ -25,6 +25,9 @@ import { readWorkers, workers } from "./workers.ts";
 
 const words = defaultCopy.githubRepos;
 
+/** What a repository has Humagen do about failing CI, "off" when it sets nothing. */
+type CIFixes = "off" | "suggest" | "fix";
+
 /** A repository of a GitHub app, as owner and name path segments. */
 function at(client: string, repo: string): string {
   const [owner = "", name = ""] = repo.split("/");
@@ -249,6 +252,7 @@ function RepositorySettings({
   const [conflict, setConflict] = useState(false);
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<Review | "">("");
+  const [ciFixes, setCiFixes] = useState<CIFixes>("off");
   const [agent, setAgent] = useState("");
   const [instructions, setInstructions] = useState("");
   const [reads, setReads] = useState<string[]>([]);
@@ -258,6 +262,7 @@ function RepositorySettings({
     const s = v.settings;
     setView(v);
     setReview(s?.auto_review ? reviewOf(s.auto_review) : "");
+    setCiFixes(s?.ci_fixes ?? "off");
     setAgent(s?.agent ?? "");
     setInstructions(s?.instructions ?? "");
     setReads(s?.reads ?? []);
@@ -335,6 +340,8 @@ function RepositorySettings({
           reads: reads as ("pull_diff" | "linked_issues")[],
           repo_context: guidance,
           cross_surface_reads: crossSurface,
+          // Left out is off, so it is always said.
+          ci_fixes: ciFixes,
           // Not shown here, so saved as it was read.
           approve: view.settings?.approve === "never" ? "never" : undefined,
         }),
@@ -356,6 +363,9 @@ function RepositorySettings({
   // One that is no built-in agent any more, or was retired: nothing to add.
   const gone = reviewing && !!reviewer && agents.length > 0 && !agents.includes(reviewer);
   const store: Route = { page: "agent-store" };
+  // Pushing is the app's own switch; without it a fix is only suggested.
+  const noPush = ciFixes === "fix" && !!app && app.github?.push_pull_requests !== true;
+  const appPage: Route = { page: "app", surface: "github", app: slug };
   // Other apps that keep this repository to its own runs: then it is kept in
   // the whole workspace, whatever this app's switch says.
   const others = (view?.kept_by ?? []).filter((name) => name !== app?.name);
@@ -373,7 +383,7 @@ function RepositorySettings({
       back={[
         {
           label: app?.name ?? defaultCopy.installedApps.surfaces.github,
-          onClick: () => onNavigate({ page: "app", surface: "github", app: slug }),
+          onClick: () => onNavigate(appPage),
         },
         { label: words.title, onClick: () => onNavigate(list) },
       ]}
@@ -442,6 +452,29 @@ function RepositorySettings({
                     className={button}
                   >
                     {words.install}
+                  </a>
+                )}
+              </div>
+            )}
+            <Label text={words.form.ciFixes}>
+              <NativeSelect value={ciFixes} onChange={(e) => setCiFixes(e.target.value as CIFixes)}>
+                {(["off", "suggest", "fix"] as const).map((c) => (
+                  <NativeSelectOption key={c} value={c}>
+                    {words.ciFixes[c]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Label>
+            {noPush && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Pill tone="warn">{words.ciNoPush}</Pill>
+                {canWrite && (
+                  <a
+                    href={href(appPage)}
+                    onClick={(event) => follow(event, () => onNavigate(appPage))}
+                    className={button}
+                  >
+                    {words.openApp}
                   </a>
                 )}
               </div>

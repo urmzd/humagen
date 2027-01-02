@@ -71,7 +71,7 @@ What holds now:
   environment is empty, and the shell's default search path finds only
   commands in `/usr/local/bin`, `/bin`, `/usr/bin` and the like (not, for
   example, `/opt/homebrew/bin`). Unisolated refuses the shell.
-- A native turn makes at most 10 rounds of tool calls.
+- A native turn makes at most 16 rounds of tool calls.
 - The exports are sent to the model provider as the agent reads them.
 
 ## Ask for the reconciliation and the plan

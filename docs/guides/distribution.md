@@ -83,9 +83,10 @@ Every option takes types your module can import. A test in Humagen,
 ## The console
 
 The program serves the console from a directory: `-web <dir>`, or
-`HUMAGEN_WEB_DIR`. No release publishes the built console yet
-([RFC 0015](../rfcs/0015-distributions.md), step 3). Until one does, build it
-from a Humagen checkout at the version your `go.mod` requires:
+`HUMAGEN_WEB_DIR`. The Go module
+does not carry the built console. The release image holds it at
+`/usr/share/humagen/web`. You can also build it from a Humagen checkout at the
+version your `go.mod` requires:
 
 ```sh
 pnpm install && pnpm --filter @humagen/console build   # writes apps/console/dist

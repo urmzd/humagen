@@ -8,7 +8,7 @@ the System spec names a speech kind.
 ## A workspace voice provider
 
 An admin (anyone who may manage the workspace's clients, `clients:write`)
-sets one up in **Workspace settings › Voice**:
+sets one up in **Settings › Voice**:
 
 1. Choose **Groq** or **OpenAI**.
 2. Paste the provider's API key, or give an `env:HUMAGEN_*` reference this
@@ -17,7 +17,7 @@ sets one up in **Workspace settings › Voice**:
 4. Press **Try Voice**: the provider speaks a sample and hears it back.
 
 With a provider set up, the console's microphone and voice notes from every
-channel are heard by it, and voice mode is on. The switch on its row turns
+channel are heard by it, and the voice API is on. The switch on its row turns
 voice off and on again and keeps the provider and its key. **Remove** forgets
 both. The switch also covers a deployment's own `speech` and `realtime` slots.
 
@@ -37,14 +37,13 @@ A transcription whose length the provider did not say is counted as an
 unpriced call, never as free. The API: `GET`, `PUT`, `PATCH`
 (`{"enabled": false}`) and `DELETE /api/v1/voice/provider`, and `POST /api/v1/voice/provider/check`.
 
-## Voice mode in a session
+## Voice mode API
 
-With a workspace voice provider set up, a session's composer has a voice
-mode button beside the microphone. In voice mode you talk with the session's
-agent: what you say is heard by the provider and sent as an ordinary message,
-marked spoken, so the agent (and the entry agent's routing) answers it as it
-would a typed one, with its own model, tools and approvals. The answer is
-written in the session as usual and spoken a few sentences at a time.
+A client can build a turn-by-turn voice mode with these calls. The console
+does not use them. In the console, use **Talk Live** or record a voice note.
+The calls need a workspace voice provider. What you say is sent as an
+ordinary message, marked spoken. The session's agent answers it with its own
+model, tools and approvals.
 
 | Call | What it does |
 |------|--------------|
@@ -70,8 +69,8 @@ reached, the calls answer 402 and nothing is sent to the provider. Both take
 
 Live voice is a conversation by voice, both ways at once, in a console
 session. You talk; the agent's answer is read aloud as it is written; talking
-over it stops it at once. An OpenAI voice provider set up in Workspace settings ›
-Voice turns it on with its own key; the form's **Live voice** switch turns it
+over it stops it at once. An OpenAI voice provider set up in **Settings ›
+Voice** turns it on with its own key; the form's **Live voice** switch turns it
 off. Its voice speaks live too where OpenAI's Realtime API has it, and `marin`
 does otherwise. Groq has no live voice. A workspace with no live voice of its
 own uses the deployment's `realtime` slot, when it has one (below).
@@ -154,7 +153,8 @@ OAuth scopes); an installation from before it was added reinstalls to grant it.
 of a run that has ended, as plain words, at most 1,200 characters, a longer
 answer cut at a sentence and ending "The rest is in the thread." It speaks
 only the run's own words, takes `speech:write` on a run the caller can see,
-and is counted like voice mode's calls. It answers 409 while the run works.
+and is counted like the voice mode API's calls. It answers 409 while the run
+works.
 
 Slack huddles are out of reach: Slack's public API has no supported way for
 an app to join a huddle or to hear or speak its audio (it offers huddle
