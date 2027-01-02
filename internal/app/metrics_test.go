@@ -12,28 +12,17 @@ import (
 	"time"
 )
 
-// freeAddr is a loopback address nothing listens on now.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = ln.Close() }()
-	return ln.Addr().String()
-}
-
 // With -metrics-addr a server answers /metrics on that listener alone, in
 // the Prometheus text format, with what the API listener was asked counted
 // by route. The API listener serves no metrics.
 func TestServeAnswersMetricsOnItsOwnListener(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	scrape := freeAddr(t)
 	sigs := make(chan os.Signal, 2)
 	addrs, done := make(chan string, 1), make(chan error, 1)
-	o := Options{ctx: context.Background(), ready: func(a string) { addrs <- a }, signals: sigs}
+	var scrape string
+	o := Options{ctx: context.Background(), scrape: func(a string) { scrape = a }, ready: func(a string) { addrs <- a }, signals: sigs}
 	go func() {
-		done <- serve(o, []string{"-auth=dev", "-addr=127.0.0.1:0", "-metrics-addr=" + scrape, "-drain-grace=5s", "-shutdown-timeout=2s"}, serveDefaults{})
+		done <- serve(o, []string{"-auth=dev", "-addr=127.0.0.1:0", "-metrics-addr=127.0.0.1:0", "-drain-grace=5s", "-shutdown-timeout=2s"}, serveDefaults{})
 	}()
 	var addr string
 	select {

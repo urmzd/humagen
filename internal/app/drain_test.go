@@ -136,20 +136,24 @@ func TestAProcessIsNotReadyUntilItTakesWebhooks(t *testing.T) {
 	}
 }
 
-// The webhook listener is bound before the server serves anything, so it
-// never says it is ready while webhooks are refused a connection. One whose
-// address is taken stops the start.
-func TestTheWebhookListenerIsBoundBeforeTheServerServes(t *testing.T) {
+// The webhook and metrics listeners are bound before the server serves
+// anything, so it never says it is ready while either refuses a connection.
+// One whose address is taken stops the start.
+func TestEveryListenerIsBoundBeforeTheServerServes(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = taken.Close() }()
-	o := Options{ctx: t.Context(), ready: func(string) { t.Error("the server serves without its webhook listener") }}
-	err = serve(o, []string{"-auth=dev", "-addr=127.0.0.1:0", "-webhook-addr=" + taken.Addr().String()}, serveDefaults{})
-	if !errors.Is(err, syscall.EADDRINUSE) {
-		t.Fatalf("a taken webhook address = %v", err)
+	for _, flag := range []string{"-webhook-addr", "-metrics-addr"} {
+		t.Run(flag, func(t *testing.T) {
+			o := Options{ctx: t.Context(), ready: func(string) { t.Error("the server serves without the listener") }}
+			err := serve(o, []string{"-auth=dev", "-addr=127.0.0.1:0", flag + "=" + taken.Addr().String()}, serveDefaults{})
+			if !errors.Is(err, syscall.EADDRINUSE) {
+				t.Fatalf("a taken address = %v", err)
+			}
+		})
 	}
 }
 
