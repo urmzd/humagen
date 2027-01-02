@@ -1101,7 +1101,8 @@ On a pull request someone asked Humagen to watch, a failing GitHub Actions run
 starts the code agent by itself (`internal/platform/ci_watch.go`). The
 repository's `ci_fixes` setting allows it and is off by default. A push acts
 for the person who asked for the watch, is small, passes a check the server
-runs, and is one of at most three in a row. [CI fixes](../reference/github.md#ci-fixes)
+runs, and is one of at most three in a row. At most ten runs start on a pull
+request in a day, whoever pushes. [CI fixes](../reference/github.md#ci-fixes)
 
 - With primary sign-in, the embedded Slack app can start a private Personal-project run from a verified linked Slack DM, and a session in a channel's own project from a linked person's message there, without their personal tools. Workers recheck the link before each attempt. [Slack authorization](../reference/slack.md#who-can-start-a-run)
 

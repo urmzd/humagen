@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -286,6 +287,51 @@ func TestFixesInARowAreCapped(t *testing.T) {
 	s.fails(t, "f3", sha(12), 33, 1)
 	if !s.started(sha(12)) {
 		t.Fatal("a person's push did not let the watch go on")
+	}
+}
+
+// The runs of a day are capped whoever pushes: a program with a person's
+// token looks like that person, which starts the fixes in a row again, and
+// with suggest there are no fixes to count. The person is told once, asking
+// again changes nothing, and the next day's first failure starts a run.
+func TestTheRunsOfADayAreCapped(t *testing.T) {
+	for _, mode := range []string{reposettings.CIFixesSuggest, reposettings.CIFixesFix} {
+		t.Run(mode, func(t *testing.T) {
+			var ahead atomic.Int64
+			s := stagePushAt(t, func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) },
+				&cast{says: map[string][][]sdktypes.Delta{"lead": {say("Done.")}, platform.BuiltinCoder: {say("Done.")}}},
+				func(c *clients.Client) { c.Agents = []string{platform.BuiltinCoder} })
+			s.ciFixes(t, mode)
+			s.comment(t, 1, "@humagen watch")
+			sha := func(i int) string { return fmt.Sprintf("%040x", i+1) }
+			push := func(i int) bool {
+				s.pull(t, fmt.Sprintf("push-%d", i), "synchronize", sha(i), "ana", "User")
+				s.fails(t, fmt.Sprintf("f-%d", i), sha(i), 100+i, 1)
+				return s.started(sha(i))
+			}
+			for i := range platform.MaxCIDaily {
+				if !push(i) {
+					t.Fatalf("run %d of the day did not start: %q", i+1, s.says())
+				}
+			}
+			const told = "I already started 10 runs on this pull request in the last 24 hours"
+			if s.said(t, told) != 0 {
+				t.Fatalf("told before the cap: %q", s.says())
+			}
+			if push(20) || push(21) || s.said(t, told) != 1 {
+				t.Fatalf("past the cap: started %v %v, said %q", s.started(sha(20)), s.started(sha(21)), s.says())
+			}
+			s.seed(t, 121, "CI", pullHeadSHA, 1, "failure")
+			s.comment(t, 2, "@humagen stop")
+			s.comment(t, 3, "@humagen watch")
+			if s.started(pullHeadSHA) || push(22) || s.said(t, "I am watching this pull request's CI. "+told) != 1 {
+				t.Fatalf("asking again started the count again: %q", s.says())
+			}
+			ahead.Store(int64(24 * time.Hour))
+			if !push(23) {
+				t.Fatalf("the next day started nothing: %q", s.says())
+			}
+		})
 	}
 }
 

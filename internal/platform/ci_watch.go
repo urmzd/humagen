@@ -46,15 +46,25 @@ import (
 //
 // The app's own commits start runs here, which no event rule allows, so
 // the watch counts them. After MaxCIFixes pushes with no push by a person
-// it stops, until a person pushes or asks again.
+// it stops, until a person pushes or asks again. A program that pushes with a
+// person's token looks like that person, and with suggest nothing is pushed
+// to count, so MaxCIDaily bounds the runs whoever pushes.
 
 // MaxCIFixes is how many fixes in a row Humagen pushes to a watched pull
 // request before it waits for a person.
 const MaxCIFixes = 3
 
 // MaxCIRuns is how many runs the failures of one commit start. One that
-// reports a failed rerun counts, and is always made.
+// reports a failed rerun counts, and is made past this limit.
 const MaxCIRuns = 3
+
+// MaxCIDaily is how many runs the failures of one pull request start in any
+// ciDay, whoever pushed the commits. Asking for the watch again does not
+// start the count again.
+const MaxCIDaily = 10
+
+// ciDay is the time MaxCIDaily counts over.
+const ciDay = 24 * time.Hour
 
 // PullWatch is what is kept of one watched pull request.
 type PullWatch struct {
@@ -84,6 +94,10 @@ type PullWatch struct {
 	Failed  []int64  `json:"failed,omitempty"`
 	Rerun   int64    `json:"rerun,omitempty"`
 	Attempt int      `json:"attempt,omitempty"`
+	// Starts are when the last MaxCIDaily runs started, the oldest first, and
+	// FullAt when the person was last told that there were no more.
+	Starts []time.Time `json:"starts,omitempty"`
+	FullAt time.Time   `json:"full_at,omitzero"`
 }
 
 // maxWatchComments and maxWatchFailed bound the commands and the failures a
@@ -108,6 +122,29 @@ func (w *PullWatch) gave(workflows []int64) {
 		}
 	}
 	w.Failed = w.Failed[max(0, len(w.Failed)-maxWatchFailed):]
+}
+
+// start keeps that a run started at now.
+func (w *PullWatch) start(now time.Time) {
+	w.Starts = append(slices.Clone(w.Starts), now)
+	w.Starts = w.Starts[max(0, len(w.Starts)-MaxCIDaily):]
+}
+
+// fullUntil is when the next run may start, and zero when one may now.
+func (w PullWatch) fullUntil(now time.Time) time.Time {
+	if len(w.Starts) < MaxCIDaily {
+		return time.Time{}
+	}
+	if until := w.Starts[0].Add(ciDay); until.After(now) {
+		return until
+	}
+	return time.Time{}
+}
+
+// ciFull says that a watch started all the runs of a day, and when the next
+// may start, rounded up to the minute.
+func ciFull(until time.Time) string {
+	return fmt.Sprintf("I already started %d runs on this pull request in the last 24 hours, so I start no more until %s", MaxCIDaily, until.UTC().Add(time.Minute-time.Nanosecond).Truncate(time.Minute).Format("2006-01-02 15:04 UTC"))
 }
 
 // PullWatchOf reports the watch a pull request is under, if any.
@@ -284,7 +321,7 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 	// The person who asked first keeps the watch while they still may ask for
 	// it: a run already working acts for them. Else it is this person's.
 	lapsed := kept && !held.Value.Stopped && held.Value.ByID != byID && s.watcherRefused(asks, st, c, cmd, held.Value.By, held.Value.ByID) != ""
-	if _, err := s.p.pullWatches.Update(c.Tenant, key, func(w PullWatch, ok bool) (PullWatch, error) {
+	watch, err := s.p.pullWatches.Update(c.Tenant, key, func(w PullWatch, ok bool) (PullWatch, error) {
 		if !ok || w.Stopped || lapsed && w.ByID == held.Value.ByID {
 			// What was done on the head commit stays: its rerun is spent.
 			w.By, w.ByID, w.At, w.Stopped = by, byID, s.p.now(), false
@@ -292,7 +329,8 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 		w.Fixes, w.Push, w.Told = 0, "", false
 		w.heard(cmd.Comment)
 		return w, nil
-	}); err != nil {
+	})
+	if err != nil {
 		return true, err
 	}
 	s.p.log.Info("platform: a pull request is watched", "tenant", c.Tenant, "client", c.ID, "repository", cmd.Repository, "pull", cmd.Number, "by", by)
@@ -301,7 +339,9 @@ func (s *surface) pullCommand(ctx context.Context, st *seat, c clients.Client, s
 		does = fmt.Sprintf("push a small fix whose check passed, or explain what I found. I stop after %d fixes in a row", MaxCIFixes)
 	}
 	now := ""
-	if s.startOnRed(ctx, st, c, set, cmd, head) {
+	if until := watch.fullUntil(s.p.now()); !until.IsZero() {
+		now = " " + ciFull(until) + "."
+	} else if s.startOnRed(ctx, st, c, set, cmd, head) {
 		now = " CI already failed on the latest commit, so I am working on that now."
 	}
 	s.say(st, c, cmd.Repository, cmd.Number, "@"+by+" I am watching this pull request's CI."+now+" When a workflow fails I "+does+". Comment `@humagen stop` to end it.")
@@ -464,9 +504,11 @@ type ciRound struct {
 	id    string
 	watch PullWatch
 	// left says why nothing starts, and spent that it is because the fixes
-	// ran out. tell is set the first time, when a person is told.
+	// or the day's runs ran out. tell is set the first time, when a person is
+	// told. full is when the next run may start, zero unless the day's ran out.
 	left        string
 	spent, tell bool
+	full        time.Time
 }
 
 // planCIFix decides whether a failure starts a run. The first on a commit
@@ -474,18 +516,34 @@ type ciRound struct {
 // failures again before it ends, and starts another once it has ended, up to
 // MaxCIRuns. One given to a run before, delivered again or rerun by a
 // person, joins. A rerun Humagen asked for that fails again starts one more,
-// which may not rerun. with is what else failed on the commit.
+// which may not rerun. None starts past MaxCIDaily. with is what else failed
+// on the commit.
 func (p *Platform) planCIFix(c clients.Client, fail clients.CIFailure, with ...int64) (ciRound, error) {
 	var out ciRound
 	given := append([]int64{fail.Workflow}, with...)
+	now := p.now()
+	// full answers a failure that would start a run past the day's.
+	full := func(w *PullWatch, until time.Time) error {
+		out.watch, out.left, out.spent, out.full = *w, "its runs of the day are spent", true, until
+		if out.tell = w.FullAt.IsZero() || now.Sub(w.FullAt) >= ciDay; !out.tell {
+			return state.ErrUnchanged
+		}
+		w.FullAt = now
+		return nil
+	}
 	err := p.updateWatch(c.Tenant, c.ID, fail.Repository, fail.Number, func(w *PullWatch) error {
 		out = ciRound{}
+		until := w.fullUntil(now)
 		same := w.Head == fail.SHA && len(w.Rounds) > 0
 		again := same && w.Rerun == fail.Workflow && fail.Attempt > w.Attempt
 		switch {
 		case again && !slices.Contains(w.Rounds, fail.SHA+"/rerun"):
+			if !until.IsZero() {
+				return full(w, until)
+			}
 			out.id = fail.SHA + "/rerun"
 			w.Rounds = append(slices.Clone(w.Rounds), out.id)
+			w.start(now)
 			out.watch = *w
 			return nil
 		case again || same && slices.Contains(w.Failed, fail.Workflow):
@@ -510,18 +568,22 @@ func (p *Platform) planCIFix(c clients.Client, fail clients.CIFailure, with ...i
 			w.Told = true
 			return nil
 		}
-		switch {
-		case !same:
-			out.id = fail.SHA
-			w.Head, w.Rounds, w.Failed, w.Rerun, w.Attempt = fail.SHA, nil, nil, 0, 0
-		case len(w.Rounds) >= MaxCIRuns:
+		if same && len(w.Rounds) >= MaxCIRuns {
 			out.left = "its commit had all its runs"
 			return state.ErrUnchanged
-		default:
+		}
+		if !until.IsZero() {
+			return full(w, until)
+		}
+		if same {
 			out.id = fail.SHA + "/" + strconv.FormatInt(fail.Workflow, 10)
+		} else {
+			out.id = fail.SHA
+			w.Head, w.Rounds, w.Failed, w.Rerun, w.Attempt = fail.SHA, nil, nil, 0, 0
 		}
 		w.Rounds = append(slices.Clone(w.Rounds), out.id)
 		w.gave(given)
+		w.start(now)
 		out.watch = *w
 		return nil
 	})
@@ -582,7 +644,10 @@ func (s *surface) workOn(ctx context.Context, st *seat, c clients.Client, set re
 		return true, 0, false, err
 	}
 	if round.id == "" {
-		if round.tell {
+		switch {
+		case round.tell && !round.full.IsZero():
+			s.say(st, c, fail.Repository, fail.Number, fmt.Sprintf("@%s CI failed again. %s. After that, comment `@humagen watch` to have me look at this failure.", round.watch.By, ciFull(round.full)))
+		case round.tell:
 			s.say(st, c, fail.Repository, fail.Number, fmt.Sprintf("@%s CI still fails after %d fixes in a row, so I stopped. Push a change, or comment `@humagen watch` to let me go on.", round.watch.By, MaxCIFixes))
 		}
 		skip(round.left)
