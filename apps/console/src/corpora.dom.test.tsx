@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { defaultCopy } from "@humagen/components";
-import { Toaster } from "@humagen/renderweb/ui/sonner";
+import { Toaster, toast } from "@humagen/renderweb/ui/sonner";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Corpus, Revision, Source } from "./api.ts";
 import { CorpusPage, KnowledgePage } from "./Corpora.tsx";
@@ -10,6 +10,8 @@ import { stubFetch } from "./dom.ts";
 const words = defaultCopy.corpora;
 let net: ReturnType<typeof stubFetch> | undefined;
 afterEach(() => {
+  // A notice outlives the page that gave it, and the next one drawn shows it.
+  toast.dismiss();
   cleanup();
   net?.restore();
   net = undefined;
