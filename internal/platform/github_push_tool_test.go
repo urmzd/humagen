@@ -113,6 +113,13 @@ func stagePush(t *testing.T, mutate func(*clients.Client)) *pushStage {
 // has its tools for GitHub.
 func stagePushOf(t *testing.T, c *cast, mutate func(*clients.Client)) *pushStage {
 	t.Helper()
+	return stagePushAt(t, nil, c, mutate)
+}
+
+// stagePushAt is stagePushOf on a platform whose clock is now, the real one
+// when nil.
+func stagePushAt(t *testing.T, now func() time.Time, c *cast, mutate func(*clients.Client)) *pushStage {
+	t.Helper()
 	c.tools = map[string][]string{platform.BuiltinCoder: {"github_workflow_status", platform.ToolGitHubCILog, platform.ToolGitHubRerunCI, platform.ToolGitHubPushPR}}
 	f := &fakes{}
 	host := newCodeHost(t)
@@ -127,6 +134,7 @@ func stagePushOf(t *testing.T, c *cast, mutate func(*clients.Client)) *pushStage
 		t.Fatal(err)
 	}
 	cfg := f.config()
+	cfg.Now = now
 	cfg.GitHubAPI = func(string) github.API { return app }
 	cfg.Sandbox = isolation.Sandbox{Leaser: &isolationtest.Leaser{Dir: t.TempDir()}, Name: "test"}
 	cfg.Policy = operators(t, "ana")
