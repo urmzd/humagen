@@ -11,7 +11,7 @@
 # Limits a person would otherwise miss: the files API and file_read take UTF-8
 # text only, at most 2 MiB a file; file_write can write anywhere in the
 # conversation's working directory, so "only under out/" is an instruction,
-# not a control; web_fetch refuses a PDF; a native turn makes at most 10
+# not a control; web_fetch refuses a PDF; a native turn makes at most 16
 # rounds of tool calls.
 #
 # Providers in order of preference: Anthropic, OpenAI, then Google, each with

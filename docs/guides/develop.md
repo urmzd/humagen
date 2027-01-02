@@ -3,7 +3,7 @@
 Two terminals are enough: the API and the console with hot reload.
 
 ```sh
-make dev        # humagenctl serve on 127.0.0.1:8080: dev sign-in, an example project
+make dev        # humagenctl serve on 127.0.0.1:8080: dev sign-in, one alert rule
 make web        # the console on http://127.0.0.1:5173, proxying /api and /auth to :8080
 ```
 
@@ -109,7 +109,7 @@ Relative paths are from the Tiltfile that calls `humagen_dev`.
 | `port`, `console_port` | `8080`, `5173` | Loopback ports |
 | `console` | `True` | `False` runs the API alone |
 | `auth` | `dev` | `-auth`: `dev` signs everyone in as admin; `mock` offers personas from a provider on `127.0.0.1:8081` |
-| `seed` | on with no spec | One alert rule (`-seed`), and the platform's own agents on the offline model |
+| `seed` | on with no spec | One alert rule (`-seed`) |
 | `state` | `postgres` | `postgres` keeps conversations; `memory` does not; `None` leaves it to the spec |
 | `postgres_url` | none | A database of your own instead of the one in Docker |
 | `postgres_port` | `5434` | The Docker database's loopback port |

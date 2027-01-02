@@ -41,7 +41,7 @@ control; the conversation holds copies, and your folder is not touched. The
 records are sent to the model provider as the agents read them. The prompts
 tell both agents never to put a name, a booking reference or a ticket number
 into a search or a URL; that is an instruction, not a control. A native turn
-makes at most 10 rounds of tool calls.
+makes at most 16 rounds of tool calls.
 
 ## Ask, then approve
 

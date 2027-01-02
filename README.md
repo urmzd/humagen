@@ -26,11 +26,11 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/src/assets/demo/parallel-dark-wide.png">
-    <img src="apps/site/src/assets/demo/parallel-light-wide.png" alt="Two agents working on a release handoff in Humagen" width="80%">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/review-dark.png">
+    <img src="docs/brand/review-light.png" alt="A review in Humagen: changes requested, with one error in package.json line 14 and two warnings" width="80%">
   </picture>
 </p>
-<p align="center"><em>Two agents work on the same release handoff. See more recorded workflows at <a href="https://withhumagen.com/#request">withhumagen.com</a>.</em></p>
+<p align="center"><em>Humagen's review of <a href="https://github.com/urmzd/humagen/pull/713">pull request 713</a>, shown again in the current console. All 17 checks had passed, and one of them had checked nothing.</em></p>
 
 | I want to | Start here |
 | --- | --- |
@@ -98,30 +98,14 @@ humagenctl start
 
 It asks nothing. It starts Humagen at <http://127.0.0.1:8080>, says which model key it found and what is missing, and opens your browser:
 
-- With `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` set, on a new session with a first question written. Press Enter.
+- With `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GOOGLE_API_KEY` set, on **Get Started**, to set up your coordinator.
 - With none set, on **Get Started → Model provider**, to add one of those keys. Vertex AI and OpenAI-compatible servers are in **Settings → Model providers**.
 
 Agents answer without Docker, and need it to run commands and use files.
 
 `humagenctl setup` asks for the rest when you want it (name, sign-in, MCP tools, Slack) and writes `humagen.yaml` to `~/.config/humagen`.
 
-`humagenctl start` runs everything in one process: loopback sign-in, in-memory state and the console. A new workspace has no agents: after a model provider, Get Started adds one, the built-in coordinator `humagen`, or helps you make your own. Add a writer, an analyst, a coder and its reviewers from Built-in when there is work for them, or ask the coordinator to. Set `HUMAGEN_POSTGRES_URL` to keep work across restarts.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/src/assets/demo/agents-dark.png">
-    <img src="apps/site/src/assets/demo/agents-light.png" alt="The Agents page: each agent with its health, runs, success rate and median time over 24 hours" width="30%">
-  </picture> &nbsp;
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/src/assets/demo/usage-dark.png">
-    <img src="apps/site/src/assets/demo/usage-light.png" alt="The Usage page: runs, how many finished without help, failures, spend and tokens" width="30%">
-  </picture> &nbsp;
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="apps/site/src/assets/demo/policies-dark.png">
-    <img src="apps/site/src/assets/demo/policies-light.png" alt="The action policy: whether agents may read context, write files, publish, send messages or call other agents" width="30%">
-  </picture>
-</p>
-<p align="center"><em>Agents &middot; Usage &middot; Policies</em></p>
+`humagenctl start` runs everything in one process: loopback sign-in, in-memory state and the console. A new workspace has no agents: after a model provider, Get Started adds one, the built-in coordinator `humagen`, or helps you make your own. Add a writer, an analyst, a coder and its reviewers from the Agent Store when there is work for them, or ask the coordinator to. Set `HUMAGEN_POSTGRES_URL` to keep work across restarts.
 
 ## Use with AI
 
@@ -147,7 +131,7 @@ A local server with development sign-in needs no token. Each tool is an API oper
 
 ## API
 
-Everything the console does goes through one HTTP API. Start a run and follow its events:
+Everything the console does goes through one HTTP API. Add the coordinator in Get Started first. Then start a run and follow its events:
 
 ```sh
 curl -s -X POST http://127.0.0.1:8080/api/v1/runs \
@@ -173,7 +157,7 @@ curl -sN "http://127.0.0.1:8080/api/v1/events?run=RUN_ID"
 | One private VM on Google Cloud | [Private Google Cloud VM](https://docs.withhumagen.com/guides/deploy-gcp-vm/) |
 | Your own program on Humagen | [Build a distribution](https://docs.withhumagen.com/guides/distribution/) |
 
-Point `stores` at Postgres, `blobs` at S3 or GCS and `auth` at your identity provider. See [security](docs/architecture/security.md) for sign-in, roles and machine tokens.
+Point `stores` at Postgres, `blobs` at S3 or GCS and `auth` at your identity provider. See [security](docs/architecture/security.md) for sign-in, roles and machine tokens. With OIDC or IAP sign-in, agents answer only when a [model data guard](docs/guides/model-data-guard.md) is configured.
 
 ## Configuration
 

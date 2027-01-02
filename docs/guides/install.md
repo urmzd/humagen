@@ -29,8 +29,9 @@ humagenctl start
 ```
 
 `start` asks nothing. It says where Humagen runs, which model key it found and
-what is missing, then opens your browser on a new session, or on the model
-provider step when there is no key. The script picks the binary for your system,
+what is missing. Then it opens your browser on Get Started. With a model key, you
+set up your coordinator. With no key, you choose a model provider first. The
+script picks the binary for your system,
 checks it against the release's `SHA256SUMS` and puts it in `~/.local/bin`.
 `HUMAGEN_VERSION=v0.250.0` pins a release and `HUMAGEN_INSTALL=/usr/local/bin`
 picks the directory. The separate `humagen` CLI uses this executable for automatic local startup. On Windows, use the image or WSL.
@@ -92,6 +93,8 @@ Ollama or vLLM for a fully local setup.
 
 For a VM or a single host with Docker. Humagen and Postgres run as two
 containers; sign-in is your identity provider (OIDC).
+With OIDC, agents answer only when a [model data guard](model-data-guard.md) is
+configured. The Compose files do not include one.
 
 ```sh
 git clone --depth 1 https://github.com/urmzd/humagen.git && cd humagen/deploy/compose
@@ -109,6 +112,9 @@ humagen.yaml` with a System document for OIDC and Postgres
 ([the spec](../reference/spec.md)). It serves the console it carries.
 
 ## Kubernetes
+
+With OIDC sign-in, agents answer only when a [model data guard](model-data-guard.md)
+is configured. The commands below do not turn it on.
 
 ```sh
 kubectl create namespace humagen
