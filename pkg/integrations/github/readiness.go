@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,8 +58,11 @@ type PullReadiness struct {
 	Decision string
 	// ChangesBy are the reviewers whose last review asks for changes.
 	ChangesBy []string
-	// Reviewers are the people and teams asked for a review.
-	Reviewers []string
+	// Reviewers are the people and teams asked for a review, and
+	// UnnamedReviewers how many more GitHub does not name to the App, such as
+	// a team it may not see.
+	Reviewers        []string
+	UnnamedReviewers int
 	// OpenThreads are the first comments of unresolved review threads, by
 	// address, and MoreThreads says the pull request has more threads than
 	// one read lists.
@@ -141,6 +145,7 @@ func (a *HTTPAPI) PullReadiness(ctx context.Context, ref Ref) (PullReadiness, er
 		} `json:"data"`
 		Errors []struct {
 			Message string `json:"message"`
+			Path    []any  `json:"path"`
 		} `json:"errors"`
 	}
 	base := ref.Owner + "/" + ref.Repo
@@ -162,8 +167,13 @@ func (a *HTTPAPI) PullReadiness(ctx context.Context, ref Ref) (PullReadiness, er
 	if err := a.pushRequest(ctx, client, token, http.MethodPost, a.graphqlEndpoint(), request, &answer); err != nil {
 		return PullReadiness{}, forbidden(err, base, Permission{"pull_requests", "read"})
 	}
-	if len(answer.Errors) > 0 {
-		return PullReadiness{}, fmt.Errorf("github: the pull request's merge state could not be read: %s", safeText(answer.Errors[0].Message, maxMessage, token))
+	for _, e := range answer.Errors {
+		// A reviewer the App may not see is null with an error of its own,
+		// and the rest of the answer holds. It is counted below.
+		if slices.Contains(e.Path, any("requestedReviewer")) {
+			continue
+		}
+		return PullReadiness{}, fmt.Errorf("github: the pull request's merge state could not be read: %s", safeText(e.Message, maxMessage, token))
 	}
 	if answer.Data.Repository == nil || answer.Data.Repository.Pull == nil || !transport.ValidSHA(answer.Data.Repository.Pull.SHA) {
 		return PullReadiness{}, fmt.Errorf("github: the pull request's merge state could not be read")
@@ -177,12 +187,11 @@ func (a *HTTPAPI) PullReadiness(ctx context.Context, ref Ref) (PullReadiness, er
 		out.Author = p.Author.Login
 	}
 	for _, r := range p.Requests.Nodes {
-		if r.Reviewer == nil {
+		if r.Reviewer == nil || r.Reviewer.Login+r.Reviewer.Slug == "" {
+			out.UnnamedReviewers++
 			continue
 		}
-		if name := r.Reviewer.Login + r.Reviewer.Slug; name != "" {
-			out.Reviewers = append(out.Reviewers, name)
-		}
+		out.Reviewers = append(out.Reviewers, r.Reviewer.Login+r.Reviewer.Slug)
 	}
 	for _, r := range p.Reviews.Nodes {
 		if r.State == "CHANGES_REQUESTED" && r.Author != nil && address.ValidWorkspace(strings.TrimSuffix(r.Author.Login, "[bot]")) == nil {

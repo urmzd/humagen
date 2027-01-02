@@ -1250,7 +1250,9 @@ Anyone who may ask on the pull request may ask for it, on a fork's too. The
 connection must take `pull_request`, `pull_request_review` and `workflow_run`
 events, and the App needs Pull requests and Actions read. Without
 `pull_request_review_thread` events, a resolved thread shows at the next event.
-Reports are kept per
+A reviewer GitHub does not name to the App is counted instead. That may be a
+team, when the App has no organization Members read permission. This was not
+checked with a live App. Reports are kept per
 pull request in the shared store (`pull_reports`), and one replica writes each
 comment at a time.
 

@@ -35,12 +35,17 @@ func TestPullReadinessReadsGitHubsVerdicts(t *testing.T) {
 	api := &HTTPAPI{base: srv.URL, token: "token-gh", http: srv.Client()}
 	got, err := api.PullReadiness(context.Background(), Ref{Owner: "acme", Repo: "site", Number: 7})
 	want := PullReadiness{State: PullOpen, Draft: true, SHA: strings.Repeat("a", 40), Base: "main", Mergeable: MergeConflicting, MergeState: "DIRTY",
-		Decision: "CHANGES_REQUESTED", ChangesBy: []string{"rex"}, Reviewers: []string{"bo", "platform"}, OpenThreads: []string{"https://github.com/y"}, MoreThreads: true}
+		Decision: "CHANGES_REQUESTED", ChangesBy: []string{"rex"}, Reviewers: []string{"bo", "platform"}, UnnamedReviewers: 1, OpenThreads: []string{"https://github.com/y"}, MoreThreads: true}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("read %+v, %v", got, err)
 	}
 	if v, _ := asked["variables"].(map[string]any); v["owner"] != "acme" || v["name"] != "site" || v["number"] != 7.0 {
 		t.Fatalf("asked %v", asked)
+	}
+	// A team the App may not see comes with an error of its own. The rest holds.
+	answer = strings.TrimSuffix(answer, "}") + `,"errors":[{"type":"FORBIDDEN","path":["repository","pullRequest","reviewRequests","nodes",2,"requestedReviewer"],"message":"Resource not accessible by integration"}]}`
+	if got, err := api.PullReadiness(context.Background(), Ref{Owner: "acme", Repo: "site", Number: 7}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("with a reviewer it may not see: %+v, %v", got, err)
 	}
 	for name, bad := range map[string]string{"an error": `{"data":{"repository":null},"errors":[{"message":"no token-gh here"}]}`, "nothing": `{"data":{"repository":{"pullRequest":null}}}`} {
 		answer = bad

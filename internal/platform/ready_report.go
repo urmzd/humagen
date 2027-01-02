@@ -403,7 +403,7 @@ func (p *Platform) readyReportOf(ctx context.Context, st *seat, c clients.Client
 		Head: now.SHA, Base: now.Base, Author: now.Author, Draft: now.Draft,
 		Conflicts: now.Mergeable == github.MergeConflicting, Undecided: now.Mergeable == github.MergeUnknown,
 		Behind: now.MergeState == github.MergeStateBehind, Blocked: now.MergeState == github.MergeStateBlocked,
-		ChangesBy: now.ChangesBy, NeedsReview: now.Decision == github.ReviewsRequired, Reviewers: now.Reviewers,
+		ChangesBy: now.ChangesBy, NeedsReview: now.Decision == github.ReviewsRequired, Reviewers: now.Reviewers, Unnamed: now.UnnamedReviewers,
 		Threads: now.OpenThreads, MoreThreads: now.MoreThreads,
 	}
 	var all []github.WorkflowRun
