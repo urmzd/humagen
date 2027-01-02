@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { parseSync, Visitor } from "vite";
 
 // What Home loads is what its files import, so the pages read on demand
 // (pages.ts) stay out of it only while nothing Home draws imports one of
@@ -57,33 +57,29 @@ function resolveImport(from: string, spec: string): string | null {
 
 /** The specifiers a file imports when it loads, and those it imports on demand. */
 function importsOf(file: string): { now: string[]; later: string[] } {
-  const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+  // The bundler's own parser. It answers a file it cannot read with errors and
+  // no imports, which would pass for a file that loads nothing.
+  const { program, errors } = parseSync(file, readFileSync(file, "utf8"));
+  assert.equal(errors.length, 0, `${file} was not read: ${errors[0]?.message}`);
   const now: string[] = [];
   const later: string[] = [];
-  for (const statement of source.statements) {
+  for (const statement of program.body) {
     // `import type` is erased. `import { type A }` is kept as an import of the
     // module (verbatimModuleSyntax), so it counts.
-    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
-      if (!statement.importClause?.isTypeOnly) now.push(statement.moduleSpecifier.text);
+    if (statement.type === "ImportDeclaration") {
+      if (statement.importKind !== "type") now.push(statement.source.value);
     } else if (
-      ts.isExportDeclaration(statement) &&
-      statement.moduleSpecifier &&
-      ts.isStringLiteral(statement.moduleSpecifier) &&
-      !statement.isTypeOnly
+      (statement.type === "ExportNamedDeclaration" || statement.type === "ExportAllDeclaration") &&
+      statement.source &&
+      statement.exportKind !== "type"
     )
-      now.push(statement.moduleSpecifier.text);
+      now.push(statement.source.value);
   }
-  const visit = (node: ts.Node) => {
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] &&
-      ts.isStringLiteral(node.arguments[0])
-    )
-      later.push(node.arguments[0].text);
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
+  new Visitor({
+    ImportExpression({ source }) {
+      if (source.type === "Literal" && typeof source.value === "string") later.push(source.value);
+    },
+  }).visit(program);
   return { now, later };
 }
 
