@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -15,12 +16,14 @@ import (
 
 	"github.com/urmzd/humagen-sdk/sandbox/isolate"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/docker"
+	"github.com/urmzd/humagen-sdk/sandbox/isolate/host"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/kubernetes"
 	"github.com/urmzd/humagen-sdk/sandbox/isolate/local"
 
 	"github.com/urmzd/humagen-sdk/orchestration/isolation"
 	poolleaser "github.com/urmzd/humagen-sdk/orchestration/isolation/isolate"
 	"github.com/urmzd/humagen/internal/platform"
+	"github.com/urmzd/humagen/pkg/client"
 	"github.com/urmzd/humagen/pkg/spec"
 	"github.com/urmzd/humagen/pkg/state"
 )
@@ -30,7 +33,7 @@ import (
 type sandboxFlags struct {
 	kind, runtime, image, connectorsImage, workRoot, host, tlsDir *string
 	imageRegistries                                               *string
-	insecure                                                      *bool
+	insecure, loopback                                            *bool
 }
 
 func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFlags {
@@ -38,7 +41,7 @@ func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFla
 		runtime = spec.RuntimeGVisor
 	}
 	return sandboxFlags{
-		kind:            fs.String("sandbox", "docker", `where a run's tools execute: "docker", an isolated instance per run; "kubernetes", a pod per run, set in the spec's sandbox block; "local" or "unisolated", on this host, for development only`),
+		kind:            fs.String("sandbox", "docker", `where a run's tools execute: "docker", an isolated instance per run; "kubernetes", a pod per run, set in the spec's sandbox block; "host", with humagenctl start only, on this machine inside its sandbox (macOS): commands write only the session's directory and reach no network; "local" or "unisolated", on this host unprotected, for development only`),
 		runtime:         fs.String("sandbox-runtime", runtime, `with -sandbox=docker, the OCI runtime: "runsc" (gVisor) or "runc", which shares the host's kernel and is refused without -sandbox-insecure-development-runtime`),
 		insecure:        fs.Bool("sandbox-insecure-development-runtime", insecure, `with -sandbox=docker, accept a runtime that shares the host's kernel, such as runc. For development machines without gVisor, running your own code`),
 		image:           fs.String("sandbox-image", spec.DefaultSandboxImage, "with -sandbox=docker or kubernetes, the image a run's shell and files are in"),
@@ -46,7 +49,8 @@ func addSandboxFlags(fs *flag.FlagSet, runtime string, insecure bool) sandboxFla
 		host:            fs.String("sandbox-host", "", `with -sandbox=docker, a Docker daemon on a sandbox host ("tcp://sandbox:2376", "ssh://user@sandbox" or "unix:///path"), so this server holds no Docker socket. Empty is the local daemon`),
 		tlsDir:          fs.String("sandbox-tls-dir", "", "with -sandbox-host, the directory with ca.pem, cert.pem and key.pem; a tcp:// host requires it"),
 		imageRegistries: fs.String("sandbox-image-registries", "", `with -sandbox=docker, the registries a workspace may add images of its own from, comma-separated ("ghcr.io,registry.acme.dev"). A workspace's administrators may add more in the console`),
-		workRoot:        fs.String("sandbox-work-root", "", "with -sandbox=docker, the host directory runs' work directories are made in; the Docker daemon must be able to mount it. With -sandbox=local, where instances are made. Empty means the system temporary directory"),
+		loopback:        fs.Bool("sandbox-loopback", false, "with -sandbox=host, let commands reach this machine's loopback, so a test can reach its own server. Every other service on the loopback is then reachable too; with -auth=dev the server asks callers for a token"),
+		workRoot:        fs.String("sandbox-work-root", "", "with -sandbox=docker, the host directory runs' work directories are made in; the Docker daemon must be able to mount it. With -sandbox=host or local, where instances are made. Empty means humagen/sandbox in the user cache directory"),
 	}
 }
 
@@ -66,8 +70,12 @@ func (f sandboxFlags) contained() bool {
 // workdir.go).
 func (f sandboxFlags) onHost() bool {
 	kind := strings.TrimSpace(*f.kind)
-	return kind == "local" || kind == "unisolated"
+	return kind == "host" || kind == "local" || kind == "unisolated"
 }
+
+// confined reports whether commands run on this host inside its sandbox,
+// which the platform may be asked to step outside (outside_command.go).
+func (f sandboxFlags) confined() bool { return strings.TrimSpace(*f.kind) == "host" }
 
 // images is what the flags let workspaces run of their own: with the
 // docker sandbox, images pulled through the same Docker daemon the sandbox
@@ -110,6 +118,37 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 			log.Warn("egress: the gate is not started: an unisolated sandbox runs tools on this host, with its network")
 		}
 		return isolation.Sandbox{Name: "unisolated"}, none, nil
+	case "host":
+		if gated {
+			log.Warn("egress: the gate is not started: a host sandbox's commands have no network")
+		}
+		var b spec.HostSandbox
+		if l.cfg.System.Spec.Sandbox.Kind == "host" {
+			b, _ = spec.Block[spec.HostSandbox](l.cfg.System.Spec.Sandbox)
+		}
+		read, err := hostReadPaths(b.Read)
+		if err != nil {
+			return isolation.Sandbox{}, none, err
+		}
+		d := host.Driver{Dir: sandboxWorkRoot(fromHome(cmp.Or(strings.TrimSpace(*f.workRoot), b.Dir))), Read: read, Loopback: *f.loopback, AllowUnenforcedLimits: true}
+		if token := client.DevTokenPath("0"); token != "" {
+			// Where the dev server keeps its token (XDG_CONFIG_HOME).
+			// The path is relative when HUMAGEN_HOME is.
+			dir, err := filepath.Abs(filepath.Dir(token))
+			if err != nil {
+				return isolation.Sandbox{}, none, fmt.Errorf("sandbox: host: %w", err)
+			}
+			d.Deny = append(d.Deny, dir)
+		}
+		if home := strings.TrimSpace(os.Getenv("HUMAGEN_HOME")); filepath.IsAbs(home) {
+			d.Deny = append(d.Deny, home)
+		}
+		leaser, err := poolleaser.New(d, poolleaser.Config{Image: "host"})
+		if err != nil {
+			return isolation.Sandbox{}, none, fmt.Errorf("sandbox: host: %w", err)
+		}
+		log.Info("sandbox: host: a run's commands execute on this machine inside its sandbox, with no network and no resource limits")
+		return isolation.Sandbox{Leaser: leaser, Name: "host"}, closer(leaser), nil
 	case "local":
 		cfg := poolleaser.Config{Image: "local"}
 		stop := none
@@ -223,7 +262,7 @@ func openSandbox(ctx context.Context, o Options, l loaded, f sandboxFlags, st st
 			}
 			return isolation.Sandbox{Leaser: leaser, Name: kind}, none, nil
 		}
-		return isolation.Sandbox{}, none, fmt.Errorf("sandbox: -sandbox=%q is not docker, kubernetes, local or unisolated", kind)
+		return isolation.Sandbox{}, none, fmt.Errorf("sandbox: -sandbox=%q is not docker, kubernetes, host, local or unisolated", kind)
 	}
 }
 
@@ -313,6 +352,35 @@ func kubernetesConfig(b spec.KubernetesSandbox, hostname func() (string, error))
 		StartTimeout:               start,
 		MaxLifetime:                lifetime,
 	}, nil
+}
+
+// hostReadPaths are the paths of sandbox.host.read. The driver would refuse a
+// bad one at every command, so the server says it once, when it starts.
+func hostReadPaths(paths []string) ([]string, error) {
+	out := make([]string, len(paths))
+	for i, path := range paths {
+		out[i] = fromHome(strings.TrimSpace(path))
+		if !filepath.IsAbs(out[i]) {
+			return nil, fmt.Errorf("sandbox: sandbox.host.read: %q is not an absolute path, nor one that starts with ~/", path)
+		}
+		if _, err := os.Stat(out[i]); err != nil {
+			return nil, fmt.Errorf("sandbox: sandbox.host.read: %w", err)
+		}
+	}
+	return out, nil
+}
+
+// fromHome is path with a leading "~" as the home directory, which a shell
+// would expand and a file does not.
+func fromHome(path string) string {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	return filepath.Join(home, strings.TrimPrefix(path, "~"))
 }
 
 // sandboxWorkRoot is where runs' work directories are made: dir, or one

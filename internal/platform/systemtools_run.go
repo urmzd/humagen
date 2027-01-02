@@ -133,7 +133,7 @@ func (p *Platform) registerRunTools() error {
 		// A review, submitted once and posted by the host
 		// (submit_review.go).
 		{Name: ToolSubmitReview, Category: other, Run: of(p.submitReviewTool)},
-		{Name: ToolShell, Category: write, Destructive: true, Approval: ToolApproval{PerCall: p.computerApproval}, Run: acting(p.shellTool)},
+		{Name: ToolShell, Category: write, Destructive: true, Approval: ToolApproval{PerCall: p.shellApproval}, Run: acting(p.shellTool)},
 		// A skill's instructions, loaded into the run that asks
 		// (load_skill.go).
 		reads(SystemTool{Name: ToolLoadSkill, Category: read, Run: of(p.loadSkillTool)}),

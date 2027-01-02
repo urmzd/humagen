@@ -815,7 +815,7 @@ Admission and spend are counted in the shared store on Postgres (see [Storage](#
   (`workdir` on `POST /api/v1/sessions`, `internal/platform/workdir.go`,
   [Local workdir](../reference/sessions.md#local-workdir)). Only a server on
   a loopback address with `server.host_workdirs` takes one, and only with
-  the local or unisolated sandbox. The path is resolved and refused when it
+  the host, local or unisolated sandbox. The path is resolved and refused when it
   is relative, missing, a file, the root or the home directory itself. It is
   kept with the session; child sessions and resumed runs use it. The file
   tools read and write it and the shell starts in it. Tested in

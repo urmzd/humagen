@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/urmzd/humagen-sdk/sandbox/isolate/host"
 	"github.com/urmzd/humagen/pkg/runs"
 	"github.com/urmzd/humagen/pkg/threads"
 )
@@ -28,8 +29,8 @@ import (
 // file system's root or the home directory itself.
 //
 // In a run, the file tools read and write the directory, and the shell
-// starts in it. That needs a sandbox that runs tools on this host: local or
-// unisolated (Config.SandboxOnHost). The docker sandbox mounts nothing of
+// starts in it. That needs a sandbox that runs tools on this host: host,
+// local or unisolated (Config.SandboxOnHost). The docker sandbox mounts nothing of
 // the host's yet (follow-up in the Humagen SDK: a bind mount on
 // isolate.Spec), so a server on it refuses a workdir rather than run the
 // agents somewhere else.
@@ -37,7 +38,7 @@ import (
 // Why a workdir is refused, as the person is told.
 const (
 	workdirNotLocal  = "this server does not run agents in your directory; it is not a local server"
-	workdirNoSandbox = "this server's sandbox (%s) cannot reach your directory; start the local server with -sandbox=local to run agents in it"
+	workdirNoSandbox = "this server's sandbox (%s) cannot reach your directory; start the local server with -sandbox=host (macOS), or unprotected with -sandbox=local, to run agents in it"
 )
 
 // maxWorkdirAncestors bounds the walk from a child session up to the
@@ -177,7 +178,11 @@ func (p *Platform) openWorkdir(dir string) (fileArea, error) {
 		unlock()
 		return nil, fmt.Errorf("%w: this session's directory %s cannot be opened", ErrSandbox, dir)
 	}
-	return workdirArea{rootArea: rootArea{root}, unlock: unlock}, nil
+	area := workdirArea{rootArea: rootArea{root}, unlock: unlock}
+	if p.cfg.SandboxConfined {
+		area.guard = dir
+	}
+	return area, nil
 }
 
 // workdirArea is a session's workdir. It is the person's own directory, so
@@ -188,6 +193,45 @@ func (p *Platform) openWorkdir(dir string) (fileArea, error) {
 type workdirArea struct {
 	rootArea
 	unlock func()
+	// guard is the directory, when the sandbox protects paths in it: the
+	// file tools refuse the same ones.
+	guard string
+}
+
+// Where the sandbox protects paths, the check and the write are the SDK's one
+// step, which follows no link: a process a command left behind could swap one
+// in between.
+func (a workdirArea) write(ctx context.Context, clean, content string) error {
+	if a.guard == "" {
+		return a.rootArea.write(ctx, clean, content)
+	}
+	if err := a.allowed(clean); err != nil {
+		return err
+	}
+	if err := host.WriteFile(a.guard, clean, []byte(content), 0o600); err != nil {
+		return fmt.Errorf("%w: %q cannot be written; a path through a link is not", ErrSandbox, clean)
+	}
+	return nil
+}
+
+func (a workdirArea) remove(ctx context.Context, clean string) error {
+	if a.guard == "" {
+		return a.rootArea.remove(ctx, clean)
+	}
+	if err := a.allowed(clean); err != nil {
+		return err
+	}
+	if err := host.RemoveFile(a.guard, clean); err != nil {
+		return fmt.Errorf("%w: %q cannot be removed", ErrSandbox, clean)
+	}
+	return nil
+}
+
+func (a workdirArea) allowed(clean string) error {
+	if a.guard != "" && host.Protected(a.guard, clean) {
+		return fmt.Errorf("%w: %q is protected in this sandbox; a person changes it", ErrSandbox, clean)
+	}
+	return nil
 }
 
 // workdirSkipped are directories a listing of a workdir does not enter.

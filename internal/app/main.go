@@ -243,6 +243,10 @@ type serveDefaults struct {
 	envModels bool
 	// welcome, start's, is said once the server listens (first_run.go).
 	welcome *welcome
+	// hostSandbox, start's, accepts -sandbox=host. Its commands run on this
+	// machine with no CPU or memory limit, which is for the person whose
+	// machine it is and not for a server others share.
+	hostSandbox bool
 }
 
 func serve(o Options, args []string, d serveDefaults) error {
@@ -365,6 +369,9 @@ func serve(o Options, args []string, d serveDefaults) error {
 	if err := fs.Parse(append(file.args, args...)); err != nil {
 		return err
 	}
+	if sandboxing.confined() && !d.hostSandbox {
+		return errors.New("the host sandbox runs commands on this machine, for one person's local server: only humagenctl start takes -sandbox=host (or sandbox.kind: host). Use docker or kubernetes here")
+	}
 	workdirs, err := hostWorkdirsOf(*addr, *hostWorkdirs, given(fs, "host-workdirs"))
 	if err != nil {
 		return err
@@ -456,6 +463,15 @@ func serve(o Options, args []string, d serveDefaults) error {
 		defer stopAuthn()
 		// Mint credentials for the Slack apps configured to use the loopback listener.
 		if err := mintSlackCredentials(*authMode, authn, slack); err != nil {
+			return err
+		}
+	}
+
+	// Commands that reach the loopback reach this server: it must ask who
+	// calls. The token is made below, once the port is this server's.
+	tokenFile, signInLink := "", ""
+	if *sandboxing.loopback {
+		if tokenFile, err = devTokenFile(sandboxing, *authMode, *addr, serves && role == platform.RoleAll, len(slack) > 0); err != nil {
 			return err
 		}
 	}
@@ -692,6 +708,8 @@ func serve(o Options, args []string, d serveDefaults) error {
 		SandboxContained:     sandboxing.contained(),
 		HostWorkdirs:         workdirs,
 		SandboxOnHost:        sandboxing.onHost(),
+		SandboxConfined:      sandboxing.confined(),
+		SandboxLoopback:      *sandboxing.loopback,
 		SandboxImages:        sandboxing.images(),
 		Concurrency:          *concurrency,
 		ScheduleCatchUp:      *scheduleCatchUp,
@@ -837,7 +855,7 @@ func serve(o Options, args []string, d serveDefaults) error {
 	var srv, ingress, scrape, machines *http.Server
 	// The API's sockets are bound before anything listens, the metrics too,
 	// so a failure leaves nothing open.
-	var ln, mln, wln net.Listener
+	var ln, mln, wln, ln2 net.Listener
 	if serves {
 		if ln, mln, err = bindListeners(*addr, slices.ContainsFunc(slack, func(app *slackApp) bool { return app.token != "" }), net.Listen); err != nil {
 			if d.welcome != nil {
@@ -857,6 +875,28 @@ func serve(o Options, args []string, d serveDefaults) error {
 				<-ran
 				return err
 			}
+		}
+		// Nothing is served yet. A start that failed on a taken port has not
+		// touched the token of the server that has it.
+		if tokenFile != "" {
+			var remove func()
+			var token string
+			if ln2, err = otherLoopback(ln); err == nil {
+				token, remove, err = writeDevToken(tokenFile)
+			}
+			if err != nil {
+				for _, l := range []net.Listener{ln, ln2, mln, wln} {
+					if l != nil {
+						_ = l.Close()
+					}
+				}
+				stop()
+				<-ran
+				return err
+			}
+			defer remove()
+			authn.DevToken = token
+			signInLink = "/auth/login?token=" + token
 		}
 	}
 	// A worker has metrics too: its statements and its pool.
@@ -892,6 +932,13 @@ func serve(o Options, args []string, d serveDefaults) error {
 				}
 			}()
 		}
+		if ln2 != nil {
+			go func() {
+				if err := srv.Serve(ln2); !errors.Is(err, http.ErrServerClosed) {
+					errc <- err
+				}
+			}()
+		}
 		go func() {
 			log.Info("listening", "addr", ln.Addr().String(), "auth", *authMode, "tenant", *tenant)
 			if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
@@ -914,13 +961,18 @@ func serve(o Options, args []string, d serveDefaults) error {
 				}
 			}()
 		}
+		// serve says nothing of where it is, but nobody can sign in without
+		// this.
+		if d.welcome == nil && signInLink != "" {
+			fmt.Fprintf(cmp.Or[io.Writer](d.notes, os.Stderr), "humagen: open this link to sign in: http://%s%s\n", ln.Addr(), signInLink)
+		}
 		if d.welcome != nil {
 			base := "http://" + ln.Addr().String()
 			if *authMode != "dev" {
 				base = strings.TrimSuffix(*publicURL, "/")
 			}
 			l := listening{
-				base: base, console: *webDir != "", inMemory: strings.TrimSpace(*stateKind.kind) != "postgres",
+				base: base, signIn: signInLink, console: *webDir != "", inMemory: strings.TrimSpace(*stateKind.kind) != "postgres",
 				ready:   func(ctx context.Context) platform.Readiness { return p.Readiness(ctx, *tenant) },
 				sandbox: func(context.Context) error { return nil },
 			}

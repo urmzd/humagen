@@ -220,7 +220,7 @@ spec:
     # use enabled providers and their configured models. execution.builtin is no longer
     # read: a file that sets it still starts, with a load note.
 
-  sandbox:                  # slot: docker | kubernetes | local | unisolated. Where a run's tools execute
+  sandbox:                  # slot: docker | kubernetes | host | local | unisolated. Where a run's tools execute
     kind: docker            # the default: an instance per run, destroyed when the run ends
     docker:
       runtime: runsc        # gVisor, the default; runc shares the host's kernel and is for trusted tools
@@ -370,8 +370,71 @@ follow-up turn sees what the last one wrote.
 |----------------|-----------------|-----|
 | `docker` (default) | Containers with no network, a read-only root, no capabilities, a non-root user, a seccomp profile stricter than Docker's default and resource limits, on `runtime: runsc` (gVisor) unless it says `runc` with `insecure_development_runtime: true` | Production |
 | `kubernetes` | A pod per run, created through the Kubernetes API in a namespace kept for sandboxes, on the `gvisor` RuntimeClass: no route out, a read-only root, no capabilities, a non-root user and resource limits ([Kubernetes sandbox](#kubernetes-sandbox)) | Production on a cluster, where capacity grows with nodes |
+| `host` | Processes of this machine inside its own sandbox (Seatbelt; macOS only). A command writes the session's directory and temporary space, reads system and toolchain paths, has no network and cannot write `.git`. CPU, memory, process and disk limits are not enforced ([Host sandbox](#host-sandbox)) | One person, on their own machine, without Docker. Only `humagenctl start` takes it |
 | `local` | Host processes, with the server's privileges, in a directory laid out like an instance. The shell works | Development without Docker |
 | `unisolated` | This host, as before the sandbox: files in the conversation's directory, stdio servers as host processes. The shell is refused | Development and tests |
+
+### Host sandbox
+
+```sh
+humagenctl start -sandbox=host
+```
+
+`humagenctl serve` and `humagenctl worker` refuse it, from the flag or from
+`sandbox.kind: host`: a server others share must not run their commands on its
+own machine.
+
+A command in it cannot write what git, an editor or a coding agent would later
+run as you: `.git`, a file named `HEAD`, a repository kept under another name,
+the hooks `core.hooksPath` names, and settings such as `.vscode` and `.claude`.
+So `git status`, `diff` and `log` work, and `git add`, `commit`, `checkout` and
+`clone` do not. The file tools refuse the same paths, and change no file
+through a link. In part of a repository,
+a command reads that repository's history but not the files beside the
+session's directory. Where git is missing, or cannot read a repository's
+configuration, no command starts. There is no network and no background
+command.
+
+A test that starts its own server needs the loopback. `-sandbox-loopback`, or
+`sandbox.host.loopback: true`, opens it. It is off unless you set it, because it
+also opens everything else on this machine:
+
+- Every other service on the loopback is reachable, whether or not it asks who
+  calls: databases, debugger ports, other development servers. A proxy there is
+  a way to the internet.
+- A command that listens on every address can be reached from your network.
+
+With `-auth=dev` the server then asks every caller for a token. It prints a
+sign-in link at each start, and keeps the token in `dev-token-PORT` beside its
+configuration, which a command cannot read. The Go client and `humagenctl` read
+that file themselves. A server on `127.0.0.1` takes its port on `::1` too, and
+the other way round, so that no command can answer there. It does not start
+when something else has that port. Browsers send a cookie to every port of `127.0.0.1`, so
+**do not open a `127.0.0.1` page that a command serves**: it would receive your
+sign-in.
+
+The flag needs one process with every role. It is refused with `mock`,
+`tailscale` and `iap` sign-in, and with `dev` sign-in beside a Slack app.
+
+The approval shows the command as code, so nothing in it reads as formatting.
+A command with invisible or reordering characters cannot be asked for. The
+command outside takes no program from the session's directory: relative `PATH`
+entries and ones leading into it are left out. When that leaves none, it gets the
+system's own directories.
+
+When a command needs what the sandbox refuses, the agent asks to run it
+outside (`outside: "true"` on the `shell` call; `"false"` or nothing is an
+ordinary call). A person at the console sees the exact command and directory, and
+allows or denies it. No policy, standing answer or approval agent answers for
+them. Only a session with a directory can ask, and not from Slack, a schedule
+or an evaluation. The command outside gets the person's `PATH`, `HOME` and
+signing agent, not the server's keys.
+
+`sandbox.host.read` adds paths commands may read, such as a toolchain in the
+home directory. `sandbox.host.dir` is where instance directories are made. In
+both, `~/` is your home directory. The server does not start when a path to
+read is relative or missing.
+Stdio MCP servers do not run in this sandbox.
 
 A person's own command, from a session's **Session Commands**, runs only on the
 `docker` and `kubernetes` kinds, in an instance started for that one command. `local` and
@@ -1285,7 +1348,7 @@ CLI does for the directory it runs in ([Local workdir](sessions.md#local-workdir
 | `true` | taken; on an address that is not loopback the server refuses to start |
 | `false` | refused |
 
-A workdir also needs a sandbox that runs tools on this host: `-sandbox=local`
+A workdir also needs a sandbox that runs tools on this host: `-sandbox=host`, `-sandbox=local`
 or `-sandbox=unisolated`. The `docker` sandbox does not mount a directory of
 the host yet, so a server on it refuses a workdir.
 
@@ -2964,7 +3027,7 @@ when a run uses it, so there is nothing to read or pass when deploying:
 | `system.blobs` | disk, memory, s3, gcs | a `blob.Store` |
 | `system.bus` | memory, postgres | a `bus.Bus` |
 | `system.knowledge.embedder` | none, hashing, openai, vertex | a `knowledge.Embedder` |
-| `system.sandbox` | docker, local, unisolated | an `isolation.Leaser` |
+| `system.sandbox` | docker, kubernetes, host, local, unisolated | an `isolation.Leaser` |
 | `system.speech` | none, groq, openai | a `speech.Transcriber` |
 | `system.realtime` | none, openai | a `realtime.Provider` |
 | `system.extensions[]` | none | something with `Run(ctx) error`, run beside the server |

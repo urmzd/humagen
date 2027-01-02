@@ -56,7 +56,7 @@ func start(o Options, args []string, in io.Reader, out io.Writer) error {
 	// On the developer's own machine runc is the runtime Docker has, and
 	// sandbox refuses it unless told it is for development; a server
 	// defaults to runsc and refuses runc.
-	d := serveDefaults{auth: "dev", seed: true, web: webDir(os.Getenv), notes: out, sandboxRuntime: "runc", sandboxInsecure: true, envModels: true}
+	d := serveDefaults{auth: "dev", seed: true, web: webDir(os.Getenv), notes: out, sandboxRuntime: "runc", sandboxInsecure: true, envModels: true, hostSandbox: true}
 	first := false
 	if len(scanFiles(rest)) > 0 {
 		d.seed = false

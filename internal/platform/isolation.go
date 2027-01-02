@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -414,11 +415,15 @@ func previewArgs(args map[string]any, command string) ([]string, error) {
 // host.
 func (p *Platform) shellTool(req runtime.Request, action func(event.Action) error) sdktypes.Tool {
 	network := "The sandbox has no network and is destroyed when the run ends; "
+	switch {
+	case p.cfg.SandboxConfined && p.cfg.SandboxLoopback:
+		network = "The sandbox reaches this machine's loopback, for a test and its own server, and nothing beyond it. It is destroyed when the run ends; "
+	}
 	if hosts := egressHosts(req); p.cfg.Sandbox.Egress && len(hosts) > 0 {
 		network = "The sandbox reaches only these hosts, on ports 80 and 443, through the proxy its environment names (HTTPS_PROXY), and refuses any other: " +
 			strings.Join(hosts, ", ") + ". It is destroyed when the run ends; "
 	}
-	return &sdktypes.ToolFunc{
+	def := &sdktypes.ToolFunc{
 		Def: sdktypes.ToolDef{
 			Name: ToolShell,
 			Description: "Run a shell command (sh -c) in this run's sandbox, starting in the working directory the file tools use. " +
@@ -448,6 +453,9 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			if _, requested := args["computer"]; requested {
 				return p.runComputerCommand(ctx, req, args, action)
 			}
+			if asksOutside(args) {
+				return p.runOutsideCommand(ctx, req, args, action)
+			}
 			// A session with a workdir runs its commands there: the sandbox
 			// runs tools on this host (workdir.go), so the directory is
 			// the person's own.
@@ -467,6 +475,12 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			if dir != "" {
 				cmd.Argv[2] = workdirCommand(cmd.Argv[2])
 				cmd.Env = map[string]string{workdirEnv: dir}
+				cmd.HostDirs = []string{dir}
+				if p.cfg.SandboxConfined {
+					// The programs the server finds, which the sandbox
+					// runs where it may read them.
+					cmd.Env["PATH"] = os.Getenv("PATH")
+				}
 			}
 			inst, files, unlock, err := p.workingInstance(ctx, req, claim)
 			if err != nil {
@@ -520,6 +534,11 @@ func (p *Platform) shellTool(req runtime.Request, action func(event.Action) erro
 			return fmt.Sprintf("exit %d\n%s", st.Code, out.String()), nil
 		},
 	}
+	if p.cfg.SandboxConfined && p.workdirNote(req.Tenant, req.RunID) != "" {
+		def.Def.Description += outsideNote
+		def.Def.Parameters.Properties["outside"] = sdktypes.PropertyDef{Type: "string", Description: outsideParameter}
+	}
+	return def
 }
 
 // tail keeps the last max bytes written to it. Stdout and stderr share one,

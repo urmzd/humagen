@@ -31,7 +31,7 @@ type computerCommand struct {
 
 func (p *Platform) computerCommand(req runtime.Request, args map[string]any) (computerCommand, bool) {
 	id, command := arg(args, "computer"), arg(args, "command")
-	if !req.Park || len(args) != 2 || id == "" || len(id) > 128 || strings.TrimSpace(command) == "" || len(command) > MaxPersonCommand || !slices.Contains(req.Definition.Spec.Tools, ToolShell) {
+	if !req.Park || len(args) != 2 || id == "" || len(id) > 128 || strings.TrimSpace(command) == "" || len(command) > MaxPersonCommand || hidesText(command) || !slices.Contains(req.Definition.Spec.Tools, ToolShell) {
 		return computerCommand{}, false
 	}
 	run, owner, err := p.ownPrivateConversation(req)
@@ -49,7 +49,7 @@ func (p *Platform) computerCommand(req runtime.Request, args map[string]any) (co
 			return computerCommand{}, false
 		}
 	}
-	prompt := fmt.Sprintf("%s%q? The agent can access its files and signed-in browser. Output goes to this private side thread.\n\n%q", computerAsk, id, command)
+	prompt := fmt.Sprintf("%s%q? The agent can access its files and signed-in browser. Output goes to this private side thread: %s", computerAsk, id, asCode(command))
 	if len(prompt) > native.MaxQuestionText {
 		return computerCommand{}, false
 	}

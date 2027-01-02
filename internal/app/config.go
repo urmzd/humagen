@@ -318,6 +318,13 @@ func loadFiles(ctx context.Context, o Options, paths []string, keys credref.Reso
 		b, _ := spec.Block[spec.KubernetesSandbox](sp.Sandbox)
 		set("sandbox", "kubernetes")
 		set("sandbox-image", b.Image)
+	case "host":
+		b, _ := spec.Block[spec.HostSandbox](sp.Sandbox)
+		set("sandbox", "host")
+		set("sandbox-work-root", b.Dir)
+		if b.Loopback {
+			set("sandbox-loopback", "true")
+		}
 	case "local":
 		b, _ := spec.Block[spec.LocalSandbox](sp.Sandbox)
 		set("sandbox", "local")
