@@ -1,5 +1,28 @@
 # Changelog
 
+<!-- sr:release 0.348.0 -->
+## 0.348.0 (2027-01-02)
+
+### Features
+
+- **github**: fix failing CI on watched pull requests (#1031) ([50baf2c](https://github.com/urmzd/humagen/commit/50baf2ca9acebed53fa0b2fcc74bdbe861c241db))
+
+### Bug Fixes
+
+- **notifications**: deliver approvals and questions as the person set for them (#1067) ([32c72ad](https://github.com/urmzd/humagen/commit/32c72ad333c26038d3ad5413d54b1369e68eed90))
+
+### Misc
+
+- **deps**: bump the go-minor-and-patch group with 10 updates (#1073) ([b1e9566](https://github.com/urmzd/humagen/commit/b1e95664f774812efac201a1c027fb2dc8c12e9e))
+- **deps**: bump actions/create-github-app-token from 3.4.0 to 3.5.0 (#1072) ([29bf3b3](https://github.com/urmzd/humagen/commit/29bf3b3a16a364c17a54931e078fa0b7079a3532))
+- **deps**: bump docker/login-action from 3 to 4 (#1071) ([32ca6de](https://github.com/urmzd/humagen/commit/32ca6de00c16cfbb08c833f51954780ccfa8c8f3))
+- **deps**: bump actions/download-artifact from 4 to 8 (#1070) ([fd0fb69](https://github.com/urmzd/humagen/commit/fd0fb695b7dbec63dceb038de55f613e8a153b58))
+- **deps**: bump azure/setup-helm from 4 to 5 (#1069) ([94e48ce](https://github.com/urmzd/humagen/commit/94e48ce7f388e5f37e7096191c3d0ce2d9845c75))
+- **deps**: bump actions/setup-python from 5 to 7 (#1068) ([a0cb545](https://github.com/urmzd/humagen/commit/a0cb545da8ef23704a3189cc7b9740602344533b))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.347.0...v0.348.0)
+
+
 <!-- sr:release 0.347.0 -->
 ## 0.347.0 (2027-01-01)
 
