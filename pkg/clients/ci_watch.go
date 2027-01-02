@@ -7,10 +7,12 @@ import (
 	"github.com/urmzd/humagen/pkg/trigger"
 )
 
-// The commands that turn CI watching on and off for one pull request, said
-// to the trigger and nothing else: "@humagen watch", "@humagen stop".
+// The commands for one pull request, said to the trigger and nothing else:
+// "@humagen watch" has its CI watched, "@humagen ready" has a report kept of
+// what is left before it can be merged, and "@humagen stop" ends both.
 const (
 	WatchCommand = "watch"
+	ReadyCommand = "ready"
 	StopCommand  = "stop"
 )
 
@@ -22,7 +24,7 @@ type PullCommand struct {
 	Number     int
 	// Comment is the comment's id, so a redelivery is known.
 	Comment int64
-	// Command is WatchCommand or StopCommand.
+	// Command is WatchCommand, ReadyCommand or StopCommand.
 	Command string
 }
 
@@ -56,8 +58,8 @@ func (c Client) PullCommand(kind string, body []byte) (PullCommand, bool) {
 	if !ok {
 		return PullCommand{}, false
 	}
-	switch word := strings.ToLower(strings.TrimRight(strings.TrimSpace(ask.Text), ".!")); word {
-	case WatchCommand, StopCommand:
+	switch word := strings.ToLower(strings.TrimRight(strings.TrimSpace(ask.Text), ".!?")); word {
+	case WatchCommand, ReadyCommand, StopCommand:
 		return PullCommand{Repository: repo, Number: number, Comment: p.Comment.ID, Command: word}, true
 	}
 	return PullCommand{}, false

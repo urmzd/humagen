@@ -160,6 +160,7 @@ type pkg/clients.Client struct
 	pkg/clients.Client.MatchCIFailure(kind string, body []byte) (pkg/clients.CIFailure, bool)
 	pkg/clients.Client.MentionOnPullRequest(kind string, body []byte) (repo string, number int, ok bool)
 	pkg/clients.Client.PersonPushed(kind string, body []byte) (repo string, number int, ok bool)
+	pkg/clients.Client.PullChanged(kind string, body []byte) (pkg/clients.PullChange, bool)
 	pkg/clients.Client.PullClosed(kind string, body []byte) (repo string, number int, ok bool)
 	pkg/clients.Client.PullCommand(kind string, body []byte) (pkg/clients.PullCommand, bool)
 	pkg/clients.Client.PullPushed(kind string, body []byte) (repo string, number int, head string, ok bool)

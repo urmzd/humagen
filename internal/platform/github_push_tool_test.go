@@ -45,6 +45,27 @@ type pushingApp struct {
 	head func(*github.PullHead)
 	// writes says who can write to the repository, nil for everyone.
 	writes func(id int64) (bool, error)
+	// ready is what GitHub says is left before the merge, readyErr fails that
+	// read, and gone is a comment somebody deleted.
+	ready    github.PullReadiness
+	readyErr error
+	gone     int64
+}
+
+func (a *pushingApp) PullReadiness(context.Context, github.Ref) (github.PullReadiness, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.ready, a.readyErr
+}
+
+func (a *pushingApp) EditComment(ctx context.Context, ref github.Ref, id int64, body string) error {
+	a.mu.Lock()
+	gone := a.gone == id
+	a.mu.Unlock()
+	if gone {
+		return github.ErrCommentGone
+	}
+	return a.UpdateComment(ctx, ref, id, body)
 }
 
 func (a *pushingApp) CanWriteAs(_ context.Context, _ github.Ref, id int64) (bool, error) {

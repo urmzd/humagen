@@ -80,6 +80,10 @@ settings (**Settings**, **Apps**, your GitHub app, **Repositories**), then
 comment `@humagen watch` on a pull request. `@humagen stop` ends it. Both are
 off until you do ([CI fixes](../reference/github.md#ci-fixes)).
 
+To see what is left before a merge and who acts, comment `@humagen ready` on a
+pull request. Humagen keeps one comment up to date
+([The ready report](../reference/github.md#the-ready-report)).
+
 ## Options
 
 | Flag | Use |

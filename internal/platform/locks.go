@@ -40,6 +40,10 @@ const (
 	// lockPublish is a tenant's storage: a publication's limits are judged
 	// with every publication before it counted (publishFrom).
 	lockPublish = "publish"
+	// lockReport is one pull request's ready report: one process reads
+	// GitHub and writes the comment, so an older reading never lands on a
+	// newer one (writeReport). It is taken with no other lock.
+	lockReport = "ready-report"
 )
 
 // lock takes the platform lock on (namespace, tenant, id) in mode. The

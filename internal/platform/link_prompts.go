@@ -238,6 +238,9 @@ func (s *surface) promptGitHubLink(st *seat, c clients.Client, login string, id 
 	}()
 }
 
-// WaitLinkNotes waits for the link notes being posted on GitHub. Tests use
-// it.
-func (p *Platform) WaitLinkNotes() { p.notes.Wait() }
+// WaitLinkNotes waits for the link notes and the ready reports being posted
+// on GitHub. Tests use it.
+func (p *Platform) WaitLinkNotes() {
+	p.notes.Wait()
+	p.ready.wait()
+}

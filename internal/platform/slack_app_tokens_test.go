@@ -1,7 +1,6 @@
 package platform_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -50,10 +49,11 @@ func value(v string) clients.SecretInput { return clients.SecretInput{Value: v} 
 // nothing; the tokens are never said back or logged; the server's own are
 // used again once they are reset.
 func TestAnAdministratorReplacesTheSlackAppsTokens(t *testing.T) {
-	var logs bytes.Buffer
+	// The platform logs from its own loops while the test reads what it said.
+	said := &logs{}
 	const team = "T01ACME"
 	p := startWith(t, platform.Config{
-		Log:                 slog.New(slog.NewTextHandler(&logs, nil)),
+		Log:                 slog.New(slog.NewTextHandler(said, nil)),
 		ConnectionCheckHTTP: slackAnswers(map[string]string{"xoxb-file": team, "xoxb-new": team, "xoxb-elsewhere": "T02OTHER"}, "xapp-new"),
 		SlackAppToken: func(_ context.Context, tn, tm string) (string, error) {
 			if tn != tenant || tm != team {
@@ -132,7 +132,7 @@ func TestAnAdministratorReplacesTheSlackAppsTokens(t *testing.T) {
 	if got := p.SlackAppTokens(tenant, team); got != (platform.SlackAppTokens{}) {
 		t.Fatal("a reset kept the tokens")
 	}
-	if s := logs.String(); strings.Contains(s, "xoxb-") || strings.Contains(s, "xapp-") {
+	if s := said.String(); strings.Contains(s, "xoxb-") || strings.Contains(s, "xapp-") {
 		t.Fatalf("a token was logged:\n%s", s)
 	}
 }

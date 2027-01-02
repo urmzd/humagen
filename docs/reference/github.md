@@ -114,10 +114,10 @@ The manifest leaves out these permissions and events. Add one only for the featu
 |-------|----------|
 | `issues` | Mentions in a new issue's body, and event rules on issues ([Event automations](#event-automations)) |
 | `issue_comment` | Mentions in comments on issues and pull requests |
-| `pull_request` | A person's pushes to a watched pull request, and its closing ([CI fixes](#ci-fixes)). Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, event rules on pull requests, and dismissing the app's approvals of an earlier head after a push |
-| `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments |
-| `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)) |
-| `workflow_run` | [CI fixes](#ci-fixes) on watched pull requests, and failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
+| `pull_request` | A person's pushes to a watched pull request, and its closing ([CI fixes](#ci-fixes)). The [ready report](#the-ready-report). Mentions in a new or ready pull request's body, [automatic review](#automatic-review), review requests, event rules on pull requests, and dismissing the app's approvals of an earlier head after a push |
+| `pull_request_review`, `pull_request_review_comment` | Mentions in reviews and review comments, and the [ready report](#the-ready-report) |
+| `pull_request_review_thread` | Finding feedback when a review thread is resolved or reopened ([Native reviews and feedback](#native-reviews-and-feedback)), and the [ready report](#the-ready-report) |
+| `workflow_run` | [CI fixes](#ci-fixes) on watched pull requests, the [ready report](#the-ready-report), and failed-workflow comments (`HUMAGEN_GITHUB_FAILED_WORKFLOWS`) |
 
 The console installs the app and links the installer's account in one pass.
 That flow ends at the callback URL. `request_oauth_on_install` makes GitHub
@@ -1120,7 +1120,7 @@ to watch. It is off by default, and two switches turn it on:
    give refuses the watch. When the repository is linked to a project, they
    must also be let into it, through their linked GitHub account.
 
-`@humagen stop` ends the watch, and so does closing the pull request. Each
+`@humagen stop` ends the watch and any [ready report](#the-ready-report), and so does closing the pull request. Each
 command is the whole comment: `@humagen watch the cache` asks an agent.
 Humagen answers each command in a comment, and says why when it does not
 watch: for example, a closed pull request, a fork's, or a connection that is
@@ -1202,6 +1202,50 @@ in the shared store (`pull_watches`), so every replica sees them. Subscribe the
 GitHub App to `workflow_run` and `pull_request`, and grant Actions read and
 write. When the connection's events are listed, both must be allowed there:
 without them `@humagen watch` is refused.
+
+## The ready report
+
+Comment `@humagen ready` on a pull request. Humagen posts one comment that
+lists what is left before it can be merged and who acts on each thing. It
+keeps that comment up to date. Nothing is posted until someone asks.
+
+```text
+**Not ready to merge: 3 things left.**
+
+| What is left                          | Who acts                   |
+| It conflicts with main                | ana                        |
+| CI did not pass: test                 | Humagen, working on it now |
+| It needs an approval                  | bo, platform               |
+```
+
+| Left | Read from | Who acts |
+|---|---|---|
+| It is a draft, it conflicts, it is behind its base | GitHub's verdict on the pull request | The author |
+| CI did not pass, or is still running | The newest GitHub Actions run of each workflow on the latest commit, for each event that starts it | The author, or Humagen while it works on a [watched](#ci-fixes) failure |
+| Changes were asked for, review threads are open | Reviews and unresolved threads | The author |
+| It needs an approval | The base branch's review rules | The people and teams asked for a review |
+| GitHub's rules still block it | GitHub's verdict, when nothing above explains it. A required check of another app shows here | The author |
+
+- **The host writes it.** It uses no model, and it repeats nothing people
+  wrote in reviews or comments. It changes nothing but its own comment.
+- **It notifies nobody.** Names in it are not mentions.
+- **It is read again** on events about the pull request, its reviews and its
+  GitHub Actions runs, when another pull request in the repository merges, and
+  when Humagen's own work on its CI ends. A push straight to the base branch
+  sends no event the app takes, so a conflict from one shows at the next event.
+- **It ends** when the pull request closes, on `@humagen stop`, or when
+  someone deletes the comment. `@humagen stop` ends a [watch](#ci-fixes) as
+  well. Asked for again, it is a new comment.
+- **Ready means nothing is left that Humagen reads.** A person merges.
+  Humagen does not approve or merge.
+
+Anyone who may ask on the pull request may ask for it, on a fork's too. The
+connection must take `pull_request`, `pull_request_review` and `workflow_run`
+events, and the App needs Pull requests and Actions read. Without
+`pull_request_review_thread` events, a resolved thread shows at the next event.
+Reports are kept per
+pull request in the shared store (`pull_reports`), and one replica writes each
+comment at a time.
 
 ## Running and observing checks
 

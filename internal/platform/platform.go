@@ -526,6 +526,10 @@ type Platform struct {
 	// pullWatches keeps the pull requests whose CI people asked to have
 	// watched (ci_watch.go).
 	pullWatches *state.Table[PullWatch]
+	// pullReports keeps the pull requests with a ready report, and ready the
+	// ones being read now (ready_report.go).
+	pullReports *state.Table[PullReport]
+	ready       readyQueue
 	// approvalClaims is where one approval of each commit is claimed, in
 	// the store every replica shares (pkg/integrations/github).
 	approvalClaims state.Store
