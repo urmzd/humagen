@@ -1,5 +1,16 @@
 # Changelog
 
+<!-- sr:release 0.349.1 -->
+## 0.349.1 (2027-01-02)
+
+### Bug Fixes
+
+- **github**: count reviewers the ready report cannot name (#1075) ([dfd3eca](https://github.com/urmzd/humagen/commit/dfd3eca7056483fa026ec9d54bf4c44f206e9e2e))
+- **github**: cap the CI runs of a watched pull request at ten a day (#1074) ([91f3a85](https://github.com/urmzd/humagen/commit/91f3a85b5dd21d397c13b226d62c1dc314aa5e15))
+
+[Full Changelog](https://github.com/urmzd/humagen/compare/v0.349.0...v0.349.1)
+
+
 <!-- sr:release 0.349.0 -->
 ## 0.349.0 (2027-01-02)
 
